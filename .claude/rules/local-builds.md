@@ -120,6 +120,10 @@ paths:
   After an agent-browser update, the next call restarts its daemon (`Daemon version mismatch detected, restarting...`)
   and drops the login.
   Computer use cannot do it: it grants browsers view-only access.
+- After an upload, wait for `Ready to Submit` under the version's own heading on the TestFlight builds page: a
+  processed build leaves the Build Uploads table, so a wait on its `Processing` row there never ends.
+  Then Add Group on that build ▸ `Beta testers` opens What to Test, and Submit for Review there finishes it.
+  What to Test is an editable `div`, not a `textarea`: `agent-browser fill` works on its snapshot ref only.
 - A TestFlight upload (`-exportArchive` with method `app-store-connect`, destination `upload`) runs with
   `PATH=/usr/bin:/bin:/usr/sbin:/sbin`: Homebrew's `rsync` earlier in PATH fails the export with `Copy failed`.
   `Failed to Use Accounts` with Xcode ▸ Settings ▸ Accounts signed in means the command line sees no account
