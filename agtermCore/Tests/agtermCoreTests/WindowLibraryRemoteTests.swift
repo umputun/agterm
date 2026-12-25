@@ -67,6 +67,27 @@ final class WindowLibraryRemoteTests {
         #expect(!RemoteReconnectBook.shared.waiting(pane: pane))
     }
 
+    // a dashboard showing only the right pane closed when the server ended the left one
+    @Test func aRemoteWindowsDashboardKeepsTheRightPaneWhenTheServerEndsTheLeftOne() throws {
+        let library = WindowLibrary(directory: directory)
+        let remote = library.newRemoteWindow(host: "buildbox")
+        let (mirror, binder) = try mirror(library, window: remote.id, host: "buildbox")
+        var entry = catalogSession()
+        let left = entry.panes[0].identity
+        entry.panes.append(CatalogPane(identity: UUID(), daemon: "agterm-right", endpoint: entry.panes[0].endpoint))
+        _ = mirror.receive(.snapshot(snapshot(UUID(), sessions: [entry])))
+        let dashboard = DashboardController()
+        dashboard.open(members: [DashboardMember(session: entry.id, surface: .split)])
+        DashboardControllerRegistry.shared.register(remote.id, controller: dashboard)
+        defer { DashboardControllerRegistry.shared.unregister(remote.id) }
+
+        _ = withExtendedLifetime(binder) {
+            mirror.receive(.delta(epoch: "e1", rev: 1, change: .paneRemoved(left, session: entry.id)))
+        }
+
+        #expect(dashboard.members == [DashboardMember(session: entry.id, surface: .primary)])
+    }
+
     @Test func aRemoteWindowIsNeverSeededAndKeepsItsSourceAcrossARelaunch() throws {
         let library = WindowLibrary(directory: directory)
         let local = try #require(library.activeWindowID)

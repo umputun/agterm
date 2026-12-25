@@ -263,6 +263,9 @@ public final class AppStore {
     @ObservationIgnored let paneFinalizer: (([UUID]) -> Void)?
     /// heldElsewhere reports what the library's other windows hold of this one's panes; nil outside a library.
     @ObservationIgnored var heldElsewhere: (() -> HeldElsewhere)?
+    /// onSplitPromoted is told the session whose split pane took the primary slot, by any path. It runs before a view
+    /// can redraw: afterwards a promotion looks the same as the split's own end.
+    @ObservationIgnored var onSplitPromoted: ((UUID) -> Void)?
     /// daemonProbe reports a pane's Live daemon from the kernel. The app sets it only for a Live launch, and the server
     /// from its process table; without it no completion is saved, and on the app a pane with no realized surface takes
     /// no mail and a hidden split dies with the primary.

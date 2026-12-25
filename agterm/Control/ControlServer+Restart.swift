@@ -241,8 +241,7 @@ extension ControlServer {
     /// the close is made final instead.
     private func closeEndedPane(_ view: GhosttySurfaceView, session: Session, identity: UUID) {
         if let store = library.store(forSession: session.id) {
-            agtermApp.handlePaneExit(view, store: store, sessionID: session.id, library: library,
-                                     alreadyFinalized: identity)
+            agtermApp.handlePaneExit(view, store: store, sessionID: session.id, alreadyFinalized: identity)
         } else {
             library.store(holdingSession: session.id)?.finalizePendingClose(ofSession: session.id)
         }

@@ -1606,10 +1606,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   EXPANDED members, never the resolved ids: with pane refs they diverge, and opening on an empty set clears
   zoom and silently closes a live dashboard. MRU takes up to nine valid terminal recency entries in the
   window's `navigableSessions` scope before expansion and errors when that scope has none.
-- `closePrimaryPane` promotes a split survivor into the primary slot, so `DashboardController`
-  `promoteSplitMember` rewrites that session's `.split` cell to `.primary` from `agtermApp.handlePaneExit`.
-  Reconcile cannot do this: `closeSplit` and `closePrimaryPane` leave identical `hasSplit == false` state,
-  and only the exit path knows which happened.
+- `AppStore.promoteSplit` moves a split survivor into the primary slot, so `DashboardController`
+  `promoteSplitMember` rewrites that session's `.split` cell to `.primary` from `onSplitPromoted`, set in
+  `WindowLibrary.makeStore` for local and remote windows alike. Reconcile cannot do this: `closeSplit` and a promotion
+  leave identical `hasSplit == false` state, and only the store knows which happened.
 - Dashboard is per-window and view-only; GUI Command-Shift-G/menu/palette toggles MRU auto-size.
   Arrows navigate ragged `ceil(sqrt(n))` grid, Enter closes then selects/focuses exact pane, Esc closes.
   It is reciprocal with zoom. Read live `dashboardMembers`, highlighted member, applied font size, and
@@ -2329,10 +2329,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `the running app is too old for a pinned pane kill`.
 - After a successful kill the app marks the surface's exit handled through the existing
   `didHandleProcessExit`, never a parallel flag, and only AFTER the kill so a failed one leaves the natural
-  path working. It then runs `agtermApp.handlePaneExit`, which owns the model transition plus the promoted
-  survivor's font callback, its dashboard membership and the refocus — a store-only transition skips all
-  three. `alreadyFinalized` threads down the close chain so the teardown does not ask zmx to kill a name
-  already gone. The suppression is gated on `backedByZmx`: a requested-live launch that fell back keeps its
+  path working. It then runs `agtermApp.handlePaneExit`, which owns the model transition plus the refocus
+  and publishing a parent's respawn to its viewers; a store-only transition skips both.
+  `alreadyFinalized` threads down the close chain so the teardown does not ask zmx to kill a name already gone.
+  The suppression is gated on `backedByZmx`: a requested-live launch that fell back keeps its
   claimed daemons while each pane runs a plain shell, so an ungated kill would close a pane that never
   attached to what it destroyed.
 - `zmx.reset` is Agterm ▸ Reset Live Sessions… without the dialog, and both run `LiveResetCoordinator`.

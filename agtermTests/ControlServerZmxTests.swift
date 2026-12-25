@@ -204,7 +204,6 @@ final class ControlServerZmxTests: XCTestCase {
         XCTAssertFalse(session.hasSplit, "the survivor is promoted into the primary slot")
         XCTAssertEqual(session.paneIdentity, splitIdentity, "the survivor's identity moves up with it")
         XCTAssertEqual(killed.count, 1, "the promoted survivor's daemon must not be finalized too")
-        // the follow-ups a store-only transition would have skipped
         let promoted = try XCTUnwrap(session.surface as? GhosttySurfaceView)
         promoted.onFontSizeChange?(17)
         XCTAssertEqual(fontSizes, [17], "promotion keeps the callback that saves only a primary's font size")
@@ -300,7 +299,7 @@ final class ControlServerZmxTests: XCTestCase {
         let store = library.store(forSession: sessionID)
         view.onExit = { [weak view] in
             guard let view, let store else { return }
-            agtermApp.handlePaneExit(view, store: store, sessionID: sessionID, library: self.library)
+            agtermApp.handlePaneExit(view, store: store, sessionID: sessionID)
         }
         if pane == .left { session.surface = view } else { session.splitSurface = view }
         return view

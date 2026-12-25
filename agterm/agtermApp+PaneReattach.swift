@@ -5,13 +5,13 @@ extension agtermApp {
     /// An attach that stopped, on its exit prompt (a failed take-over included) or waiting to reconnect:
     /// no client is left to report a role, and a cover would hide the notice saying what happened.
     @MainActor
-    static func remotePaneStopped(_ view: GhosttySurfaceView, store: AppStore, sessionID: UUID, library: WindowLibrary,
+    static func remotePaneStopped(_ view: GhosttySurfaceView, store: AppStore, sessionID: UUID,
                                   attach: RemoteAttachLines?) {
         if let pane = UUID(uuidString: view.paneToken) {
             ZmxLeadBook.shared.forget(pane: pane)
             store.leadRoleChanged()
         }
-        Self.handleRemotePaneHeld(view, store: store, sessionID: sessionID, library: library, attach: attach)
+        Self.handleRemotePaneHeld(view, store: store, sessionID: sessionID, attach: attach)
     }
 
     /// Replaces `old` with a fresh attach of the same pane in the same slot. None of the pane's close paths
