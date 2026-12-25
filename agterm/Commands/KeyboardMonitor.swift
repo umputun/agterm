@@ -140,7 +140,11 @@ final class KeyboardMonitor {
         }
         if focus == .textEditor { return presses.held[code] != nil }
         if event.isARepeat {
-            guard let press = presses.held[code] else { return false }
+            guard let press = presses.held[code] else {
+                // Focus may have moved from an editor, or Command joined a held key.
+                // Suppress only this repeat. The original responder still owns key-up.
+                return focus == .terminal && isDisabledCommandShortcut(event)
+            }
             repeatPress(press, event: event, in: window, focus: focus)
             return true
         }
@@ -163,6 +167,14 @@ final class KeyboardMonitor {
         case 19: return .focusRightPane
         default: return nil
         }
+    }
+
+    private func isDisabledCommandShortcut(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.command), let chord = event.menuChord else { return false }
+        let keymap = settings.keymap
+        guard let action = Action.bindable.first(where: { keymap.equivalent(for: $0) == chord }),
+              action != .undoClose, action != .reloadPage else { return false }
+        return !runner.isEnabled(action)
     }
 
     private func repeatPress(_ press: HeldKey, event: NSEvent, in window: NSWindow, focus: Focus) {

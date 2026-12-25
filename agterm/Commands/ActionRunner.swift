@@ -79,6 +79,10 @@ final class ActionRunner {
         case executed, disabled, declined
     }
 
+    func isEnabled(_ action: Action) -> Bool {
+        action.isEnabled(in: actions.actionContext)
+    }
+
     /// Menu and keyboard actions can close an empty window and toggle an open
     /// palette. A palette row instead acts on the session or opens a new palette.
     @discardableResult

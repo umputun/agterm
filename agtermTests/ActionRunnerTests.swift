@@ -112,6 +112,32 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertFalse(fix.monitor.handle(f5(type: .keyUp), in: nil))
     }
 
+    func testDisabledForwardRepeatAfterLeavingEditorDoesNotClaimRelease() throws {
+        let fix = try fixture()
+        XCTAssertFalse(Action.sessionForward.isEnabled(in: fix.actions.actionContext))
+        let editor = NSTextView()
+        window.contentView = editor
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        let held = keyDown("]", keyCode: 30, mods: .command, repeating: true)
+        XCTAssertFalse(fix.monitor.handle(keyDown("]", keyCode: 30, mods: .command), in: window))
+        XCTAssertFalse(fix.monitor.handle(held, in: window))
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        XCTAssertTrue(fix.monitor.handle(held, in: window))
+        XCTAssertFalse(fix.monitor.handle(keyDown("]", keyCode: 30, mods: [], type: .keyUp), in: window))
+    }
+
+    func testLateCommandOnlySuppressesDisabledPrimaryRepeats() throws {
+        let fix = try fixture(keymap: "map cmd+f5 session_forward")
+        let monitor = fix.monitor
+        XCTAssertFalse(monitor.handle(f5(), in: window))
+        XCTAssertTrue(monitor.handle(keyDown("\u{f708}", keyCode: 96, mods: [.command, .function], repeating: true), in: window))
+        XCTAssertFalse(monitor.handle(f5(repeating: true), in: window))
+        XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
+        for (key, code) in [("]", UInt16(30)), ("r", 15), ("z", 6), ("t", 17)] {
+            XCTAssertFalse(monitor.handle(keyDown(key, keyCode: code, mods: .command, repeating: true), in: window))
+        }
+    }
+
     func testUnownedShortcutsReachTerminal() throws {
         let fix = try fixture(keymap: "map ctrl+f5 session_forward")
         XCTAssertFalse(fix.monitor.handle(keyDown("\u{f708}", keyCode: 96, mods: [.control, .function]), in: window))

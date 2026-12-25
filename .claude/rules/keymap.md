@@ -152,7 +152,9 @@ paths:
   the runner takes `closeActiveSessionOrWindow(_:)` with the invoking window.
   `show_attention` and `go_to_snoozed` toggle immediately from the menu and keyboard.
   Their palette rows use `openDeferred`.
-- The monitor swallows disabled primary Command shortcuts through release, except Undo Close.
+- The monitor swallows disabled primary Command shortcuts through release, except Undo Close
+  and unavailable Reload Page. If the terminal receives an unclaimed repeat of a disabled
+  Command shortcut, suppress only that repeat and leave the release with the original responder.
   Disabled primary Control and Option chords remain terminal input. Explicit alternatives and
   leader tails are consumed even when disabled so they cannot type a stray character.
 - Dispatch configured shortcuts in registered agterm windows and the quick terminal.
