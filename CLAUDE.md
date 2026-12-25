@@ -182,6 +182,9 @@ C-boundary concurrency before changing the bridge.
   refusal.
   Send one drag per call and always include a drop that should be accepted.
   It cannot leave the window, so a Finder drag needs full-screen control.
+- When `app_click` reports `ok (AXPress ...)`, it sent an accessibility press.
+  Read back the state to see whether the control acted.
+  A zero-length `app_drag` on the same point is a real mouse click; check both on a control built on a tap gesture.
 - A firewall such as Little Snitch rules on each simulator install path. After a reinstall, if sshd logs a connection and
   sends its version string but receives nothing back, ask Eugene to check for a firewall prompt for the new app path.
 - `make lint` runs strict SwiftLint from the root. Root limits are 200-column lines, 1000-line source
