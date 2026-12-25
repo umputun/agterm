@@ -96,9 +96,16 @@ class SidebarCellView: NSTableCellView {
     }
     private var hoverTrackingArea: NSTrackingArea?
 
+    func updateAddButton() {
+        guard addButton != nil, let window else { return }
+        let pointer = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        // an unclipped view's visibleRect reaches past its bounds
+        let hovered = window.isKeyWindow && bounds.intersection(visibleRect).contains(pointer)
+        setAddButtonVisible(hovered && !GhosttyApp.shared.hiddenInterfaceElements.contains(.workspaceAddSession))
+    }
+
     /// Reveals or collapses the inline "+": the Finder/Xcode hover convention, so an idle row shows no button
-    /// and the roll-up badge keeps its slot. Driven by `mouseEntered`/`mouseExited`, reset hidden when a reused
-    /// cell is reconfigured. No-op for session cells.
+    /// and the roll-up badge keeps its slot. Reset hidden when a reused cell is reconfigured. No-op for session cells.
     func setAddButtonVisible(_ visible: Bool) {
         guard let addButton, let addButtonWidthConstraint else { return }
         addButton.isHidden = !visible
@@ -140,11 +147,7 @@ class SidebarCellView: NSTableCellView {
 
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
-        // the "+" is a toggleable Interface element, gated at hover time only: a live Settings flip takes
-        // effect on the next hover, and a "+" already on screen lingers until the next mouse exit/enter —
-        // accepted for a hover-only affordance that clears on the next mouse move.
-        guard !GhosttyApp.shared.hiddenInterfaceElements.contains(.workspaceAddSession) else { return }
-        setAddButtonVisible(true)
+        updateAddButton()
     }
 
     override func mouseExited(with event: NSEvent) {

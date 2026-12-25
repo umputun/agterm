@@ -512,7 +512,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 lastRowContent[id] = content
                 guard let node = nodeCache[id] else { return }
                 if node.kind == .session, previous?.differsOnlyInLabel(from: content) == true, relabel(node, content.label) { return }
-                reloadRow(of: node, in: outline)
+                outline.reloadItem(node)
                 if content.info != previous?.info { updateRowHeight(of: node, in: outline) }
             }
             let (shows, projected) = (rowFilter(), store.projectedSessionIDs)
@@ -652,7 +652,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 reloadChangedContentRows()
                 lastRowContent = current
             } else {
-                reloadAllRows(in: outline, from: renderedRows)
+                outline.reloadData()
             }
             guard rendersWorkspaceRows else {
                 updateEmptyState()

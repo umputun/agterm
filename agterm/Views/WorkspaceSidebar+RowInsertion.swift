@@ -57,33 +57,4 @@ extension WorkspaceSidebar.Coordinator {
         outline.endUpdates()
         return true
     }
-
-    /// reloadRow reloads a row and keeps its hover "+" up: the pointer has not moved, so a second click there must still
-    /// add a session rather than fold the workspace.
-    func reloadRow(of node: SidebarNode, in outline: NSOutlineView) {
-        func cell() -> SidebarCellView? {
-            let row = outline.row(forItem: node)
-            return row < 0 ? nil : outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView
-        }
-        let showsAddButton = cell()?.addButton?.isHidden == false
-        outline.reloadItem(node)
-        if showsAddButton { cell()?.setAddButtonVisible(true) }
-    }
-
-    /// reloadAllRows is `reloadData` that keeps the hover "+" up as `reloadRow` does, for a first session in a folded
-    /// workspace. Only a workspace whose own rows changed since `old` keeps it: a reveal elsewhere can still move the row
-    /// from under the pointer after this returns.
-    func reloadAllRows(in outline: NSOutlineView, from old: [UUID?: [UUID]]) {
-        func cell(_ row: Int, make: Bool) -> SidebarCellView? {
-            outline.view(atColumn: 0, row: row, makeIfNecessary: make) as? SidebarCellView
-        }
-        let hovered = (0 ..< outline.numberOfRows).first { cell($0, make: false)?.addButton?.isHidden == false }
-        let node = hovered.flatMap(outline.item(atRow:)) as? SidebarNode
-        let top = hovered.map { outline.rect(ofRow: $0).minY }
-        outline.reloadData()
-        guard let node, let top, old[node.id] != node.children.map(\.id) else { return }
-        let row = outline.row(forItem: node)
-        guard row >= 0, outline.rect(ofRow: row).minY == top else { return }
-        cell(row, make: true)?.setAddButtonVisible(true)
-    }
 }

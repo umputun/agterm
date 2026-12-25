@@ -3,12 +3,18 @@ import XCTest
 @testable import agterm
 import agtermCore
 
+private final class PointerWindow: NSWindow {
+    var pointer = NSPoint(x: -1, y: -1)
+    override var isKeyWindow: Bool { true }
+    override var mouseLocationOutsideOfEventStream: NSPoint { pointer }
+}
+
 @MainActor
 final class SidebarRowIndentTests: XCTestCase {
     private var stateDir: URL!
     private var library: WindowLibrary!
     private var actions: AppActions!
-    private var window: NSWindow!
+    private var window: PointerWindow!
     private var scroll: NSScrollView!
     private var outline: SidebarOutlineView!
     private var coordinator: WorkspaceSidebar.Coordinator!
@@ -88,6 +94,47 @@ final class SidebarRowIndentTests: XCTestCase {
         XCTAssertEqual(try triangleCount(of: workspace.id), 0)
     }
 
+    func testTheAddButtonFollowsThePointerWhenRowsMoveUnderIt() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let above = try XCTUnwrap(store.namedWorkspaces.first)
+        let target = store.addWorkspace(name: "target")
+        try buildSidebar()
+        let rect = outline.rect(ofRow: try row(of: target.id))
+        window.pointer = outline.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        let enter = try XCTUnwrap(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: window.pointer, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        try cell(of: target.id).mouseEntered(with: enter)
+        window.layoutIfNeeded()
+        let shown = try XCTUnwrap(cell(of: target.id).addButton)
+        window.pointer = shown.convert(NSPoint(x: shown.bounds.midX, y: shown.bounds.midY), to: nil)
+        func assertClickAdds(_ message: String) throws {
+            coordinator.reconcile()
+            window.layoutIfNeeded()
+            let button = try XCTUnwrap(cell(of: target.id).addButton)
+            XCTAssertTrue(window.contentView?.hitTest(window.pointer) === button, message)
+        }
+
+        let first = try XCTUnwrap(store.addSession(toWorkspace: target.id, cwd: "/tmp", select: false))
+        try assertClickAdds("first session in an open workspace")
+        store.renameWorkspace(target.id, to: "renamed")
+        try assertClickAdds("rename")
+        store.closeSession(first.id)
+        coordinator.reconcile()
+        outline.collapseItem(outline.item(atRow: try row(of: target.id)))
+        XCTAssertNotNil(store.addSession(toWorkspace: target.id, cwd: "/tmp", select: false))
+        try assertClickAdds("first session in a folded workspace")
+
+        XCTAssertNotNil(store.addSession(toWorkspace: above.id, cwd: "/tmp", select: false))
+        coordinator.reconcile()
+        window.layoutIfNeeded()
+        XCTAssertTrue(try XCTUnwrap(cell(of: target.id).addButton).isHidden, "the row moved away from the pointer")
+    }
+
+    private func cell(of id: UUID) throws -> SidebarCellView {
+        try XCTUnwrap(outline.view(atColumn: 0, row: try row(of: id), makeIfNecessary: true) as? SidebarCellView)
+    }
+
     private func triangleCount(of id: UUID) throws -> Int {
         let rowView = try XCTUnwrap(outline.rowView(atRow: try row(of: id), makeIfNecessary: true))
         return rowView.subviews.filter { $0.identifier == NSOutlineView.disclosureButtonIdentifier }.count
@@ -143,8 +190,8 @@ final class SidebarRowIndentTests: XCTestCase {
 
         scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: Self.sidebarWidth, height: 400))
         scroll.documentView = outline
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Self.sidebarWidth, height: 400),
-                          styleMask: [.titled], backing: .buffered, defer: false)
+        window = PointerWindow(contentRect: NSRect(x: 0, y: 0, width: Self.sidebarWidth, height: 400),
+                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = scroll
 
