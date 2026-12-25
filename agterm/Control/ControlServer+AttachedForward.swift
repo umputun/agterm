@@ -431,7 +431,7 @@ extension ControlServer: RemoteAttachLines {
     func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID) -> String {
         let lead = ZmxLeadAttachment(claim: false)
         guard let line = try? RemoteSession.attachPaneCommand(host: origin.host, endpoint: origin.endpoint, daemon: daemon,
-                                                              session: origin.sessionName, pane: .right, lead: lead) else {
+                                                              session: origin.sessionName, pane: .right, lead: lead, awaitsDaemon: true) else {
             return Self.unaddressable(origin.host, what: "pane")
         }
         ZmxLeadBook.shared.begin(lead, pane: local)
@@ -446,7 +446,7 @@ extension ControlServer: RemoteAttachLines {
     func scratchAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID, reclaim: String?) -> String {
         let lead = ZmxLeadAttachment(claim: false, reclaim: reclaim)
         guard let line = try? RemoteSession.attachPaneCommand(host: origin.host, endpoint: origin.endpoint, daemon: daemon,
-                                                              session: "scratch", pane: .left, lead: lead) else {
+                                                              session: "scratch", pane: .left, lead: lead, awaitsDaemon: true) else {
             return Self.unaddressable(origin.host, what: "scratch")
         }
         ZmxLeadBook.shared.begin(lead, pane: local)

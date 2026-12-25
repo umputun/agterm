@@ -84,13 +84,14 @@ struct PaneLeadCover: View {
     }
 }
 
-/// RemotePaneNotice is the panel over a remote pane whose attach ended: one waiting to reconnect, or one whose
-/// session ended on its origin. Only the reconnecting card takes clicks, and only with `retry`; the rest of the
+/// RemotePaneNotice is the panel over a remote pane with no program to show: one waiting to reconnect, one its origin
+/// has not started yet, or one whose session ended on its origin. Only the reconnecting card takes clicks, and only with `retry`; the rest of the
 /// panel passes them to the pane.
 struct RemotePaneNotice: View {
     enum Kind: Equatable {
         /// reason is what ssh said on the last failed probe, never the outcome of the attach that follows.
         case reconnecting(host: String, reason: String?)
+        case waiting(host: String)
         /// keyCloses is false on a remote window's row, whose ended pane a key reattaches or leaves as it is.
         case ended(name: String, host: String, keyCloses: Bool)
 
@@ -98,6 +99,8 @@ struct RemotePaneNotice: View {
         init?(identity: UUID?, host: String?, keyCloses: Bool) {
             if let host, RemoteReconnectBook.shared.waiting(pane: identity) {
                 self = .reconnecting(host: host, reason: RemoteReconnectBook.shared.readback(pane: identity)?.reason)
+            } else if let host, ZmxLeadBook.shared.awaitsDaemon(pane: identity) {
+                self = .waiting(host: host)
             } else if let ended = RemoteEndBook.shared.notice(pane: identity) {
                 self = .ended(name: ended.name, host: ended.host, keyCloses: keyCloses)
             } else {
@@ -159,6 +162,7 @@ struct RemotePaneNotice: View {
     private var symbol: String {
         switch kind {
         case .reconnecting: "wifi.exclamationmark"
+        case .waiting: "hourglass"
         case .ended: "xmark.circle"
         }
     }
@@ -166,6 +170,7 @@ struct RemotePaneNotice: View {
     private var title: String {
         switch kind {
         case .reconnecting(let host, _): "Connection to \(host) lost"
+        case .waiting(let host): "Waiting for \(host) to start this pane"
         case .ended(let name, let host, _): "\(name) on \(host) ended"
         }
     }
@@ -173,6 +178,7 @@ struct RemotePaneNotice: View {
     var hint: String? {
         switch kind {
         case .reconnecting: retries ? "Reconnecting… · any key or click retries now" : "Reconnecting…"
+        case .waiting: nil
         case .ended(_, _, let keyCloses): keyCloses && retry != nil ? "Any key closes" : nil
         }
     }

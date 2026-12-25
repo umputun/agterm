@@ -277,7 +277,8 @@
               pane's program sees. A pane that does not lead is covered. A remote pane waiting to be attached again
               after its ssh dropped also carries <code>reconnect</code>, with <code>failures</code> (the retry streak)
               and, when ssh said anything on the last failed try, its <code>reason</code>. A remote pane showing the
-              &quot;SESSION on HOST ended&quot; panel carries <code>attachEnded</code>: true. <code>lead</code> is
+              &quot;SESSION on HOST ended&quot; panel carries <code>attachEnded</code>: true, and one waiting for its
+              host to start it <code>attachWaiting</code>: true. <code>lead</code> is
               absent until the pane's terminal reports one), <code>liveAttribution</code> and
               <code>splitLiveAttribution</code> (primary and split pane attribution: <code>supervisor</code> identifies
               the bundled persistent host, <code>app</code> the running agterm, <code>orphaned</code> a self-responsible

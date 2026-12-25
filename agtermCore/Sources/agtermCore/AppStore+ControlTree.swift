@@ -59,6 +59,7 @@ extension AppStore {
                                               lead: ZmxLeadBook.shared.role(pane: pane),
                                               device: session.leadDevice(ofPane: pane)?.rawValue,
                                               reconnect: RemoteReconnectBook.shared.readback(pane: pane), attachEnded: attachEnded(pane),
+                                              attachWaiting: ZmxLeadBook.shared.awaitsDaemon(pane: pane) ? true : nil,
                                               paneID: token?.isEmpty == false ? token : nil,
                                               pendingMessages: pendingMessages(session, pane: pane, token: token),
                                               remote: remotelyPresented(session, pane: pane),

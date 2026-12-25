@@ -69,6 +69,43 @@ final class RemoteLayoutCloseTests: XCTestCase {
         XCTAssertTrue(session.commandWait)
     }
 
+    func testAPaneItsOriginRemovesBeforeStartingItClosesInsteadOfWaiting() throws {
+        let (session, view) = try replica(withPaneToken: true, reachable: true)
+        let pane = session.paneIdentity
+        ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n1", claim: false), pane: pane)
+        let installed = PaneLead.awaitsDaemon
+        PaneLead.awaitsDaemon = { [library, lines] view, waits in
+            agtermApp.remotePaneAwaitsDaemon(view, waits: waits, library: library!, attach: lines)
+        }
+        defer {
+            PaneLead.awaitsDaemon = installed
+            ZmxLeadBook.shared.forget(pane: pane)
+        }
+        PaneLead.linkReport(try XCTUnwrap(RemoteLinkNotice(title: "agterm-remote;n1:waiting")), from: view)
+        XCTAssertTrue(ZmxLeadBook.shared.awaitsDaemon(pane: pane))
+        XCTAssertNotNil(store.session(withID: session.id))
+
+        removeOriginPane(from: session)
+
+        XCTAssertTrue(view.isDestroyed)
+    }
+
+    // a retry that attached at once could still create the daemon its origin was starting
+    func testAReattachWaitsOnlyForAPaneItsOriginStillLists() throws {
+        let (session, view) = try replica(withPaneToken: true, reachable: true)
+        func waits() throws -> Bool {
+            let launch = try XCTUnwrap(PaneReattach.launch(replacing: view, session: session, identity: session.paneIdentity,
+                                                           lead: ZmxLeadAttachment(claim: false)))
+            return launch.command.contains("until [ -e")
+        }
+        XCTAssertFalse(try waits())
+        _ = store.applyRemoteLayout(PresentationLayout(panes: [origin], primary: origin, shown: false),
+                                    forSession: session.id, attach: lines)
+        XCTAssertTrue(try waits())
+        _ = store.remoteSessionEnded(forSession: session.id)
+        XCTAssertFalse(try waits())
+    }
+
     func testAQueuedHeldCallbackCannotCloseALocalReplacement() throws {
         let (session, view) = try replica()
         let callback = try XCTUnwrap(view.onExitHeld)

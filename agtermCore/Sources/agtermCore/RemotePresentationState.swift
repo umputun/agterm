@@ -167,6 +167,15 @@ public struct RemotePresentationState: Equatable, Sendable {
     /// Typing in a pane here must not clear a status that pane does not stand for.
     public var allowsKeystrokeStatusClear: Bool { !statusOwnerUnknown }
 
+    /// originLists is whether the origin's last layout still has the pane `local` attaches, started there or not.
+    public func originLists(local: UUID) -> Bool {
+        guard !originEnded, let layout, let remote = binding.remotePane(forLocal: local) else { return false }
+        return layout.panes.contains(remote)
+    }
+
+    /// originLists is the same for the origin's scratch.
+    public func originLists(scratch: UUID) -> Bool { !originEnded && layout?.scratch == scratch }
+
     init(binding: RemoteBinding) {
         self.binding = binding
         connection = binding.presentationVersion == nil ? .unsupported : .connecting

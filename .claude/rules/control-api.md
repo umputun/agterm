@@ -2458,7 +2458,12 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   the layout with no mapping, into an empty split slot, including one a removal frees later
   (`attachOriginAdditions`, which then orders the pair as the saved layout does), and the scratch the layout names
   while `scratchShown` says so. A mapping is never
-  removed, so a replica closed here is never attached again. An attached row's scratch is its origin's
+  removed, so a replica closed here is never attached again. The origin publishes a pane before starting it, and an
+  attach that came first would create its daemon with the guard, ending the origin's own client too. So these attaches,
+  and every reattach of a pane or scratch the last layout lists (`RemotePresentationState.originLists`), wait on the
+  origin for the daemon's socket (`attachCommand(awaitsDaemon:)`), with no limit. After 2 s the wait reports
+  `RemoteLinkNotice` `:waiting`, then `:started`: `RemotePaneNotice` shows it, the surface node reads `attachWaiting`,
+  and the pane counts as held, so a removal closes it. The guard stays for a daemon gone after the check. An attached row's scratch is its origin's
   (`Session.scratchFollowsOrigin`): `session.scratch` is refused while the row has no layout (`not connected`) or
   its origin predates `scratchShown` (`too old`). A stopped origin scratch parks and attaches again through the
   reconnect tick (`AppStore.originScratchStopped`), and its lead follows Pane lead below.

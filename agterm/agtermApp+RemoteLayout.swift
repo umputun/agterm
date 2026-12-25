@@ -26,6 +26,18 @@ extension agtermApp {
         closeRemovedRemotePane(local, store: store, sessionID: sessionID, attach: attach)
     }
 
+    /// remotePaneAwaitsDaemon holds a pane its origin has not started yet, and releases it once the daemon is up.
+    @MainActor
+    static func remotePaneAwaitsDaemon(_ view: GhosttySurfaceView, waits: Bool, library: WindowLibrary, attach: RemoteAttachLines?) {
+        guard let session = view.session ?? view.scratchOwner, let store = library.store(holdingSession: session.id) else { return }
+        store.leadRoleChanged()
+        if waits {
+            handleRemotePaneHeld(view, store: store, sessionID: session.id, library: library, attach: attach)
+        } else if let pane = UUID(uuidString: view.paneToken) {
+            store.remotePaneResumed(pane, forSession: session.id)
+        }
+    }
+
     /// closeEndedRemoteRow closes the replicas of a row whose origin removed the session for good; the row goes with its
     /// last one, which keeps its terminal until ssh exits.
     @MainActor
