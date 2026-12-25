@@ -152,6 +152,9 @@ session drag are out of scope.
   distinction governs `focusActiveSession`, `focusSplitPane`, the scratch's `suppressAutoFocus`,
   `coverHidesActiveSession` and the Command-W rungs. `holdsKey` follows the panel's own
   didBecomeKey/didResignKey, so a resign clears it whether or not the panel also hides.
+- An action that opens a palette or a name field in the window joins `Action.awaitsTyping`, which is off while the
+  panel holds the keyboard: the panel would keep the typing the field waits for. `SessionSwitcher.canSwitch` carries
+  the same term. Raising the window instead would bury the app the panel was summoned over.
 - The panel is not a window surface, so no window's `TerminalZoomController` can hold `.quick`;
   `QuickTerminalController.isZoomed` owns it and `surface.zoom --target quick` grows the panel to fill its
   screen. `resolveTarget` never returns `.quick` and `isTargetValid` always rejects it, so a stale value

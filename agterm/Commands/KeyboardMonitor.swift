@@ -8,6 +8,7 @@ final class KeyboardMonitor {
     private let panes: PaneShortcuts
     private let undoClose: UndoCloseShortcut
     private var monitor: Any?
+    private var resignKeyObserver: NSObjectProtocol?
 
     init(actions: AppActions, runner: CustomCommandRunner) {
         switcher = SessionSwitcher(actions: actions)
@@ -19,6 +20,12 @@ final class KeyboardMonitor {
     func start() {
         guard monitor == nil else { return }
         runner.start()
+        // a Control release elsewhere never gets here, and the candidates belong to the window just left
+        resignKeyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.switcher.cancel() }
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             self?.handle(event, in: NSApp.keyWindow) == true ? nil : event
         }
@@ -27,6 +34,8 @@ final class KeyboardMonitor {
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        if let resignKeyObserver { NotificationCenter.default.removeObserver(resignKeyObserver) }
+        resignKeyObserver = nil
         runner.stop()
     }
 

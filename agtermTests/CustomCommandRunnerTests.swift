@@ -148,6 +148,23 @@ final class CustomCommandRunnerTests: XCTestCase {
         }
     }
 
+    // regression: Control released in another app left the switcher open, and the next modifier press picked a session.
+    func testLosingTheKeyWindowEndsTheSessionSwitcherWithoutPicking() throws {
+        let fix = try fixture()
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let selected = fix.store.selectedSessionID
+        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        monitor.start()
+        defer { monitor.stop() }
+        XCTAssertTrue(monitor.handle(keyDown("\t", keyCode: 48, mods: .control), in: window))
+        XCTAssertTrue(monitor.switcher.isActive)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        XCTAssertFalse(monitor.switcher.isActive)
+        XCTAssertFalse(monitor.handle(keyDown("", keyCode: 56, mods: .shift, type: .flagsChanged), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, selected)
+    }
+
     func testReservedShortcutsCancelPendingAndRepeatingLeaders() throws {
         let fix = try fixture(keymap: "map ctrl+a>s --repeat toggle_sidebar")
         let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)

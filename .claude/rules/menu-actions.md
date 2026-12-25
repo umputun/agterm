@@ -386,6 +386,8 @@ paths:
   selection on load (#110).
 - Use the shared `KeyboardMonitor` for Ctrl-Tab, reverse, Esc, and release-to-commit.
   The overlay has no focusable control, so terminal first responder remains.
+  Any window losing key cancels it: a Control release elsewhere never reaches the monitor, and the next modifier
+  event would commit a stale pick.
 
 ## Titlebar popovers
 

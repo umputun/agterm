@@ -27,7 +27,7 @@ final class SessionSwitcher {
 
     init(actions: AppActions) {
         self.library = actions.library
-        self.canSwitch = { actions.uiActionsEnabled }
+        self.canSwitch = { actions.uiActionsEnabled && !actions.quickTerminal.holdsKey }
         actions.sessionSwitcher = self
     }
 
