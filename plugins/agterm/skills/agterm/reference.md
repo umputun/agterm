@@ -1130,9 +1130,9 @@ error keeps those names for compatibility.
   ```
 - `session tint <COLOR|clear> [--on PARTS] [--target] [--window W]` - color the session's sidebar row so it
   stands out at a glance (red for production, green for dev). COLOR is
-  `red|orange|yellow|green|blue|purple|gray|teal|pink|brown|indigo|mint`, macOS system colors that follow light and
-  dark, or a `#rrggbb` hex (the `#` optional) for any other color, fixed in both modes and read back as lowercase
-  `#rrggbb`; the row menu shows a hex tint as a checked "Custom #rrggbb" entry. `session info` markup colors take
+  `red|orange|yellow|green|blue|purple|gray|teal|pink|brown|indigo|mint`, macOS system colors
+  (pink is agterm's own, to stay apart from red) that follow light and dark, or a `#rrggbb` hex (the `#` optional)
+  for any other color, fixed in both modes and read back as lowercase `#rrggbb`; the row menu shows a hex tint as a checked "Custom #rrggbb" entry. `session info` markup colors take
   the names only. `--on` is `icon`, `name` or `icon,name`; omitted, a recolor keeps
   the row's placement and an untinted row starts on the icon. `clear` removes the tint and refuses `--on`; the
   socket form (`mode` `set|clear`, `tint`, `tintOn` array) refuses a clear carrying either. Returns the session

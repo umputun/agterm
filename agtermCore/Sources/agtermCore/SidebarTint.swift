@@ -1,9 +1,12 @@
 import Foundation
 
 /// TintColor is the fixed palette a sidebar tint picks from. The raw values are the wire and snapshot
-/// spelling; the app maps each to the macOS system color of the same name so it follows light and dark.
+/// spelling; the app maps each but pink to the system color of the same name, and all follow light and dark.
 public enum TintColor: String, CaseIterable, Codable, Sendable {
     case red, orange, yellow, green, blue, purple, gray, teal, pink, brown, indigo, mint
+
+    /// pinkHex stands in for the system pink, which is too close to the system red to tell apart on a row.
+    public static let pinkHex = (light: "#f050b0", dark: "#ff7ac6")
 
     /// validNamesList is the accepted spelling for help and rejection text, derived so it cannot go stale.
     public static var validNamesList: String { allCases.map(\.rawValue).joined(separator: "|") }
