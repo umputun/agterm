@@ -39,6 +39,12 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   hit-tested view fired `onTapGesture`, not even on a plain `Color` (2026-11-23).
   Pin the gesture's action in a hosted test; check pointer delivery in `agtermUITests`,
   or in an isolated Debug instance when it needs a live fixture.
+- A hosted probe of hover (`NSTrackingArea`) needs a window that really gets it.
+  In a borderless `NSWindow` away from the pointer a sidebar cell's `trackingAreas` stayed empty and
+  `updateTrackingAreas` never ran; a floating non-activating `NSPanel` placed under the real pointer got both.
+  Check that `trackingAreas` is not empty before concluding anything, and move the panel, never the user's pointer.
+- A picture of the sidebar comes from the real `WorkspaceSidebar` in an `NSHostingView`.
+  A hand-built `SidebarOutlineView` keeps its column at the default 100 points and cuts names the app shows whole.
 - `NSWindow.sendEvent` skips the key-equivalent pass `NSApplication` runs first, and on macOS 26 it turns an
   unclaimed `⌘.` straight into `cancelOperation:` with no `keyDown`; macOS 27 still sends it to `keyDown`.
   A hosted test sending a ⌘ chord offers it to `window.performKeyEquivalent` first, as
