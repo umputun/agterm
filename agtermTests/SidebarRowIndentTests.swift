@@ -184,6 +184,7 @@ final class SidebarRowIndentTests: XCTestCase {
         let store = try XCTUnwrap(library.activeStore)
         outline = SidebarOutlineView()
         coordinator = WorkspaceSidebar.Coordinator(store: store, actions: actions)
+        coordinator.foldBack.mouseButtonsDown = { false }
         outline.dataSource = coordinator
         outline.delegate = coordinator
         configure(outline)

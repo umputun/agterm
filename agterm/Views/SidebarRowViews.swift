@@ -95,13 +95,16 @@ class SidebarCellView: NSTableCellView {
         didSet { imageView?.setAccessibilityValue(tint.map { "\($0.color.rawValue) tint" }) }
     }
     private var hoverTrackingArea: NSTrackingArea?
+    var mouseButtonsDown: () -> Bool = { false }
 
     func updateAddButton() {
-        guard addButton != nil, let window else { return }
+        guard let addButton, let window else { return }
         let pointer = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         // an unclipped view's visibleRect reaches past its bounds
         let hovered = window.isKeyWindow && bounds.intersection(visibleRect).contains(pointer)
-        setAddButtonVisible(hovered && !GhosttyApp.shared.hiddenInterfaceElements.contains(.workspaceAddSession))
+        // entering during a drag can miss mouseEntered and its paired mouseExited
+        let canShow = !addButton.isHidden || !mouseButtonsDown()
+        setAddButtonVisible(hovered && canShow && !GhosttyApp.shared.hiddenInterfaceElements.contains(.workspaceAddSession))
     }
 
     /// Reveals or collapses the inline "+": the Finder/Xcode hover convention, so an idle row shows no button
