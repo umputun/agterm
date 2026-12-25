@@ -129,7 +129,9 @@ struct AppStoreStatusTests {
         #expect(row.statusChangedAt == stamp)
         #expect(drafts.kinds.contains(.treeChanged))
         #expect(!drafts.kinds.contains(.status))
-        #expect(restored.presentationStatus(of: row)?.restored == true)
+        let mirrored = restored.presentationStatus(of: row)
+        #expect(mirrored?.restored == true)
+        #expect(mirrored?.changedAt == store.presentationStatus(of: session)?.attentionSince)
         #expect(try savedCompletion(restored, session.id) != nil)
 
         if killed {

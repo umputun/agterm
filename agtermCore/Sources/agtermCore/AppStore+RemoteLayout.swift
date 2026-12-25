@@ -43,6 +43,12 @@ extension AppStore {
         arrangeMappedPair(session, as: layout)
     }
 
+    /// applyMissedHide retries a hide skipped before both panes were realized.
+    public func applyMissedHide(forSession id: UUID) {
+        guard let session = session(withID: id), session.isSplit, let layout = session.remotePresentation?.layout, !layout.shown else { return }
+        arrangeMappedPair(session, as: layout)
+    }
+
     private func arrangeMappedPair(_ session: Session, as layout: PresentationLayout) {
         guard let binding = session.remotePresentation?.binding, session.hasSplit, let split = session.splitPaneIdentity,
               let primaryOrigin = binding.remotePane(forLocal: session.paneIdentity),

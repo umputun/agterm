@@ -99,12 +99,15 @@ public final class Session: Identifiable {
         guard isSplit else { return nil }
         let hide = PaneHide()
         paneChoice.hide = hide
-        return { [weak self, split = splitFocused, drops = paneChoice.drops] in
-            guard let self, splitFocused == split, paneChoice.drops == drops else { return }
+        // the pane, not its side: the host's layout can undo a swap made here
+        return { [weak self, pane = focusedPaneIdentity, drops = paneChoice.drops] in
+            guard let self, focusedPaneIdentity == pane, paneChoice.drops == drops else { return }
             if paneChoice.hide === hide { paneChoice.hide = nil }
-            choosePane(split: split)
+            choosePane(split: splitFocused)
         }
     }
+
+    private var focusedPaneIdentity: UUID? { splitFocused ? splitPaneIdentity : paneIdentity }
 
     /// Whether a plain visit leaves the maximized pane of a hidden split alone instead of revealing the status pane.
     public var keepsChosenPane: Bool { hasSplit && !isSplit && (paneChoice.made || paneChoice.hide != nil) }

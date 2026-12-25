@@ -412,6 +412,18 @@ struct AppStorePaneTests {
         #expect(!session.keepsChosenPane)
     }
 
+    // regression: the visit clears an auto-reset status, and its unknown pane was then revealed as the left one
+    @Test func aVisitRevealsNoPaneForAStatusOfAPaneUnknownHere() throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id, split: true)
+        store.selectSession(nil)
+        store.applyRemoteStatus(PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: .identity(UUID()),
+                                                   changedAt: 1, autoReset: true), forSession: row.id)
+
+        #expect(store.selectSession(row.id) == nil)
+        #expect(row.agentIndicator.status == .idle)
+    }
+
     @Test func aRedeliveredOriginStatusKeepsTheChosenPaneAndANewOneDoesNot() throws {
         let store = makeStore()
         let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
@@ -442,5 +454,16 @@ struct AppStorePaneTests {
         store.setAgentIndicator(AgentIndicator(status: .blocked), forSession: origin.id)
         store.applyRemoteStatus(store.presentationStatus(of: origin), forSession: row.id)
         #expect(row.keepsChosenPane)
+
+        var unmatched = try #require(store.presentationStatus(of: origin))
+        unmatched.pane = .identity(UUID())
+        unmatched.attentionSince = 1
+        store.applyRemoteStatus(unmatched, forSession: row.id)
+        row.choosePane(split: true)
+        var matched = unmatched
+        matched.pane = .identity(try #require(row.remotePresentation?.binding.remotePane(forLocal: row.paneIdentity)))
+        matched.attentionSince = 2
+        store.applyRemoteStatus(matched, forSession: row.id)
+        #expect(!row.keepsChosenPane)
     }
 }
