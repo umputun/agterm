@@ -47,10 +47,10 @@ struct PageBar {
             let source = Text(page.overlay.identity.replacing(/^https:\/\//, with: "")).lineLimit(1).truncationMode(.middle)
                 .accessibilityIdentifier("page-identity")
             VStack(spacing: 0) {
-                // the page writes its own title, so the source stays under it to say whose page it is
+                // the page writes its own title, so a source outside the local network stays under it to say whose page it is
                 if let title = page.overlay.current?.title, !title.isEmpty {
                     Text(title).font(.headline).lineLimit(1)
-                    source.font(.caption2).foregroundStyle(.secondary)
+                    if !page.overlay.isLocalSite { source.font(.caption2).foregroundStyle(.secondary) }
                 } else {
                     source.font(.headline)
                 }

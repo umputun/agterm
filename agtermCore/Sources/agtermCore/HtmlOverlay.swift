@@ -108,6 +108,28 @@ public enum HtmlSource: Equatable, Sendable {
     /// namesLoopback says whether `text` names the loopback of the host it is opened on. `isLoopback` stays narrower
     /// for `--chromeless`.
     public static func namesLoopback(_ text: String) -> Bool { isLoopback(text) || isLocalhostName(text) }
+
+    /// isLocalNetwork says whether `text` is a web URL on this machine or its local network: a loopback host, a
+    /// `.local` or dotless name, or a private or link-local address. A number WebKit would read as an address,
+    /// such as `134744072`, is not a dotless name.
+    static func isLocalNetwork(_ text: String) -> Bool {
+        if namesLoopback(text) { return true }
+        guard let url = webURL(text), let host = HtmlOrigin(url)?.host else { return false }
+        if host.contains(":") {
+            guard let group = host.split(separator: ":", omittingEmptySubsequences: false).first, group.count == 4,
+                  let bits = UInt16(group, radix: 16) else { return false }
+            return bits & 0xfe00 == 0xfc00 || bits & 0xffc0 == 0xfe80
+        }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        if labels.count == 1 { return host.first?.isLetter == true }
+        if labels.last == "local" { return true }
+        let octets = labels.compactMap { label in UInt8(label).flatMap { String($0) == label ? $0 : nil } }
+        guard labels.count == 4, octets.count == 4 else { return false }
+        switch (octets[0], octets[1]) {
+        case (10, _), (192, 168), (169, 254), (172, 16...31): return true
+        default: return false
+        }
+    }
 }
 
 /// ReplicaContent is the kind of page a replica's origin opened: an HTML file it loads as is, or a picture,
@@ -459,6 +481,10 @@ extension HtmlOverlay {
             return shown ?? HtmlOrigin(url)?.display ?? url.absoluteString
         }
     }
+
+    /// isLocalSite is whether the site shown is on this machine or its local network, where a header with the page's
+    /// title leaves `identity` out.
+    public var isLocalSite: Bool { HtmlSource.isLocalNetwork(identity) }
 }
 
 /// HtmlPageInfo is the page the web view shows and where its history can go; `page` differs from the

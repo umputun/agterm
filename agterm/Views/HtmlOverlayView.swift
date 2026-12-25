@@ -153,7 +153,8 @@ struct HtmlOverlayView: View {
         fitControls()
     }
 
-    // the page writes its own title, so the source is always shown beside it, and a long title gives up width first
+    // the page writes its own title, so a source outside the local network always shows beside it, and a long title
+    // gives up width first
     private var label: some View {
         HStack(spacing: 6) {
             if let title = overlay.current?.title, !title.isEmpty {
@@ -162,9 +163,11 @@ struct HtmlOverlayView: View {
                     .truncationMode(.tail)
                     .toolTip(title, isShown: toolTipsShown)
                     .accessibilityIdentifier("htmlOverlay.title")
-                Text("·")
-                    .foregroundStyle(foreground.opacity(0.4))
-                source.foregroundStyle(foreground.opacity(0.55))
+                if !overlay.isLocalSite {
+                    Text("·")
+                        .foregroundStyle(foreground.opacity(0.4))
+                    source.foregroundStyle(foreground.opacity(0.55))
+                }
             } else {
                 source
             }

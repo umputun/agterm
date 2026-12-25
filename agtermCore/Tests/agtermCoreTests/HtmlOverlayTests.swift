@@ -370,6 +370,19 @@ struct HtmlOverlayTests {
     }
 
     @Test(arguments: [
+        ("http://127.0.0.1:8437", true), ("http://[::1]:80", true), ("http://app.localhost", true),
+        ("http://192.168.1.5:3000", true), ("https://10.0.0.7", true), ("http://172.31.0.1", true), ("http://169.254.3.4", true),
+        ("http://[fd12:3456::1]", true), ("http://[fe80::1]", true), ("http://nas:5000", true), ("http://studio.local", true),
+        ("http://172.32.0.1", false), ("http://8.8.8.8", false), ("http://134744072", false), ("http://0x08080808", false),
+        ("http://010.0.0.1", false), ("http://10.1", false), ("http://192.168.1.5.example.com", false),
+        ("http://[2001:db8::1]", false), ("http://[fd::1]", false), ("http://local", true), ("http://example.com", false),
+        ("report.html", false),
+    ])
+    func onlyAHostOnTheLocalNetworkLosesItsAddress(_ text: String, _ local: Bool) {
+        #expect(HtmlSource.isLocalNetwork(text) == local)
+    }
+
+    @Test(arguments: [
         ("http://app.localhost:3000/", true),
         ("https://a.b.LOCALHOST/", true),
         ("http://localhost/", false),
