@@ -1297,6 +1297,7 @@ The keymap editor.
           <section id="keymap">
 <h2>Custom commands &amp; keys</h2>
 <p><code>~/.config/agterm/keymap.conf</code> rebinds built-in shortcuts and defines your own shell commands, bound to keys and listed in the custom-commands palette (⌃⇧O). The file is optional: a commented starter is written on first launch, and <strong>Settings ▸ Key Mapping</strong> can point to another folder. It uses kitty-style syntax with four verbs; blank lines and <code>#</code> comments are ignored.</p>
+<p>Use <code>keymap.conf</code> to change shortcuts in the terminal. macOS App Shortcuts can change the key shown in a menu while the original agterm binding still works in the terminal.</p>
 <pre><code># rebind a built-in to a chord (modifiers joined by +)
 map cmd+shift+l   toggle_split
 map ctrl+shift+k  command_palette
@@ -1323,9 +1324,12 @@ open *.md  glow-page.sh &quot;$AGT_PATH&quot;</code></pre>
 <li>For a built-in, the first single chord becomes the menu shortcut. Every other alternative must start with a modifier or a function key.</li>
 <li>A typo in one alternative rejects the whole line. An alternative that breaks a rule or is already taken is dropped alone, and the others keep working.</li>
 <li>A line that ends up binding nothing leaves the action with its default shortcut.</li>
-<li><code>undo_close</code> leaves its single chords to a focused page, so the page's own undo keeps working. A leader sequence still reopens the session there.</li>
+<li>Native text fields, including rename and palette search fields, keep their normal editing and menu shortcuts. Custom commands, leaders and secondary bindings pause while you edit.</li>
+<li>Focused pages get first chance at menu shortcuts, including session navigation. agterm always handles <code>close_session</code>, <code>toggle_overlay</code>, <code>reload_page</code> and <code>toggle_fullscreen</code> first.</li>
+<li>Pages keep their own undo for single-chord <code>undo_close</code> bindings such as ⌘Z. A leader sequence still runs <code>undo_close</code> on a page.</li>
 </ul>
 <p><strong>Leader sequences.</strong> <code>ctrl+a&gt;g</code> means ⌃A, then G. A built-in bound only to a sequence, like <code>map ctrl+a&gt;s toggle_split</code>, has no menu shortcut at all: its default ⌘D is released and free for another action.</p>
+<p>Hold a primary shortcut to repeat a navigation step or increase or decrease the font size. Direct function-key shortcuts and secondary shortcuts fire once per press.</p>
 <p>A sequence fires once. Add <code>--repeat</code> after the chord, on either verb, to keep the prefix live until half a second after you release the key, like tmux's <code>bind -r</code>:</p>
 <pre><code>map cmd+opt+up|ctrl+a&gt;ctrl+h --repeat previous_session
 map cmd+opt+down|ctrl+a&gt;ctrl+l --repeat next_session</code></pre>
@@ -1470,14 +1474,15 @@ open Makefile,*.go,*.tex code -g &quot;$AGT_PATH:${AGT_LINE:-1}&quot;</code></pr
 </ul>
 <p><strong>Files on another host.</strong> In a session attached from another Mac or served by agterm-server, the clicked file is on that host. agterm copies it to <code>agterm/open</code> in your cache folder, readable only by you, and runs the rule on the copy, so an edit made there never reaches the original; copies older than an hour are removed at launch and on the next copy. Only that one file is copied: files next to it are not, and a log is copied once, not followed. A file larger than its page's limit is not copied and follows the built-in page rules. When a panel is up over the session and the path can still be clicked, the rule runs on a copy and the panel stays; such a click never opens a page. A host whose agterm predates rules opens its page as it always did. A failed copy is reported like any refused remote click.</p>
 <h3 id="keymap-check">Check what is bound</h3>
-<p><code>agtermctl keymap list</code> prints every built-in with the chords it resolved to (the menu shortcut first, then the alternatives, joined with <code>|</code>), the custom commands, each diagnostic in full, and the shortcuts the menu bar actually carries. If a binding does not fire, compare the last two: an action whose chord no menu item holds is usually a menu problem, not a keymap one. Only menu shortcuts appear in that last list: alternatives never do, nor do <code>undo_close</code> (⌘Z) and <code>toggle_fullscreen</code> (⌃⌘F), which agterm handles itself. The menu carries <code>reload_page</code>'s ⌘R only while a page is in front and no palette is open.</p>
+<p>Run <code>agtermctl keymap list</code> to check diagnostics and the resolved bindings for built-ins and custom commands. If a binding looks right, focus a terminal pane and check whether the action is available. The keyboard monitor uses the loaded keymap directly, even when the menu shows a different shortcut.</p>
+<p>The last list shows the shortcuts AppKit can handle through the menu bar. It omits alternatives, custom commands, <code>undo_close</code> (⌘Z) and <code>toggle_fullscreen</code> (⌃⌘F). The menu carries the <code>reload_page</code> shortcut only when a page can reload and no palette is open.</p>
 <p><code>increase_font_size</code>'s default is listed as <code>cmd++</code>, which the file cannot parse: write that chord as <code>cmd+shift+=</code> in <code>keymap.conf</code>.</p>
 <h3 id="keymap-limits">Limits</h3>
 <ul>
 <li>A built-in's menu shortcut is a single chord. A leader sequence binds as an alternative and never shows next to the menu item.</li>
 <li>A built-in cannot be bound to a bare arrow key with no modifier: it would take the key from the terminal, the palettes, the dashboard and every text field. Any modifier makes it bindable.</li>
 <li><code>+</code> and <code>&gt;</code> cannot be a bare key, since they are separators; bind those keys as <code>shift+=</code> and <code>shift+.</code>.</li>
-<li>The Ctrl-Tab switcher and Ctrl-1/Ctrl-2 pane focus cannot be rebound yet.</li>
+<li>The switcher reserves Tab with Control held. Ctrl-1 and Ctrl-2 are reserved for pane focus. They use the physical number-row keys even if you remap the pane actions.</li>
 <li>Shortcut hints differ by verb. A built-in shows macOS glyphs (⌘⇧E), alternatives separated by spaces and a sequence's chords joined by <code>&gt;</code> (⌘T ⌃A&gt;T), in the palette and in tooltips. A command shows the spelling you typed (<code>cmd+shift+e</code>), alternatives joined by <code>|</code>.</li>
 </ul>
 </section>

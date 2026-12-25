@@ -39,6 +39,8 @@ extension GhosttySurfaceView {
 
     // MARK: - Keyboard
 
+    static weak var keyboardPresses: KeyboardMonitor.Presses?
+
     /// Reduce an `NSEvent` to the host-free `InterruptKeystroke` classifier — Escape or a bare Ctrl-C.
     private func classifyKeystroke(_ event: NSEvent) -> StatusKeystroke {
         InterruptKeystroke.classify(keyCode: event.keyCode,
@@ -62,8 +64,7 @@ extension GhosttySurfaceView {
             return
         }
         // a covered pane takes no input: its first press asks for the lead instead
-        guard !PaneLead.consumes(event, in: self), !HeldQuestionKey.consumes(event, in: self),
-              !DisabledMenuChord.consumes(event) else { return }
+        guard Self.keyboardPresses?.consumesTerminalEvent(event, in: self) != true else { return }
         // every keystroke is user activity: reset the auto-follow idle timer UNCONDITIONALLY, not gated on
         // the status-clear below, else typing in an idle session yanks the user to a blocked one mid-type.
         let keystroke = classifyKeystroke(event)
@@ -145,8 +146,7 @@ extension GhosttySurfaceView {
     override func doCommand(by _: Selector) {}
 
     override func keyUp(with event: NSEvent) {
-        guard let surface, !PaneLead.consumes(event, in: self), !HeldQuestionKey.consumes(event, in: self),
-              !DisabledMenuChord.consumes(event) else { return }
+        guard let surface, Self.keyboardPresses?.consumesTerminalEvent(event, in: self) != true else { return }
         var ke = buildKeyEvent(from: event, action: GHOSTTY_ACTION_RELEASE)
         ke.text = nil
         _ = ghostty_surface_key(surface, ke)

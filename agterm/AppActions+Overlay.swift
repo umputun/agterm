@@ -10,7 +10,9 @@ extension AppActions {
     }
 
     // a page can hold first responder under an open palette
-    var pageReloadChordAllowed: Bool { palette?.mode == nil }
+    func ownsPageReloadShortcut(in context: ActionContext) -> Bool {
+        palette?.mode == nil && Action.reloadPage.isEnabled(in: context)
+    }
 
     func reloadPage() {
         guard Action.reloadPage.isEnabled(in: actionContext), let store,

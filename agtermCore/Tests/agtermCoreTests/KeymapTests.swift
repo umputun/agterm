@@ -20,6 +20,18 @@ command "Second" ctrl+shift+g echo two
 """
 
 struct KeymapTests {
+    @Test(arguments: ["ctrl+1", "ctrl+2", "ctrl+1>x", "ctrl+a>ctrl+2"])
+    func paneShortcutsAreReservedInMapsAndCommands(_ binding: String) {
+        let (map, mapErrors) = parseKeymap("map \(binding) toggle_sidebar")
+        #expect(mapErrors.first?.message.contains("reserved shortcut") == true)
+        #expect(map.equivalent(for: .toggleSidebar) == Action.toggleSidebar.defaultChord)
+        #expect(map.sequences(for: .toggleSidebar).isEmpty)
+
+        let (commands, commandErrors) = parseKeymap("command \"Probe\" \(binding) echo ok")
+        #expect(commandErrors.first?.message.contains("reserved shortcut") == true)
+        #expect(commands.commands.first?.shortcut == "")
+    }
+
     @Test(arguments: ["x", "left", "space"])
     func ordinaryBareFirstChordsStillRejected(_ key: String) {
         let (commands, commandDiagnostics) = parseKeymap("command \"Run\" \(key)>x echo hello")

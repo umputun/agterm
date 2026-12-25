@@ -4,16 +4,13 @@ import XCTest
 @testable import agterm
 import agtermCore
 
-/// Coverage for the built-in bindings a `map` line puts beyond its menu key equivalent: they ride
-/// the shared monitor and dispatch through `AppActions.perform(_:)`. Also covers the navigation
-/// and font menu chords the runner takes directly in the terminal.
 @MainActor
-final class CustomCommandRunnerTests: XCTestCase {
+final class ActionRunnerTests: XCTestCase {
     private var stateDir: URL!
     private var library: WindowLibrary!
     private var window: NSWindow!
     private var windowID: WindowInfo.ID!
-    private var started: [CustomCommandRunner] = []
+    private var started: [KeyboardMonitor] = []
     private var failureServers: [ControlServer] = []
 
     /// A menu chord deliberately unlike `toggle_sidebar`'s shipped one, so the monitor cannot appear to work
@@ -70,29 +67,31 @@ final class CustomCommandRunnerTests: XCTestCase {
     }
 
     private struct Fixture {
-        let runner: CustomCommandRunner
+        let runner: ActionRunner
+        let monitor: KeyboardMonitor
         let settings: SettingsModel
         let actions: AppActions
         let store: AppStore
         let sidebarBefore: Bool
     }
 
-    /// A started runner over `keymap` written into an isolated config directory — the matcher is built from
+    /// A started monitor over `keymap` written into an isolated config directory — the matcher is built from
     /// the parsed keymap, so a seeded file is the only way to reach it — plus the store and the sidebar state
     /// the chord is expected to flip. The settings model comes back so a test can rewrite the file and drive
-    /// the reload path; the runner is stopped at teardown.
-    private func fixture(keymap: String = CustomCommandRunnerTests.sidebarKeymap) throws -> Fixture {
+    /// the reload path; the monitor is stopped at teardown.
+    private func fixture(keymap: String = ActionRunnerTests.sidebarKeymap) throws -> Fixture {
         try write(keymap: keymap)
         let settings = SettingsModel(library: library, settingsStore: SettingsStore(directory: stateDir))
         settings.setConfigDirectory(configDir.path)
         let actions = AppActions(library: library)
         actions.settingsModel = settings
-        let runner = CustomCommandRunner(library: library, settings: settings, actions: actions,
+        let runner = ActionRunner(library: library, actions: actions,
                                          usage: CustomCommandUsageStore(directory: stateDir), socketProvider: { "" })
-        runner.start()
-        started.append(runner)
+        let monitor = KeyboardMonitor(actions: actions, settings: settings, runner: runner)
+        monitor.start()
+        started.append(monitor)
         let store = try XCTUnwrap(library.activeStore)
-        return Fixture(runner: runner, settings: settings, actions: actions, store: store,
+        return Fixture(runner: runner, monitor: monitor, settings: settings, actions: actions, store: store,
                        sidebarBefore: store.sidebarVisible)
     }
 
@@ -103,9 +102,80 @@ final class CustomCommandRunnerTests: XCTestCase {
                          characters: key, charactersIgnoringModifiers: key, isARepeat: repeating, keyCode: keyCode)!
     }
 
+    func testDisabledMenuShortcutOwnsPressRepeatsAndRelease() throws {
+        let fix = try fixture(keymap: "map cmd+f5 session_forward")
+        XCTAssertFalse(Action.sessionForward.isEnabled(in: fix.actions.actionContext))
+        let press = keyDown("\u{f708}", keyCode: 96, mods: [.command, .function])
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(repeating: true), in: nil))
+        XCTAssertTrue(fix.monitor.handle(f5(type: .keyUp), in: nil))
+        XCTAssertFalse(fix.monitor.handle(f5(type: .keyUp), in: nil))
+    }
+
+    func testDisabledForwardRepeatAfterLeavingEditorDoesNotClaimRelease() throws {
+        let fix = try fixture()
+        XCTAssertFalse(Action.sessionForward.isEnabled(in: fix.actions.actionContext))
+        let editor = NSTextView()
+        window.contentView = editor
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        let held = keyDown("]", keyCode: 30, mods: .command, repeating: true)
+        XCTAssertFalse(fix.monitor.handle(keyDown("]", keyCode: 30, mods: .command), in: window))
+        XCTAssertFalse(fix.monitor.handle(held, in: window))
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        XCTAssertTrue(fix.monitor.handle(held, in: window))
+        XCTAssertFalse(fix.monitor.handle(keyDown("]", keyCode: 30, mods: [], type: .keyUp), in: window))
+    }
+
+    func testLateCommandOnlySuppressesDisabledPrimaryRepeats() throws {
+        let fix = try fixture(keymap: "map cmd+f5 session_forward")
+        let monitor = fix.monitor
+        XCTAssertFalse(monitor.handle(f5(), in: window))
+        XCTAssertTrue(monitor.handle(keyDown("\u{f708}", keyCode: 96, mods: [.command, .function], repeating: true), in: window))
+        XCTAssertFalse(monitor.handle(f5(repeating: true), in: window))
+        XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
+        for (key, code) in [("]", UInt16(30)), ("r", 15), ("z", 6), ("t", 17)] {
+            XCTAssertFalse(monitor.handle(keyDown(key, keyCode: code, mods: .command, repeating: true), in: window))
+        }
+    }
+
+    func testUnownedShortcutsReachTerminal() throws {
+        let fix = try fixture(keymap: "map ctrl+f5 session_forward")
+        XCTAssertFalse(fix.monitor.handle(keyDown("\u{f708}", keyCode: 96, mods: [.control, .function]), in: window))
+        XCTAssertFalse(fix.monitor.handle(keyDown("r", keyCode: 15, mods: .command), in: window))
+        XCTAssertFalse(fix.monitor.handle(keyDown("z", keyCode: 6, mods: .command), in: window))
+    }
+
+    func testReloadPageYieldsOnlyItsPrimaryChordWithoutAPage() throws {
+        let fix = try fixture(keymap: "map cmd+r|opt+r|ctrl+a>r reload_page")
+        let primary = keyDown("r", keyCode: 15, mods: .command)
+        let alternative = keyDown("r", keyCode: 15, mods: .option)
+        try XCTSkipUnless(primary.menuChord?.key == "r" && alternative.menuChord?.key == "r" && leader.menuChord?.key == "a")
+        XCTAssertFalse(fix.monitor.handle(primary, in: window))
+        XCTAssertTrue(fix.monitor.handle(alternative, in: window))
+        XCTAssertTrue(fix.monitor.handle(keyDown("r", keyCode: 15, mods: [], repeating: true), in: window))
+        XCTAssertTrue(fix.monitor.handle(keyDown("r", keyCode: 15, mods: [], type: .keyUp), in: window))
+        XCTAssertTrue(fix.monitor.handle(leader, in: window))
+        XCTAssertTrue(fix.monitor.handle(keyDown("r", keyCode: 15, mods: []), in: window))
+    }
+
+    func testTerminalClaimFollowsTheKeyAcrossWindows() throws {
+        let fix = try fixture()
+        let pane = UUID()
+        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": pane.uuidString])
+        let previous = HeldQuestionKey.handBack
+        defer { HeldQuestionKey.handBack = previous }
+        HeldQuestionKey.handBack = { _, id in id == pane }
+        let press = keyDown("a", keyCode: 0, mods: [])
+        XCTAssertFalse(fix.monitor.handle(press, in: window))
+        XCTAssertTrue(fix.monitor.presses.consumesTerminalEvent(press, in: view))
+        XCTAssertTrue(fix.monitor.handle(keyDown("a", keyCode: 0, mods: [], repeating: true), in: nil))
+        XCTAssertTrue(fix.monitor.handle(keyDown("a", keyCode: 0, mods: [], type: .keyUp), in: nil))
+        XCTAssertFalse(fix.monitor.handle(press, in: window))
+    }
+
     func testControlReleaseCommitsTheSwitcherUnlessEscapeCancelledIt() throws {
         let fix = try fixture()
-        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let monitor = fix.monitor
         let previous = try XCTUnwrap(fix.store.selectedSessionID)
         let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
         let current = try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp"))
@@ -123,23 +193,48 @@ final class CustomCommandRunnerTests: XCTestCase {
         XCTAssertEqual(fix.store.selectedSessionID, previous)
     }
 
-    func testReservedPaneShortcutsFocusTheSplitAndLeaveOtherNumbersAlone() throws {
-        let fix = try fixture()
-        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+    func testPhysicalPaneShortcutsSurviveRebindingAndNonDigitLayouts() throws {
+        let fix = try fixture(keymap: "map f5 focus_left_pane\nmap f6 focus_right_pane")
+        let monitor = fix.monitor
         let session = try XCTUnwrap(fix.store.activeSession)
         session.hasSplit = true
         session.isSplit = true
-        XCTAssertTrue(monitor.handle(keyDown("2", keyCode: 19, mods: .control), in: window))
+        XCTAssertTrue(monitor.handle(keyDown("é", keyCode: 19, mods: .control), in: window))
         XCTAssertTrue(session.splitFocused)
-        XCTAssertTrue(monitor.handle(keyDown("1", keyCode: 18, mods: .control), in: window))
+        XCTAssertTrue(monitor.handle(keyDown("&", keyCode: 18, mods: .control), in: window))
         XCTAssertFalse(session.splitFocused)
+        XCTAssertFalse(monitor.handle(keyDown("2", keyCode: 19, mods: [.control, .shift]), in: window))
+        XCTAssertFalse(monitor.handle(keyDown("2", keyCode: 84, mods: [.control, .numericPad]), in: window))
         XCTAssertFalse(monitor.handle(keyDown("3", keyCode: 20, mods: .control), in: window))
+        XCTAssertTrue(monitor.handle(keyDown("\u{f709}", keyCode: 97, mods: []), in: window))
+        XCTAssertTrue(session.splitFocused)
+    }
+
+    func testReservedPaneShortcutsWorkInFieldEditorsAndOnLateControl() throws {
+        let fix = try fixture()
+        let session = try XCTUnwrap(fix.store.activeSession)
+        session.hasSplit = true
+        session.isSplit = true
+        let editor = NSTextView()
+        editor.isFieldEditor = true
+        window.contentView = editor
+        for (key, code) in [("2", UInt16(19)), ("1", 18)] {
+            XCTAssertTrue(window.makeFirstResponder(editor))
+            XCTAssertTrue(fix.monitor.handle(keyDown(key, keyCode: code, mods: .control), in: window))
+            XCTAssertEqual(session.splitFocused, code == 19)
+            XCTAssertTrue(fix.monitor.handle(keyDown(key, keyCode: code, mods: [], type: .keyUp), in: window))
+        }
+        window.makeFirstResponder(nil)
+        XCTAssertFalse(fix.monitor.handle(keyDown("2", keyCode: 19, mods: []), in: window))
+        XCTAssertTrue(fix.monitor.handle(keyDown("2", keyCode: 19, mods: .control, repeating: true), in: window))
+        XCTAssertTrue(session.splitFocused)
+        XCTAssertFalse(fix.monitor.handle(keyDown("2", keyCode: 19, mods: [], type: .keyUp), in: window))
     }
 
     // regression: the pane Ctrl-2 focused got the key's release, and its repeats once Control was up.
-    func testReservedShortcutsKeepTheirKeyUntilRelease() throws {
+    func testSwitcherAndPaneShortcutsKeepTheirKeyUntilRelease() throws {
         let fix = try fixture()
-        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let monitor = fix.monitor
         for (key, code) in [("2", UInt16(19)), ("\t", 48)] {
             XCTAssertTrue(monitor.handle(keyDown(key, keyCode: code, mods: .control), in: window), key)
             XCTAssertTrue(monitor.handle(keyDown(key, keyCode: code, mods: [], repeating: true), in: window), key)
@@ -157,9 +252,7 @@ final class CustomCommandRunnerTests: XCTestCase {
         let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
         for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
         let selected = fix.store.selectedSessionID
-        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
-        monitor.start()
-        defer { monitor.stop() }
+        let monitor = fix.monitor
         XCTAssertTrue(monitor.handle(keyDown("\t", keyCode: 48, mods: .control), in: window))
         XCTAssertTrue(monitor.switcher.isActive)
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
@@ -173,7 +266,7 @@ final class CustomCommandRunnerTests: XCTestCase {
         let fix = try fixture()
         let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
         for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
-        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let monitor = fix.monitor
         let settings = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
         settings.isReleasedWhenClosed = false
         let controlTab = keyDown("\t", keyCode: 48, mods: .control)
@@ -191,22 +284,22 @@ final class CustomCommandRunnerTests: XCTestCase {
         monitor.switcher.cancel()
     }
 
-    func testKeyboardPaletteLaunchersOpenAndCloseTheRequestedPalette() {
-        let actions = AppActions(library: library)
+    func testKeyboardPaletteLaunchersOpenAndCloseTheRequestedPalette() throws {
+        let fix = try fixture()
         let palette = PaletteController()
-        actions.palette = palette
+        fix.actions.palette = palette
         for (action, mode) in [(Action.commandPalette, PaletteMode.actions), (.sessionPalette, .sessions),
                                (.customCommandPalette, .customCommands)] {
-            actions.perform(action, in: window)
+            fix.runner.run(action, in: window)
             XCTAssertEqual(palette.mode, mode)
-            actions.perform(action, in: window)
+            fix.runner.run(action, in: window)
             XCTAssertNil(palette.mode)
         }
     }
 
-    func testReservedShortcutsCancelPendingAndRepeatingLeaders() throws {
+    func testSwitcherAndPaneShortcutsCancelPendingAndRepeatingLeaders() throws {
         let fix = try fixture(keymap: "map ctrl+a>s --repeat toggle_sidebar")
-        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let monitor = fix.monitor
         XCTAssertTrue(monitor.handle(leader, in: window))
         XCTAssertTrue(monitor.handle(keyDown("2", keyCode: 19, mods: .control), in: window))
         XCTAssertFalse(monitor.handle(sidebarTail, in: window))
@@ -222,7 +315,7 @@ final class CustomCommandRunnerTests: XCTestCase {
 
     func testHeldUndoCloseFunctionKeyRestoresOnlyOneSessionPerPress() throws {
         let fix = try fixture(keymap: "map f5 undo_close")
-        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let monitor = fix.monitor
         let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
         let first = try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp"))
         let second = try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp"))
@@ -245,7 +338,7 @@ final class CustomCommandRunnerTests: XCTestCase {
         try XCTSkipUnless(leader.menuChord?.key == "a" && undo.menuChord?.key == "z",
                           "these key positions do not produce Ctrl-A and ⌘Z on this layout")
         let fix = try fixture(keymap: "map f5|cmd+z|ctrl+a>cmd+z undo_close\nmap f6>s toggle_sidebar")
-        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let monitor = fix.monitor
         let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
         let session = try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp"))
         XCTAssertTrue(fix.store.softCloseSession(session.id))
@@ -265,7 +358,7 @@ final class CustomCommandRunnerTests: XCTestCase {
         try XCTSkipUnless(leader.menuChord?.key == "a" && undo.menuChord?.key == "z",
                           "these key positions do not produce Ctrl-A and ⌘Z on this layout")
         let fix = try fixture(keymap: "map ctrl+a>cmd+z toggle_sidebar")
-        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let monitor = fix.monitor
         let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
         let session = try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp"))
         XCTAssertTrue(fix.store.softCloseSession(session.id))
@@ -306,14 +399,29 @@ final class CustomCommandRunnerTests: XCTestCase {
     private var leader: NSEvent { keyDown("a", keyCode: 0, mods: [.control]) }
     private var sidebarTail: NSEvent { keyDown("s", keyCode: 1, mods: []) }
 
+    func testOnlyLatestHeldTailCanRepeat() throws {
+        let fix = try fixture(keymap: "map ctrl+a>s|ctrl+a>b --repeat toggle_sidebar")
+        let second = keyDown("b", keyCode: 11, mods: [])
+        XCTAssertTrue(fix.monitor.handle(leader, in: window))
+        XCTAssertTrue(fix.monitor.handle(sidebarTail, in: window))
+        XCTAssertTrue(fix.monitor.handle(second, in: window))
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(keyDown("s", keyCode: 1, mods: [], repeating: true), in: window))
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(keyDown("s", keyCode: 1, mods: [], type: .keyUp), in: window))
+        XCTAssertTrue(fix.monitor.handle(keyDown("b", keyCode: 11, mods: [], repeating: true), in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+    }
+
     // a tail released while a menu tracks never reaches the monitor, which left the window open with no timer.
     func testMenuTrackingClosesTheWindowOfAHeldTail() throws {
-        let fix = try fixture(keymap: "map ctrl+a>s --repeat toggle_sidebar\n")
+        let fix = try fixture(keymap: "map ctrl+a>s|ctrl+a>b --repeat toggle_sidebar")
 
-        XCTAssertTrue(fix.runner.handleKeyEvent(leader, in: window))
-        XCTAssertTrue(fix.runner.handleKeyEvent(sidebarTail, in: window))
+        XCTAssertTrue(fix.monitor.handle(leader, in: window))
+        XCTAssertTrue(fix.monitor.handle(sidebarTail, in: window))
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: NSMenu())
-        XCTAssertFalse(fix.runner.handleKeyEvent(sidebarTail, in: window))
+        // A fresh S would reset its own held press even if the notification were ignored.
+        XCTAssertFalse(fix.monitor.handle(keyDown("b", keyCode: 11, mods: []), in: window))
         XCTAssertEqual(fix.store.sidebarVisible, !fix.sidebarBefore)
     }
 
@@ -349,10 +457,10 @@ final class CustomCommandRunnerTests: XCTestCase {
             let session = try openPage(fix, focus: focus)
             let sidebar = fix.store.sidebarVisible
 
-            XCTAssertTrue(fix.runner.handleKeyEvent(leader, in: window), "\(focus)")
-            XCTAssertTrue(fix.runner.handleKeyEvent(sidebarTail, in: window), "\(focus)")
+            XCTAssertTrue(fix.monitor.handle(leader, in: window), "\(focus)")
+            XCTAssertTrue(fix.monitor.handle(sidebarTail, in: window), "\(focus)")
             XCTAssertEqual(fix.store.sidebarVisible, !sidebar, "\(focus)")
-            XCTAssertTrue(fix.runner.handleKeyDown(commandW, in: window), "\(focus)")
+            XCTAssertTrue(fix.monitor.handle(commandW, in: window), "\(focus)")
             XCTAssertNil(session.htmlOverlay, "⌘W should close the page, \(focus)")
             XCTAssertTrue(fix.store.workspaces.flatMap(\.sessions).contains { $0 === session }, "the session stays")
             window.contentView?.subviews.forEach { $0.removeFromSuperview() }
@@ -360,14 +468,169 @@ final class CustomCommandRunnerTests: XCTestCase {
     }
 
     func testFocusedPageGetsFirstChanceAtMenuShortcuts() throws {
-        let fix = try fixture()
+        let fix = try fixture(keymap: "map cmd+k session_forward")
+        let selected = fix.store.selectedSessionID
         _ = try openPage(fix, focus: .web)
-        XCTAssertFalse(fix.runner.handleKeyEvent(keyDown("p", keyCode: 35, mods: .control), in: window))
-        XCTAssertFalse(fix.runner.handleKeyEvent(nextSession(), in: window))
+        XCTAssertFalse(fix.monitor.handle(keyDown("p", keyCode: 35, mods: .control), in: window))
+        XCTAssertFalse(fix.monitor.handle(nextSession(), in: window))
+        XCTAssertFalse(fix.monitor.handle(keyDown("d", keyCode: 2, mods: .command), in: window))
+        XCTAssertFalse(fix.monitor.handle(keyDown("k", keyCode: 40, mods: .command), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, selected)
+        XCTAssertFalse(fix.monitor.handle(keyDown("k", keyCode: 40, mods: [], type: .keyUp), in: window))
+    }
+
+    func testFocusedPageKeepsDisabledOverridesOutOfTheResponderChain() throws {
+        let fix = try fixture(keymap: "map ctrl+k toggle_overlay\nmap f5 reload_page")
+        let page = HtmlOverlayWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        window.contentView = page
+        XCTAssertTrue(window.makeFirstResponder(page))
+        XCTAssertFalse(Action.toggleOverlay.isEnabled(in: fix.actions.actionContext))
+        XCTAssertTrue(fix.monitor.handle(keyDown("k", keyCode: 40, mods: .control), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(type: .keyUp), in: window))
+    }
+
+    func testAuxiliaryWindowYieldsFreshKeysAndFinishesEarlierClaims() throws {
+        let fix = try fixture(keymap: "map f5 toggle_sidebar")
+        let other = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: false)
+        other.isReleasedWhenClosed = false
+        XCTAssertFalse(fix.monitor.handle(f5(), in: other))
+        XCTAssertFalse(fix.monitor.handle(keyDown("\t", keyCode: 48, mods: .control), in: other))
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        let panel = QuickTerminalPanel(onBecomeKey: {}, onResignKey: {})
+        XCTAssertTrue(fix.monitor.handle(f5(), in: panel))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(f5(repeating: true), in: other))
+        XCTAssertTrue(fix.monitor.handle(f5(type: .keyUp), in: other))
+        XCTAssertFalse(fix.monitor.handle(f5(type: .keyUp), in: other))
+    }
+
+    @MainActor
+    private final class MenuTarget: NSObject {
+        var currentEvent: NSEvent?
+        let context: MenuContext
+        let action: Action
+        var pasteCount = 0
+
+        init(_ fix: Fixture, action: Action) {
+            context = MenuContext(context: fix.actions.actionContext, settings: fix.settings, monitor: fix.monitor)
+            self.action = action
+        }
+
+        @objc func performAction(_ sender: Any?) { context.dispatch(action, event: currentEvent) }
+        @objc func paste(_ sender: Any?) { pasteCount += 1 }
+    }
+
+    func testMenuFunctionKeyRunsOnceButNativePasteRepeats() throws {
+        let fix = try fixture(keymap: "map f5 new_session")
+        let editor = NSTextView()
+        window.contentView = editor
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        let target = MenuTarget(fix, action: .newSession)
+        let menu = NSMenu()
+        menu.addItem(withTitle: "New Session", action: #selector(MenuTarget.performAction(_:)), keyEquivalent: "\u{f708}").target = target
+        menu.addItem(withTitle: "Paste", action: #selector(MenuTarget.paste(_:)), keyEquivalent: "v").target = target
+        let monitor = fix.monitor
+        let press = f5()
+        target.currentEvent = press
+        let count = fix.store.navigableSessions.count
+        XCTAssertFalse(monitor.handle(press, in: window))
+        menu.performActionForItem(at: 0)
+        window.makeFirstResponder(nil)
+        let held = f5(repeating: true)
+        target.currentEvent = held
+        for _ in 0..<3 where !monitor.handle(held, in: window) {
+            menu.performActionForItem(at: 0)
+        }
+        XCTAssertEqual(fix.store.navigableSessions.count, count + 1)
+        XCTAssertTrue(monitor.handle(f5(type: .keyUp), in: window))
+        XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
+
+        for repeating in [false, true] {
+            let current = keyDown("v", keyCode: 9, mods: .command, repeating: repeating)
+            target.currentEvent = current
+            if !monitor.handle(current, in: window) { menu.performActionForItem(at: 1) }
+        }
+        XCTAssertEqual(target.pasteCount, 2)
+        XCTAssertFalse(monitor.handle(keyDown("v", keyCode: 9, mods: [], type: .keyUp), in: window))
+    }
+
+    func testMenuForwardOwnsRepeatsAndReleaseAfterHistoryRunsOut() throws {
+        let fix = try fixture()
+        let store = fix.store
+        let first = try XCTUnwrap(store.selectedSessionID)
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        let second = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        fix.actions.selectSessionBack()
+        XCTAssertEqual(store.selectedSessionID, first)
+        let editor = NSTextView()
+        editor.isFieldEditor = true
+        window.contentView = editor
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        let target = MenuTarget(fix, action: .sessionForward)
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Forward", action: #selector(MenuTarget.performAction(_:)), keyEquivalent: "]").target = target
+        let press = keyDown("]", keyCode: 30, mods: .command)
+        target.currentEvent = press
+        XCTAssertFalse(fix.monitor.handle(press, in: window))
+        menu.performActionForItem(at: 0)
+        XCTAssertEqual(store.selectedSessionID, second.id)
+        XCTAssertFalse(store.canNavigateHistory(.forward))
+        window.makeFirstResponder(nil)
+        XCTAssertTrue(fix.monitor.handle(keyDown("]", keyCode: 30, mods: .command, repeating: true), in: window))
+        XCTAssertEqual(store.selectedSessionID, second.id)
+        XCTAssertTrue(fix.monitor.handle(keyDown("]", keyCode: 30, mods: [], type: .keyUp), in: window))
+        XCTAssertFalse(fix.monitor.handle(keyDown("]", keyCode: 30, mods: [], type: .keyUp), in: window))
+    }
+
+    func testMenuStepContinuesInTerminalAndIgnoresUnrelatedMenuEvents() throws {
+        let fix = try fixture()
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = fix.store.navigableSessions.map(\.id)
+        fix.store.selectSession(ids[0])
+        let target = MenuTarget(fix, action: .nextSession)
+        target.context.dispatch(.nextSession, event: nextSession())
+        XCTAssertEqual(fix.store.selectedSessionID, ids[1])
+        fix.monitor.recordMenuAction(.newSession, event: nil)
+        fix.monitor.recordMenuAction(.newSession, event: nextSession(repeating: true))
+        XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[2])
+    }
+
+    func testSecondaryNavigationStepsOncePerPress() throws {
+        let fix = try fixture(keymap: "map cmd+opt+down|ctrl+j next_session")
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = fix.store.navigableSessions.map(\.id)
+        fix.store.selectSession(ids[0])
+        let press = keyDown("j", keyCode: 38, mods: .control)
+        try XCTSkipUnless(press.menuChord?.key == "j")
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[1])
+        XCTAssertTrue(fix.monitor.handle(keyDown("j", keyCode: 38, mods: .control, repeating: true), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[1])
+        XCTAssertTrue(fix.monitor.handle(keyDown("j", keyCode: 38, mods: [], type: .keyUp), in: window))
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[2])
     }
 
     private func f5(type: NSEvent.EventType = .keyDown, repeating: Bool = false) -> NSEvent {
         keyDown("\u{f708}", keyCode: 96, mods: [], type: type, repeating: repeating)
+    }
+
+    func testPageYieldsPrimaryFunctionKeyButMonitorClaimsAlternative() throws {
+        let fix = try fixture(keymap: "map f6|f5 toggle_sidebar")
+        _ = try openPage(fix, focus: .web)
+        XCTAssertFalse(fix.monitor.handle(keyDown("\u{f709}", keyCode: 97, mods: []), in: window))
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        window.makeFirstResponder(nil)
+        XCTAssertTrue(fix.monitor.handle(f5(repeating: true), in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(f5(type: .keyUp), in: nil))
+        XCTAssertFalse(fix.monitor.handle(f5(repeating: true), in: window))
     }
 
     func testHeldFunctionKeyStepsOnceUntilReleased() throws {
@@ -376,12 +639,12 @@ final class CustomCommandRunnerTests: XCTestCase {
         for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
         let ids = fix.store.navigableSessions.map(\.id)
         fix.store.selectSession(ids[0])
-        XCTAssertTrue(fix.runner.handleKeyEvent(f5(), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
         XCTAssertEqual(fix.store.selectedSessionID, ids[1])
-        XCTAssertTrue(fix.runner.handleKeyEvent(f5(repeating: true), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(repeating: true), in: window))
         XCTAssertEqual(fix.store.selectedSessionID, ids[1])
-        XCTAssertTrue(fix.runner.handleKeyEvent(f5(type: .keyUp), in: window))
-        XCTAssertTrue(fix.runner.handleKeyEvent(f5(), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(type: .keyUp), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
         XCTAssertEqual(fix.store.selectedSessionID, ids[2])
     }
 
@@ -391,15 +654,67 @@ final class CustomCommandRunnerTests: XCTestCase {
         let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
         _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp")
         XCTAssertTrue(fix.store.canNavigateHistory(.back))
-        XCTAssertTrue(fix.runner.handleKeyEvent(f5(), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
         XCTAssertEqual(fix.store.selectedSessionID, first)
         XCTAssertFalse(fix.store.canNavigateHistory(.back))
-        XCTAssertTrue(fix.runner.handleKeyEvent(f5(repeating: true), in: window))
-        XCTAssertTrue(fix.runner.handleKeyEvent(f5(type: .keyUp), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(repeating: true), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(type: .keyUp), in: window))
     }
 
     private func nextSession(repeating: Bool = false) -> NSEvent {
         keyDown("\u{f701}", keyCode: 125, mods: [.command, .option], repeating: repeating)
+    }
+
+    func testHeldNavigationYieldsToPagesAndEditorsAndKeepsRelease() throws {
+        let fix = try fixture()
+        let store = fix.store
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        for _ in 0..<5 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = store.navigableSessions.map(\.id)
+        store.selectSession(ids[0])
+        XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
+        XCTAssertEqual(store.selectedSessionID, ids[1])
+        for focus in [PageFocus.web, .native] {
+            let session = try openPage(fix, focus: focus)
+            XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: window))
+            XCTAssertEqual(store.selectedSessionID, ids[1])
+            XCTAssertTrue(store.closeHtmlOverlay(try XCTUnwrap(session.htmlOverlay?.id)))
+            window.contentView?.subviews.forEach { $0.removeFromSuperview() }
+        }
+        let editor = NSTextView()
+        window.contentView = editor
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: window))
+        XCTAssertEqual(store.selectedSessionID, ids[1])
+        window.makeFirstResponder(nil)
+        XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
+        XCTAssertEqual(store.selectedSessionID, ids[2])
+        XCTAssertTrue(fix.monitor.handle(keyDown("", keyCode: 125, mods: [], type: .keyUp), in: window))
+    }
+
+    func testEditorCancelsLeadersAndStopsHeldTailThroughRelease() throws {
+        let fix = try fixture(keymap: "map f5|f6|ctrl+a>s --repeat toggle_sidebar")
+        let editor = NSTextView()
+        window.contentView = editor
+        let monitor = fix.monitor
+        XCTAssertTrue(monitor.handle(leader, in: window))
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        XCTAssertFalse(monitor.handle(keyDown("\u{1b}", keyCode: 53, mods: []), in: window))
+        XCTAssertFalse(monitor.handle(leader, in: window))
+        XCTAssertFalse(monitor.handle(f5(), in: window))
+        XCTAssertFalse(monitor.handle(keyDown("\u{f709}", keyCode: 97, mods: []), in: window))
+        window.makeFirstResponder(nil)
+        XCTAssertFalse(monitor.handle(sidebarTail, in: window))
+        XCTAssertTrue(monitor.handle(leader, in: window))
+        XCTAssertTrue(monitor.handle(sidebarTail, in: window))
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        let repeatTail = keyDown("s", keyCode: 1, mods: [], repeating: true)
+        XCTAssertTrue(monitor.handle(repeatTail, in: window))
+        window.makeFirstResponder(nil)
+        XCTAssertTrue(monitor.handle(repeatTail, in: window))
+        XCTAssertTrue(monitor.handle(keyDown("s", keyCode: 1, mods: [], type: .keyUp), in: window))
+        XCTAssertFalse(monitor.handle(sidebarTail, in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
     }
 
     func testHeldNextSessionContinuesWhenAnAskTakesFocus() throws {
@@ -409,41 +724,49 @@ final class CustomCommandRunnerTests: XCTestCase {
         for _ in 0..<4 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
         let ids = store.navigableSessions.map(\.id)
         store.selectSession(ids[0])
-        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(), in: window))
+        XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
         XCTAssertEqual(store.selectedSessionID, ids[1])
 
         let ask = AskKeyCatcher.KeyCatcherView(frame: .zero)
         window.contentView?.addSubview(ask)
         XCTAssertTrue(window.makeFirstResponder(ask))
-        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(repeating: true), in: window))
+        XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
         XCTAssertEqual(store.selectedSessionID, ids[2])
         window.makeFirstResponder(nil)
-        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(repeating: true), in: window))
+        XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
         XCTAssertEqual(store.selectedSessionID, ids[3])
         let up = keyDown("\u{f701}", keyCode: 125, mods: [], type: .keyUp)
-        XCTAssertTrue(fix.runner.handleKeyEvent(up, in: window))
-        XCTAssertFalse(fix.runner.handleKeyEvent(nextSession(repeating: true), in: window))
+        XCTAssertTrue(fix.monitor.handle(up, in: window))
+        XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: window))
     }
 
     func testFontIncreaseAcceptsKeypadPlusAndShiftedPlusButLeavesExplicitBindingsAlone() throws {
         let fix = try fixture()
         let keypad = keyDown("+", keyCode: 69, mods: [.command, .numericPad])
         let shifted = keyDown("+", keyCode: 24, mods: [.command, .shift])
-        XCTAssertTrue(fix.runner.handleKeyEvent(keypad, in: window))
+        XCTAssertTrue(fix.monitor.handle(keypad, in: window))
         let keypadEquals = keyDown("=", keyCode: 81, mods: [.command, .shift, .numericPad])
-        XCTAssertFalse(fix.runner.handleKeyEvent(keypadEquals, in: window))
+        XCTAssertFalse(fix.monitor.handle(keypadEquals, in: window))
         try XCTSkipUnless(shifted.menuChord?.key == "=", "key 24 is not = on this keyboard layout")
-        XCTAssertTrue(fix.runner.handleKeyEvent(shifted, in: window))
-        XCTAssertFalse(fix.runner.handleKeyEvent(keyDown("=", keyCode: 24, mods: .command), in: window))
+        XCTAssertTrue(fix.monitor.handle(shifted, in: window))
+        XCTAssertFalse(fix.monitor.handle(keyDown("=", keyCode: 24, mods: .command), in: window))
 
         // The plain layout can produce "+" where the Command layout has a different base key.
-        let otherKey = keyDown("+", keyCode: 17, mods: [.command, .shift])
-        XCTAssertFalse(fix.runner.handleKeyEvent(otherKey, in: window))
+        let otherKey = keyDown("+", keyCode: 7, mods: [.command, .shift])
+        XCTAssertFalse(fix.monitor.handle(otherKey, in: window))
 
         try write(keymap: "map cmd+shift+= toggle_sidebar")
         fix.settings.reloadKeymap()
-        XCTAssertFalse(fix.runner.handleKeyEvent(shifted, in: window))
-        XCTAssertTrue(fix.runner.handleKeyEvent(keypad, in: window))
+        XCTAssertTrue(fix.monitor.handle(shifted, in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(keypad, in: window))
+
+        let editor = NSTextView()
+        window.contentView = editor
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        XCTAssertFalse(fix.monitor.handle(shifted, in: window))
+        let repeated = keyDown("+", keyCode: 24, mods: [.command, .shift], repeating: true)
+        XCTAssertFalse(fix.monitor.handle(repeated, in: window))
     }
 
     func testReloadDuringHoldDoesNotRedirectRepeatsToTheNewBinding() throws {
@@ -452,12 +775,12 @@ final class CustomCommandRunnerTests: XCTestCase {
         for _ in 0..<3 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
         let ids = fix.store.navigableSessions.map(\.id)
         fix.store.selectSession(ids[0])
-        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(), in: window))
+        XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
         try write(keymap: "map cmd+opt+up next_session\nmap cmd+opt+down previous_session")
         fix.settings.reloadKeymap()
-        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(repeating: true), in: window))
+        XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
         XCTAssertEqual(fix.store.selectedSessionID, ids[1])
-        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(), in: window))
+        XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
         XCTAssertEqual(fix.store.selectedSessionID, ids[0])
     }
 
@@ -465,7 +788,7 @@ final class CustomCommandRunnerTests: XCTestCase {
     // `.agtermKeymapChanged`, so a built-in alternative added by an edit must start firing without a restart.
     func testKeymapReloadRebindsTheBuiltinAlternatives() throws {
         let fix = try fixture(keymap: "map cmd+shift+l toggle_split\n")
-        XCTAssertFalse(fix.runner.handleKeyDown(leader, in: window), "nothing is bound to ctrl+a yet")
+        XCTAssertFalse(fix.monitor.handle(leader, in: window), "nothing is bound to ctrl+a yet")
 
         try write(keymap: Self.sidebarKeymap)
         fix.settings.reloadKeymap()
@@ -474,11 +797,11 @@ final class CustomCommandRunnerTests: XCTestCase {
         var armed = false
         while !armed, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-            armed = fix.runner.handleKeyDown(leader, in: window)
+            armed = fix.monitor.handle(leader, in: window)
         }
         XCTAssertTrue(armed, "the reloaded keymap should arm ctrl+a")
 
-        XCTAssertTrue(fix.runner.handleKeyDown(sidebarTail, in: window))
+        XCTAssertTrue(fix.monitor.handle(sidebarTail, in: window))
         XCTAssertEqual(fix.store.sidebarVisible, !fix.sidebarBefore)
     }
 
@@ -504,8 +827,8 @@ final class CustomCommandRunnerTests: XCTestCase {
     }
 
     /// A runner wired to `recorder`, plus a session for its commands to fire in.
-    private func failureFixture(_ recorder: HudRecorder, useControlServer: Bool = false) throws -> (runner: CustomCommandRunner, session: Session) {
-        try write(keymap: CustomCommandRunnerTests.sidebarKeymap)
+    private func failureFixture(_ recorder: HudRecorder, useControlServer: Bool = false) throws -> (runner: ActionRunner, session: Session) {
+        try write(keymap: ActionRunnerTests.sidebarKeymap)
         let settings = SettingsModel(library: library, settingsStore: SettingsStore(directory: stateDir))
         settings.setConfigDirectory(configDir.path)
         let actions = AppActions(library: library)
@@ -522,11 +845,9 @@ final class CustomCommandRunnerTests: XCTestCase {
                 return response.ok ? nil : response.error ?? "refused without a reason"
             })
         }
-        let runner = CustomCommandRunner(library: library, settings: settings, actions: actions,
+        let runner = ActionRunner(library: library, actions: actions,
                                          usage: CustomCommandUsageStore(directory: stateDir),
                                          socketProvider: { "" }, failureHud: hud)
-        runner.start()
-        started.append(runner)
         let store = try XCTUnwrap(library.activeStore)
         let owner = try XCTUnwrap(store.currentWorkspaceID)
         let session = try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory()))
@@ -634,7 +955,7 @@ final class CustomCommandRunnerTests: XCTestCase {
 
     /// Runs `command` from `surface` and returns what it wrote, or nil if it never wrote anything. The spawn
     /// is a detached `/bin/sh`, so the file is the only channel back.
-    private func fired(_ runner: CustomCommandRunner, from surface: GhosttySurfaceView,
+    private func fired(_ runner: ActionRunner, from surface: GhosttySurfaceView,
                        writing body: String) throws -> String? {
         let probe = stateDir.appendingPathComponent("probe-\(UUID().uuidString).txt")
         runner.runFromKeybind(CustomCommand(name: "probe", command: "printf '%s' \(body) > \(probe.path)",
@@ -698,7 +1019,7 @@ final class CustomCommandRunnerTests: XCTestCase {
     }
 
     private func controlServer(_ fix: Fixture) -> ControlServer {
-        fix.actions.customCommandRunner = fix.runner
+        fix.actions.actionRunner = fix.runner
         let server = ControlServer(library: library, actions: fix.actions, settingsModel: fix.settings,
                                    identity: AppIdentity(version: "9.9.9"),
                                    socketPath: "/tmp/agterm-run-\(UUID().uuidString.prefix(8)).sock")

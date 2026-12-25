@@ -3927,8 +3927,9 @@
               marked when a <code>map</code> line moved it off its default), <code>commands</code>,
               <code>diagnostics</code> (line and message, not just the count), and <code>menu</code> — the key
               equivalents the menu bar carries, nested submenus included, each with its selector and marked
-              <code>enabled: false</code> when the item is disabled and its chord therefore inert. The action and menu
-              lists can disagree, which is how you tell a keymap problem from a menu one when a binding will not fire.
+              <code>enabled: false</code> when the item is disabled. With a terminal focused, agterm checks
+              the loaded keymap and action availability directly, even if the menu shows a different chord.
+              Use <code>menu</code> to inspect the shortcuts AppKit handles.
               App-global; takes no target or arguments.
             </p>
             <p>

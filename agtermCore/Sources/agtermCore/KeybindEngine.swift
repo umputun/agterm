@@ -1,28 +1,26 @@
 import Foundation
 
-/// Host-free monitor matcher: indexes parsed commands by id, builds a keybind matcher over every alternative
-/// of every keyed command plus the built-in binds the menu cannot carry, and resolves each chord to what
-/// should run. A shortcut's alternatives become separate matcher entries sharing one target, so any of them
-/// fires the same command.
-public struct CustomCommandEngine: Sendable {
+/// Resolves primary shortcuts, alternatives and leaders through the same matcher.
+public struct KeybindEngine: Sendable {
     private var matcher: KeybindMatcher
     private let commandsByID: [UUID: CustomCommand]
 
-    /// `builtinSequences` and `builtinRepeating` are `Keymap`'s, which owns what belongs in them.
-    public init(commands: [CustomCommand], builtinSequences: [Action: [Keybind]] = [:],
-                builtinRepeating: Set<Action> = []) {
+    public init(keymap: Keymap) {
+        let commands = keymap.commands
         commandsByID = Dictionary(commands.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         var binds: [(Keybind, KeybindTarget)] = []
-        var repeating = Set(builtinRepeating.map(KeybindTarget.builtin))
+        var repeating = Set(keymap.builtinRepeating.map(KeybindTarget.builtin))
         for command in commands where !command.shortcut.isEmpty {
             guard let keybinds = parseKeybinds(command.shortcut) else { continue }
             binds += keybinds.map { ($0, .command(command.id)) }
             if command.repeats { repeating.insert(.command(command.id)) }
         }
-        // sorted so registration order does not vary with dictionary hashing.
-        for (action, keybinds) in builtinSequences.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-            binds += keybinds.map { ($0, .builtin(action)) }
+        for action in Action.bindable {
+            if let chord = keymap.equivalent(for: action) {
+                binds.append(([chord], .builtin(action)))
+            }
+            binds += keymap.sequences(for: action).map { ($0, .builtin(action)) }
         }
         matcher = KeybindMatcher(binds, repeating: repeating)
     }

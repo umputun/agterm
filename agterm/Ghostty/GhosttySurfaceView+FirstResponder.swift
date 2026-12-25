@@ -24,10 +24,6 @@ extension GhosttySurfaceView {
         return actions.library.activeWindowID == windowID
     }
 
-    /// editsText says `responder` is a text field's editor, whose keys no pane or page may take. A native text page's
-    /// body is an NSText too, but read-only.
-    static func editsText(_ responder: NSResponder?) -> Bool { responder is NSText && !(responder is NativeTextBody) }
-
     /// hiddenInDeck says this surface's session is mounted but not selected, so a grab would type where the user
     /// cannot see. A zoomed surface (`suppressFocusChange`) shows above the deck and is never hidden.
     var hiddenInDeck: Bool {

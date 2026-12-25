@@ -25,10 +25,10 @@ log show --predicate 'subsystem == "com.umputun.agterm"' --info --last 30m
 log stream --predicate 'subsystem == "com.umputun.agterm"' --info
 
 # narrow to one area
-log show --predicate 'subsystem == "com.umputun.agterm" && category == "CustomCommandRunner"' --info --last 30m
+log show --predicate 'subsystem == "com.umputun.agterm" && category == "ActionRunner"' --info --last 30m
 ```
 
-The categories are `GhosttyApp`, `GhosttySurfaceView`, `WatermarkRenderer`, `NotificationManager`, `SettingsView`, `SettingsModel`, `CustomCommandRunner`, `ControlServer`, and `launch`, which records startup milestones once per process. In Console.app, filter on the same subsystem.
+The categories are `GhosttyApp`, `GhosttySurfaceView`, `WatermarkRenderer`, `NotificationManager`, `SettingsView`, `SettingsModel`, `ActionRunner`, `ControlServer`, and `launch`, which records startup milestones once per process. In Console.app, filter on the same subsystem.
 
 ## Checking the keymap
 
@@ -41,9 +41,11 @@ After editing `keymap.conf`, nothing changes until you reload it.
 
 ## A keybinding does not fire
 
-Run `agtermctl keymap list` and compare its two lists. If the action's chord is what you expect but no menu entry carries it (or a different item does), the keymap is fine and the menu is stale: agterm rebuilds the menu when the app next becomes active, so switch to another app and back, and relaunch if it persists.
+Run `agtermctl keymap list` and check the diagnostics and the resolved binding under `actions` or `commands`. If the binding is missing or incorrect, check the file path, fix any reported conflicts and run `agtermctl keymap reload`.
 
-Two built-ins are legitimately missing from the menu list, because a key monitor delivers them rather than a menu item: `undo_close` (⌘Z), so that native undo keeps working in the rename, palette and Settings fields and in a focused page, and `toggle_fullscreen` (⌃⌘F), since macOS adds its own full screen item. Their absence there is expected.
+If the binding looks right, focus a terminal pane and check whether the action is available. For example, pane focus requires a split. The keyboard monitor runs enabled actions directly from the loaded keymap, even when the menu shows a different shortcut.
+
+Use `menu` to check the shortcuts AppKit can handle, including in native text fields. Only primary shortcuts appear there. Alternatives, custom commands, `undo_close` (⌘Z) and `toggle_fullscreen` (⌃⌘F) have no agterm menu shortcut. The menu shows the `reload_page` shortcut only when a page can reload and no palette is open.
 
 An `undo_close` shortcut that does nothing while a page has focus went to the page. A leader sequence, such as `map ctrl+a>u undo_close`, still works there.
 
@@ -70,9 +72,9 @@ Work down this list:
 
 1. **Read the diagnostics.** Open Settings ▸ Key Mapping. A malformed `command` line is listed there and skipped.
 2. **Chord conflict.** If your chord collides with a built-in shortcut or with another custom command, the binding is dropped and the command becomes palette-only. It still runs from the action palette (`⌃⇧P`), where it is listed with a `custom` tag. Pick a free chord, or run it from the palette.
-3. **Reserved chords.** `ctrl+tab` / `ctrl+shift+tab` (the session switcher) and `ctrl+1` / `ctrl+2` (pane focus) are reserved and cannot be bound.
+3. **Reserved chords.** The session switcher reserves Tab whenever Control is held. Pane focus reserves the physical Ctrl+1 and Ctrl+2 keys.
 4. **Check the first chord.** A custom shortcut must start with a modifier or a function key (`f1` through `f20`). `command "x" g …` is palette-only; `command "x" cmd+g …` and `command "x" f5 …` bind.
-5. **Focus.** A custom chord fires only while a terminal pane holds keyboard focus. When the sidebar, the inline rename field, a Settings field, or a palette has focus, the chord passes through. Click into the terminal first.
+5. **Keyboard focus.** Custom shortcuts pause while you edit text, including in rename fields and palette search. They also pause in Settings, other auxiliary windows and sheets. Click a terminal pane and try again.
 6. **The command runs in a plain `/bin/sh -c`, not your login shell.** It does not load `~/.zshrc` or `~/.bashrc`, so shell aliases and functions are not available and `PATH` may be shorter than in your terminal. Use absolute paths, or wrap the body in `$SHELL -lc '…'`.
 7. **Exit status.** A non-zero exit posts a failure banner with the code. No banner and no effect usually means the chord never fired (causes above). A banner means it ran and failed, which points at the command itself, its `PATH`, or its arguments.
 8. **Token quoting.** `{AGT_SELECTION}` and the other `{AGT_*}` tokens expand raw into the shell line. For content that may contain shell metacharacters, use the `$AGT_SELECTION` environment form, which is already quoted. The token list is in the [keymap section of the documentation](https://agterm.com/docs#keymap).

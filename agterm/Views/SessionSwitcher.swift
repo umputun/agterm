@@ -18,8 +18,6 @@ final class SessionSwitcher {
     private(set) var candidates: [UUID] = []
     private(set) var index = 0
 
-    private static let tabKey: UInt16 = 48
-    private static let escapeKey: UInt16 = 53
     /// Cap on rows shown: a quick most-recent jump, not a full session list (the ⌃P fuzzy palette covers
     /// everything); the recency STORE keeps its full 100-item history. Shared with the mouse-driven
     /// recent-sessions popover so the two list the same sessions.
@@ -31,28 +29,9 @@ final class SessionSwitcher {
         actions.sessionSwitcher = self
     }
 
-    func handleKeyDown(_ event: NSEvent) -> Bool {
-        if event.keyCode == Self.tabKey, event.modifierFlags.contains(.control) {
-            guard canSwitch() else {
-                reset()
-                return true
-            }
-            if isActive { advance(reverse: event.modifierFlags.contains(.shift)) } else { begin() }
-            return true
-        }
-        if isActive, event.keyCode == Self.escapeKey {
-            reset()
-            return true
-        }
-        return false
-    }
-
-    func handleFlagsChanged(_ event: NSEvent) {
-        guard canSwitch() else {
-            reset()
-            return
-        }
-        if isActive, !event.modifierFlags.contains(.control) { commit() }
+    func cycle(reverse: Bool) {
+        guard canSwitch() else { return reset() }
+        if isActive { advance(reverse: reverse) } else { begin() }
     }
 
     /// Snapshot the MRU order of what the sidebar lists (`navigableSessions`, live sessions only, capped at
@@ -75,9 +54,9 @@ final class SessionSwitcher {
         index = ((index + (reverse ? -1 : 1)) % count + count) % count
     }
 
-    private func commit() {
+    func commit() {
         defer { reset() }
-        guard candidates.indices.contains(index), let store else { return }
+        guard canSwitch(), candidates.indices.contains(index), let store else { return }
         // a Ctrl-Tab commit is a user-initiated selection: note activity so it buys the full idle grace
         // before auto-follow can pull the selection back.
         store.noteUserActivity()

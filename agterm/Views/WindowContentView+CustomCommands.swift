@@ -50,7 +50,7 @@ extension WindowContentView {
     private func customCommandsPopover(_ commands: [CustomCommand]) -> some View {
         let metrics = GhosttyApp.shared.interfaceMetrics
         let mostUsed = commands.count > Self.mostUsedCommandLimit
-            ? actions.customCommandRunner?.usage.load().mostUsed(of: commands, limit: Self.mostUsedCommandLimit) ?? []
+            ? actions.actionRunner?.usage.load().mostUsed(of: commands, limit: Self.mostUsedCommandLimit) ?? []
             : []
         let leadingIDs = Set(mostUsed.map(\.id))
         let leading = commands.filter { leadingIDs.contains($0.id) }

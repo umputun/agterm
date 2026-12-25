@@ -1,64 +1,342 @@
+import agtermCore
 import AppKit
 
-/// One local monitor makes shortcut precedence independent of AppKit's monitor ordering.
+/// Owns shortcut dispatch and the entire lifetime of every claimed physical press.
 @MainActor
 final class KeyboardMonitor {
     let switcher: SessionSwitcher
-    let runner: CustomCommandRunner
-    private let panes: PaneShortcuts
-    private let undoClose: UndoCloseShortcut
+    let runner: ActionRunner
+    private let settings: SettingsModel
+    private var engine: KeybindEngine
     private var monitor: Any?
-    private var focusLossObservers: [NSObjectProtocol] = []
+    private var observers: [NSObjectProtocol] = []
 
-    init(actions: AppActions, runner: CustomCommandRunner) {
+    enum Focus { case terminal, textEditor, page }
+
+    private static let pageOverrides: Set<Action> = [.closeSession, .toggleOverlay, .reloadPage, .toggleFullscreen]
+
+    fileprivate enum HeldKey {
+        case swallow
+        case step(Action, Chord)
+        case tail(Chord)
+    }
+
+    let presses = Presses()
+    private var activeTail: UInt16?
+    private var timer: Timer?
+    private static let tabKey: UInt16 = 48
+    private static let escapeKey: UInt16 = 53
+    private static let leaderTimeout: TimeInterval = 1.5
+    private static let repeatTimeout: TimeInterval = 0.5
+
+    init(actions: AppActions, settings: SettingsModel, runner: ActionRunner) {
         switcher = SessionSwitcher(actions: actions)
-        panes = PaneShortcuts(actions: actions)
-        undoClose = UndoCloseShortcut(actions: actions)
+        self.settings = settings
         self.runner = runner
+        engine = KeybindEngine(keymap: settings.keymap)
     }
 
     func start() {
         guard monitor == nil else { return }
-        runner.start()
-        // a Control release elsewhere never gets here, and the candidates belong to the window just left.
-        // deactivation counts too: a window can keep reporting key after agterm deactivates.
-        focusLossObservers = [NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.switcher.cancel() }
-            }
+        rebuild()
+        observe(.agtermKeymapChanged) { $0.rebuild() }
+        // Menu tracking or losing activation can steal the release of a held tail.
+        observe(NSMenu.didBeginTrackingNotification) { $0.endRepeat() }
+        // Control may be released elsewhere, leaving the previous window's switcher open.
+        observe(NSApplication.didResignActiveNotification) {
+            $0.switcher.cancel()
+            $0.endRepeat()
+        }
+        observe(NSWindow.didResignKeyNotification) {
+            $0.switcher.cancel()
+            // The quick terminal can lose focus while inactive. Switching between
+            // active windows must keep a repeating next_window sequence alive.
+            if !NSApp.isActive { $0.endRepeat() }
         }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             self?.handle(event, in: NSApp.keyWindow) == true ? nil : event
         }
     }
 
+    private func observe(_ name: Notification.Name, _ body: @escaping @MainActor (KeyboardMonitor) -> Void) {
+        observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { body(self) } }
+        })
+    }
+
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        focusLossObservers.forEach { NotificationCenter.default.removeObserver($0) }
-        focusLossObservers = []
-        runner.stop()
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers.removeAll()
+        resetSequence()
+        presses.held.removeAll()
+        switcher.cancel()
     }
 
-    func handle(_ event: NSEvent, in keyWindow: NSWindow?) -> Bool {
+    private func rebuild() {
+        resetSequence()
+        // A held press still owns its release, but cannot repeat a new binding.
+        presses.held = presses.held.mapValues { _ in .swallow }
+        engine = KeybindEngine(keymap: settings.keymap)
+    }
+
+    func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        let code = event.keyCode
         switch event.type {
-        case .flagsChanged:
-            switcher.handleFlagsChanged(event)
-            return false
         case .keyUp:
-            return runner.handleKeyEvent(event, in: keyWindow)
-        case .keyDown:
-            // Reserved shortcuts go first. A leader tail can itself be the undo-close chord.
-            if switcher.handleKeyDown(event) || panes.handleKeyDown(event) {
-                runner.recordReservedKey(event)
-                return true
+            if code == activeTail {
+                activeTail = nil
+                scheduleReset(after: Self.repeatTimeout)
             }
-            if runner.handleKeyEvent(event, in: keyWindow) { return true }
-            guard undoClose.handleKeyDown(event, in: keyWindow) else { return false }
-            runner.recordHandledFunctionKey(event)
-            return true
+            return presses.held.removeValue(forKey: code) != nil
+        case .keyDown, .flagsChanged:
+            break
         default:
             return false
+        }
+
+        // A release can be lost when focus moves outside the app.
+        if event.type == .keyDown && !event.isARepeat {
+            presses.held[code] = nil
+            if code == activeTail { resetSequence() }
+        }
+
+        // Auxiliary windows keep native input, except for already claimed presses.
+        guard let window, Self.acceptsBindings(in: window) else {
+            resetSequence()
+            if switcher.isActive { switcher.cancel() }
+            return event.type == .keyDown && presses.held[code] != nil
+        }
+        if event.type == .flagsChanged {
+            if switcher.isActive && !event.modifierFlags.contains(.control) { switcher.commit() }
+            return false
+        }
+
+        // Reserved shortcuts also work in editors. If Control joins a held key,
+        // handle the repeat but leave the release with whoever got the press.
+        let cycle = code == Self.tabKey && event.modifierFlags.contains(.control)
+        if cycle || (code == Self.escapeKey && switcher.isActive) {
+            resetSequence()
+            if !event.isARepeat { presses.held[code] = .swallow }
+            if cycle {
+                switcher.cycle(reverse: event.modifierFlags.contains(.shift))
+            } else {
+                switcher.cancel()
+            }
+            return true
+        }
+        if let action = Self.reservedAction(event) {
+            resetSequence()
+            if !event.isARepeat { presses.held[code] = .swallow }
+            runner.run(action, in: window)
+            return true
+        }
+        let focus = Self.focus(of: window.firstResponder)
+        if focus == .textEditor { resetSequence() }
+        // Yield matching menu repeats without giving up ownership of the release.
+        if focus != .terminal, case .step(_, let chord) = presses.held[code], event.menuChord == chord {
+            return false
+        }
+        if focus == .textEditor { return presses.held[code] != nil }
+        if event.isARepeat {
+            guard let press = presses.held[code] else {
+                // Focus may have moved from an editor, or Command joined a held key.
+                // Suppress only this repeat. The original responder still owns key-up.
+                return focus == .terminal && isDisabledCommandShortcut(event)
+            }
+            repeatPress(press, event: event, in: window, focus: focus)
+            return true
+        }
+
+        if code == Self.escapeKey {
+            let armed = engine.isArmed
+            resetSequence()
+            if armed { presses.held[code] = .swallow }
+            return armed
+        }
+        guard let chord = event.menuChord else { return false }
+        return dispatch(chord, event: event, in: window, focus: focus)
+    }
+
+    // Keep pane focus on the same physical keys even when the number row types symbols.
+    private static func reservedAction(_ event: NSEvent) -> Action? {
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .control else { return nil }
+        switch event.keyCode {
+        case 18: return .focusLeftPane
+        case 19: return .focusRightPane
+        default: return nil
+        }
+    }
+
+    private func isDisabledCommandShortcut(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.command), let chord = event.menuChord else { return false }
+        let keymap = settings.keymap
+        guard let action = Action.bindable.first(where: { keymap.equivalent(for: $0) == chord }),
+              action != .undoClose, action != .reloadPage else { return false }
+        return !runner.isEnabled(action)
+    }
+
+    private func repeatPress(_ press: HeldKey, event: NSEvent, in window: NSWindow, focus: Focus) {
+        switch press {
+        case .swallow: break
+        case .step(let action, let chord):
+            guard event.menuChord == chord else { return }
+            _ = runner.run(action, in: window)
+        case .tail(let chord):
+            guard activeTail == event.keyCode, event.menuChord == chord, engine.isRepeatTail(chord) else { return }
+            _ = dispatch(chord, event: event, in: window, focus: focus)
+        }
+    }
+
+    private func isShiftedPlus(_ chord: Chord, event: NSEvent) -> Bool {
+        chord == Chord(mods: [.command, .shift], key: "=")
+            && [event.characters, event.charactersIgnoringModifiers].contains("+")
+            && settings.keymap.equivalent(for: .increaseFontSize) == Chord(mods: .command, key: "+")
+    }
+
+    private func dispatch(_ chord: Chord, event: NSEvent, in window: NSWindow, focus: Focus) -> Bool {
+        let code = event.keyCode
+        timer?.invalidate()
+        timer = nil
+        activeTail = nil
+        var result = engine.advance(chord)
+        var matchedChord = chord
+        // AppKit accepts shifted plus as well as keypad plus. An explicit
+        // shifted binding or a leader ending in that chord takes precedence.
+        if result == .unmatched, isShiftedPlus(chord, event: event) {
+            matchedChord = Chord(mods: .command, key: "+")
+            result = engine.advance(matchedChord)
+        }
+        switch result {
+        case .unmatched:
+            return false
+        case .armed:
+            presses.held[code] = .swallow
+            scheduleReset(after: Self.leaderTimeout)
+        case .fired(let command):
+            claim(code, chord: chord)
+            runner.runFromKeybind(command, focusedSurface: window.firstResponder as? GhosttySurfaceView)
+        case .firedBuiltin(let action, let viaLeader):
+            let primary = !viaLeader && settings.keymap.equivalent(for: action) == matchedChord
+            if focus == .page {
+                if primary && !Self.pageOverrides.contains(action) { return false }
+                if !viaLeader && action == .undoClose { return false }
+            }
+            // Claim before dispatch. An action can reload the keymap or move focus synchronously.
+            claim(code, chord: chord, primary: primary ? action : nil)
+            switch runner.run(action, in: window) {
+            case .executed: break
+            case .disabled:
+                // Keep explicit alternatives and leader tails out of the shell.
+                // Disabled primary Control/Option shortcuts remain terminal input.
+                if primary && focus != .page && (action == .undoClose || !chord.mods.contains(.command)) {
+                    presses.held[code] = nil
+                    return false
+                }
+                presses.held[code] = .swallow
+            case .declined:
+                // Only the primary shortcut can yield back to the terminal.
+                if !primary || focus == .page { return true }
+                presses.held[code] = nil
+                return false
+            }
+        }
+        return true
+    }
+
+    /// AppKit chose an agterm menu item after the monitor yielded to a responder.
+    /// Record the press before the action can change focus or disable itself.
+    func recordMenuAction(_ action: Action, event: NSEvent?) {
+        guard let event, event.type == .keyDown, !event.isARepeat, presses.held[event.keyCode] == nil else { return }
+        presses.held[event.keyCode] = Self.primaryPress(action, chord: event.menuChord)
+    }
+
+    private static func primaryPress(_ action: Action, chord: Chord?) -> HeldKey {
+        guard action.isRepeatable, let chord, !bindableFunctionKeys.contains(chord.key) else { return .swallow }
+        return .step(action, chord)
+    }
+
+    private func claim(_ code: UInt16, chord: Chord, primary: Action? = nil) {
+        if engine.isRepeating {
+            activeTail = code
+            presses.held[code] = .tail(chord)
+        } else if let primary {
+            presses.held[code] = Self.primaryPress(primary, chord: chord)
+        } else {
+            presses.held[code] = .swallow
+        }
+    }
+
+    private static func acceptsBindings(in window: NSWindow) -> Bool {
+        window.attachedSheet == nil && (window is QuickTerminalPanel || WindowRegistry.shared.contains(window))
+    }
+
+    /// Native text pages use a read-only NSText and follow page shortcut rules.
+    static func editsText(_ responder: NSResponder?) -> Bool {
+        responder is NSText && !(responder is NativeTextBody)
+    }
+
+    static func pageFocused(_ responder: NSResponder?) -> Bool {
+        guard let view = responder as? NSView, !(view is GhosttySurfaceView) else { return false }
+        return sequence(first: view, next: \.superview).contains { $0 is OverlayPageView }
+    }
+
+    static func focus(of responder: NSResponder?) -> Focus {
+        if editsText(responder) { return .textEditor }
+        return pageFocused(responder) ? .page : .terminal
+    }
+
+    private func scheduleReset(after interval: TimeInterval) {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resetSequence() }
+        }
+    }
+
+    private func endRepeat() {
+        if engine.isRepeating { resetSequence() }
+    }
+
+    private func resetSequence() {
+        timer?.invalidate()
+        timer = nil
+        activeTail = nil
+        engine.reset()
+    }
+}
+
+extension KeyboardMonitor {
+    /// A terminal can claim a press after AppKit has tried native key equivalents.
+    /// Its release may arrive on a replacement surface or in a different window.
+    @MainActor
+    final class Presses {
+        fileprivate var held: [UInt16: HeldKey] = [:]
+
+        func consumesTerminalEvent(_ event: NSEvent, in view: GhosttySurfaceView) -> Bool {
+            let code = event.keyCode
+            if event.type == .keyUp {
+                if held.removeValue(forKey: code) != nil { return true }
+            } else if event.isARepeat {
+                if held[code] != nil { return true }
+            } else {
+                held[code] = nil
+            }
+
+            let pane = UUID(uuidString: view.paneToken)
+            let waiting = RemoteReconnectBook.shared.waiting(pane: pane)
+            if event.modifierFlags.contains(.command) { return !waiting && view.leadCovered }
+            guard event.type == .keyDown, !event.isARepeat else { return waiting || view.leadCovered }
+
+            if waiting {
+                PaneLead.retryReconnect(view)
+            } else if view.leadCovered {
+                PaneLead.take(view)
+            } else {
+                guard let pane, HeldQuestionKey.handBack?(view.session, pane) == true else { return false }
+            }
+            held[code] = .swallow
+            return true
         }
     }
 }

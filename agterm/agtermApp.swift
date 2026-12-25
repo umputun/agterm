@@ -15,7 +15,7 @@ struct agtermApp: App {
     @State var library: WindowLibrary
     @State var actions: AppActions
     @State var palette = PaletteController()
-    @State private var keyboardMonitor: KeyboardMonitor
+    @State var keyboardMonitor: KeyboardMonitor
     @State private var globalHotkey: GlobalHotkey
     @State var settingsModel: SettingsModel
     @State private var hookController: HookController
@@ -167,8 +167,8 @@ struct agtermApp: App {
         _globalHotkey = State(initialValue: GlobalHotkey(settings: settingsModel))
         // built last: needs the keymap (settings), the action hub for built-in monitor binds, and the control
         // server's bound socket path for `{AGT_SOCKET}`.
-        let customCommandRunner = CustomCommandRunner(
-            library: library, settings: settingsModel, actions: actions,
+        let actionRunner = ActionRunner(
+            library: library, actions: actions,
             usage: CustomCommandUsageStore(directory: stateDirectory),
             socketProvider: { controlServer.resolvedSocketPath },
             failureHud: FailureHud(
@@ -177,15 +177,15 @@ struct agtermApp: App {
                     let response = controlServer.openCommandFailureHud(sessionID, spec: spec, pane: pane)
                     return response.ok ? nil : response.error ?? "refused without a reason"
                 }))
-        _keyboardMonitor = State(initialValue: KeyboardMonitor(actions: actions, runner: customCommandRunner))
+        _keyboardMonitor = State(initialValue: KeyboardMonitor(actions: actions, settings: settingsModel, runner: actionRunner))
         LinkOpener.shared.opener = { settingsModel.keymap.opener(forFile: $0) }
-        LinkOpener.shared.runOpener = { [weak customCommandRunner] rule, location, surface in
-            customCommandRunner?.runOpener(rule, location: location, surface: surface)
+        LinkOpener.shared.runOpener = { [weak actionRunner] rule, location, surface in
+            actionRunner?.runOpener(rule, location: location, surface: surface)
         }
         controlServer.remoteOpeners.rules = { settingsModel.keymap.openers }
-        controlServer.remoteOpeners.launch = { [weak customCommandRunner] rule, location, surface, host in
-            guard let customCommandRunner else { return "no command runner" }
-            return customCommandRunner.runOpener(rule, location: location, surface: surface, host: host)
+        controlServer.remoteOpeners.launch = { [weak actionRunner] rule, location, surface, host in
+            guard let actionRunner else { return "no command runner" }
+            return actionRunner.runOpener(rule, location: location, surface: surface, host: host)
         }
         let openerStaging = controlServer.remoteOpeners.staging
         Task.detached(priority: .utility) { openerStaging.sweep() }
@@ -300,7 +300,8 @@ struct agtermApp: App {
                         // seed the per-window settings into every open store now the model is wired: idempotent
                         // and order-independent of resolveStore/onAppear (later windows seed in resolveStore).
                         settingsModel.applyWindowSettingsToAllWindows()
-                        actions.customCommandRunner = keyboardMonitor.runner
+                        actions.actionRunner = keyboardMonitor.runner
+                        GhosttySurfaceView.keyboardPresses = keyboardMonitor.presses
                         GhosttySurfaceView.actions = actions
                         actions.palette = palette
                         // register the notification delegate + request authorization (idempotent); the hub +

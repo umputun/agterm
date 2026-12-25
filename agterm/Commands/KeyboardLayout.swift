@@ -9,10 +9,8 @@ import Carbon
 /// character it types. A non-Latin one (Russian, Greek, Hebrew, Arabic, Thai) reports false and binds by
 /// physical position, since nothing it types can spell a chord.
 ///
-/// This covers only the shortcuts the app resolves from a key event itself. Every other built-in
-/// rides an AppKit menu key equivalent, which resolves on its own; ⌘N and ⌘W were observed firing on a
-/// Russian layout, but how AppKit reaches them was not isolated here, and `.claude/rules/control-api.md`
-/// records a conflicting account for ⌘C/⌘V/⌘A. Do not cite this type as evidence either way.
+/// KeyboardMonitor uses this rule for primary shortcuts, alternatives and custom commands.
+/// AppKit resolves menu equivalents independently when the monitor yields an event.
 enum KeyboardLayout {
     /// Whether the active keyboard layout can type ASCII. Read fresh on every key press — the query costs
     /// well under a microsecond, so it needs no cache and no input-source-changed observer and can never go

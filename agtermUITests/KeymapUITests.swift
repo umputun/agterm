@@ -27,7 +27,7 @@ final class KeymapUITests: XCTestCase {
     }
 
     // the palette's search field is a text field hosted IN the agterm terminal window, so this proves the
-    // runner's `responder is NSText` guard wins over its `WindowRegistry.contains` fire-anyway path.
+    // monitor yields to the editor even in a registered terminal window.
     func testCustomCommandDoesNotFireWhileTextFieldFocused() throws {
         let marker = markerDir.appendingPathComponent("textfield-guard")
         seedKeymap("command \"Touch F\" cmd+shift+e touch '\(marker.path)'\n")

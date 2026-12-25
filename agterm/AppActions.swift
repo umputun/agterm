@@ -59,8 +59,8 @@ final class AppActions {
     /// settingsModel is wired during app initialization, before commands are evaluated.
     var settingsModel: SettingsModel?
 
-    /// customCommandRunner runs the palette's custom commands; wired in the scene `.task`.
-    var customCommandRunner: CustomCommandRunner?
+    /// actionRunner runs the palette's custom commands; wired in the scene `.task`.
+    weak var actionRunner: ActionRunner?
 
     /// The command-palette controller, so "Select Theme…" and the View menu item can open the `.themes`
     /// palette. Wired in the scene `.task`.
@@ -409,8 +409,7 @@ final class AppActions {
         store.clearStatus(id)
     }
 
-    /// Re-read `keymap.conf`, re-rendering the menu shortcuts and rebuilding the custom-command runner +
-    /// palette items. Shared by the View menu, the palette and `keymap.reload`; no-op before the model wires.
+    /// Reload the menu shortcuts, KeyboardMonitor bindings and palette items.
     func reloadKeymap() { settingsModel?.reloadKeymap() }
 
     /// The session whose open overlay is the keymap editor, so its close reloads the keymap. Nil when none.
@@ -881,10 +880,7 @@ final class AppActions {
         dashboard.setAppliedFontSize(DashboardFontMode.auto.appliedFontSize(memberCount: members.count, base: base))
     }
 
-    /// Toggle native macOS full screen for the key window: the green traffic-light behavior, moving the window
-    /// to its own Space; a second invocation exits. The palette's entry alone — `toggle_fullscreen`'s chord
-    /// calls `NSWindow.toggleFullScreen` from the key monitor and `window.fullscreen` through
-    /// `WindowRegistry`, so neither routes here.
+    /// Shared by keyboard and palette actions. The control API targets a window through WindowRegistry.
     func toggleFullscreen() { NSApp.keyWindow?.toggleFullScreen(nil) }
 
     // MARK: - Font (on the focused terminal)
@@ -909,11 +905,8 @@ final class AppActions {
     /// htmlPageOwnsKeys is true when a page has focus, or covers `session` while focus sits outside every
     /// terminal, as on the sidebar.
     static func htmlPageOwnsKeys(responder: NSResponder?, session: Session?) -> Bool {
-        let view = responder as? NSView
-        if let view, sequence(first: view, next: \.superview).contains(where: { $0 is OverlayPageView }) {
-            return true
-        }
-        if view is GhosttySurfaceView { return false }
+        if KeyboardMonitor.pageFocused(responder) { return true }
+        if responder is GhosttySurfaceView { return false }
         return session?.topmostHtmlOverlay != nil
     }
 

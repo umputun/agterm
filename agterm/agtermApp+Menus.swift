@@ -2,26 +2,41 @@ import agtermCore
 import AppKit
 import SwiftUI
 
-private struct MenuContext {
+@MainActor
+struct MenuContext {
     let context: ActionContext
-    let keymap: Keymap
-    let dispatch: @MainActor (Action) -> Void
+    let settings: SettingsModel
+    let monitor: KeyboardMonitor
 
-    @MainActor func shortcut(for action: Action) -> KeyboardShortcut? {
-        keymap.equivalent(for: action).map(agtermApp.toShortcut)
+    func dispatch(_ action: Action, event: NSEvent? = NSApp.currentEvent) {
+        monitor.recordMenuAction(action, event: event)
+        let window = NSApp.keyWindow
+        // While Close Session owns ⌘W, the stock Close item has no shortcut. Close an
+        // auxiliary window itself, keeping the quick terminal on its cover dismissal path.
+        if action == .closeSession, let window, !(window is QuickTerminalPanel),
+           !WindowRegistry.shared.contains(window),
+           settings.keymap.equivalent(for: .closeSession) == Chord(mods: .command, key: "w") {
+            window.performClose(nil)
+            return
+        }
+        monitor.runner.performMenuAction(action, in: window)
+    }
+
+    func shortcut(for action: Action) -> KeyboardShortcut? {
+        settings.keymap.equivalent(for: action).map(agtermApp.toShortcut)
     }
 }
 
 private extension View {
     func menuButton(_ action: Action, in menu: MenuContext) -> some View {
-        Button { [dispatch = menu.dispatch] in dispatch(action) } label: { self }
+        Button { menu.dispatch(action) } label: { self }
             .keyboardShortcut(menu.shortcut(for: action))
             .disabled(!action.isEnabled(in: menu.context))
     }
 }
 
 extension agtermApp {
-    /// Map a host-free `Chord` to a SwiftUI `KeyboardShortcut` — the menu-side mirror of the runner's
+    /// Map a host-free `Chord` to a SwiftUI `KeyboardShortcut` — the menu-side mirror of the monitor's
     /// `NSEvent`→`Chord` mapping. The base key is a printable `Character` or a named key; modifiers map 1:1.
     static func toShortcut(_ chord: Chord) -> KeyboardShortcut {
         let key: KeyEquivalent
@@ -48,12 +63,6 @@ extension agtermApp {
         if chord.mods.contains(.option) { modifiers.insert(.option) }
         if chord.mods.contains(.shift) { modifiers.insert(.shift) }
         return KeyboardShortcut(key, modifiers: modifiers)
-    }
-
-    /// Whether `close_session` currently holds ⌘W, read live rather than off the deferred menu equivalent.
-    /// `AppDelegate.applyCloseSessionChord` splits the chord on the same condition.
-    private var closeSessionOwnsCommandW: Bool {
-        settingsModel.keymap.equivalent(for: .closeSession) == Chord(mods: [.command], key: "w")
     }
 
     private func recentTitle(_ item: RecentClosedItem) -> String {
@@ -159,7 +168,7 @@ extension agtermApp {
                     Button { liveReset.runFromMenu() } label: { Label("Reset Live Sessions…", systemImage: "arrow.counterclockwise") }
                 }
             }
-            // drop SwiftUI's stock Undo/Redo: the ⌘Z they advertise belongs to `UndoCloseShortcut`. The rest stays
+            // drop SwiftUI's stock Undo/Redo: the ⌘Z they advertise belongs to `KeyboardMonitor`. The rest stays
             // stock: replacing the shared `.pasteboard` group takes ⌘C/⌘V/⌘A from text fields.
             CommandGroup(replacing: .undoRedo) {}
             // File: replace the default "New" group with agterm's creation/management actions, grouped by
@@ -171,7 +180,7 @@ extension agtermApp {
                 // zoom, the dashboard grid or a topmost native picker covers the deck, and neither a click
                 // nor a key equivalent may mutate what it hides.
                 let context = actions.actionContext
-                let menu = MenuContext(context: context, keymap: settingsModel.keymap, dispatch: actions.dispatch)
+                let menu = MenuContext(context: context, settings: settingsModel, monitor: keyboardMonitor)
                 let modalActive = context.modalActive
                 // Window: Open Window lists the library with a checkmark on already-open ones (picking a
                 // closed one opens it, an open one raises it). Delete is disabled with one window left.
@@ -249,29 +258,8 @@ extension agtermApp {
                 Divider()
                 Button("Reveal in Finder") { actions.revealActiveSessionInFinder() }
                     .disabled(!actions.canRevealActiveSessionInFinder)
-                Button("Close Session") {
-                    // an auxiliary key window — Settings, the About panel, an open/save panel — is not part of
-                    // any terminal deck, so ⌘W there keeps its standard meaning and closes THAT window. It can
-                    // only come from here: `applyCloseSessionChord` strips ⌘W off the stock File ▸ Close item
-                    // while close_session owns the chord, so without this rung the keystroke falls through to
-                    // the deck behind the panel and takes a session with it (issue #401). Same predicate as
-                    // `CustomCommandRunner`'s no-surface gate. A nil key window keeps the deck behavior.
-                    // Gated on close_session still holding ⌘W: rebound off it, the stock item takes the chord
-                    // back and an auxiliary window closes itself, so the new chord means only what it says.
-                    // the quick-terminal panel is the one unregistered key window that is NOT auxiliary: it is
-                    // a cover, and `closeActiveSession`'s top two rungs exist to un-zoom then hide it. It also
-                    // has no close button (borderless), so `performClose` would only beep.
-                    if closeSessionOwnsCommandW, let key = NSApp.keyWindow, !WindowRegistry.shared.contains(key),
-                       !(key is QuickTerminalPanel) {
-                        key.performClose(nil)
-                        return
-                    }
-                    // dismiss any cover (quick terminal / overlay / scratch) or close the active session; only
-                    // when it handled nothing (no cover, no session) fall back to the window.
-                    actions.closeActiveSessionOrWindow(NSApp.keyWindow)
-                }
-                .keyboardShortcut(menu.shortcut(for: .closeSession))
-                .disabled(!Action.closeSession.isEnabled(in: context))
+                Text("Close Session")
+                    .menuButton(.closeSession, in: menu)
                 Button("Reopen Closed Item") { actions.undoClose() }
                     .disabled(!Action.undoClose.isEnabled(in: context))
                 Text("Clear Status")
@@ -288,7 +276,7 @@ extension agtermApp {
                 // editor exits. keyless, like Reload Keymap.
                 Label("Edit Keymap…", systemImage: "pencil")
                     .menuButton(.editKeymap, in: menu)
-                // re-read keymap.conf and apply — menu shortcuts, runner and palette rebuild. keyless.
+                // Reload keymap.conf for the menus, KeyboardMonitor and palette.
                 Label("Reload Keymap", systemImage: "keyboard")
                     .menuButton(.reloadKeymap, in: menu)
                 Label("Edit Hooks…", systemImage: "pencil.and.list.clipboard")
@@ -312,7 +300,7 @@ extension agtermApp {
                 // the File group's predicate, mirrored. Every item here has a palette row, so none needs the
                 // bare modal term.
                 let context = actions.actionContext
-                let menu = MenuContext(context: context, keymap: settingsModel.keymap, dispatch: actions.dispatch)
+                let menu = MenuContext(context: context, settings: settingsModel, monitor: keyboardMonitor)
                 Label("Increase Font Size", systemImage: "textformat.size.larger")
                     .menuButton(.increaseFontSize, in: menu)
                 Label("Decrease Font Size", systemImage: "textformat.size.smaller")
@@ -389,10 +377,10 @@ extension agtermApp {
                 let overlaysShown = overlaySession?.anyOverlayShown(nil) ?? true
                 Label(overlaysShown ? "Hide Overlays" : "Show Overlays", systemImage: "rectangle.on.rectangle")
                     .menuButton(.toggleOverlay, in: menu)
-                // a disabled item keeps no chord, or DisabledMenuChord would take ⌘R from the terminal
+                // Leave ⌘R to the terminal when there is no reloadable page.
                 let pageReloadable = Action.reloadPage.isEnabled(in: context)
-                Button { actions.reloadPage() } label: { Label("Reload Page", systemImage: "arrow.clockwise") }
-                    .keyboardShortcut(pageReloadable && actions.pageReloadChordAllowed ? menu.shortcut(for: .reloadPage) : nil)
+                Button { menu.dispatch(.reloadPage) } label: { Label("Reload Page", systemImage: "arrow.clockwise") }
+                    .keyboardShortcut(actions.ownsPageReloadShortcut(in: context) ? menu.shortcut(for: .reloadPage) : nil)
                     .disabled(!pageReloadable)
                 // search the focused terminal's scrollback. data-driven shortcut (⌘F default), no hardcoded
                 // literal; the bar's open/close toggle lives in onSearchStart.
@@ -409,7 +397,7 @@ extension agtermApp {
                 // already snapshotted for display; `NSFullScreenMenuItemEverywhere` is ignored on macOS 26;
                 // and adopting the selector on an item of our own does not stop it either. An item here is
                 // therefore a visible duplicate. The rebindable `toggle_fullscreen` chord is matched in
-                // `CustomCommandRunner` instead, and the action palette still offers Toggle Full Screen.
+                // `KeyboardMonitor` instead, and the action palette still offers Toggle Full Screen.
             }
             // a dedicated Navigate menu keeps the View menu scannable: selection/focus movement between
             // sessions and split panes lives here, driving the SAME AppActions the View menu does, with the
@@ -417,7 +405,7 @@ extension agtermApp {
             CommandMenu("Navigate") {
                 // the File/View predicate and modal gate, mirrored.
                 let context = actions.actionContext
-                let menu = MenuContext(context: context, keymap: settingsModel.keymap, dispatch: actions.dispatch)
+                let menu = MenuContext(context: context, settings: settingsModel, monitor: keyboardMonitor)
                 let modalActive = context.modalActive
                 Label("Go to Session", systemImage: "rectangle.stack")
                     .menuButton(.sessionPalette, in: menu)
@@ -425,12 +413,10 @@ extension agtermApp {
                     .menuButton(.commandPalette, in: menu)
                 Label("Custom Commands", systemImage: "terminal")
                     .menuButton(.customCommandPalette, in: menu)
-                Button { actions.toggleAttentionPalette() } label: { Label("Go to Attention…", systemImage: "bell") }
-                    .keyboardShortcut(menu.shortcut(for: .showAttention))
-                    .disabled(!Action.showAttention.isEnabled(in: context))
-                Button { actions.toggleSnoozedPalette() } label: { Label("Go to Snoozed…", systemImage: "moon.zzz") }
-                    .keyboardShortcut(menu.shortcut(for: .goToSnoozed))
-                    .disabled(!Action.goToSnoozed.isEnabled(in: context))
+                Label("Go to Attention…", systemImage: "bell")
+                    .menuButton(.showAttention, in: menu)
+                Label("Go to Snoozed…", systemImage: "moon.zzz")
+                    .menuButton(.goToSnoozed, in: menu)
                 snoozedMenu(modalActive: modalActive)
                 // the predicate spares this one the dashboard's own term: its shortcut stays the open grid's
                 // close escape hatch, while zoom and a topmost native picker still block the toggle.
@@ -439,7 +425,7 @@ extension agtermApp {
                 Divider()
                 // step between sessions in the sidebar's flattened order. prev/next ride ⌥⌘↑/↓, NOT bare
                 // ⌘+arrows (which shadow text-field caret nav in rename/palette/settings fields), and
-                // complement the ⌥⌘←/→ pane focus below. first/last get no key. CustomCommandRunner
+                // complement the ⌥⌘←/→ pane focus below. first/last get no key. KeyboardMonitor
                 // handles these shortcuts directly while a terminal has focus.
                 Label("Previous Session", systemImage: "chevron.up")
                     .menuButton(.previousSession, in: menu)

@@ -5,6 +5,7 @@ import agtermCore
 
 @MainActor
 final class PaneLeadTests: XCTestCase {
+    private lazy var presses = KeyboardMonitor.Presses()
     private var panes: [UUID] = []
     private var reattached: [(view: GhosttySurfaceView, claim: Bool)] = []
 
@@ -65,21 +66,21 @@ final class PaneLeadTests: XCTestCase {
         let (view, identity) = pane()
         PaneLead.report(try notice("n:follower:1"), from: view)
 
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 0), in: view))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 0), in: view))
         XCTAssertEqual(reattached.map(\.claim), [true])
 
         // the app's re-attach starts a fresh attachment, covered until its first report
         let fresh = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(),
                                        env: ["AGTERM_PANE_ID": identity.uuidString], backedByZmx: true)
         ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "fresh", claim: true), pane: identity, reattaching: true)
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 1), in: fresh), "typed while taking over is not replayed")
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 1), in: fresh), "typed while taking over is not replayed")
         XCTAssertEqual(reattached.count, 1, "and asks for no second attach")
 
         PaneLead.report(try notice("fresh:leader:2"), from: fresh)
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 0, repeating: true), in: fresh))
-        XCTAssertTrue(PaneLead.consumes(try key(.keyUp, code: 0), in: fresh))
-        XCTAssertFalse(PaneLead.consumes(try key(.keyDown, code: 0), in: fresh), "the next press is the program's")
-        XCTAssertFalse(PaneLead.consumes(try key(.keyUp, code: 0), in: fresh))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 0, repeating: true), in: fresh))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyUp, code: 0), in: fresh))
+        XCTAssertFalse(presses.consumesTerminalEvent(try key(.keyDown, code: 0), in: fresh), "the next press is the program's")
+        XCTAssertFalse(presses.consumesTerminalEvent(try key(.keyUp, code: 0), in: fresh))
     }
 
     func testAKeyOnAReconnectThatClaimsNothingTakesTheLeadOnItsFirstReport() throws {
@@ -89,13 +90,13 @@ final class PaneLeadTests: XCTestCase {
                                       env: ["AGTERM_PANE_ID": identity.uuidString], backedByZmx: true)
         ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n", claim: false), pane: identity, reattaching: true)
 
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 0), in: view))
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 0, repeating: true), in: view))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 0), in: view))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 0, repeating: true), in: view))
         XCTAssertTrue(reattached.isEmpty, "the reattach on its way is not replaced")
 
         PaneLead.report(try notice("n:follower:1"), from: view)
         XCTAssertEqual(reattached.map(\.claim), [true])
-        XCTAssertTrue(PaneLead.consumes(try key(.keyUp, code: 0), in: view), "the press stays swallowed until released")
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyUp, code: 0), in: view), "the press stays swallowed until released")
     }
 
     func testARetryKeyStillHeldThroughTheSwapCannotTakeTheLead() throws {
@@ -103,22 +104,22 @@ final class PaneLeadTests: XCTestCase {
         let book = RemoteReconnectBook.shared
         book.wait(pane: identity, session: UUID(), host: "mini", cover: true, now: Date())
         _ = book.due(now: Date())
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 0), in: view), "pressed while a probe already runs")
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 0, repeating: true), in: view))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 0), in: view), "pressed while a probe already runs")
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 0, repeating: true), in: view))
 
         // the host answered: the fresh attach is covered and then reports as a follower
         _ = book.finished(pane: identity, ok: true, now: Date())
         let fresh = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(),
                                        env: ["AGTERM_PANE_ID": identity.uuidString], backedByZmx: true)
         ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "fresh", claim: false), pane: identity, reattaching: true)
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 0, repeating: true), in: fresh))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 0, repeating: true), in: fresh))
         PaneLead.report(try notice("fresh:follower:2"), from: fresh)
         XCTAssertTrue(fresh.leadCovered)
 
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 0, repeating: true), in: fresh))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 0, repeating: true), in: fresh))
         XCTAssertTrue(reattached.isEmpty, "a held retry key never claims the lead")
-        XCTAssertTrue(PaneLead.consumes(try key(.keyUp, code: 0), in: fresh))
-        XCTAssertTrue(PaneLead.consumes(try key(.keyDown, code: 0), in: fresh), "a fresh press is the takeover the cover asks for")
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyUp, code: 0), in: fresh))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 0), in: fresh), "a fresh press is the takeover the cover asks for")
         XCTAssertEqual(reattached.map(\.claim), [true])
     }
 }

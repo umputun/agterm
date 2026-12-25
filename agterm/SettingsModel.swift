@@ -582,8 +582,8 @@ final class SettingsModel {
         }
     }
 
-    /// Re-read `keymap.conf` and post `.agtermKeymapChanged` so the custom-command runner and action palette
-    /// rebuild (menu shortcuts re-render off the `@Observable` `keymap`). Parse errors/conflicts surface as
+    /// Post `.agtermKeymapChanged` so KeyboardMonitor rebuilds its matcher and the palette refreshes.
+    /// Menu shortcuts observe the keymap directly. Parse errors/conflicts surface as
     /// a banner, safe here because this runtime path runs after notification registration — the startup
     /// path posts from the scene `.task` instead.
     func reloadKeymap() {
