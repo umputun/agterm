@@ -342,9 +342,11 @@ extension AppStore {
         session.surface = survivor
         session.splitSurface = nil
         session.daemonBackedPanes.remove(session.paneIdentity)
-        ZmxLeadBook.shared.forget(pane: session.paneIdentity)
-        RemoteEndBook.shared.clear(pane: session.paneIdentity)
-        disposeMailboxes([session.paneIdentity])
+        if heldElsewhere?().panes.contains(session.paneIdentity) != true {
+            ZmxLeadBook.shared.forget(pane: session.paneIdentity)
+            RemoteEndBook.shared.clear(pane: session.paneIdentity)
+            disposeMailboxes([session.paneIdentity])
+        }
         // the survivor's override moves left with it; its text file is keyed by the identity promoted below
         dropPaneBackground(.left, of: session)
         (session.paneBackgrounds.left, session.paneBackgrounds.right) = (session.paneBackgrounds.right, nil)
