@@ -484,7 +484,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         if fixed != nil { return zoomView(pinch) }
         switch pinch.state {
         case .began:
-            pinchStart = canvas.size
+            pinchStart = canvas.selection == nil ? canvas.size : nil
         case .changed:
             guard let start = pinchStart, zoomable() else { return }
             zoom(to: TerminalFontSize.clamped(start * pinch.scale))
