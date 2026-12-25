@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.49.1 - 2026-12-25
+
+### Improved
+
+- **iPhone app: dictate into the terminal.** The keyboard's microphone works in a pane. The words show on a line above the key row while you speak and go to the program when you stop or press a key, and dictation never presses Return. Holding the space bar and sliding moves the cursor left and right. Pinyin and similar input show the letters there while you compose #1428 @umputun
+- **iPhone app: select text by word.** Touch and hold selects the word or link under your finger, dragging adds whole words, and a handle at either end moves it by characters. A selection fits on one screen, and the terminal does not scroll or zoom until you copy or clear it #1424 @umputun
+- iPhone app: a paired host can be renamed on the phone, with Rename… on the host list or right after pairing #1423 @umputun
+- iPhone app: a dialog says why a session did not open, and pairing stopped by another ssh key says what to check #1423 @umputun
+- iPhone app: the terminal keeps a small margin on both sides, so the first and last letters are easier to read #1420 @umputun
+- iPhone app: the Mac's sidebar panels are hidden until you turn on Settings ▸ Session list ▸ Sidebar panels #1425 @umputun
+- on the Mac, drag the line above a sidebar panel to change its height, or run `agtermctl sidebar panel height N`. The panel can take more than 40% of the sidebar, and the session list keeps at least 160 points #1421 @enavermate
+- shortcuts from `keymap.conf` take priority in a focused terminal, even when macOS App Shortcuts gives the action another key. A focused page gets most menu shortcuts first, custom commands and leaders pause while you edit a text field, and a held direct function-key shortcut or secondary shortcut fires once #1410 @quetz
+- `agtermctl insert --submit` presses Return in a page's field after the text, for pages that send on Return. Exit 3 means the text is in the field but Return was not pressed, so do not insert it again #1426 @umputun
+
+### Bug Fixes
+
+- iPhone app: opening a session, switching split panes or opening the keyboard could scroll the whole conversation past. The phone hides that for up to two seconds and then shows the live screen #1422 @umputun
+- iPhone app: "Loading sessions…" sat in the top left corner instead of the middle of the screen, and New Session said "Loading workspaces…" forever when the Mac refused every window #1429 @umputun
+- pressing a sidebar panel's header through accessibility did not fold or unfold it @umputun
+- the pink sidebar tint was hard to tell from the red one #1417 @bot-rogerthat
+
 ## v0.49.0 - 2026-12-25
 
 ### New Features
