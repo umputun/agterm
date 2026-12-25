@@ -52,7 +52,7 @@ extension AppActions {
     /// openSnoozed raises the row's window and opens it, which wakes it when its delivery is held.
     func openSnoozed(_ row: SnoozedRow) {
         guard canActOnSnoozed(row) else { return }
-        selectAttention(windowID: row.windowID, sessionID: row.sessionID)
+        selectAttention(windowID: row.windowID, sessionID: row.sessionID, keepingChosenPane: true)
     }
 
     func unsnooze(_ row: SnoozedRow) {

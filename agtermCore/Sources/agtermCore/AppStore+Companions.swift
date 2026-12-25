@@ -312,6 +312,7 @@ extension AppStore {
         session.isSplit = false
         session.hasSplit = false
         session.splitFocused = false
+        session.dropPaneChoice()
         ZmxLeadBook.shared.forget(pane: session.paneIdentity)
         session.initialCwd = session.currentCwd ?? session.initialCwd
         session.initialCommand = nil

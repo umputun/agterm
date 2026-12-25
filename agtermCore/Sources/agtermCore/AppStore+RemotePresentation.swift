@@ -77,7 +77,14 @@ extension AppStore {
             AgentIndicator(status: $0.status, blink: $0.blink, autoReset: $0.autoReset ?? false, color: $0.color,
                            shape: $0.shape, statusPane: owner?.pane)
         } ?? AgentIndicator()
+        let choice = session.paneChoice
         writeAgentIndicator(indicator, forSession: id, announce: status?.restored != true)
+        if indicator.status.needsAttention {
+            // an origin too old for `attentionSince` restamps `changedAt` on every repeat
+            let stamp = status?.attentionSince ?? status?.changedAt
+            if stamp != nil, stamp == session.mirroredAttentionStamp { session.paneChoice = choice }
+            session.mirroredAttentionStamp = stamp
+        }
         // set after the write, which already published, so `presentationStatus` stamps `restored` on later snapshots
         session.statusRestored = status?.restored == true
         // the origin's word replaces any local pane activity, which a later local clear would otherwise bring back

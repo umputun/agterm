@@ -5,7 +5,8 @@ import agtermCore
 /// from a worker, so the accept thread never waits on ssh and an origin that is this Mac cannot deadlock it.
 enum AttachedPlan: Sendable {
     /// attaches is the forward's own `attachesPane`, false for a restart of a pane this window does not lay out.
-    case forward(AttachedForward, origin: AttachedOrigin, row: UUID, then: AttachedFollowUp, attaches: Bool)
+    /// relayed marks a request another Mac sent here, whose user picked any pane there.
+    case forward(AttachedForward, origin: AttachedOrigin, row: UUID, then: AttachedFollowUp, attaches: Bool, relayed: Bool = false)
     case terminate(TerminatePlan)
 }
 
@@ -62,7 +63,8 @@ extension ControlServer {
         case .failure(let refusal): return .refused(ControlResponse(ok: false, error: refusal.message))
         case .success(let (forward, then)):
             let attaches = forward.attachesPane && restartedPaneIsMounted(request, row: row, origin: origin)
-            return .attached(.forward(forward, origin: origin, row: id, then: then, attaches: attaches))
+            return .attached(.forward(forward, origin: origin, row: id, then: then, attaches: attaches,
+                                      relayed: request.args?.attachPending == true))
         }
     }
 
@@ -142,7 +144,9 @@ extension ControlServer {
         case .sessionDuplicate:
             return .success((.duplicate(after: session, cwd: row.focusedCwd), .attachAfter))
         case .sessionSplit:
-            return .success((.split(session: session, mode: args?.mode ?? "toggle", axis: args?.axis), .none))
+            // a toggle that hides the split shown here goes as `off`: one the origin already hid would show it instead
+            let mode = hidesSplit(args, row: row) ? ControlToggleMode.off.rawValue : args?.mode ?? "toggle"
+            return .success((.split(session: session, mode: mode, axis: args?.axis), .none))
         case .sessionSplitClose:
             return .success((.closeSplit(session: session), .none))
         case .sessionScratch:
@@ -255,9 +259,11 @@ extension ControlServer {
         switch plan {
         case .terminate(let terminate):
             return await runTerminate(terminate)
-        case .forward(let forward, let origin, let row, let then, let attaches):
+        case .forward(let forward, let origin, let row, let then, let attaches, let relayed):
+            let choosesPane = relayed ? nil : choiceByHiding(forward, row: row)
             let outcome = await runOnOrigin(forward, origin: origin, attaches: attaches)
             guard case .done(let reply) = outcome else { return Self.failure(outcome) }
+            if reply.ok { choosesPane?() }
             let response = await follow(then, reply: reply, origin: origin, row: row, recordsHistory: recordsHistory)
             if reply.ok, let pane = response.result?.restart.flatMap({ UUID(uuidString: $0.paneID) }) {
                 leadRestartedPane(pane, session: row)
@@ -272,6 +278,20 @@ extension ControlServer {
             return .refused("invalid host")
         }
         return forward.outcome(of: result, host: origin.host)
+    }
+
+    private func hidesSplit(_ args: ControlArgs?, row: Session) -> Bool {
+        switch ControlToggleMode.parse(args?.mode) {
+        case .off: true
+        case .toggle: row.isSplit && (args?.axis == nil || args?.axis == row.splitAxis.rawValue)
+        default: false
+        }
+    }
+
+    /// choiceByHiding is `Session.choiceByHiding` for a `forward` that hides the row's shown split, nil for any other.
+    private func choiceByHiding(_ forward: AttachedForward, row: UUID) -> (@MainActor () -> Void)? {
+        guard case .split(_, ControlToggleMode.off.rawValue, _) = forward else { return nil }
+        return library.store(forSession: row)?.session(withID: row)?.choiceByHiding()
     }
 
     private static func failure(_ outcome: AttachedOutcome) -> ControlResponse {

@@ -20,7 +20,7 @@ extension AppActions {
         // no live-indicator fallback (unlike attention nav): an unchanged selection only refocuses.
         let indicator = store?.navigateSession(direction)
         guard store?.selectedSessionID != before else { focusActiveSession(); return }
-        revealActiveBlockedPane(captured: indicator)
+        revealActiveBlockedPane(captured: indicator, keepingChosenPane: true)
     }
 
     func selectNextSession() { navigatePlain(.next) }
@@ -41,7 +41,7 @@ extension AppActions {
         guard uiActionsEnabled else { return }
         store?.noteUserActivity()
         guard let step = store?.navigateWorkspace(direction) else { return }
-        revealActiveBlockedPane(captured: step.indicator)
+        revealActiveBlockedPane(captured: step.indicator, keepingChosenPane: true)
     }
 
     func selectNextWorkspace() { navigateWorkspace(.next) }

@@ -76,7 +76,13 @@ struct SessionAskInput {
 
     func selectPane() {
         guard visible, let pane = session.askTargetPane else { return }
-        actions.setSplitFocus(pane == .right, of: session)
+        let split = pane == .right
+        // a click on the ask of the pane already focused answers it and picks no pane
+        guard session.splitFocused != split else {
+            if session.hasSplit { actions.focusSplitPane(session, wantSplit: split) }
+            return
+        }
+        actions.setSplitFocus(split, of: session)
     }
 }
 

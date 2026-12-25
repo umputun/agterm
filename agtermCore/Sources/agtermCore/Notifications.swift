@@ -44,6 +44,9 @@ public enum TerminalNotification {
         return (windowID, sessionID, pane)
     }
 
+    /// isControl tells a control `notify` banner, which names no pane, from a main pane's own.
+    public static func isControl(_ identity: String) -> Bool { identity.hasSuffix(":" + controlSuffix) }
+
     private static let controlSuffix = "notify"
 
     /// Whether a notification should be delivered (banner + badge). Suppressed only when the firing

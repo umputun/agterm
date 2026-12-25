@@ -1013,7 +1013,8 @@ error keeps those names for compatibility.
   the session lands on the tagged pane — auto-follow,
   the attention-nav (⌃⌥↑/⌃⌥↓, the Navigate menu), plain session nav (⌥⌘↑/↓/first/last),
   the command palettes, a sidebar row click, and a Dock-menu session row all reveal and focus it, flipping to the split or
-  showing a hidden scratch instead of the main pane. An `active` status keeps the existing pane selection.
+  showing a hidden scratch instead of the main pane. A hidden split keeps the pane the user chose after that
+  status on a plain visit; auto-follow and the attention nav and lists still reveal. An `active` status keeps the existing pane selection.
   (The socket `session go next-attention|prev-attention`
   only STEPS the selection to attention sessions; it does not itself move focus into the tagged pane — the
   reveal is a GUI/auto-follow concern.) An agent that runs in a split or scratch should set its own pane so

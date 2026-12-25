@@ -1629,7 +1629,8 @@
               <code>--pane</code> (default <code>left</code>) records which pane set the status. It makes
               keystroke-clear pane-scoped — a status set from a background pane survives typing in a different pane —
               and it makes any user-initiated GUI selection of a <code>blocked</code> or <code>completed</code> session
-              reveal and focus the tagged pane. An <code>active</code> status preserves the current pane selection. An
+              reveal and focus the tagged pane, except that a plain visit to a hidden split keeps the pane the user chose
+              after that status. An <code>active</code> status preserves the current pane selection. An
               agent running in a split or scratch should set its own pane. While a session is <code>blocked</code>, a
               status from a DIFFERENT pane that is not itself <code>blocked</code> leaves the block shown and unstamped,
               so one pane's agent cannot erase the other's request for input; the write is still accepted and plays its

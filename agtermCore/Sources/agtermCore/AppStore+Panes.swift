@@ -85,6 +85,7 @@ extension AppStore {
 
     /// Idempotently shows or hides a split, optionally selecting its arrangement when showing. Hiding never
     /// changes the stored axis, so generic hide/show and a later same-axis command preserve the layout.
+    /// It records no pane choice: another host's layout comes through here too, so a user's hide records its own.
     /// `focusesNewSplit` false keeps a new split's primary focused, for a split another Mac asked for.
     public func setSplitVisibility(_ sessionID: UUID, shown: Bool, axis: SplitAxis? = nil, focusesNewSplit: Bool = true) {
         guard let session = session(withID: sessionID) else { return }
@@ -284,6 +285,7 @@ extension AppStore {
         session.isSplit = false
         session.hasSplit = false
         session.splitFocused = false
+        session.dropPaneChoice()
         if let token = session.progressToken(of: .split) { clearProgress(token: token, reason: .closed) }
         session.splitSurface?.teardown()
         session.splitSurface = nil
@@ -352,6 +354,7 @@ extension AppStore {
         session.isSplit = false
         session.hasSplit = false
         session.splitFocused = false
+        session.dropPaneChoice()
         session.splitAxis = .leftRight
         session.splitRatio = nil // promoted to a single pane; a later split should open even, not stale
         // creation identity follows the surviving pane, replacing the exited primary's command outright.

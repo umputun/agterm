@@ -357,4 +357,67 @@ struct AppStorePaneTests {
         store.setAgentIndicator(AgentIndicator(status: .blocked, statusPane: .right), forSession: split.id)
         #expect(split.agentIndicator.statusPane == .right)                    // kept — a live split owns it
     }
+
+    @Test func aChosenPaneOutlastsARepeatedBlockButNotAnotherPaneOrANewCompletion() {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        func write(_ status: AgentStatus, _ pane: StatusPane?) {
+            store.applyControlStatus(AgentIndicator(status: status, statusPane: pane), forSession: session.id)
+        }
+        store.setSplitVisibility(session.id, shown: true)
+        write(.blocked, .left)
+        store.setSplitVisibility(session.id, shown: false)
+        #expect(!session.keepsChosenPane)
+
+        session.choosePane(split: true)
+        write(.blocked, nil)
+        #expect(session.keepsChosenPane)
+        write(.blocked, .right)
+        #expect(!session.keepsChosenPane)
+
+        session.choosePane(split: false)
+        write(.active, .right)
+        #expect(session.keepsChosenPane)
+        write(.blocked, .right)
+        #expect(!session.keepsChosenPane)
+
+        session.choosePane(split: false)
+        write(.completed, .right)
+        session.choosePane(split: false)
+        write(.completed, .right)
+        #expect(!session.keepsChosenPane)
+    }
+
+    @Test func aRedeliveredOriginStatusKeepsTheChosenPaneAndANewOneDoesNot() throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+        row.hasSplit = true
+        row.splitPaneIdentity = UUID()
+        func blocked(at stamp: Double) -> PresentationStatus {
+            PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: nil, changedAt: stamp)
+        }
+        store.applyRemoteStatus(blocked(at: 1), forSession: row.id)
+        row.choosePane(split: true)
+
+        store.applyRemoteStatus(blocked(at: 1), forSession: row.id)
+        #expect(row.keepsChosenPane)
+        store.applyRemoteStatus(nil, forSession: row.id)
+        store.applyRemoteStatus(blocked(at: 1), forSession: row.id)
+        #expect(row.keepsChosenPane)
+
+        store.applyRemoteStatus(nil, forSession: row.id)
+        store.applyRemoteStatus(blocked(at: 2), forSession: row.id)
+        #expect(!row.keepsChosenPane)
+
+        let origin = store.addSession(toWorkspace: store.addWorkspace(name: "origin").id, cwd: "/a")!
+        store.setAgentIndicator(AgentIndicator(status: .blocked), forSession: origin.id)
+        store.applyRemoteStatus(store.presentationStatus(of: origin), forSession: row.id)
+        row.choosePane(split: true)
+        // the origin repeats the block while the stream is down
+        store.applyRemoteStatus(nil, forSession: row.id)
+        store.setAgentIndicator(AgentIndicator(status: .blocked), forSession: origin.id)
+        store.applyRemoteStatus(store.presentationStatus(of: origin), forSession: row.id)
+        #expect(row.keepsChosenPane)
+    }
 }

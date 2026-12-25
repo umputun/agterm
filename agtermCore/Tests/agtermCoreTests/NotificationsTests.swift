@@ -12,6 +12,8 @@ struct NotificationsTests {
             #expect(parsed?.windowID == windowID)
             #expect(parsed?.sessionID == sessionID)
             #expect(parsed?.pane == pane)
+            #expect(!TerminalNotification.isControl(identity))
         }
+        #expect(TerminalNotification.isControl(TerminalNotification.controlIdentity(windowID: windowID, sessionID: sessionID)))
     }
 }

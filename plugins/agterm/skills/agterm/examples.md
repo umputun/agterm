@@ -853,7 +853,8 @@ An agent running in a split or scratch pane sets `--pane` so its block survives 
 another pane and the user's attention navigation lands on the RIGHT pane — the split, or a hidden scratch,
 not the main pane. For `blocked` or `completed`, auto-follow and GUI selection through attention-nav
 (⌃⌥↑/⌃⌥↓), plain session nav, the command palettes, a sidebar row, or a Dock-menu session row reveal and
-focus the tagged pane. An `active` tag is informational and preserves the current pane. The socket
+focus the tagged pane, except that a plain visit to a hidden split keeps the pane the user chose after that
+status. An `active` tag is informational and preserves the current pane. The socket
 `session go --to next-attention` only steps the selection; it does not move focus into the pane.
 Without `--pane` the status is treated as coming from the main (`left`) pane, so a block set from the split
 can be wiped by typing in the main pane and the reveal lands on the wrong surface.

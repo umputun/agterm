@@ -51,6 +51,97 @@ final class SessionNavRevealTests: XCTestCase {
         XCTAssertEqual(session.agentIndicator.status, .idle)
     }
 
+    func testPlainVisitKeepsThePaneChosenByHidingTheSplit() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let (session, other) = try hiddenSplitOverCompletedPrimary(in: store)
+
+        for _ in 0..<2 {
+            store.selectSession(other.id)
+            actions.selectPreviousSession()
+            XCTAssertEqual(store.selectedSessionID, session.id)
+            XCTAssertEqual(session.renderedPanes, [.right])
+        }
+    }
+
+    func testANewCompletionIsRevealedOnceThenThePaneChosenAfterItStays() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let (session, other) = try hiddenSplitOverCompletedPrimary(in: store)
+        store.applyControlStatus(AgentIndicator(status: .completed, statusPane: .left), forSession: session.id)
+
+        store.selectSession(other.id)
+        actions.selectPreviousSession()
+        XCTAssertEqual(session.renderedPanes, [.left])
+
+        actions.setSplitFocus(true, of: session)
+        store.selectSession(other.id)
+        actions.selectPreviousSession()
+        XCTAssertEqual(session.renderedPanes, [.right])
+    }
+
+    func testAttentionNavRevealsTheStatusPaneOverTheChosenOne() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let (session, other) = try hiddenSplitOverCompletedPrimary(in: store)
+
+        store.selectSession(other.id)
+        actions.selectNextAttentionSession()
+
+        XCTAssertEqual(store.selectedSessionID, session.id)
+        XCTAssertEqual(session.renderedPanes, [.left])
+    }
+
+    func testALateRevealIsNotAPaneChoiceOverANewerBlock() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let (session, other) = try hiddenSplitOverCompletedPrimary(in: store)
+        let captured = AgentIndicator(status: .completed, statusPane: .right)
+        store.applyControlStatus(captured, forSession: session.id)
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: session.id)
+        actions.revealActiveBlockedPane(captured: captured, keepingChosenPane: true)
+        XCTAssertEqual(session.renderedPanes, [.right])
+
+        store.selectSession(other.id)
+        actions.selectPreviousSession()
+        XCTAssertEqual(session.renderedPanes, [.left])
+    }
+
+    func testAPlainVisitKeepsTheScratchOverTheChosenPane() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let (session, other) = try hiddenSplitOverCompletedPrimary(in: store)
+        store.toggleScratch(session.id)
+
+        store.selectSession(other.id)
+        actions.selectPreviousSession()
+
+        XCTAssertTrue(session.scratchActive)
+        XCTAssertTrue(session.splitFocused)
+    }
+
+    func testAPaneBannerIsAPaneChoiceAndAControlNoteIsNot() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let windowID = try XCTUnwrap(library.activeWindowID)
+        let (session, other) = try hiddenSplitOverCompletedPrimary(in: store)
+        for (status, banner, isControl, kept) in [(StatusPane.left, PaneRole.split, false, OverlayPane.right),
+                                                  (.right, .main, false, .left), (.right, .main, true, .right)] {
+            session.splitFocused = status == .right
+            store.applyControlStatus(AgentIndicator(status: .completed, statusPane: status), forSession: session.id)
+            actions.reveal(windowID: windowID, sessionID: session.id, pane: banner, isControl: isControl)
+            store.selectSession(other.id)
+            actions.selectPreviousSession()
+            XCTAssertEqual(session.renderedPanes, [kept])
+        }
+    }
+
+    private func hiddenSplitOverCompletedPrimary(in store: AppStore) throws -> (Session, Session) {
+        let session = try XCTUnwrap(store.activeSession)
+        let workspace = try XCTUnwrap(store.workspace(forSession: session.id))
+        let other = try XCTUnwrap(store.addSession(toWorkspace: workspace.id, cwd: "/tmp"))
+        store.selectSession(session.id)
+        store.setSplitVisibility(session.id, shown: true)
+        store.applyControlStatus(AgentIndicator(status: .completed, statusPane: .left), forSession: session.id)
+        actions.toggleCurrentSplit()
+        XCTAssertEqual(session.renderedPanes, [.right])
+        return (session, other)
+    }
+
     // `next` wraps within the filtered set, so a one-element set re-selects the current session, and
     // `selectSession` does not short-circuit a same-target select — it still returns an indicator, and
     // revealing on it would clear `splitFocused` on a keystroke that moved nothing. An UNTAGGED `blocked`

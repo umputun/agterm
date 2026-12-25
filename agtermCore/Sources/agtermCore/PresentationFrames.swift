@@ -73,9 +73,13 @@ public struct PresentationStatus: Codable, Equatable, Sendable {
     /// restored is true for a completion the origin restored at launch and has not rewritten since, which a viewer
     /// shows without a status event; absent from an older origin.
     public var restored: Bool?
+    /// attentionSince is when this blocked or completed status began asking for its pane, on the origin's clock. A
+    /// repeated block of the same pane keeps it, as `changedAt` does not; absent from an older origin.
+    public var attentionSince: Double?
 
     public init(status: AgentStatus, blink: Bool, color: String?, shape: StatusShape?, pane: PresentationPane?,
-                changedAt: Double?, autoReset: Bool? = nil, activePanes: [PresentationPane]? = nil, restored: Bool? = nil) {
+                changedAt: Double?, autoReset: Bool? = nil, activePanes: [PresentationPane]? = nil, restored: Bool? = nil,
+                attentionSince: Double? = nil) {
         self.status = status
         self.blink = blink
         self.color = color
@@ -85,6 +89,7 @@ public struct PresentationStatus: Codable, Equatable, Sendable {
         self.autoReset = autoReset
         self.activePanes = activePanes
         self.restored = restored
+        self.attentionSince = attentionSince
     }
 }
 

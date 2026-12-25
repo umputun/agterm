@@ -128,6 +128,12 @@ extension AppStore {
         // surface down with it), so `!hasSplit` still covers every genuinely splitless session.
         indicator.statusPane = indicator.normalizedPane(hasSplit: session.hasSplit)
         session.agentIndicator = indicator
+        // hooks repeat `blocked` for one wait, which asks for no pane the user has not already seen
+        let repeatsBlock = wasBlocked && indicator.status == .blocked && (previous.statusPane ?? .left) == (indicator.statusPane ?? .left)
+        if indicator.status.needsAttention, !repeatsBlock {
+            session.dropPaneChoice()
+            session.attentionSince = Date()
+        }
         session.completionLeader = indicator.status == .completed ? daemonShell(session, indicator.statusPane ?? .left) : nil
         noteSnoozeEpisode(session)
         if indicator.status == .idle { session.paneActivity.removeAll() }

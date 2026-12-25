@@ -239,10 +239,10 @@ extension WindowContentView {
             return
         }
         if member.surface == .split, session.splitSurface != nil {
-            session.splitFocused = true
+            session.choosePane(split: true)
             actions.focusSplitPane(session, wantSplit: true)
         } else {
-            session.splitFocused = false
+            session.choosePane(split: false)
             actions.focusActiveSession()
         }
     }

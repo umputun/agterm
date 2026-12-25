@@ -885,7 +885,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // land on the selected session's blocked pane when it carries a pane-tagged block (else a
             // no-op), async so it runs after the selection + the sidebar's focus-restore settle.
             DispatchQueue.main.async { [weak self] in
-                self?.actions.revealActiveBlockedPane(captured: indicator)
+                self?.actions.revealActiveBlockedPane(captured: indicator, keepingChosenPane: true)
             }
         }
 

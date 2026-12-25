@@ -339,6 +339,8 @@ public struct PreparedRemoteOperation: Equatable, Sendable {
     /// attachesPane is the operation's own, false for a restart of a pane this window does not lay out, which no
     /// terminal would attach to release.
     let attachesPane: Bool
+    /// choosesPane is false for a hide relayed from another Mac, whose user picked the pane there.
+    public var choosesPane = true
 }
 
 /// RemotePreparation is `RemoteCatalogActions.prepare`'s answer: an operation ready to send, or the refusal to report.
@@ -377,6 +379,8 @@ public final class RemoteCatalogActions {
         let sent: CatalogPosition
         let order: Int
         var state: State
+        /// choosesPane records the pane a hide left on screen, once the server applied it.
+        var choosesPane: (@MainActor () -> Void)?
 
         var holdsRepeat: Bool {
             switch state {
@@ -501,7 +505,11 @@ public final class RemoteCatalogActions {
         if let scratch = prepared.scratch { words += ["--expect-scratch", scratch] }
         let opID = UUID().uuidString
         nextOrder += 1
-        entries[opID] = Entry(opID: opID, operation: operation, sent: prepared.sent, order: nextOrder, state: .sending)
+        var entry = Entry(opID: opID, operation: operation, sent: prepared.sent, order: nextOrder, state: .sending)
+        if prepared.choosesPane, case .setSplit(let id, false, _) = operation {
+            entry.choosesPane = mirror.store?.session(withID: id)?.choiceByHiding()
+        }
+        entries[opID] = entry
         let newSplit = operation.newSplit(in: mirror.store)
         // read before the request: the offer can expire while an undo it allowed is in flight
         let undone = if case .undoClose(let undoID) = operation { undoRows[undoID] ?? [] } else { [UUID]() }
@@ -635,6 +643,8 @@ public final class RemoteCatalogActions {
         case .applied:
             // a marker answered before its command finished carries no revision; ask again later
             guard let rev = receipt.rev else { return settle(opID, nil) }
+            entry.choosesPane?()
+            entry.choosesPane = nil
             let target = CatalogPosition(epoch: receipt.epoch, rev: rev)
             guard let catalog = mirror.catalog else { return }
             if catalog.epoch == target.epoch {
