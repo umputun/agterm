@@ -310,8 +310,12 @@ struct PaneSessionTests {
         harness.pane.grid(cols: 60, rows: 10)
         let still = screen.held
         #expect(still?.cells.last?.map(\.text).joined().hasPrefix("line 80") == true)
+        await settle()
+        harness.clock.fire(TerminalScreen.settle)
+        await settle()
         harness.attach.print("\u{1b}[2J\u{1b}[3J\u{1b}[H")
         harness.pane.grid(cols: 60, rows: 9)
+        harness.attach.print("$ ")
         #expect(screen.held == still)
         await settle()
         harness.clock.fire(endless ? TerminalScreen.holdLimit : TerminalScreen.settle)

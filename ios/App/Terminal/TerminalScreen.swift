@@ -109,6 +109,8 @@ final class TerminalScreen {
         guard let hold else { return redraw() }
         if case .still = hold, terminal.alternateScreen { return release() }
         if limit == nil { limit = releaseAfter(Self.holdLimit) }
+        // a program's answer to a resize is a round trip away, so the wait starts at the first output after it
+        if case .still = hold, settling == nil { return settleLater() }
         if terminal.totalRows != rows { settleLater() }
     }
 
@@ -132,7 +134,7 @@ final class TerminalScreen {
     private func holdStill() {
         switch hold {
         case .blank where settling == nil: return
-        case .blank: break
+        case .blank: return settleLater()
         // nothing scrolls on the alternate screen, and its text is cut wrong until the program repaints
         case nil where terminal.alternateScreen: return
         // once output came, the terminal may be cleared or half printed, so the first picture stays
@@ -141,7 +143,9 @@ final class TerminalScreen {
             hold = .still(terminal.frame())
             fedSinceStill = false
         }
-        settleLater()
+        settling?.cancel()
+        settling = nil
+        if limit == nil { limit = releaseAfter(Self.holdLimit) }
     }
 
     private func settleLater() {
