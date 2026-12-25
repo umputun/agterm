@@ -400,6 +400,10 @@ public extension ControlActions {
         return ControlResponse(ok: false, error: ControlActionsUnsupported.message(command))
     }
 
+    func setSidebarPanelHeight(_: Int, window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.panel.height"))
+    }
+
     func closeSidebarPanel(window: String?, page: String?) -> ControlResponse {
         guard page == nil else {
             return ControlResponse(ok: false, error: "sidebar.panel.close --page is not supported by this control host")

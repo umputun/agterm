@@ -758,7 +758,8 @@ and reads back from the tree's top-level `sidebarWidth`) ·
 `sidebar panel open --html FILE [--js] [--cwd DIR] [--height N] [--window W | --all-windows]` (a page of your own
 docked above the sidebar footer, one per window, replacing the one there; it takes clicks but never the keyboard,
 restores with its window, and reads back from the tree's top-level `sidebarPanel`) ·
-`sidebar panel reload|close|collapse|expand [--window W]`. Use it for something the user wants always in view, such
+`sidebar panel reload|close|collapse|expand [--window W]` · `sidebar panel height N [--window W]` (resize it
+without a reload). Use it for something the user wants always in view, such
 as agent usage limits; reference.md has the details.
 Visibility acts on the frontmost window; `sidebar mode`, `sidebar projection` and `sidebar expand`/`collapse`/`width`
 default to the frontmost but take a `--window` selector to target any open window.

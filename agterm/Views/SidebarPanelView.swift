@@ -4,21 +4,93 @@ import agtermCore
 struct SidebarPanelView: View {
     let store: AppStore
     let panel: SidebarPanel
-    let maxHeight: CGFloat
+    /// room is what the sidebar has left for the panel, header included, after the footer and the session list's minimum.
+    let room: CGFloat
     let tint: Color
+
+    @State private var chromeHeight: CGFloat = 0
+    /// dragStart is the page height on screen when a drag began, and dragHeight the height it has reached; the store
+    /// hears of it once, on release.
+    @State private var dragStart: CGFloat?
+    @State private var dragHeight: CGFloat?
+    @State private var handleHovered = false
+
+    private var shownHeight: CGFloat {
+        dragHeight ?? SidebarPanel.shownHeight(Double(panel.height), room: room - chromeHeight)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            VStack(spacing: 0) {
+                topLine
+                header
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chromeHeight = $0 }
             page
                 .background(RoundedRectangle(cornerRadius: 6).fill(tint.opacity(0.05)))
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .padding([.horizontal, .bottom], 6)
                 // a collapsed page stays mounted at no height, so expanding shows it again without a reload
-                .frame(height: panel.collapsed ? 0 : min(CGFloat(panel.height), maxHeight))
+                .frame(height: panel.collapsed ? 0 : shownHeight)
                 .opacity(panel.collapsed ? 0 : 1)
                 .allowsHitTesting(!panel.collapsed)
         }
+        .onChange(of: panel.collapsed) { handleRemoved() }
+        .onChange(of: panel.overlay.id) { endDrag(save: false) }
+    }
+
+    // the line and its grab strip are a row of their own, above the header, so a click on the header still folds
+    private var topLine: some View {
+        Rectangle()
+            .fill(tint.opacity(0.1))
+            .frame(height: 1)
+            .overlay { if !panel.collapsed { resizeHandle } }
+            .zIndex(1)
+    }
+
+    private var resizeHandle: some View {
+        Color.clear
+            .frame(height: 8)
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active:
+                    handleHovered = true
+                    NSCursor.resizeUpDown.set()
+                case .ended:
+                    handleHovered = false
+                    // at either limit the line stops under a pointer that keeps going; the drag owns the cursor
+                    if dragStart == nil { NSCursor.arrow.set() }
+                }
+            }
+            .gesture(
+                // global, since the strip moves with the height and its own coordinates would feed back
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = dragStart ?? shownHeight
+                        guard let height = SidebarPanel.draggedHeight(from: start, rise: -value.translation.height,
+                                                                      room: room - chromeHeight) else { return }
+                        dragStart = start
+                        dragHeight = CGFloat(height)
+                        NSCursor.resizeUpDown.set()
+                    }
+                    .onEnded { _ in endDrag(save: true) }
+            )
+    }
+
+    private func endDrag(save: Bool) {
+        guard dragStart != nil else { return }
+        if save, let dragHeight { store.setSidebarPanelHeight(Int(dragHeight)) }
+        dragStart = nil
+        dragHeight = nil
+        if !handleHovered { NSCursor.arrow.set() }
+    }
+
+    // the handle leaves without a hover or drag end when the panel folds or is replaced under the pointer
+    private func handleRemoved() {
+        if handleHovered { NSCursor.arrow.set() }
+        handleHovered = false
+        endDrag(save: false)
     }
 
     // without the focus switch a page could take the keyboard, so a restored panel never loads
@@ -53,9 +125,8 @@ struct SidebarPanelView: View {
         .font(.system(size: 11, weight: .semibold))
         .foregroundStyle(tint.opacity(0.6))
         .padding(.horizontal, 10)
-        .padding(.top, 6)
+        .padding(.top, 5)
         .padding(.bottom, 4)
-        .overlay(alignment: .top) { Rectangle().fill(tint.opacity(0.1)).frame(height: 1) }
         .contentShape(Rectangle())
         .onTapGesture { store.setSidebarPanelCollapsed(!panel.collapsed) }
         .contextMenu {

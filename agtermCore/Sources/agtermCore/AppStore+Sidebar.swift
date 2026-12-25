@@ -21,10 +21,15 @@ extension AppStore {
 }
 
 /// SidebarPanel is a window's page docked at the bottom of its sidebar: a file page that takes clicks and never the
-/// keyboard. `height` is the requested height in points; the view caps what it shows at `maxShare` of the column.
+/// keyboard. `height` is the requested height in points; a Mac window shows `shownHeight` of it.
 public struct SidebarPanel: Equatable, Sendable {
     public static let defaultHeight = 180
+    /// maxShare caps the panel in the iPhone app and the Linux port; a Mac window shows `shownHeight`.
     public static let maxShare = 0.4
+    /// minListHeight is what the session list keeps of the sidebar however tall the panel asks to be.
+    public static let minListHeight = 160.0
+    /// minDragHeight is where a drag stops shrinking the panel; folding hides the page.
+    public static let minDragHeight = 40.0
 
     public internal(set) var overlay: HtmlOverlay
     public internal(set) var height: Int
@@ -38,6 +43,19 @@ public struct SidebarPanel: Equatable, Sendable {
 }
 
 extension SidebarPanel {
+    /// shownHeight is the page height a Mac window shows: `height`, cut to `room`, what the sidebar has left after the
+    /// panel's header, the footer and `minListHeight` for the session list. With no room the list wins and the page gets none.
+    public static func shownHeight(_ height: Double, room: Double) -> Double {
+        max(0, min(height, room))
+    }
+
+    /// draggedHeight is the height a drag asks for, `rise` points up from the height shown when it began; nil while
+    /// `room` is under `minDragHeight`, where a drag changes nothing.
+    public static func draggedHeight(from shown: Double, rise: Double, room: Double) -> Int? {
+        guard room >= minDragHeight else { return nil }
+        return Int(min(max(minDragHeight, shown + rise), room))
+    }
+
     /// title is the panel header's text on the Mac, and on the phone until its own page has loaded: the page's title, or
     /// its file name without one.
     public var title: String {
@@ -115,6 +133,16 @@ extension AppStore {
         guard sidebarPanel != nil else { return false }
         guard sidebarPanel?.collapsed != collapsed else { return true }
         sidebarPanel?.collapsed = collapsed
+        scheduleTreeChanged()
+        save()
+        return true
+    }
+
+    /// setSidebarPanelHeight changes the panel's requested height, keeping its page and fold; false with no panel.
+    @discardableResult public func setSidebarPanelHeight(_ height: Int) -> Bool {
+        guard sidebarPanel != nil else { return false }
+        guard sidebarPanel?.height != height else { return true }
+        sidebarPanel?.height = height
         scheduleTreeChanged()
         save()
         return true

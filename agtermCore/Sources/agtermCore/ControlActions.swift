@@ -199,6 +199,7 @@ public protocol ControlActions {
     func closeSidebarPanel(window: String?, page: String?) -> ControlResponse
     func reloadSidebarPanel(window: String?, page: String?) -> ControlResponse
     func setSidebarPanelCollapsed(_ collapsed: Bool, window: String?) -> ControlResponse
+    func setSidebarPanelHeight(_ height: Int, window: String?) -> ControlResponse
     /// attachSidebarPanel answers `sidebar.panel.attach`: a token for one `page-serve` claim of the window's panel page.
     func attachSidebarPanel(window: String?) -> ControlResponse
     func setQuickTerminal(mode: String?) -> ControlResponse
