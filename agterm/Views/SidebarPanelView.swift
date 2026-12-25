@@ -137,6 +137,7 @@ struct SidebarPanelView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { store.setSidebarPanelCollapsed(!panel.collapsed) }
         .accessibilityValue(panel.collapsed ? "collapsed" : "expanded")
         .accessibilityIdentifier("sidebarPanel.header")
     }
