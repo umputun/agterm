@@ -1169,8 +1169,8 @@ agtermctl session overlay open --url http://localhost:5173/ --js --target "$AGTE
   A login that sends the page to another site (OAuth, SSO, a popup) still fails: the page stays on its
   origin. Apps on `localhost` with different ports share cookies in the store.
 - Pass `--browse` to let the page leave its first site: links, redirects and scripts can then take it to
-  any `http` or `https` address, a redirect login included, and the strip names the site shown. A popup
-  login still fails. `tree` reports `browse` for each page.
+  any `http` or `https` address, a redirect login included, and the strip names the site shown, except for
+  a titled page on localhost or the local network. A popup login still fails. `tree` reports `browse` for each page.
 - Pass `--esc close` or `--esc hide` to let the user leave the page with Esc. The site gets the key first and keeps
   it by cancelling the event, as with `preventDefault()`. Without the flag Esc stays with the page. `tree` reports `esc` when set.
 

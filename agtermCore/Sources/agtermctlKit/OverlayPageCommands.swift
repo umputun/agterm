@@ -125,7 +125,8 @@ extension Session.Overlay.Open {
 
     static let browseHelp: ArgumentHelp = """
         With --url, let the page leave its first site: links, redirects and scripts may take it to any http or https \
-        address, and the strip names the site shown. Without it the page stays on the site it opened.
+        address, and the strip names the site shown, except for a titled page on localhost or the local network. \
+        Without it the page stays on the site it opened.
         """
 
     static let escHelp: ArgumentHelp = """

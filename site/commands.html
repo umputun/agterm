@@ -2141,7 +2141,7 @@
               <code>--cwd</code> and <code>--block</code> are refused, and the page gets no bridge to agterm. With
               <code>--browse</code> the page may leave the site it opened: links, redirects, forms and scripts can take
               it to any http or https address, so a redirect login works, and the strip names the site of the document
-              shown. Read it back as <code>browse</code>. <code>--chromeless</code> is accepted only when the host is
+              shown, except for a titled page on localhost or the local network. Read it back as <code>browse</code>. <code>--chromeless</code> is accepted only when the host is
               exactly 127.0.0.1, ::1 or localhost, so a dashboard served on this Mac can drop the strip; it is refused
               for any other host and with <code>--browse</code>, and such a page loads frames from its own origin only.
               With no bridge it closes with ⌘W, <code>session overlay close</code>, or, with <code>--js</code>, its own

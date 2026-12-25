@@ -1137,7 +1137,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <ul>
 <li>The Back button at the top returns to the list and leaves the session open on the host. While the phone is connected, a swipe right first <a href="#phone-pages">goes back in the page</a>.</li>
 <li>The page follows the phone's light or dark look, the iPhone's setting or the <a href="#phone-settings">Appearance</a> choice, also in the <code>--agterm-*</code> colors. On a web page the <code>--agterm-*</code> colors change at its next load. A page opened with <code>--background-color</code> keeps that background and takes the look that reads on it.</li>
-<li>The bar names the session for a file and the current site for a web page.</li>
+<li>The bar names the session for a file. For a web page it shows the title and site as any <a href="#phone-pages">page on the phone</a> does.</li>
 <li>The page stays on screen while the phone reconnects, so switching to another app and back keeps your place in it.</li>
 <li>When the session closes on the host, the phone says it ended. A page button that sends <a href="#page-bridge"><code>session.overlay.close</code></a> closes the session on the host; a page's own <code>window.close()</code> only returns the phone to the list.</li>
 <li>A page session on the host's <code>localhost</code> opens only on the host.</li>
@@ -2213,7 +2213,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <ul>
 <li>full size or at 95%, 75% or 50% (<code>overlay</code>, <code>overlay95</code>, <code>overlay75</code>, <code>overlay50</code>; <code>browser</code> is the default);</li>
 <li>JavaScript on, navigation buttons, and agterm's saved browser store, so a login made there lasts. Nothing is taken from your browser;</li>
-<li>the page may go on to other sites, and its strip always names the site shown.</li>
+<li>the page may go on to other sites, and its strip names the site shown, except for a titled page on <code>localhost</code> or your local network.</li>
 </ul>
 <p>With a Session overlay choice selected, outside a program that captures the mouse, ⌘⇧-click sends that one link to the browser; use Shift-click to extend a selection. In a program that captures the mouse, ⌘⇧-click is the ordinary link click and follows the setting.</p>
 <p>The link still opens in the browser when it sits in a HUD, when a HUD is up on the session, when the terminal is zoomed, when the session already has an overlay, or in the quick terminal. So does a plain http link to anything but a local address (localhost, a <code>*.localhost</code> name on macOS 26 and later, a <code>.local</code> name, a loopback, private or link-local IP address), which the overlay could not load. One exception: a page an earlier click opened and you then hid with ⇧⌘J is replaced by the new link and shown.</p>

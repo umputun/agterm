@@ -25,7 +25,7 @@ struct PageView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                // a web page can leave the site the session is named after, so its bar always names the site shown
+                // a web page can leave the site the session is named after, so its bar shows the page's own heading
                 if case .url? = bar.covering?.overlay.source {
                     bar.title
                 } else {
