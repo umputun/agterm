@@ -20,6 +20,8 @@ C-boundary concurrency before changing the bridge.
 - The iPhone app follows the Mac's visual rules: order, icons, labels, colors and status marks.
   A difference needs a reason that comes from iOS or from data the phone is not sent; a phone or sidebar change
   checks the other side.
+- Keep keyboard handling for particular languages simple.
+  Special cases such as Vietnamese input are best effort when full support would add significant complexity.
 - A change to how the phone feels under the finger (scrolling, gestures, animation) is judged by Eugene on an
   ad-hoc build on his phone (`.claude/rules/local-builds.md`), installed as soon as a candidate exists;
   simulator numbers only size it.

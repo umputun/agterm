@@ -16,9 +16,6 @@ final class TerminalInput {
         didSet { if ctrlLatched != oldValue { latchChanged() } }
     }
     @ObservationIgnored var latchChanged: () -> Void = {}
-    /// settle ends a word the keyboard is still composing before anything else goes out, nil for a paste. It answers
-    /// whether that used the key up.
-    @ObservationIgnored var settle: (PaneKey?) -> Bool = { _ in false }
     @ObservationIgnored private let terminal: () -> VTerminal?
 
     init(terminal: @escaping () -> VTerminal?) {
@@ -36,7 +33,6 @@ final class TerminalInput {
     }
 
     func key(_ key: PaneKey) {
-        guard !settle(key) else { return }
         let bytes = terminal()?.encode(key, ctrl: ctrlLatched) ?? Data()
         ctrlLatched = false
         guard !bytes.isEmpty else { return }
@@ -49,10 +45,7 @@ final class TerminalInput {
         ctrlLatched = false
         guard let send, let terminal = terminal() else { return .closed }
         guard let bytes = terminal.paste(text) else { return .refused }
-        if !bytes.isEmpty {
-            _ = settle(nil)
-            send(bytes)
-        }
+        if !bytes.isEmpty { send(bytes) }
         return .sent
     }
 

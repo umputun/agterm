@@ -9,12 +9,10 @@ final class KeyInputView: UITextView, UITextViewDelegate {
     var input: TerminalInput? {
         didSet {
             oldValue?.latchChanged = {}
-            oldValue?.settle = { _ in false }
             input?.latchChanged = { [weak self] in
                 self?.offerLetters()
                 self?.latchChanged()
             }
-            input?.settle = { [weak self] in self?.settle($0) ?? false }
             offerLetters()
         }
     }
@@ -23,8 +21,8 @@ final class KeyInputView: UITextView, UITextViewDelegate {
     var waiting: (String) -> Void = { _ in }
     /// cellWidth is how far a space bar drag goes for one arrow key.
     var cellWidth: () -> CGFloat = { 8 }
-    // what a key is about to insert; dictation puts its guesses in without asking
-    private var typed: String?
+    // a key asks before it inserts; dictation puts its guesses in without asking
+    private var typed = false
     private var composing = false
     // where the last arrow of a space bar drag left the cursor; a full cell back takes a step back, so jitter sends none
     private var dragged: CGFloat?
@@ -53,7 +51,7 @@ final class KeyInputView: UITextView, UITextViewDelegate {
     }
 
     private func reset() {
-        typed = nil
+        typed = false
         composing = false
         if text != Self.idle { text = Self.idle }
         selectedRange = NSRange(location: Self.idle.count, length: 0)
@@ -62,19 +60,29 @@ final class KeyInputView: UITextView, UITextViewDelegate {
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         guard markedTextRange == nil else { return true }
-        guard text.isEmpty else {
-            typed = text
-            return true
+        typed = !text.isEmpty
+        if !typed, range.length > 0 { input?.key(.backspace) }
+        return typed
+    }
+
+    // a key stays out of the text: a change there makes the Korean keyboard forget the syllable it is building
+    override func insertText(_ text: String) {
+        guard typed, markedTextRange == nil else { return super.insertText(text) }
+        typed = false
+        // to replace that syllable the keyboard first deletes a character here, without asking
+        if self.text.isEmpty {
+            input?.key(.backspace)
+            super.insertText(Self.idle)
         }
-        if range.length > 0 { input?.key(.backspace) }
-        return false
+        input?.insert(text)
     }
 
     func textViewDidChange(_ textView: UITextView) {
         if markedTextRange != nil {
-            typed = nil
+            typed = false
             composing = true
-        } else if let done = typed ?? (composing ? words : nil) {
+        } else if composing {
+            let done = words
             reset()
             if !done.isEmpty { input?.insert(done) }
             return
@@ -94,15 +102,6 @@ final class KeyInputView: UITextView, UITextViewDelegate {
     }
 
     override func dictationRecognitionFailed() { reset() }
-
-    private func settle(_ key: PaneKey?) -> Bool {
-        guard markedTextRange != nil else { return false }
-        let letters = words
-        reset()
-        if key == .escape { return true }
-        input?.insert(letters)
-        return false
-    }
 
     override func resignFirstResponder() -> Bool {
         defer {
