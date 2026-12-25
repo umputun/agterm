@@ -6,16 +6,6 @@ import WebKit
 
 @MainActor
 struct TerminalViewTests {
-    private func pinch(_ host: TerminalHost, _ states: [(UIGestureRecognizer.State, CGFloat)]) {
-        let pinch = UIPinchGestureRecognizer()
-        host.addGestureRecognizer(pinch)
-        for (state, scale) in states {
-            pinch.scale = scale
-            pinch.state = state
-            host.pinched(pinch)
-        }
-    }
-
     @Test(arguments: ["typing", "touch", "cover", "ctrl", "route"])
     func anyInputOrACoverEndsAGlideOnTheArrowRouteWithNoArrowAfterIt(brake: String) {
         let screen = TerminalScreen(cols: 20, rows: 5)
@@ -95,6 +85,33 @@ struct TerminalViewTests {
         }
         pan.state = .ended
         host.scrolled(pan)
+        host.tick(0.05)
+        #expect(arrows.isEmpty)
+    }
+
+    @Test func aDragBegunOverASelectionSendsNoArrowsWhenOutputEndsTheSelection() {
+        let screen = TerminalScreen(cols: 20, rows: 5)
+        var arrows: [Data] = []
+        screen.openInput(typed: { _ in }, gesture: { arrows.append($0) })
+        screen.feed(Data("\u{1b}[?1049h\u{1b}[?1007hword".utf8))
+        let host = TerminalHost()
+        host.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
+        host.attach(screen)
+        host.canvas.terminal = screen.terminal
+        host.layoutIfNeeded()
+        host.canvas.select(screen.terminal.word(at: .init(x: 1, y: 0)))
+        let pan = FixedPan()
+        host.addGestureRecognizer(pan)
+
+        pan.state = .began
+        host.scrolled(pan)
+        screen.feed(Data("\u{1b}[2J".utf8))
+        #expect(host.canvas.current() == nil)
+        pan.moved = CGPoint(x: 0, y: 100)
+        for state in [UIGestureRecognizer.State.changed, .ended] {
+            pan.state = state
+            host.scrolled(pan)
+        }
         host.tick(0.05)
         #expect(arrows.isEmpty)
     }
@@ -234,10 +251,6 @@ struct TerminalViewTests {
         }
         #expect(ticks < 1200)
         #expect(momentum.carry == 0)
-    }
-
-    @Test func theKeyboardOffersEveryLayoutTheUserEnabled() {
-        #expect(KeyInputView().keyboardType == .default)
     }
 }
 

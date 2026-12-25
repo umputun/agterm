@@ -69,7 +69,7 @@ private struct TerminalHostView: UIViewRepresentable {
     }
 }
 
-/// TerminalHost lays out the canvas, scrolls it by drag, selects by long press with Copy and a link's actions, asks for the keyboard on a tap,
+/// TerminalHost lays out the canvas, scrolls it by drag, selects words by long press with Copy and a link's actions, asks for the keyboard on a tap,
 /// changes the font size by pinch, and tracks the keyboard so the canvas knows how much of it stays visible.
 @MainActor
 final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate {
@@ -113,6 +113,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
                 // a drag begun before the cover would go on scrolling the program through it
                 pan.isEnabled = false
                 pan.isEnabled = true
+                deselect()
             }
             // the keyboard moves to a cover's own editor a runloop later, and a key held through that reaches the pane
             keys.input = covered ? nil : screen?.input
@@ -128,6 +129,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     private var dragged: CGFloat = 0
     private var dragRoute: ScrollRoute?
     private var sideways = false
+    // a drag begun over a selection stays idle to its end: output can end the selection before the finger lifts
+    private var held = false
     // a split switch takes a clearly sideways start, so a diagonal scroll or pan never turns into one
     private var turns = false
     // how far a sideways drag in a split went past the grid's edge, negative to the left
@@ -138,8 +141,9 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     private weak var glideTerminal: VTerminal?
     private var glideLink: CADisplayLink?
     private var lastTick: CFTimeInterval?
-    // taken as the menu opens: output arriving while it is up can scroll the selected rows away
-    private var copied: String?
+    // the word the press began on, and the selection it last set, which tells how far rows moved since
+    private var pressed: (word: TerminalSelection, selection: TerminalSelection)?
+    private lazy var handles = SelectionHandles(host: self, canvas: canvas)
     private lazy var menu = UIEditMenuInteraction(delegate: self)
     private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:)))
 
@@ -157,6 +161,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             self?.layer.backgroundColor = background
             self?.bottom = bottom
             self?.clip()
+            self?.showSelection()
             if self?.slides == false { self?.show(0) }
         }
         keys.latchChanged = { [weak self] in self?.stopGlide() }
@@ -172,6 +177,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         addGestureRecognizer(move)
         addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(selected(_:))))
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
+        handles.grabbed = { [weak self] in self?.menu.dismissMenu() }
+        handles.released = { [weak self] in self?.showMenu() }
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillChangeFrameNotification,
                                                object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(stopGlide), name: UIApplication.willResignActiveNotification, object: nil)
@@ -266,9 +273,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
 
     private func fixedChanged() {
         stopGlide()
-        menu.dismissMenu()
-        copied = nil
-        canvas.selection = nil
+        deselect()
         canvas.pans = fixed != nil
         canvas.follows = false
         canvas.origin = .zero
@@ -301,11 +306,12 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             // a pan begins with zero translation, so only its velocity shows which way it set off
             let start = pan.velocity(in: self)
             let wide = CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width > area.width
-            let free = canvas.selection == nil && !covered
+            held = canvas.selection != nil
+            let free = !held && !covered
             turns = free && switchPane != nil && PaneSwipe.starts(start)
             sideways = turns || free && canvas.pans && wide && abs(start.x) > abs(start.y)
         }
-        guard canvas.selection == nil, canvas.terminal != nil else { return }
+        guard !held, canvas.terminal != nil else { return }
         let dropped = pan.state == .cancelled || pan.state == .failed
         if dropped || !slides { show(0) }
         if dropped {
@@ -512,13 +518,10 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         }
     }
 
-    // a selection holds viewport cells and Copy a text snapshot, both wrong once the grid reflows; the refit runs
-    // now, while the pane still lets the phone resize it, not in a later layout pass
+    // the refit runs now, while the pane still lets the phone resize it, not in a later layout pass
     func zoom(to size: CGFloat) {
         guard size != canvas.size else { return }
-        menu.dismissMenu()
-        copied = nil
-        canvas.selection = nil
+        deselect()
         canvas.size = size
         setNeedsLayout()
         layoutIfNeeded()
@@ -526,52 +529,82 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
 
     @objc private func selected(_ press: UILongPressGestureRecognizer) {
         screen?.release()
-        let point = canvas.point(at: press.location(in: canvas))
+        guard let terminal = canvas.terminal else { return }
         switch press.state {
         case .began:
-            canvas.selection = TerminalSelection(anchor: point, end: point)
+            // a card can come up while the finger waits out the hold
+            guard !covered else { return }
+            let word = word(at: press.location(in: canvas), in: terminal)
+            pressed = (word, word)
+            canvas.select(word)
         case .changed:
-            canvas.selection?.end = point
-        case .ended:
-            menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: press.location(in: self)))
+            guard let pressed, let shown = canvas.current() else { return }
+            let word = pressed.word.moved(rows: shown.first.y - pressed.selection.first.y)
+            let selection = word.joined(with: self.word(at: press.location(in: canvas), in: terminal))
+            if selection != shown { canvas.select(selection) }
+            self.pressed = (word, selection)
         default:
-            break
+            pressed = nil
+            showSelection()
+            if press.state == .ended { showMenu() }
         }
+    }
+
+    private func word(at location: CGPoint, in terminal: VTerminal) -> TerminalSelection {
+        let point = canvas.point(at: location)
+        let whole = TerminalLink.selection(at: point, of: terminal) ?? terminal.word(at: point) ?? TerminalSelection(anchor: point, end: point)
+        return canvas.clipped(whole)
+    }
+
+    private func showMenu() {
+        guard canvas.selection != nil else { return }
+        menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: handles.area.midX, y: handles.area.minY)))
+    }
+
+    private func showSelection() {
+        let selection = pressed == nil ? canvas.selection : nil
+        let moved = handles.show(selection)
+        guard moved else { return }
+        if selection == nil { menu.dismissMenu() } else { menu.updateVisibleMenuPosition(animated: false) }
+    }
+
+    private func deselect() {
+        canvas.select(nil)
+        showSelection()
     }
 
     @objc func tap() {
         guard !braked else { return }
-        guard canvas.selection == nil else {
-            canvas.selection = nil
-            return
-        }
+        guard canvas.selection == nil else { return deselect() }
         tapped()
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let selection = canvas.selection, let terminal = canvas.terminal else { return nil }
-        copied = selection.text(in: terminal.frame())
         let copy = UIAction(title: "Copy") { [weak self] _ in self?.copySelection() }
         guard let link = TerminalLink.url(in: selection, of: terminal) else { return UIMenu(children: [copy]) }
         return UIMenu(children: [
             copy,
             UIAction(title: "Open Link") { [weak self] _ in
-                self?.canvas.selection = nil
+                self?.deselect()
                 self?.openLink(link)
             },
             UIAction(title: "Copy Link") { [weak self] _ in
                 self?.pasteboard.string = link.absoluteString
-                self?.canvas.selection = nil
+                self?.deselect()
             },
         ])
     }
 
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        handles.area
+    }
+
     func copySelection() {
-        guard let copied else { return }
-        pasteboard.string = copied
-        self.copied = nil
-        canvas.selection = nil
+        guard canvas.selection != nil else { return }
+        pasteboard.string = canvas.selectedText
+        deselect()
     }
 }
 

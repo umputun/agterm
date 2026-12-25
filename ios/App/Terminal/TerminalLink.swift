@@ -19,9 +19,28 @@ enum TerminalLink {
                 addresses.insert(address)
             }
         }
-        guard addresses.count == 1, let raw = addresses.first.flatMap({ $0 }) ?? printed(around: points, in: terminal),
-              let url = URL(string: raw), let scheme = url.scheme?.lowercased(), schemes.contains(scheme), portFits(raw) else { return nil }
+        guard addresses.count == 1 else { return nil }
+        return (addresses.first.flatMap { $0 } ?? printed(around: points, in: terminal)?.address).flatMap(allowed)
+    }
+
+    private static func allowed(_ address: String) -> URL? {
+        guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), schemes.contains(scheme), portFits(address) else { return nil }
         return url
+    }
+
+    /// selection is the link at a cell through soft wraps, less any part outside the viewport.
+    static func selection(at point: TerminalSelection.Point, of terminal: VTerminal) -> TerminalSelection? {
+        let attached = terminal.hyperlink(at: point).map { (address: $0, cells: labeled($0, at: point, in: terminal)) }
+        guard let (address, cells) = attached ?? printed(around: [point], in: terminal), allowed(address) != nil else { return nil }
+        guard let first = cells.first(where: { $0.point.y >= 0 }), let last = cells.last(where: { $0.point.y < terminal.rows }) else { return nil }
+        return TerminalSelection(anchor: first.point, end: .init(x: last.point.x + (last.wide ? 1 : 0), y: last.point.y))
+    }
+
+    private static func labeled(_ address: String, at point: TerminalSelection.Point, in terminal: VTerminal) -> [VTerminal.WrappedLine.Cell] {
+        let cells = terminal.wrappedLine(through: point.y).cells.filter { (0..<terminal.rows).contains($0.point.y) }
+        let split = cells.firstIndex { $0.point > point } ?? cells.endIndex
+        let same = { (cell: VTerminal.WrappedLine.Cell) in terminal.hyperlink(at: cell.point) == address }
+        return cells[..<split].reversed().prefix(while: same).reversed() + cells[split...].prefix(while: same)
     }
 
     // read from the text: a URL has no port at all for a number too long for an Int
@@ -33,13 +52,16 @@ enum TerminalLink {
     /// printed reads the address through soft wraps, without the punctuation of the sentence around it. One that goes on
     /// past what the terminal holds, or that the program shortened with an ellipsis, is not offered, since the part left can
     /// name another site.
-    private static func printed(around points: [TerminalSelection.Point], in terminal: VTerminal) -> String? {
+    private static func printed(around points: [TerminalSelection.Point],
+                                in terminal: VTerminal) -> (address: String, cells: [VTerminal.WrappedLine.Cell])? {
         guard let first = points.first else { return nil }
         let line = terminal.wrappedLine(through: first.y)
         var text = ""
+        var starts: [Int] = []
         var picked: [Int] = []
         for cell in line.cells {
             if points.contains(where: { $0.y == cell.point.y && ($0.x == cell.point.x || cell.wide && $0.x == cell.point.x + 1) }) { picked.append(text.utf16.count) }
+            starts.append(text.utf16.count)
             text += cell.text
         }
         guard !picked.isEmpty, points.allSatisfy({ point in line.cells.contains { $0.point.y == point.y } }) else { return nil }
@@ -51,7 +73,8 @@ enum TerminalLink {
             let range = found.startIndex.utf16Offset(in: text)..<found.endIndex.utf16Offset(in: text)
             guard picked.allSatisfy(range.contains) else { continue }
             let rest = text[match.range.upperBound...]
-            return rest.isEmpty && line.cut || rest.first == "…" ? nil : String(found)
+            if rest.isEmpty && line.cut || rest.first == "…" { return nil }
+            return (String(found), zip(line.cells, starts).filter { range.contains($1) }.map(\.0))
         }
         return nil
     }

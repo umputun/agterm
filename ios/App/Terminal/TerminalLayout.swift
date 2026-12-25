@@ -49,9 +49,23 @@ struct TerminalSelection: Equatable {
     var first: Point { min(anchor, end) }
     var last: Point { max(anchor, end) }
 
-    func contains(x: Int, y: Int) -> Bool {
-        let point = Point(x: x, y: y)
-        return first <= point && point <= last
+    func joined(with other: TerminalSelection) -> TerminalSelection {
+        TerminalSelection(anchor: min(first, other.first), end: max(last, other.last))
+    }
+
+    func moved(rows: Int) -> TerminalSelection {
+        TerminalSelection(anchor: .init(x: anchor.x, y: anchor.y + rows), end: .init(x: end.x, y: end.y + rows))
+    }
+
+    /// widened takes the whole of a wide character that either end cuts in half.
+    func widened(in frame: VTFrame) -> TerminalSelection {
+        func cell(_ point: Point) -> VTCell? {
+            guard frame.cells.indices.contains(point.y), frame.cells[point.y].indices.contains(point.x) else { return nil }
+            return frame.cells[point.y][point.x]
+        }
+        let from = cell(first)?.spacer == true ? Point(x: first.x - 1, y: first.y) : first
+        let to = cell(last)?.wide == true ? Point(x: last.x + 1, y: last.y) : last
+        return anchor <= end ? TerminalSelection(anchor: from, end: to) : TerminalSelection(anchor: to, end: from)
     }
 
     /// Span is the selected columns of one row.

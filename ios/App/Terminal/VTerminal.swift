@@ -156,7 +156,52 @@ final class VTerminal {
     func resize(cols: Int, rows: Int) {
         self.cols = cols
         self.rows = rows
+        selection = nil
         ghostty_terminal_resize(terminal, UInt16(cols), UInt16(rows), UInt32(Self.cellPixels.width), UInt32(Self.cellPixels.height))
+    }
+
+    /// selection is kept on its cells as rows move, and reads nil while either end is outside the viewport or after a resize.
+    var selection: TerminalSelection? {
+        get {
+            var range = GhosttySelection()
+            range.size = MemoryLayout<GhosttySelection>.size
+            guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &range) == GHOSTTY_SUCCESS,
+                  let anchor = point(of: range.start), let end = point(of: range.end) else { return nil }
+            return TerminalSelection(anchor: anchor, end: end)
+        }
+        set {
+            guard let newValue, let start = ref(GHOSTTY_POINT_TAG_VIEWPORT, row: newValue.anchor.y, x: newValue.anchor.x),
+                  let end = ref(GHOSTTY_POINT_TAG_VIEWPORT, row: newValue.end.y, x: newValue.end.x) else {
+                ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SELECTION, nil)
+                return
+            }
+            var range = GhosttySelection()
+            range.size = MemoryLayout<GhosttySelection>.size
+            range.start = start
+            range.end = end
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SELECTION, &range)
+        }
+    }
+
+    /// word is the word at a viewport cell by Ghostty's default boundaries, less any part outside the viewport; nil on an empty cell.
+    func word(at cell: TerminalSelection.Point) -> TerminalSelection? {
+        guard let ref = ref(GHOSTTY_POINT_TAG_VIEWPORT, row: cell.y, x: cell.x) else { return nil }
+        var options = GhosttyTerminalSelectWordOptions()
+        options.size = MemoryLayout<GhosttyTerminalSelectWordOptions>.size
+        options.ref = ref
+        var word = GhosttySelection()
+        word.size = MemoryLayout<GhosttySelection>.size
+        guard ghostty_terminal_select_word(terminal, &options, &word) == GHOSTTY_SUCCESS else { return nil }
+        return TerminalSelection(anchor: point(of: word.start) ?? .init(x: 0, y: 0),
+                                 end: point(of: word.end) ?? .init(x: cols - 1, y: rows - 1))
+    }
+
+    private func point(of ref: GhosttyGridRef) -> TerminalSelection.Point? {
+        var ref = ref
+        var point = GhosttyPointCoordinate()
+        guard ghostty_terminal_point_from_grid_ref(terminal, &ref, GHOSTTY_POINT_TAG_VIEWPORT, &point) == GHOSTTY_SUCCESS,
+              Int(point.y) < rows else { return nil }
+        return TerminalSelection.Point(x: Int(point.x), y: Int(point.y))
     }
 
     /// scroll moves the viewport by `delta` rows; negative scrolls back into history.
