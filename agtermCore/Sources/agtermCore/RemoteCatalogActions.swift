@@ -693,8 +693,8 @@ public final class RemoteCatalogActions {
         return asked
     }
 
-    // what an origin too old for `operation` lacks: its own command, or a page row flag its CLI refused;
-    // an older running server can silently ignore --accept-files, so only a CLI refusal settles that case
+    // what an origin too old for `operation` lacks: its own command, or a page row or workspace placement flag its
+    // CLI refused; an older running server can silently ignore those flags, so only a CLI refusal settles that case
     private static func tooOld(_ outcome: Outcome, for operation: RemoteOperation) -> String? {
         if let (command, what) = operation.ownCommand, tooOld(outcome, for: command) { return what }
         if case .refusedArguments = outcome, case .newWorkspace(_, _, _, _?) = operation { return "workspace new --after or --before" }

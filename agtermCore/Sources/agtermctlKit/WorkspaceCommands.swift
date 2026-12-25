@@ -21,6 +21,10 @@ struct Workspace: ParsableCommand {
         @OptionGroup var operation: OperationOptions
         var echoesResultID: Bool { true }
 
+        func validate() throws {
+            if after != nil, before != nil { throw ValidationError("use either --after or --before, not both") }
+        }
+
         func makeRequest() throws -> ControlRequest {
             operation.stamp(ControlRequest(cmd: .workspaceNew, args: options.withWindow(tint.apply(to:
                 ControlArgs(name: name, collapsed: collapsed ? true : nil, after: after, before: before)))))

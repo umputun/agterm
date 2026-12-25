@@ -55,7 +55,3 @@ extension ServerActions {
         return .success(id)
     }
 }
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
-}
