@@ -81,6 +81,25 @@ struct AppStoreRemoteLayoutTests {
         #expect(session.isSplit)
     }
 
+    // close split goes to the origin by role, so panes in the wrong order here end the wrong program there
+    @Test func aPaneAddedAfterARemovalTakesItsOriginsPlace() throws {
+        let (store, session) = try attached()
+        let kept = session.paneIdentity
+        let removed = try #require(session.splitPaneIdentity)
+        session.splitFocused = false
+        let added = UUID()
+        let layout = PresentationLayout(panes: [added, originA], primary: added, axis: "vertical", shown: true)
+        #expect(store.applyRemoteLayout(layout, forSession: session.id, attach: lines) == [removed])
+        store.closeSplit(session.id)
+
+        store.attachOriginAdditions(forSession: session.id, attach: lines)
+
+        #expect(session.remotePresentation?.binding.remotePane(forLocal: session.paneIdentity) == added)
+        #expect(session.splitPaneIdentity == kept)
+        #expect(session.isSplit)
+        #expect(session.splitFocused)
+    }
+
     @Test func aClosedReplicaIsNeverRecreated() throws {
         let (store, session) = try attached()
         store.closeSplit(session.id)

@@ -29,24 +29,7 @@ extension AppStore {
             addOriginSplit(session, layout: layout, binding: binding, origin: origin, attach: attach)
             applyOriginScratch(session, layout: layout, binding: binding, origin: origin, attach: attach)
         }
-        let current = session.remotePresentation?.binding ?? binding
-        if let split = session.splitPaneIdentity, session.hasSplit,
-           let primaryOrigin = current.remotePane(forLocal: session.paneIdentity),
-           let splitOrigin = current.remotePane(forLocal: split),
-           Set(layout.panes) == Set([primaryOrigin, splitOrigin]) {
-            // a replica whose attach has not realized its surface yet moves as a slot, as a catalog row's does
-            let realized = session.surface?.isRealized == true && session.splitSurface?.isRealized == true
-            if layout.primary == splitOrigin {
-                guard swapPanes(id, allowingUnrealized: !realized) == nil else { return [] }
-            }
-            // a hidden, unfocused split can need the show to mount, while hiding an unrealized one strands its pending lead claim
-            if realized || layout.shown {
-                if let axis = layout.axis.flatMap(SplitAxis.init(rawValue:)) {
-                    session.splitAxis = axis
-                }
-                setSplitVisibility(id, shown: layout.shown)
-            }
-        }
+        arrangeMappedPair(session, as: layout)
         return [session.splitPaneIdentity, session.paneIdentity].compactMap { $0 }.filter {
             canCloseRemovedRemotePane($0, forSession: id)
         }
@@ -57,6 +40,26 @@ extension AppStore {
         guard let session = session(withID: id), let state = session.remotePresentation, !state.binding.catalogOwned,
               !state.originEnded, let origin = state.binding.origin, let layout = state.layout else { return }
         addOriginSplit(session, layout: layout, binding: state.binding, origin: origin, attach: attach)
+        arrangeMappedPair(session, as: layout)
+    }
+
+    private func arrangeMappedPair(_ session: Session, as layout: PresentationLayout) {
+        guard let binding = session.remotePresentation?.binding, session.hasSplit, let split = session.splitPaneIdentity,
+              let primaryOrigin = binding.remotePane(forLocal: session.paneIdentity),
+              let splitOrigin = binding.remotePane(forLocal: split),
+              Set(layout.panes) == Set([primaryOrigin, splitOrigin]) else { return }
+        // a replica whose attach has not realized its surface yet moves as a slot, as a catalog row's does
+        let realized = session.surface?.isRealized == true && session.splitSurface?.isRealized == true
+        if layout.primary == splitOrigin {
+            guard swapPanes(session.id, allowingUnrealized: !realized) == nil else { return }
+        }
+        // a hidden, unfocused split can need the show to mount, while hiding an unrealized one strands its pending lead claim
+        if realized || layout.shown {
+            if let axis = layout.axis.flatMap(SplitAxis.init(rawValue:)) {
+                session.splitAxis = axis
+            }
+            setSplitVisibility(session.id, shown: layout.shown)
+        }
     }
 
     /// addOriginSplit attaches a pane the origin added after the attach into the row's empty split slot. A pane the
