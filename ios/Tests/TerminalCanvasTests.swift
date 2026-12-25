@@ -55,8 +55,8 @@ struct TerminalCanvasTests {
 
         _ = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
 
-        #expect(canvas.point(at: CGPoint(x: canvas.bounds.width - 1, y: canvas.cell.height * 11 - 1)) == .init(x: 189, y: 49))
-        #expect(canvas.point(at: CGPoint(x: 0, y: canvas.cell.height)) == .init(x: 150, y: 40))
+        #expect(canvas.point(at: CGPoint(x: canvas.bounds.width + canvas.cell.width, y: canvas.cell.height * 11 - 1)) == .init(x: 189, y: 49))
+        #expect(canvas.point(at: CGPoint(x: -canvas.cell.width, y: canvas.cell.height)) == .init(x: 150, y: 40))
     }
 
     private static let placeholderCells = "\u{1b}[38;2;0;0;42m\r\n \u{10EEEE}\u{305}\u{305}\u{10EEEE}\u{305}\u{30D}\r\n \u{10EEEE}\u{30D}\u{305}\u{10EEEE}\u{30D}\u{30D}\u{1b}[39m"
