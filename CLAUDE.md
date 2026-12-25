@@ -164,6 +164,8 @@ C-boundary concurrency before changing the bridge.
   Run `xcodegen generate` in `ios/` after adding or deleting the file: without it the run executes 0 tests and still
   ends with `TEST SUCCEEDED`.
   A worktree needs `ios/ghostty-vt.xcframework` and its stamp first; copy both from a checkout whose stamp matches.
+- Quitting Device Hub shuts down every booted simulator, other sessions' included.
+  Shut down only your own simulator, by its id, and leave Device Hub open while another one is booted.
 - Device Hub's shared clipboard copies the Mac's clipboard into the simulator and overrides `xcrun simctl pbcopy`,
   an empty Mac clipboard included. Put a value on the Mac with `pbcopy`, then push it with Edit ▸ Send Clipboard.
 - Computer use on Device Hub stalled in `app_*` calls; one sequence got clicks through, for reasons not established:
