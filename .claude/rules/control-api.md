@@ -2747,7 +2747,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - A `layout` frame and the snapshot's optional `layout` carry model pane identities, primary, axis and
   shown state, including an unrealized origin split. Invalid layouts are ignored without disconnecting.
   An older origin omits the field and leaves the viewer's layout alone.
-- Axis and visibility follow the origin only for a realized pair of mapped replicas. A swap also moves a
+- Axis and visibility follow the origin for a pair of mapped replicas. A hide is ignored until both are realized,
+  since unmounting an unrealized pane strands its pending lead claim; a show does not, since only a shown pane
+  mounts and realizes (a restart or reconnect while hidden leaves it without a surface). A swap also moves a
   pair whose replica has no surface yet, as a slot (`swapPanes(allowingUnrealized:)`), so a pane the origin
   added as its primary takes the primary slot in the same frame. Panes the origin adds attach as the bullet on
   origin additions says. A locally closed replica stays closed, and local panes keep their layout. Ratio and
