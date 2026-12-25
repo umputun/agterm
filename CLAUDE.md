@@ -154,6 +154,9 @@ C-boundary concurrency before changing the bridge.
   until a real keystroke arrives; one arrow key after the write synced it.
 - A simulator build made with `CODE_SIGNING_ALLOWED=NO` has no keychain access, so pairing fails with `KeychainError`
   error 1. Build it without that flag; `ios/project.yml` signs simulator builds ad hoc.
+- An iPhone build made for an iOS 26 simulator aborts at launch on an iOS 17 one with
+  `Library not loaded: @rpath/libswiftCompatibilitySpan.dylib`: run `build-for-testing` with the iOS 17 simulator as
+  the destination. Archives carry the library.
 - A static render of an iPhone screen needs no pairing, which writes the real `~/.ssh/authorized_keys` that
   `AGTERM_STATE_DIR` does not isolate: a throwaway hosted test in `ios/Tests` serves fake windows and workspaces to the
   real `HostSessions` through `TestSSHServer` and `CatalogFixture`, hosts the view in the test app's window and saves a
