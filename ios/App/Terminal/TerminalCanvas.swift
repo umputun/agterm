@@ -13,6 +13,7 @@ final class TerminalCanvas: UIView {
             setNeedsDisplay()
         }
     }
+    var held: () -> VTFrame? = { nil }
     var selection: TerminalSelection? {
         didSet { setNeedsDisplay() }
     }
@@ -126,7 +127,7 @@ final class TerminalCanvas: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext(), let terminal else { return }
-        let frame = terminal.frame()
+        let frame = held() ?? terminal.frame()
         context.setFillColor(Self.color(frame.background))
         context.fill(bounds)
         let visible = visibleHeight ?? bounds.height - 2 * cell.height

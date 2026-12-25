@@ -174,6 +174,7 @@ final class PaneSession {
         let running = session.panes.filter { $0.held != true }
         pane = running.first { $0.identity == asking } ?? running.first ?? session.panes[0]
         axis = session.fields.axis
+        screen.sleep = environment.sleep
         screen.restyled = { [weak self] in self?.retheme() }
     }
 
@@ -684,7 +685,10 @@ final class PaneSession {
         guard count == attachCount, var tracker else { return }
         let change = tracker.apply(title: text)
         self.tracker = tracker
-        if case .role = change { answered = true }
+        if case .role = change {
+            answered = true
+            screen.attached()
+        }
         switch change {
         case .none:
             return

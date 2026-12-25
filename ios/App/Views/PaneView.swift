@@ -40,7 +40,7 @@ struct PaneView: View {
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
                             .allowsHitTesting(compose == nil)
                             .offset(y: compose != nil && !composeAtBottom ? keyRowHeight : 0)
-                            if pane.phase == .opening { ProgressView().controlSize(.large) }
+                            if pane.phase == .opening || pane.phase == .live && pane.screen.opening { ProgressView().controlSize(.large) }
                         }
                         .anchorPreference(key: TerminalArea.self, value: .bounds) { $0 }
                         // hidden rather than removed: taking it out of the layout would resize the pane

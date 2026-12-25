@@ -270,11 +270,57 @@ struct PaneSessionTests {
         #expect(harness.leads.last == [identity(harness)])
 
         harness.attach.print("$ ")
+        #expect(harness.pane.screen.held != nil)
         harness.pane.screen.input.insert("ls\n")
 
+        #expect(harness.pane.screen.held == nil)
         #expect(harness.pane.inputOpen)
         #expect(harness.attach.sent == [Data("ls".utf8), Data([0x0D])])
         #expect(harness.clears == [.select, .key, .submit])
+    }
+
+    // agy clears the screen and prints its whole conversation again 150 ms after a new size reaches it
+    @Test(arguments: [false, true])
+    func aConversationPrintedAgainStaysHiddenUntilItStopsOrTheLimit(endless: Bool) async {
+        let harness = Harness()
+        let screen = harness.pane.screen
+        func conversation(_ lines: Int) -> String {
+            "\u{1b}[2J\u{1b}[3J\u{1b}[H" + (1...lines).map { "line \($0)" }.joined(separator: "\r\n")
+        }
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        harness.attach.print("\u{1b}[2J\u{1b}[H")
+        await settle()
+        harness.clock.fire(TerminalScreen.settle)
+        await settle()
+        harness.attach.role("leader", 1)
+        harness.attach.print(conversation(100))
+        await settle()
+        harness.clock.fire(TerminalScreen.settle)
+        harness.attach.print(conversation(80))
+        await settle()
+        #expect(screen.held?.cells.allSatisfy(\.isEmpty) == true)
+
+        harness.clock.fire(endless ? TerminalScreen.holdLimit : TerminalScreen.settle)
+        if endless { harness.attach.print("\r\nline 80") }
+        await settle()
+        #expect(screen.held == nil)
+
+        harness.pane.grid(cols: 60, rows: 10)
+        let still = screen.held
+        #expect(still?.cells.last?.map(\.text).joined().hasPrefix("line 80") == true)
+        await settle()
+        harness.clock.fire(TerminalScreen.settle)
+        await settle()
+        harness.attach.print("\u{1b}[2J\u{1b}[3J\u{1b}[H")
+        harness.pane.grid(cols: 60, rows: 9)
+        harness.attach.print("$ ")
+        #expect(screen.held == still)
+        await settle()
+        harness.clock.fire(endless ? TerminalScreen.holdLimit : TerminalScreen.settle)
+        await settle()
+        #expect(screen.held == nil)
     }
 
     @Test func aMacTakingThePaneClosesInputAndWithdrawsTheLead() async {

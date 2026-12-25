@@ -186,6 +186,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         stopGlide()
         self.screen = screen
         keys.input = covered ? nil : screen.input
+        canvas.held = { [weak screen] in screen?.held }
         screen.redraw = { [weak self] in self?.canvas.setNeedsDisplay() }
         screen.onInput = { [weak self] in
             self?.stopGlide()
@@ -199,6 +200,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        // a selection or a scroll acts on the terminal's own cells, so they have to be the ones on screen
+        screen?.release()
         braked = glide != nil
         // a settle with no glide behind it runs on, so a drag can take the text from where it is drawn
         if braked {
@@ -400,6 +403,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         guard offset != 0 else { return }
         let row: CGFloat = abs(offset) * 2 >= canvas.cell.height ? (offset > 0 ? 1 : -1) : 0
         if row != 0 {
+            screen?.release()
             canvas.terminal?.scroll(-Int(row))
             canvas.setNeedsDisplay()
         }
@@ -408,6 +412,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     private func scroll(_ rows: Int, at cell: TerminalSelection.Point) {
+        // the pane can resize under a drag already on, whose touch down came before the hold
+        screen?.release()
         if screen?.input.scroll(-rows, at: cell) == true { return }
         canvas.terminal?.scroll(-rows)
         canvas.setNeedsDisplay()
@@ -519,6 +525,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     @objc private func selected(_ press: UILongPressGestureRecognizer) {
+        screen?.release()
         let point = canvas.point(at: press.location(in: canvas))
         switch press.state {
         case .began:
