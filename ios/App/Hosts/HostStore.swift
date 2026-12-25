@@ -22,10 +22,10 @@ struct Host: Codable, Identifiable, Hashable, Sendable {
         self.address.lowercased() == address.lowercased() && self.port == port && self.user == user
     }
 
-    /// name(for:) is what a newly paired host is called: the first label of a DNS name, or the address itself.
-    static func name(for code: PairingCode) -> String {
-        guard code.host.contains(where: \.isLetter), !code.host.contains(":") else { return code.host }
-        return String(code.host.split(separator: ".").first ?? Substring(code.host))
+    /// name(at:) is what a host is called until the user names it: the first label of a DNS name, or the address itself.
+    static func name(at address: String) -> String {
+        guard address.contains(where: \.isLetter), !address.contains(":") else { return address }
+        return String(address.split(separator: ".").first ?? Substring(address))
     }
 }
 
@@ -75,6 +75,12 @@ final class HostStore {
         var next = hosts
         change(&next[index])
         try save(next)
+    }
+
+    /// rename takes an empty name as a return to the automatic one.
+    func rename(_ id: Host.ID, to name: String) throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        try update(id) { $0.name = name.isEmpty ? Host.name(at: $0.address) : name }
     }
 
     private func save(_ next: [Host]) throws {
