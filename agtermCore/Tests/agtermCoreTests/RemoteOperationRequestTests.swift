@@ -53,6 +53,16 @@ struct RemoteOperationRequestTests {
             == .operation(.killDaemon(first.id, pane: .left), select: false))
     }
 
+    // regression: a toggle naming the other axis hid the split instead of turning it
+    @Test func aSplitToggleHidesOnlyTheAxisItShows() {
+        store.setSplitVisibility(first.id, shown: true, axis: .leftRight)
+        func toggle(_ axis: String?) -> RemoteOperationParse { parse(.sessionSplit) { $0.mode = "toggle"; $0.axis = axis } }
+
+        #expect(toggle("horizontal") == .operation(.setSplit(first.id, shown: true, axis: "horizontal"), select: false))
+        #expect(toggle("vertical") == .operation(.setSplit(first.id, shown: false, axis: "vertical"), select: false))
+        #expect(toggle(nil) == .operation(.setSplit(first.id, shown: false, axis: nil), select: false))
+    }
+
     @Test func anEmptyBatchIsRefusedRatherThanReadAsTheActiveSession() {
         store.selectSession(first.id)
 
