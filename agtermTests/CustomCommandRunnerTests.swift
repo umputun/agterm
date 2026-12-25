@@ -34,6 +34,8 @@ final class CustomCommandRunnerTests: XCTestCase {
             // `WindowRegistry.shared` is process-global, so the id is retained for tearDown to unregister.
             windowID = UUID()
             WindowRegistry.shared.register(windowID, window: window)
+            // a key window left by another test disabled the palettes and ctrl-tab
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
         }
     }
 
@@ -48,6 +50,7 @@ final class CustomCommandRunnerTests: XCTestCase {
             }
             failureServers.forEach { $0.stop() }
             failureServers = []
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
             WindowRegistry.shared.unregister(windowID)
             windowID = nil
             window.orderOut(nil)
@@ -186,6 +189,19 @@ final class CustomCommandRunnerTests: XCTestCase {
         XCTAssertTrue(monitor.switcher.isActive)
         XCTAssertTrue(Action.sessionPalette.isEnabled(in: fix.actions.actionContext))
         monitor.switcher.cancel()
+    }
+
+    func testKeyboardPaletteLaunchersOpenAndCloseTheRequestedPalette() {
+        let actions = AppActions(library: library)
+        let palette = PaletteController()
+        actions.palette = palette
+        for (action, mode) in [(Action.commandPalette, PaletteMode.actions), (.sessionPalette, .sessions),
+                               (.customCommandPalette, .customCommands)] {
+            actions.perform(action, in: window)
+            XCTAssertEqual(palette.mode, mode)
+            actions.perform(action, in: window)
+            XCTAssertNil(palette.mode)
+        }
     }
 
     func testReservedShortcutsCancelPendingAndRepeatingLeaders() throws {

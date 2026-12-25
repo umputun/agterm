@@ -565,6 +565,20 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** Each test checks its own surface instead of the shared count. One still retired after the drain must
   have used the whole budget, and a second drain bounded at 30 s has to free it.
 
+### `testKeyboardPaletteLaunchersOpenAndCloseTheRequestedPalette`
+
+- **Symptom.** `XCTAssertEqual failed: ("nil") is not equal to ("Optional(agterm.PaletteMode.actions)")`, then the same
+  for `sessions` and `customCommands`.
+- **Runs.** 51717285106 (PR #1416) and 51717742240 (PR #1417), both on 2026-12-25 and the first hosted CI runs found
+  since #1414.
+- **Cause, demonstrated in part.** #1414 keeps the palettes closed while a window that is not a terminal window has the
+  keyboard (`WindowRegistry.shared.otherWindowHasKey`), and the test never set which window has it. Reporting an
+  unregistered window as key reproduced all three failures locally; the moved test passed under the same condition.
+  On CI the host's placeholder window may have taken the keyboard after `AppActionsFocusTests` asked for activation.
+  Neither log names the key window.
+- **Fix.** The test moved from `AppActionsPaletteTests` to `CustomCommandRunnerTests`, whose setup reports its own
+  registered window as key.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.
