@@ -33,6 +33,8 @@ paths:
   Close Session, both reloads, the three font sizes, Toggle Full Screen and Toggle Terminal Zoom carry no modal term
   (⌘W is how a cover is dismissed); Dashboard carries every cover but its own grid, its item being that
   grid's escape hatch. Use `menuButton` on a menu label to share dispatch, shortcut and enablement.
+  Route agterm menu shortcuts through `MenuContext.dispatch` so KeyboardMonitor tracks the press
+  before the action changes focus. Native AppKit items stay outside that path.
   Keep Close Session's window fallback, the synchronous Attention and Snoozed toggles, and Reload Page's
   conditional shortcut explicit. Reopen Closed Item leaves ⌘Z to `KeyboardMonitor` so text fields keep Undo.
   The launchers have no palette rows. Window rows check live enablement like

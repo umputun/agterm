@@ -1322,9 +1322,11 @@ open *.md  glow-page.sh &quot;$AGT_PATH&quot;</code></pre>
 <li>A typo in one alternative rejects the whole line. An alternative that breaks a rule or is already taken is dropped alone, and the others keep working.</li>
 <li>A line that ends up binding nothing leaves the action with its default shortcut.</li>
 <li>Native text fields, including rename and palette search fields, keep their normal editing and menu shortcuts. Custom commands, leaders and secondary bindings pause while you edit.</li>
+<li>Focused pages get first chance at menu shortcuts, including session navigation. agterm always handles <code>close_session</code>, <code>toggle_overlay</code>, <code>reload_page</code> and <code>toggle_fullscreen</code> first.</li>
 <li>Pages keep their own undo for single-chord <code>undo_close</code> bindings such as ⌘Z. A leader sequence still runs <code>undo_close</code> on a page.</li>
 </ul>
 <p><strong>Leader sequences.</strong> <code>ctrl+a&gt;g</code> means ⌃A, then G. A built-in bound only to a sequence, like <code>map ctrl+a&gt;s toggle_split</code>, has no menu shortcut at all: its default ⌘D is released and free for another action.</p>
+<p>Hold a primary shortcut to repeat a navigation step or increase or decrease the font size. Direct function-key shortcuts and secondary shortcuts fire once per press.</p>
 <p>A sequence fires once. Add <code>--repeat</code> after the chord, on either verb, to keep the prefix live until half a second after you release the key, like tmux's <code>bind -r</code>:</p>
 <pre><code>map cmd+opt+up|ctrl+a&gt;ctrl+h --repeat previous_session
 map cmd+opt+down|ctrl+a&gt;ctrl+l --repeat next_session</code></pre>

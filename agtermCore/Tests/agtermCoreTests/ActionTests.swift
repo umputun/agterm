@@ -3,6 +3,15 @@ import Testing
 @testable import agtermCore
 
 struct ActionTests {
+    @Test func onlyNavigationStepsAndFontAdjustmentsRepeat() {
+        let expected: Set<Action> = [
+            .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession,
+            .previousAttentionSession, .nextAttentionSession, .previousWorkspace, .nextWorkspace,
+            .previousWindow, .nextWindow, .sessionBack, .sessionForward, .increaseFontSize, .decreaseFontSize
+        ]
+        #expect(Set(Action.allCases.filter(\.isRepeatable)) == expected)
+    }
+
     @Test func shippedDefaultsAreAllDistinct() {
         // resolveBuiltinOverrides' termination argument depends on this: every collision must involve at
         // least one user override, so no two shipped defaults may claim the same chord.

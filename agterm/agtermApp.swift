@@ -15,7 +15,7 @@ struct agtermApp: App {
     @State var library: WindowLibrary
     @State var actions: AppActions
     @State var palette = PaletteController()
-    @State private var keyboardMonitor: KeyboardMonitor
+    @State var keyboardMonitor: KeyboardMonitor
     @State private var globalHotkey: GlobalHotkey
     @State var settingsModel: SettingsModel
     @State private var hookController: HookController

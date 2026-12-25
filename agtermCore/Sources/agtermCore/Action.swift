@@ -70,6 +70,19 @@ public enum Action: String, CaseIterable, Sendable {
         }
     }
 
+    /// Whether a direct shortcut can repeat while held. Leader sequences use their own --repeat flag.
+    public var isRepeatable: Bool {
+        switch self {
+        case .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession,
+             .previousAttentionSession, .nextAttentionSession,
+             .previousWorkspace, .nextWorkspace, .previousWindow, .nextWindow,
+             .sessionBack, .sessionForward, .increaseFontSize, .decreaseFontSize:
+            true
+        default:
+            false
+        }
+    }
+
     /// A bindable action can have no shipped shortcut and still accept a user mapping.
     public var defaultChord: Chord? {
         switch self {

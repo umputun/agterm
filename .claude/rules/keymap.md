@@ -107,12 +107,14 @@ paths:
   only a seeded file: see `StockMenuChordTests` and
   `ActionRunnerTests.testKeymapReloadRebindsTheBuiltinAlternatives`.
 - `KeyboardMonitor` owns the local event monitor, timers and physical key ownership.
-  Ctrl-Tab cycling and cancellation run first. Control release commits and still reaches AppKit.
+  Ctrl-Tab and physical Ctrl-1/2 run before editor and repeat checks. If Control joins a held key,
+  consume the matching repeat without claiming the release. Control release commits a switch and still reaches AppKit.
   `KeybindEngine` matches all other bindings, including menu shortcuts, through one `KeybindMatcher`.
   Leaders expire after 1.5 seconds. Terminal takeover and question handback claim presses through
   the same `KeyboardMonitor.Presses` instance after AppKit tries native equivalents.
-  Menu actions handled by AppKit do not claim a press in the monitor. AppKit continues to
-  receive their repeats and releases, including after a focus change.
+  `MenuContext.dispatch` reports the actual agterm action to `KeyboardMonitor.recordMenuAction`
+  before it changes focus or becomes disabled. Menu presses use the same repeat policy as direct
+  primary bindings. Native AppKit commands such as Paste keep their own repeat behavior.
   `--repeat` (`Keymap.builtinRepeating`, `CustomCommand.repeats`) is tmux `bind -r`: a fired repeatable
   leader sequence leaves its prefix live for the last chord of any repeatable bind under it, until 0.5 seconds
   after the fired tail's keyUp: the first autorepeat arrives only after "Delay until repeat" (0.5 s or more),
@@ -156,7 +158,11 @@ paths:
 - Dispatch configured shortcuts in registered agterm windows and the quick terminal.
   `KeyboardMonitor.editsText` identifies native field editors. Cancel sequences there and let AppKit
   handle fresh keys and primary navigation and font repeats. A held leader tail stays consumed through
-  release. Read-only native pages follow page rules. Auxiliary windows and sheets keep native handling.
+  release. Auxiliary windows and sheets keep native handling.
+  `KeyboardMonitor.focus(of:)` checks the first responder on every press and repeat. Focused web and
+  read-only native pages get first chance at primary menu shortcuts and matching step repeats.
+  The monitor keeps the release of a step it started. It always claims `close_session`, `toggle_overlay`,
+  `reload_page` and `toggle_fullscreen` over a page, even when unavailable.
 - Palette `run(_:)` no-ops without an active session. A no-surface chord uses the active session when
   available; otherwise `spawnSessionless` supplies empty session fields plus frontmost window/socket so
   launchers still work. If `referencesSessionScopedContext` finds any session/workspace/selection token
@@ -215,8 +221,8 @@ paths:
 - `Action.defaultChord` supplies the primary default. Physical Ctrl-1/2 (key codes 18/19)
   resolve directly to pane actions in `KeyboardMonitor`, independently of the configured shortcuts.
   Undo Close and Toggle Full Screen have no menu equivalent.
-- `KeyboardMonitor.steps` identifies navigation and font actions that may repeat while held.
-  Function keys claimed by the monitor fire once. Repeats recheck the chord, window and action availability.
+- `Action.isRepeatable` identifies navigation and font actions that may repeat on a primary shortcut.
+  Direct F-keys and secondary shortcuts fire once per press. Repeats recheck the chord, window and action availability.
   The terminal can receive the primary Reload Page shortcut when it is unavailable. The monitor
   consumes explicit alternatives and leader tails through release.
 - Write shifted symbols as `shift+<base>`: `shift+/` for `?`, `shift+=` for `+`, `shift+5` for `%`, and

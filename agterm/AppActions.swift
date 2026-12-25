@@ -905,11 +905,8 @@ final class AppActions {
     /// htmlPageOwnsKeys is true when a page has focus, or covers `session` while focus sits outside every
     /// terminal, as on the sidebar.
     static func htmlPageOwnsKeys(responder: NSResponder?, session: Session?) -> Bool {
-        let view = responder as? NSView
-        if let view, sequence(first: view, next: \.superview).contains(where: { $0 is OverlayPageView }) {
-            return true
-        }
-        if view is GhosttySurfaceView { return false }
+        if KeyboardMonitor.pageFocused(responder) { return true }
+        if responder is GhosttySurfaceView { return false }
         return session?.topmostHtmlOverlay != nil
     }
 

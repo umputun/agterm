@@ -2624,7 +2624,9 @@ fires the panel and the menu binding never sees it. A `map` line with no single-
 kept. A malformed alternative rejects the whole line; one that merely breaks a rule or collides with
 another binding drops by itself and its siblings keep working. A line left binding nothing at all leaves
 the action on the shortcut it shipped with. Native text fields use AppKit's normal menu and editing
-shortcuts. Custom commands, leaders and secondary bindings pause there. Focused pages keep native undo
+shortcuts. Custom commands, leaders and secondary bindings pause there. Focused pages get first chance
+at primary menu shortcuts, including navigation. agterm keeps `close_session`, `toggle_overlay`,
+`reload_page` and `toggle_fullscreen` under its control. Focused pages keep native undo
 for single-chord `undo_close` bindings. An explicit leader sequence still fires on a page.
 
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`;

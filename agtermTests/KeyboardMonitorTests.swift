@@ -5,13 +5,13 @@ import XCTest
 
 @MainActor
 final class KeyboardMonitorTests: XCTestCase {
-    func testTextFieldAndFocusedPageKeepTheChord() {
+    func testFocusRecognizesEditorsAndNestedPageResponders() {
         let webView = HtmlOverlayWebView(frame: .zero, configuration: WKWebViewConfiguration())
         let inner = NSView()
         webView.addSubview(inner)
 
-        XCTAssertTrue(KeyboardMonitor.yieldsUndo(to: NSTextView()))
-        XCTAssertTrue(KeyboardMonitor.yieldsUndo(to: webView))
-        XCTAssertTrue(KeyboardMonitor.yieldsUndo(to: inner))
+        XCTAssertEqual(KeyboardMonitor.focus(of: NSTextView()), .textEditor)
+        XCTAssertEqual(KeyboardMonitor.focus(of: webView), .page)
+        XCTAssertEqual(KeyboardMonitor.focus(of: inner), .page)
     }
 }

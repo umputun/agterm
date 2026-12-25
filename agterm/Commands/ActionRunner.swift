@@ -86,13 +86,18 @@ final class ActionRunner {
         let context = actions.actionContext
         if action == .reloadPage, !actions.ownsPageReloadShortcut(in: context) { return .declined }
         guard action.isEnabled(in: context) else { return .disabled }
+        performMenuAction(action, in: window)
+        return .executed
+    }
+
+    /// Menu items already check enablement. Reload Page can be clicked even when its shortcut is suppressed.
+    func performMenuAction(_ action: Action, in window: NSWindow?) {
         switch action {
         case .closeSession: actions.closeActiveSessionOrWindow(window)
         case .showAttention: actions.toggleAttentionPalette()
         case .goToSnoozed: actions.toggleSnoozedPalette()
         default: actions.dispatch(action)
         }
-        return .executed
     }
 
     /// Run a command fired from the PALETTE: context from the active session (the palette has no first

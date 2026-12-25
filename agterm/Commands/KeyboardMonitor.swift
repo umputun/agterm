@@ -11,6 +11,10 @@ final class KeyboardMonitor {
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
 
+    enum Focus { case terminal, textEditor, page }
+
+    private static let pageOverrides: Set<Action> = [.closeSession, .toggleOverlay, .reloadPage, .toggleFullscreen]
+
     fileprivate enum HeldKey {
         case swallow
         case step(Action, Chord)
@@ -24,12 +28,6 @@ final class KeyboardMonitor {
     private static let escapeKey: UInt16 = 53
     private static let leaderTimeout: TimeInterval = 1.5
     private static let repeatTimeout: TimeInterval = 0.5
-    private static let steps: Set<Action> = [
-        .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession,
-        .previousAttentionSession, .nextAttentionSession,
-        .previousWorkspace, .nextWorkspace, .previousWindow, .nextWindow,
-        .sessionBack, .sessionForward, .increaseFontSize, .decreaseFontSize
-    ]
 
     init(actions: AppActions, settings: SettingsModel, runner: ActionRunner) {
         switcher = SessionSwitcher(actions: actions)
@@ -115,8 +113,8 @@ final class KeyboardMonitor {
             return false
         }
 
-        // Ctrl-Tab can begin cycling on a repeat of a Tab already sent to the
-        // terminal. In that case the terminal must still receive its release.
+        // Reserved shortcuts also work in editors. If Control joins a held key,
+        // handle the repeat but leave the release with whoever got the press.
         let cycle = code == Self.tabKey && event.modifierFlags.contains(.control)
         if cycle || (code == Self.escapeKey && switcher.isActive) {
             resetSequence()
@@ -128,25 +126,25 @@ final class KeyboardMonitor {
             }
             return true
         }
-        if Self.editsText(window.firstResponder) {
-            resetSequence()
-            // Give the editor first chance at menu steps, even midway through a hold.
-            if case .step(let action, let chord) = presses.held[code],
-               event.menuChord == chord, primaryStep(for: chord, event: event) == action { return false }
-            return presses.held[code] != nil
-        }
-        if event.isARepeat {
-            guard let press = presses.held[code] else { return false }
-            repeatPress(press, event: event, in: window)
-            return true
-        }
-
         if let action = Self.reservedAction(event) {
             resetSequence()
-            presses.held[code] = .swallow
+            if !event.isARepeat { presses.held[code] = .swallow }
             runner.run(action, in: window)
             return true
         }
+        let focus = Self.focus(of: window.firstResponder)
+        if focus == .textEditor { resetSequence() }
+        // Yield matching menu repeats without giving up ownership of the release.
+        if focus != .terminal, case .step(_, let chord) = presses.held[code], event.menuChord == chord {
+            return false
+        }
+        if focus == .textEditor { return presses.held[code] != nil }
+        if event.isARepeat {
+            guard let press = presses.held[code] else { return false }
+            repeatPress(press, event: event, in: window, focus: focus)
+            return true
+        }
+
         if code == Self.escapeKey {
             let armed = engine.isArmed
             resetSequence()
@@ -154,7 +152,7 @@ final class KeyboardMonitor {
             return armed
         }
         guard let chord = event.menuChord else { return false }
-        return dispatch(chord, event: event, in: window)
+        return dispatch(chord, event: event, in: window, focus: focus)
     }
 
     // Keep pane focus on the same physical keys even when the number row types symbols.
@@ -167,7 +165,7 @@ final class KeyboardMonitor {
         }
     }
 
-    private func repeatPress(_ press: HeldKey, event: NSEvent, in window: NSWindow) {
+    private func repeatPress(_ press: HeldKey, event: NSEvent, in window: NSWindow, focus: Focus) {
         switch press {
         case .swallow: break
         case .step(let action, let chord):
@@ -175,17 +173,8 @@ final class KeyboardMonitor {
             _ = runner.run(action, in: window)
         case .tail(let chord):
             guard activeTail == event.keyCode, event.menuChord == chord, engine.isRepeatTail(chord) else { return }
-            _ = dispatch(chord, event: event, in: window)
+            _ = dispatch(chord, event: event, in: window, focus: focus)
         }
-    }
-
-    private func primaryStep(for chord: Chord, event: NSEvent) -> Action? {
-        let keymap = settings.keymap
-        if let action = keymap.builtinOverrides.first(where: { $0.value == chord })?.key {
-            return Self.steps.contains(action) ? action : nil
-        }
-        if isShiftedPlus(chord, event: event) { return .increaseFontSize }
-        return Self.steps.first { keymap.equivalent(for: $0) == chord }
     }
 
     private func isShiftedPlus(_ chord: Chord, event: NSEvent) -> Bool {
@@ -194,7 +183,7 @@ final class KeyboardMonitor {
             && settings.keymap.equivalent(for: .increaseFontSize) == Chord(mods: .command, key: "+")
     }
 
-    private func dispatch(_ chord: Chord, event: NSEvent, in window: NSWindow) -> Bool {
+    private func dispatch(_ chord: Chord, event: NSEvent, in window: NSWindow, focus: Focus) -> Bool {
         let code = event.keyCode
         timer?.invalidate()
         timer = nil
@@ -218,23 +207,25 @@ final class KeyboardMonitor {
             runner.runFromKeybind(command, focusedSurface: window.firstResponder as? GhosttySurfaceView)
         case .firedBuiltin(let action, let viaLeader):
             let primary = !viaLeader && settings.keymap.equivalent(for: action) == matchedChord
-            if !viaLeader && action == .undoClose && Self.yieldsUndo(to: window.firstResponder) { return false }
+            if focus == .page {
+                if primary && !Self.pageOverrides.contains(action) { return false }
+                if !viaLeader && action == .undoClose { return false }
+            }
             // Claim before dispatch. An action can reload the keymap or move focus synchronously.
-            let step = !viaLeader && Self.steps.contains(action) && !bindableFunctionKeys.contains(chord.key)
-            claim(code, chord: chord, step: step ? action : nil)
+            claim(code, chord: chord, primary: primary ? action : nil)
             switch runner.run(action, in: window) {
             case .executed: break
             case .disabled:
                 // Keep explicit alternatives and leader tails out of the shell.
                 // Disabled primary Control/Option shortcuts remain terminal input.
-                if primary && (action == .undoClose || !chord.mods.contains(.command)) {
+                if primary && focus != .page && (action == .undoClose || !chord.mods.contains(.command)) {
                     presses.held[code] = nil
                     return false
                 }
                 presses.held[code] = .swallow
             case .declined:
                 // Only the primary shortcut can yield back to the terminal.
-                if !primary { return true }
+                if !primary || focus == .page { return true }
                 presses.held[code] = nil
                 return false
             }
@@ -242,12 +233,24 @@ final class KeyboardMonitor {
         return true
     }
 
-    private func claim(_ code: UInt16, chord: Chord, step: Action? = nil) {
+    /// AppKit chose an agterm menu item after the monitor yielded to a responder.
+    /// Record the press before the action can change focus or disable itself.
+    func recordMenuAction(_ action: Action, event: NSEvent?) {
+        guard let event, event.type == .keyDown, !event.isARepeat, presses.held[event.keyCode] == nil else { return }
+        presses.held[event.keyCode] = Self.primaryPress(action, chord: event.menuChord)
+    }
+
+    private static func primaryPress(_ action: Action, chord: Chord?) -> HeldKey {
+        guard action.isRepeatable, let chord, !bindableFunctionKeys.contains(chord.key) else { return .swallow }
+        return .step(action, chord)
+    }
+
+    private func claim(_ code: UInt16, chord: Chord, primary: Action? = nil) {
         if engine.isRepeating {
             activeTail = code
             presses.held[code] = .tail(chord)
-        } else if let step {
-            presses.held[code] = .step(step, chord)
+        } else if let primary {
+            presses.held[code] = Self.primaryPress(primary, chord: chord)
         } else {
             presses.held[code] = .swallow
         }
@@ -262,8 +265,14 @@ final class KeyboardMonitor {
         responder is NSText && !(responder is NativeTextBody)
     }
 
-    static func yieldsUndo(to responder: NSResponder?) -> Bool {
-        responder is NSText || AppActions.htmlPageOwnsKeys(responder: responder, session: nil)
+    static func pageFocused(_ responder: NSResponder?) -> Bool {
+        guard let view = responder as? NSView, !(view is GhosttySurfaceView) else { return false }
+        return sequence(first: view, next: \.superview).contains { $0 is OverlayPageView }
+    }
+
+    static func focus(of responder: NSResponder?) -> Focus {
+        if editsText(responder) { return .textEditor }
+        return pageFocused(responder) ? .page : .terminal
     }
 
     private func scheduleReset(after interval: TimeInterval) {
