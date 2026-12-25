@@ -138,8 +138,9 @@ if $need_xc || $need_res; then
       -Dxcframework-target=native -Demit-macos-app=false )
   # before staging, so a red test never leaves artifacts under a stamp that marks them current
   echo "testing the libghostty patches..."
-  ( cd "$ghostty_build" && "$GHOSTTY_ZIG" build test -Dtest-filter=teardown -Dtest-filter="url regex" \
-      -Dtest-filter="agterm session link" -Demit-macos-app=false )
+  ( cd "$ghostty_build" && "$GHOSTTY_ZIG" build test --test-timeout 30s -Dtest-filter=teardown -Dtest-filter="url regex" \
+      -Dtest-filter="agterm session link" -Dtest-filter="competing producers" \
+      -Dtest-filter="drain wakes every producer" -Demit-macos-app=false )
 
   if $need_xc; then
     echo "staging GhosttyKit.xcframework..."

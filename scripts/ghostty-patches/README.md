@@ -91,6 +91,17 @@ No Zig test reaches a shader: check by eye with a light theme, a translucent win
 Remove the patch when `GHOSTTY_REV` judges minimum contrast against a transparent background upstream.
 No upstream issue or PR is filed yet.
 
+## 0006: a waiting push never drops its message
+
+`0006` backports [ghostty PR 15389](https://github.com/ghostty-org/ghostty/pull/15389) unchanged. A `.forever`
+push into a full `BlockingQueue` waited once and returned 0 when another producer took the freed slot, and
+the callers ignore that. All surfaces share the 64-slot app mailbox, so a launch restoring many panes lost
+the titles that carry their zmx role reports, and `session restart` and `session lead` refused those panes.
+Its Zig tests are `forever push succeeds with competing producers` and
+`drain wakes every producer waiting on a full queue`.
+
+Remove the patch when `GHOSTTY_REV` includes PR 15389.
+
 ## Removing the last patch
 
 Remove `GHOSTTY_PATCH_DIR`, the digest calculation and apply loop in `setup.sh`, and either set
