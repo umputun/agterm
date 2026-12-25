@@ -46,7 +46,8 @@ extension ControlServer {
     func attachedRoute(_ request: ControlRequest) -> RemoteRoute? {
         if request.cmd == .sessionTerminate { return terminateRoute(request) }
         let forwarded: Set<Command> = [.sessionRestart, .zmxKill, .zmxKillPane, .sessionCompanionConvert, .sessionCompanionMove,
-                                       .sessionCompanionPromote, .sessionDuplicate, .sessionSplit, .sessionSplitClose, .sessionScratch, .sessionRestore]
+                                       .sessionCompanionPromote, .sessionDuplicate, .sessionSplit, .sessionSplitClose, .sessionSplitClosePane,
+                                       .sessionScratch, .sessionRestore]
         // a request the command's own checks refuse goes on to the dispatcher, which answers it in its own words
         guard forwarded.contains(request.cmd), !ControlDispatcher.refusesArguments(request) else { return nil }
         // zmx.kill refuses `active` itself; resolving it here would aim the kill at whatever is in front
@@ -54,6 +55,8 @@ extension ControlServer {
            request.target == "active" || request.args?.window == "active" { return nil }
         guard case .success(let (store, id)) = resolver.resolveSessionTarget(request.target, window: request.args?.window),
               let row = store.session(withID: id), let origin = AttachedOrigin(row) else { return nil }
+        // no split here is the idempotent ok the command gives a local session
+        if request.cmd == .sessionSplitClose, !row.hasSplit { return nil }
         if request.cmd == .sessionScratch, let refusal = originScratchRefusal(row, origin: origin) {
             return .refused(ControlResponse(ok: false, error: refusal))
         }
@@ -148,7 +151,16 @@ extension ControlServer {
             let mode = hidesSplit(args, row: row) ? ControlToggleMode.off.rawValue : args?.mode ?? "toggle"
             return .success((.split(session: session, mode: mode, axis: args?.axis), .none))
         case .sessionSplitClose:
-            return .success((.closeSplit(session: session), .none))
+            return originPane(ControlArgs(pane: "right"), of: row, origin: origin, token: .strict).map {
+                (.closeSplit(session: session, paneID: $0.token), .none)
+            }
+        case .sessionSplitClosePane:
+            guard row.hasSplit else {
+                return .failure(AttachedRefusal(message: AppStore.closePaneRefusal(args?.paneID ?? "")))
+            }
+            return originPane(args, of: row, origin: origin, token: .strict).map {
+                (.closeSplit(session: session, paneID: $0.token), .none)
+            }
         case .sessionScratch:
             return .success((.scratch(session: session, mode: args?.mode ?? "toggle", command: args?.command),
                              args?.follow == true ? .select : .none))

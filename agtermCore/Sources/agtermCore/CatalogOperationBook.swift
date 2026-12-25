@@ -19,7 +19,7 @@ public protocol CatalogOperationHost: AnyObject {
 public final class CatalogOperationBook {
     /// receiptCommands are the structural commands that take an operation id; any other refuses one.
     public static let receiptCommands: Set<Command> = [
-        .sessionNew, .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionRename, .sessionClose, .sessionTerminate,
+        .sessionNew, .sessionSplit, .sessionSplitClose, .sessionSplitClosePane, .sessionSwap, .sessionRename, .sessionClose, .sessionTerminate,
         .sessionMove,
         .sessionCompanionNew, .sessionCompanionPage, .sessionPage, .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceMove, .sessionScratch,
         .sessionFlag, .sessionTint, .workspaceFlag, .workspaceTint,

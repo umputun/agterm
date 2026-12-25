@@ -56,6 +56,9 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionBackground = "session.background"
     case sessionSplit = "session.split"
     case sessionSplitClose = "session.split.close"
+    /// sessionSplitClosePane closes the one of two panes a token names; its own verb so an app predating the token refuses
+    /// it instead of closing its right pane.
+    case sessionSplitClosePane = "session.split.close.pane"
     case sessionSwap = "session.swap"
     case sessionLead = "session.lead"
     case sessionScratch = "session.scratch"

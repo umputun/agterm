@@ -7,6 +7,7 @@ public enum ServerCommandPolicy {
     static let served: Set<Command> = [
         .tree, .version, .windowList, .eventsRead,
         .sessionNew, .sessionRename, .sessionClose, .sessionCloseChecked, .sessionTerminate, .sessionUndo, .sessionMove, .sessionSplit, .sessionSplitClose,
+        .sessionSplitClosePane,
         .sessionSwap, .sessionCompanionNew, .sessionPage, .sessionCompanionPage, .sessionCompanionPageAttach, .sessionText, .sessionType,
         .sessionScratch,
         .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceMove,

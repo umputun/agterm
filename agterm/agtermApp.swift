@@ -665,25 +665,23 @@ struct agtermApp: App {
         } else {
             // the daemon's leader is read before the respawn replaces it, so its successor can be told apart
             let publishRespawn = view.backedByZmx ? view.zmxSessionName.flatMap { PaneLead.ownerRespawn?(sessionID, $0) } : nil
-            // makeSplitSurface omits onFontSizeChange, but a promoted survivor is the sole pane and must persist
-            // its own cmd +/-. a respawned parent gets a fresh primary surface, which wires its own.
             let outcome = store.closePrimaryPane(sessionID, alreadyFinalized: alreadyFinalized)
             if outcome == .respawned { publishRespawn?() }
-            if outcome == .promoted {
-                // a split promoted with no surface gets a primary view from the factory, which wires its own
-                (store.session(withID: sessionID)?.surface as? GhosttySurfaceView)?.onFontSizeChange = { store.setFontSize(sessionID, $0) }
-                // the same "session survived ⇒ its split was promoted" test, for a dashboard holding this
-                // session by `<id>:right`. synchronous, so it lands before the reconcile onChange prunes the
-                // cell; this is the only place that can tell promotion from the split's own shell exiting.
-                library.windowID(for: store)
-                    .flatMap { DashboardControllerRegistry.shared.controller(for: $0) }?
-                    .promoteSplitMember(session: sessionID)
-            }
+            if outcome == .promoted { splitPromoted(session, in: store, library: library) }
         }
         // refocus the selected session's survivor, or the session reselected to: a background session's exit
         // leaves the keys where they are. The collapse/switch re-hosts the target, hence `refocus`'s retry.
         guard selectedBefore == sessionID || store.selectedSessionID != selectedBefore, let active = store.activeSession else { return }
         HtmlOverlayRegistry.shared.refocus(active)
+    }
+
+    @MainActor
+    static func splitPromoted(_ session: Session, in store: AppStore, library: WindowLibrary) {
+        // for a dashboard holding this session by `<id>:right`. synchronous, so it lands before the reconcile
+        // onChange prunes the cell, which cannot tell a promotion from the split's own end
+        library.windowID(for: store)
+            .flatMap { DashboardControllerRegistry.shared.controller(for: $0) }?
+            .promoteSplitMember(session: session.id)
     }
 
     /// This launch's replay policy, latched before the deck mounted: the rerun master switch, the user's

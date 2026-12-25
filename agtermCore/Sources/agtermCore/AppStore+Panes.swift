@@ -342,9 +342,11 @@ extension AppStore {
         session.surface = survivor
         session.splitSurface = nil
         session.daemonBackedPanes.remove(session.paneIdentity)
-        ZmxLeadBook.shared.forget(pane: session.paneIdentity)
-        RemoteEndBook.shared.clear(pane: session.paneIdentity)
-        disposeMailboxes([session.paneIdentity])
+        if heldElsewhere?().panes.contains(session.paneIdentity) != true {
+            ZmxLeadBook.shared.forget(pane: session.paneIdentity)
+            RemoteEndBook.shared.clear(pane: session.paneIdentity)
+            disposeMailboxes([session.paneIdentity])
+        }
         // the survivor's override moves left with it; its text file is keyed by the identity promoted below
         dropPaneBackground(.left, of: session)
         (session.paneBackgrounds.left, session.paneBackgrounds.right) = (session.paneBackgrounds.right, nil)
@@ -504,6 +506,29 @@ extension AppStore {
             return
         }
         closeSplit(sessionID, alreadyFinalized: alreadyFinalized)
+    }
+
+    /// closePane ends the pane `identity` whichever slot it holds, the other pane then being the session's only one. False,
+    /// with nothing closed, unless `identity` is one of two panes: the last pane is never closed here.
+    public func closePane(_ sessionID: UUID, identity: UUID) -> Bool {
+        guard let session = session(withID: sessionID), session.hasSplit else { return false }
+        if session.splitPaneIdentity == identity {
+            closeSplit(sessionID)
+            return true
+        }
+        guard session.paneIdentity == identity, hasLiveSplit(session, survivor: session.splitSurface) else { return false }
+        // promotion follows an exit, so a pane that still runs is ended first
+        if heldElsewhere?().panes.contains(identity) != true, session.locallyManagedPaneIdentities.contains(identity) {
+            paneFinalizer?([identity])
+        }
+        launchPaneDrop?([identity])
+        promoteSplit(session)
+        return true
+    }
+
+    /// closePaneRefusal is what every host answers when `closePane` closed nothing.
+    public static func closePaneRefusal(_ paneID: String) -> String {
+        "pane \(paneID) is not one of two open panes of the session; nothing was closed"
     }
 
     /// closeLastPaneRow closes a row whose last pane went. A row its origin ended closes alone, as at relaunch, its

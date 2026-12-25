@@ -183,7 +183,10 @@ final class ControlServerZmxTests: XCTestCase {
         DashboardControllerRegistry.shared.register(library.windows[0].id, controller: dashboard)
         defer { DashboardControllerRegistry.shared.unregister(library.windows[0].id) }
         let primary = attachSurface(to: session, pane: .left)
-        session.splitSurface = GhosttySurfaceView(workingDirectory: "/tmp", backedByZmx: true)
+        let survivor = GhosttySurfaceView(workingDirectory: "/tmp", backedByZmx: true)
+        var fontSizes: [Double] = []
+        survivor.onFontSizeChange = { fontSizes.append($0) }
+        session.splitSurface = survivor
 
         var killed: [[String]] = []
         let server = makeServer(runner: { invocation in
@@ -203,8 +206,8 @@ final class ControlServerZmxTests: XCTestCase {
         XCTAssertEqual(killed.count, 1, "the promoted survivor's daemon must not be finalized too")
         // the follow-ups a store-only transition would have skipped
         let promoted = try XCTUnwrap(session.surface as? GhosttySurfaceView)
-        XCTAssertNotNil(promoted.onFontSizeChange,
-                        "the survivor is the sole pane now and must persist its own font size")
+        promoted.onFontSizeChange?(17)
+        XCTAssertEqual(fontSizes, [17], "promotion keeps the callback that saves only a primary's font size")
         XCTAssertFalse(promoted.isSplitPane, "promoteToPrimaryPane clears its split role")
         XCTAssertEqual(dashboard.members, [DashboardMember(session: session.id, surface: .primary)],
                        "the dashboard cell watching :right follows the survivor into the primary slot")

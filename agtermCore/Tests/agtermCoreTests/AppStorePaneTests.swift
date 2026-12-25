@@ -48,6 +48,29 @@ struct AppStorePaneTests {
         #expect(split.teardownCount == 1)
     }
 
+    @Test func closePaneEndsTheNamedPrimaryAndNeverTheLastPane() throws {
+        var finalized: [UUID] = [], dropped: [UUID] = []
+        let store = AppStore(persistence: makeStore().persistence, paneFinalizer: { finalized += $0 }, launchPaneDrop: { dropped += $0 })
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        store.toggleSplit(session.id)
+        session.surface = SpySurface()
+        let survivor = SpySurface()
+        session.splitSurface = survivor
+        let primary = session.paneIdentity
+        let split = try #require(session.splitPaneIdentity)
+
+        #expect(!store.closePane(session.id, identity: UUID()))
+        #expect(store.closePane(session.id, identity: primary))
+        #expect(!store.closePane(session.id, identity: split))
+
+        #expect(finalized == [primary])
+        #expect(dropped == [primary])
+        #expect(store.session(withID: session.id) === session)
+        #expect(session.paneIdentity == split)
+        #expect(session.surface === survivor)
+        #expect(survivor.teardownCount == 0)
+    }
+
     @Test func closePrimaryPaneWithSplitKeepsSessionAndPromotesSurvivor() {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

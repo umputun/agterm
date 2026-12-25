@@ -422,6 +422,21 @@ final class WindowLibraryTests {
         #expect(MessageBus.shared.pending(for: split) == 1)
     }
 
+    @Test func closingThePrimaryByIDLeavesOneAnotherWindowStillHolds() throws {
+        let log = DropLog()
+        let shared = try sharedPane(log)
+        defer { shared.library.finalizeAllPendingCloses() }
+        let primary = shared.session.paneIdentity
+        shared.session.splitSurface = SpySurface()
+        defer { MessageBus.shared.dispose(pane: primary) }
+        _ = try MessageBus.shared.send("hi", from: nil, to: [MessageRecipient(pane: primary, address: "S:\(primary)")], now: 1)
+
+        #expect(shared.store.closePane(shared.session.id, identity: primary))
+
+        #expect(log.identities.isEmpty)
+        #expect(MessageBus.shared.pending(for: primary) == 1)
+    }
+
     @Test(arguments: SharedPaneHolder.allCases)
     func replacingAScratchLeavesOneAnotherWindowStillHolds(holder: SharedPaneHolder) throws {
         let log = DropLog()

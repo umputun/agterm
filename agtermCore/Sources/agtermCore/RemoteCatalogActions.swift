@@ -112,7 +112,8 @@ public enum RemoteOperation: Equatable, Sendable {
     case setSplit(UUID, shown: Bool, axis: String?)
     /// setScratch shows or hides the server's scratch; a command replaces the one there is with a scratch running it.
     case setScratch(UUID, shown: Bool, command: String? = nil)
-    case closeSplit(UUID)
+    /// closeSplit ends the right pane, or the one of two panes `paneID` names.
+    case closeSplit(UUID, paneID: String? = nil)
     case swap(UUID)
     case renameSession(UUID, name: String)
     case moveSession(UUID, to: RemoteSessionPlacement)
@@ -187,7 +188,7 @@ public enum RemoteOperation: Equatable, Sendable {
     public var target: RemoteOperationTarget? {
         switch self {
         case .newSession(let workspace, _, _): .workspace(workspace)
-        case .newCompanion(let id, _), .newPage(let id, _, _), .setSplit(let id, _, _), .setScratch(let id, _, _), .closeSplit(let id), .swap(let id),
+        case .newCompanion(let id, _), .newPage(let id, _, _), .setSplit(let id, _, _), .setScratch(let id, _, _), .closeSplit(let id, _), .swap(let id),
              .renameSession(let id, _), .moveSession(let id, _), .closeSession(let id, _), .setFlag(let id, _), .setTint(let id, _), .restart(let id, _, _),
              .duplicateCompanion(let id), .convertCompanion(let id), .moveCompanion(let id, _, _), .promoteCompanion(let id, _),
              .killDaemon(let id, _, _): .session(id)
@@ -255,7 +256,8 @@ public enum RemoteOperation: Equatable, Sendable {
             ["session", "split", "visibility", shown ? "on" : "off", "--target", id.uuidString] + (axis.map { ["--axis", $0] } ?? [])
         case .setScratch(let id, let shown, let command):
             ["session", "scratch", shown ? "on" : "off", "--target", id.uuidString] + (command.map { ["--command=" + $0] } ?? [])
-        case .closeSplit(let id): ["session", "split", "close", "--target", id.uuidString]
+        case .closeSplit(let id, let paneID):
+            ["session", "split", "close", "--target", id.uuidString] + (paneID.map { ["--pane-id", $0] } ?? [])
         case .swap(let id): ["session", "swap", "--target", id.uuidString]
         case .renameSession(let id, _): ["session", "rename", "--target", id.uuidString]
         case .moveSession(let id, let placement): ["session", "move", "--target", id.uuidString] + placement.words
@@ -769,6 +771,7 @@ extension RemoteOperation {
         switch self {
         case .moveCompanion: (.sessionCompanionMove, "companion moves")
         case .promoteCompanion: (.sessionCompanionPromote, "companion promotion")
+        case .closeSplit(_, _?): (.sessionSplitClosePane, "closing a pane by its id")
         default: nil
         }
     }
