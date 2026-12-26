@@ -134,6 +134,41 @@ final class ControlServerAttachedForwardTests: XCTestCase {
                       line(runner, 0))
     }
 
+    func testABareToggleBringsBackAPaneClosedHereAndFailsWithoutTheStream() async throws {
+        let runner = ScriptedRunner([ok(), ok()])
+        let (server, store) = try makeServer(runner)
+        let row = try attachedRow(in: store, split: true)
+        store.setRemoteConnection(.connected, forSession: row.id)
+        store.applyRemoteLayout(PresentationLayout(panes: [originLeft, originRight], primary: originLeft, axis: "vertical", shown: true),
+                                forSession: row.id, attach: server)
+        store.closeSplit(row.id)
+        let toggle = ControlRequest(cmd: .sessionSplit, target: row.id.uuidString)
+
+        store.setRemoteConnection(.failed("gone"), forSession: row.id)
+        guard case .refused(let refusal)? = server.attachedRoute(toggle) else { return XCTFail("sent without the stream") }
+        XCTAssertFalse(refusal.ok)
+
+        store.setRemoteConnection(.connected, forSession: row.id)
+        let id = row.id
+        runner.beforeCall = { _ in
+            await MainActor.run {
+                store.setRemoteConnection(.failed("gone"), forSession: id)
+                store.setRemoteConnection(.connected, forSession: id)
+            }
+        }
+        let dropped = try await run(server, toggle)
+        XCTAssertFalse(dropped.ok)
+        XCTAssertFalse(row.hasSplit)
+
+        runner.beforeCall = nil
+        let reply = try await run(server, toggle)
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        XCTAssertTrue(line(runner, 0).contains("split visibility on"), line(runner, 0))
+        XCTAssertTrue(row.isSplit)
+        XCTAssertTrue(row.splitInitialCommand?.contains(ZmxSupport.daemonName(for: originRight)) == true, row.splitInitialCommand ?? "")
+    }
+
     func testACompanionTheOriginDidNotEndOutlivesItsTerminatedParentHere() async throws {
         let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"]))])
         let (server, store) = try makeServer(runner)

@@ -3044,7 +3044,8 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
 
 - Two existing remote panes follow the origin's split axis, hide/show and swaps. Local panes, divider
   ratio and focus stay local. A split the origin opens later attaches into an empty split slot, and a
-  replica closed here stays closed. Older origins leave layout alone.
+  replica closed here stays closed until `session split` or Command-D here asks for it: a bare toggle then shows
+  the origin's split instead of hiding it. Older origins leave layout alone.
 - Confirmed origin removal closes its replica without a keypress, even if ssh already exited and the
   pane shows the ended panel. The last replica waits for its ssh exit and may then close the row. A pending
   local split prevents automatic primary removal; an ordinary disconnect still shows its panel, ended or

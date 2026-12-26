@@ -204,11 +204,7 @@ extension ControlServer {
             sound: { [weak self] sound in self?.playRemoteSound(sound, forSession: id) },
             layout: { [weak self] layout in
                 guard let self, let store = library.store(forSession: id) else { return }
-                let requested = store.session(withID: id)?.remotePresentation?.splitRequested == true
-                agtermApp.applyRemoteLayout(layout, store: store, sessionID: id, attach: self)
-                guard requested, let session = store.session(withID: id), session.isSplit,
-                      session.remotePresentation?.splitRequested == false else { return }
-                actions.focusRequestedSplit(session)
+                applyOriginLayout(layout, to: id, in: store)
             },
             pageRequest: { [weak self] page in
                 guard let self else { return "no such session" }

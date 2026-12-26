@@ -4477,7 +4477,8 @@
               gets the full stream), so the row mirrors the origin session's status, its context, its
               <code>notify</code> notifications, its HUD and the layout of panes already attached;
               <code>presentation</code> on the tree node reports it. A split the origin opens later attaches into an
-              empty split slot, and a replica closed here stays closed. The mirrored status, context and HUD clear while
+              empty split slot, and a replica closed here stays closed until <code>session split</code> or ⌘D here
+              brings it back; a bare toggle then shows the origin's split instead of hiding it. The mirrored status, context and HUD clear while
               the stream is down and return on reconnect, a notification raised meanwhile is not shown, and a terminal
               notification (OSC 9/777) is not mirrored because it already arrives in the pane's bytes.
             </p>

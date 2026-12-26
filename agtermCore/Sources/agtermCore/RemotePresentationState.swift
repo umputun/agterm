@@ -59,9 +59,9 @@ public struct RemoteBinding: Equatable, Sendable {
     }
 
     /// adding is this binding with one more local pane attached to `daemon`, for a pane the origin added after the
-    /// attach. A mapping is never removed, so a pane closed here is never attached again.
+    /// attach or one brought back here. It takes over the daemon's mapping, so one daemon never has two panes here.
     func adding(local: UUID, daemon: String) -> RemoteBinding {
-        RemoteBinding(remoteSessionID: remoteSessionID, daemonsByLocalPane: daemonsByLocalPane.merging([local: daemon]) { $1 },
+        RemoteBinding(remoteSessionID: remoteSessionID, daemonsByLocalPane: daemonsByLocalPane.filter { $0.value != daemon }.merging([local: daemon]) { $1 },
                       presentationVersion: presentationVersion, origin: origin, catalogOwned: catalogOwned,
                       originHeadless: originHeadless)
     }
@@ -135,10 +135,22 @@ public struct RemotePresentationState: Equatable, Sendable {
     public internal(set) var originEnded = false
     /// followsCompanions is the `tree` read-back of the app holding the origin's companion list for this row.
     public internal(set) var followsCompanions = false
-    /// splitRequests are the requests this Mac sent for a first split that has not arrived.
-    var splitRequests: Set<UUID> = []
-    /// splitRequested is whether the next split to arrive is one this Mac asked for.
-    public var splitRequested: Bool { !splitRequests.isEmpty }
+    /// splitRequests are the requests sent for a split this Mac does not show yet, each with whether it leads the pane.
+    var splitRequests: [UUID: Bool] = [:]
+    /// splitRequested is whether the next split to arrive is led and focused here.
+    public var splitRequested: Bool { splitRequests.values.contains(true) }
+    /// SplitGrant is a request the origin carried out: only then does a pane closed here come back. It ends, since the
+    /// origin can hide or close the split again before its layout gets here.
+    struct SplitGrant: Equatable {
+        static let life: TimeInterval = 10
+        let request: UUID
+        let until: Date
+    }
+    var splitGrant: SplitGrant?
+    /// status is the origin's last one, for a pane that comes back after it was reported.
+    var status: PresentationStatus?
+    /// statusSince is the origin's stamp that came with `status`.
+    var statusSince: Double?
     var heldPanes: Set<UUID> = []
     /// Whether the glyph on the row is the bridge's. A flag and not a comparison of values: a pane swap
     /// rewrites the indicator without changing who set it, and a local write of the very same value does
@@ -165,6 +177,17 @@ public struct RemotePresentationState: Equatable, Sendable {
     /// the first submit after the stream connects or a notification arrives.
     var seenKeySent = false
     var seenSubmitSent = false
+
+    mutating func grantSplit(_ request: UUID, now: Date) {
+        if let earlier = splitGrant?.request, earlier != request { splitRequests[earlier] = nil }
+        splitGrant = SplitGrant(request: request, until: now.addingTimeInterval(SplitGrant.life))
+    }
+
+    mutating func expireSplitGrant(now: Date) {
+        guard let grant = splitGrant, grant.until <= now else { return }
+        splitRequests[grant.request] = nil
+        splitGrant = nil
+    }
 
     /// Whether the glyph on the row stands for a pane this Mac has no counterpart for. Every layer that
     /// turns `statusPane` into a local pane reads this first, since nil otherwise means the primary.

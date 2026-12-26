@@ -41,10 +41,12 @@ extension AppStore {
     /// applyRemoteLayout applies layout to the row's replicas, attaching a split or scratch the origin added after
     /// the attach, and returns local identities eligible for confirmed-removal handling.
     @discardableResult
-    public func applyRemoteLayout(_ layout: PresentationLayout, forSession id: UUID, attach: RemoteAttachLines) -> [UUID] {
+    public func applyRemoteLayout(_ layout: PresentationLayout, forSession id: UUID, attach: RemoteAttachLines,
+                                  now: Date = Date()) -> [UUID] {
         guard layout.isValid, let session = session(withID: id),
               let binding = session.remotePresentation?.binding, !binding.catalogOwned else { return [] }
         session.remotePresentation?.layout = layout
+        session.remotePresentation?.expireSplitGrant(now: now)
         movingRemotePanes(of: session) {
             if let origin = binding.origin {
                 addOriginSplit(session, layout: layout, binding: binding, origin: origin, attach: attach)
@@ -57,27 +59,48 @@ extension AppStore {
         }
     }
 
-    /// expectSplit notes that this Mac is asking row `id`'s origin for its first split, so the pane arrives led and
-    /// focused here. Called before the request is sent: the layout can beat the reply. It answers the note's token for
-    /// dropExpectedSplit(_:forSession:), nil when there is nothing to note.
+    /// missesOriginPane is whether row `id`'s origin has a split of which this Mac shows one pane.
+    public func missesOriginPane(forSession id: UUID) -> Bool {
+        guard let session = session(withID: id), !session.hasSplit, let state = session.remotePresentation else { return false }
+        // saved mappings keep a pane the origin has since replaced
+        return state.layout.map { $0.panes.count == 2 } ?? (state.binding.daemonsByPane.count >= 2)
+    }
+
+    /// expectSplit notes a request to row `id`'s origin for the split this Mac does not show, called before it is sent:
+    /// the layout can beat the reply. With `leads` the pane arrives led and focused here. It answers the note's token,
+    /// nil when there is nothing to note.
     @discardableResult
-    public func expectSplit(forSession id: UUID) -> UUID? {
+    public func expectSplit(forSession id: UUID, leads: Bool = true) -> UUID? {
         guard let session = session(withID: id), !session.hasSplit, let state = session.remotePresentation,
-              state.connection == .connected, state.layout?.panes.count == 1 else { return nil }
+              state.connection == .connected, state.layout != nil else { return nil }
         let request = UUID()
-        session.remotePresentation?.splitRequests.insert(request)
+        session.remotePresentation?.splitRequests[request] = leads
         return request
     }
 
     /// dropExpectedSplit forgets the noted `request` once it was refused or its outcome is unknown.
     public func dropExpectedSplit(_ request: UUID, forSession id: UUID) {
-        session(withID: id)?.remotePresentation?.splitRequests.remove(request)
+        session(withID: id)?.remotePresentation?.splitRequests[request] = nil
+    }
+
+    /// awaitsSplit is false once `request` was forgotten, as a dropped stream does, even one that is back up.
+    public func awaitsSplit(_ request: UUID, forSession id: UUID) -> Bool {
+        session(withID: id)?.remotePresentation?.splitRequests[request] != nil
+    }
+
+    /// grantExpectedSplit records that the origin carried the noted `request` out, and returns the layout to apply again when
+    /// it already showed the split, for which it publishes nothing.
+    public func grantExpectedSplit(_ request: UUID, forSession id: UUID, now: Date = Date()) -> PresentationLayout? {
+        guard let state = session(withID: id)?.remotePresentation, state.splitRequests[request] != nil else { return nil }
+        session(withID: id)?.remotePresentation?.grantSplit(request, now: now)
+        return missesOriginPane(forSession: id) && state.layout?.shown == true ? state.layout : nil
     }
 
     /// attachOriginAdditions attaches a pane the saved layout lists once a removal here freed the split slot for it.
     public func attachOriginAdditions(forSession id: UUID, attach: RemoteAttachLines) {
         guard let session = session(withID: id), let state = session.remotePresentation, !state.binding.catalogOwned,
               !state.originEnded, let origin = state.binding.origin, let layout = state.layout else { return }
+        session.remotePresentation?.expireSplitGrant(now: Date())
         movingRemotePanes(of: session) {
             addOriginSplit(session, layout: layout, binding: state.binding, origin: origin, attach: attach)
             arrangeMappedPair(session, as: layout)
@@ -114,15 +137,19 @@ extension AppStore {
     }
 
     /// addOriginSplit attaches a pane the origin added after the attach into the row's empty split slot. A pane the
-    /// binding already maps is never added again, so a replica closed here stays closed.
+    /// binding already maps was closed here, and comes back only for a request from here that the origin carried out.
     private func addOriginSplit(_ session: Session, layout: PresentationLayout, binding: RemoteBinding,
                                 origin: RemoteBinding.Origin, attach: RemoteAttachLines) {
-        guard !session.hasSplit, let added = layout.panes.first(where: { binding.localPane(forRemote: $0) == nil }) else { return }
+        guard !session.hasSplit else { return }
+        let returning = layout.shown && session.remotePresentation?.splitGrant != nil
+        guard let added = layout.panes.first(where: { binding.localPane(forRemote: $0) == nil })
+            ?? layout.panes.first(where: { returning && binding.localPane(forRemote: $0) != session.paneIdentity }) else { return }
         let local = UUID()
         let daemon = ZmxSupport.daemonName(for: added)
         let requested = layout.shown && session.remotePresentation?.splitRequested == true
         session.remotePresentation?.binding = binding.adding(local: local, daemon: daemon)
-        session.remotePresentation?.splitRequests = []
+        session.remotePresentation?.splitRequests = [:]
+        session.remotePresentation?.splitGrant = nil
         session.hasSplit = true
         session.splitFocused = requested
         session.splitPaneIdentity = local
@@ -130,6 +157,7 @@ extension AppStore {
         session.splitInitialCommand = attach.paneAttach(origin, daemon: daemon, local: local, claim: requested)
         session.splitCommandWait = true
         session.isSplit = layout.shown
+        returnRemoteStatus(to: local, of: session)
         if layout.shown { emitPaneVisibility(.paneSplit, session: session, shown: true) }
         save()
         scheduleTreeChanged()
