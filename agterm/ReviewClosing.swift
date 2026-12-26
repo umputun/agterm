@@ -49,6 +49,24 @@ struct ReviewClosing {
         for review in reviews { review.screen?.resume() }
     }
 
+    /// leave tells the machines whose reviews are shown here that no more text comes, for an app that ends next. Without
+    /// it they warn that some may be missing.
+    func leave() async {
+        let goodbyes = reviews.compactMap { $0.screen as? ReviewReplica }.map { shown in Task { await shown.sendLast() } }
+        guard !goodbyes.isEmpty else { return }
+        let (said, end) = AsyncStream<Void>.makeStream()
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(1))
+            end.finish()
+        }
+        Task {
+            for goodbye in goodbyes { await goodbye.value }
+            end.finish()
+        }
+        for await _ in said {}
+        limit.cancel()
+    }
+
     /// saveNow asks every screen to save and waits for none, for an app that ends at once.
     func saveNow() {
         for review in reviews { review.screen?.flush { _ in } }

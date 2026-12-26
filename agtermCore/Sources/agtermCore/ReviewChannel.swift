@@ -375,6 +375,12 @@ public final class ReviewReplica: ReviewHolder {
 
     /// finish closes the channel once everything typed is confirmed, and returns then; the page is gone.
     public func finish() async {
+        await sendLast()
+        client.close("the review page closed")
+    }
+
+    /// sendLast tells the origin that no more text comes from here, once everything typed is confirmed.
+    public func sendLast() async {
         await saveEditor()
         saveScreen = nil
         closing = true
@@ -382,7 +388,6 @@ public final class ReviewReplica: ReviewHolder {
         let answer = flushAnswer
         if !isEnded, let id = state?.review.id, answer != .saved, answer != .unsaved { ReviewLosses.shared.note(id) }
         _ = await ask(.flushed(nil, answer))
-        client.close("the review page closed")
     }
 
     private func failure(of request: ReviewRequest) async -> ReviewFailure? {

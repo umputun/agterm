@@ -470,6 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         reviewSave = .saving
         Task {
             let quits = await reviews.save(orAsk: "Quit Anyway", in: app.keyWindow)
+            if quits { await reviews.leave() }
             reviewSave = quits ? .done : .idle
             if quits { app.terminate(nil) } else { liveReset?.callOff() }
         }
