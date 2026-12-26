@@ -182,8 +182,7 @@ extension ControlServer {
                 self?.companionStreamChanged(connection, forSession: id)
                 self?.library.store(forSession: id)?.setRemoteConnection(connection, forSession: id)
                 self?.library.store(forSession: id)?.setRemoteStreamPaused(connection.pausesStream, forSession: id)
-                // a paused stream waits for the user, since another login is another prompt from the SSH agent
-                if connection != .connecting, !connection.pausesStream { self?.settleWaitingPanes(of: id) }
+                if connection != .connecting { self?.settleWaitingPanes(of: id) }
             },
             context: { [weak self] context in
                 self?.library.store(forSession: id)?.applyRemoteContext(context, forSession: id)

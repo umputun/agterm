@@ -807,7 +807,8 @@ error keeps those names for compatibility.
   surface, so `session new --no-select` followed straight away by `session type` does not race the mount.
   `--select` selects the session first, and only when its surface is not ready — a realized session is typed
   into without moving the user's selection. A surface that never comes up → `session not realized`.
-  A remote pane that waits to reconnect, or whose session ended on its host, types nothing and fails with an error
+  A remote pane that waits to reconnect or for its host to start it, or whose session ended there, types nothing and
+  fails with an error
   starting `pane is not connected`; `session paste` too.
   Text carrying a NUL is rejected with `text must not contain a NUL byte`, since libghostty's key-text
   field is NUL-terminated and could only deliver the run up to it.

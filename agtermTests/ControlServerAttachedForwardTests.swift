@@ -67,6 +67,18 @@ final class ControlServerAttachedForwardTests: XCTestCase {
         XCTAssertEqual(Set(reply.result?.closed ?? []), [first.id.uuidString, local.id.uuidString])
     }
 
+    // a server scratch lost in a reboot never starts again, so a wait for it never ends
+    func testOnlyAMacOriginsScratchIsWaitedFor() throws {
+        let (server, _) = try makeServer(ScriptedRunner([]))
+        let origin = RemoteBinding.Origin(host: "buildbox", endpoint: ControlZmxEndpoint(executable: "/a/zmx", socketDirectory: "/tmp/z"),
+                                          sessionName: "c")
+        for (daemon, waits) in [(ZmxSupport.daemonName(for: UUID()), true), (ZmxSupport.scratchDaemonName(for: UUID()), false)] {
+            let client = UUID()
+            defer { ZmxLeadBook.shared.forget(pane: client) }
+            XCTAssertEqual(server.scratchAttach(origin, daemon: daemon, local: client).contains("until [ -e"), waits)
+        }
+    }
+
     // regression: two rows of one origin session gave their scratch surfaces the origin's scratch UUID as token and lead key
     func testTwoRowsOfOneOriginSessionGiveTheirScratchSurfacesTheirOwnKeys() throws {
         let (server, store) = try makeServer(ScriptedRunner([]))

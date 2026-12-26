@@ -443,10 +443,13 @@ extension ControlServer: RemoteAttachLines {
         scratchAttach(origin, daemon: daemon, local: local, reclaim: nil)
     }
 
+    /// A Mac origin publishes its scratch before starting it. agterm-server's scratch runs first, and one lost with its
+    /// host never starts again, so that one is not waited for.
     func scratchAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID, reclaim: String?) -> String {
         let lead = ZmxLeadAttachment(claim: false, reclaim: reclaim)
         guard let line = try? RemoteSession.attachPaneCommand(host: origin.host, endpoint: origin.endpoint, daemon: daemon,
-                                                              session: "scratch", pane: .left, lead: lead, awaitsDaemon: true) else {
+                                                              session: "scratch", pane: .left, lead: lead,
+                                                              awaitsDaemon: !ZmxSupport.isScratchDaemonName(daemon)) else {
             return Self.unaddressable(origin.host, what: "scratch")
         }
         ZmxLeadBook.shared.begin(lead, pane: local)

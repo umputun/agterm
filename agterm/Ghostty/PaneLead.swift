@@ -161,6 +161,7 @@ extension GhosttySurfaceView {
     var disconnectedRefusal: String? {
         let pane = UUID(uuidString: paneToken)
         if RemoteReconnectBook.shared.waiting(pane: pane) { return "pane is not connected; it is waiting for its host to answer" }
+        if let pane, ZmxLeadBook.shared.awaitsDaemon(pane: pane) { return "pane is not connected; it is waiting for its host to start it" }
         // a remote window's ended or held pane runs a placeholder; `session` is nil for a scratch, which can outlive both
         let placeholder = session.map { row in row.ended || pane.map(row.catalogPaneHeld) == true } ?? false
         return placeholder || RemoteEndBook.shared.ended(pane: pane) ? "pane is not connected; it has stopped on its host" : nil

@@ -178,8 +178,28 @@ public struct RemotePresentationState: Equatable, Sendable {
         return layout.map { $0.panes.contains(remote) } ?? (connection != .connected)
     }
 
-    /// originLists is whether the origin's last layout still has that scratch.
-    public func originLists(scratch: UUID) -> Bool { !originEnded && !connectedWithoutLayouts && layout?.scratch == scratch }
+    /// originLists is whether a Mac origin's last layout still has that scratch, so it can still come up there.
+    public func originLists(scratch: UUID) -> Bool {
+        !originEnded && !connectedWithoutLayouts && !binding.originHeadless && layout?.scratch == scratch
+    }
+
+    /// layoutWithoutLost is the origin's layout less what this row waits for and the daemons `claimed` there leave out:
+    /// one of its `panes` while the other is still claimed, so a row never loses its last one, and its scratch. Nil when
+    /// neither is gone.
+    public func layoutWithoutLost(panes: [UUID], waiting: Set<UUID>, scratchWaits: Bool, claimed: Set<String>) -> PresentationLayout? {
+        func isClaimed(_ pane: UUID) -> Bool { binding.daemon(forLocalPane: pane).map(claimed.contains) == true }
+        var result = layout
+        if panes.contains(where: { waiting.contains($0) && !isClaimed($0) }),
+           let remaining = panes.first(where: isClaimed).flatMap({ binding.remotePane(forLocal: $0) }) {
+            result = PresentationLayout(panes: [remaining], primary: remaining, shown: false, scratch: layout?.scratch,
+                                        scratchShown: layout?.scratchShown)
+        }
+        if scratchWaits, !binding.originHeadless, let scratch = result?.scratch, !claimed.contains(binding.scratchDaemon(for: scratch)) {
+            result?.scratch = nil
+            result?.scratchShown = false
+        }
+        return result == layout ? nil : result
+    }
 
     private var connectedWithoutLayouts: Bool { connection == .connected && !originSendsLayouts }
 

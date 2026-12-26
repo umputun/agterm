@@ -20,31 +20,40 @@ extension ControlServer {
                 store.remotePaneResumed(pane, forSession: id)
             }
         case .connecting, .failed:
-            // a restored row's own check answers the same question
-            guard !row.awaitsOriginCheck, !waitingPanes(of: row).isEmpty, waitingOriginChecks.insert(id).inserted else { return }
+            // a paused stream waits for the user, since another login is another prompt from the SSH agent, and a
+            // restored row's own check answers the same question
+            guard !state.connection.pausesStream, !row.awaitsOriginCheck, !waitingPanes(of: row).isEmpty, waitingOriginChecks.insert(id).inserted else { return }
             Task { await checkWaitingOrigin(id) }
         case .unsupported: break
         }
     }
 
-    /// checkWaitingOrigin ends row `id` when its origin answers that it has no such session. Anything else leaves the
-    /// wait, and the stream's next failure asks again.
+    /// checkWaitingOrigin ends row `id` when its origin answers that it has no such session, and closes a waiting split
+    /// or scratch that went before the session's window was closed there. Anything else leaves the wait,
+    /// and the stream's next failure asks again.
     func checkWaitingOrigin(_ id: UUID) async {
         defer { waitingOriginChecks.remove(id) }
         guard let row = library.store(forSession: id)?.session(withID: id), let host = row.remoteHost,
-              let session = row.remoteSessionID, await originLost(session, host: host),
-              let state = row.remotePresentation, state.connection != .connected, !state.originEnded,
-              library.store(forSession: id)?.session(withID: id) === row, !waitingPanes(of: row).isEmpty else { return }
-        originSessionEnded(id)
+              let session = row.remoteSessionID?.lowercased(), let claims = await claimsWithoutSession(session, host: host),
+              let store = library.store(forSession: id), store.session(withID: id) === row,
+              let state = row.remotePresentation, state.connection != .connected, !state.originEnded else { return }
+        let waiting = waitingPanes(of: row)
+        guard !waiting.isEmpty else { return }
+        guard claims.contains(where: { $0.sessionID?.lowercased() == session }) else { return originSessionEnded(id) }
+        let waits = Set(waiting.map(\.pane))
+        guard let layout = state.layoutWithoutLost(panes: [row.paneIdentity, row.splitPaneIdentity].compactMap { $0 }, waiting: waits,
+                                                   scratchWaits: row.scratchClientIdentity.map(waits.contains) == true,
+                                                   claimed: Set(claims.map(\.daemon))) else { return }
+        agtermApp.applyRemoteLayout(layout, store: store, sessionID: id, attach: self)
     }
 
-    /// originLost is whether `host` answers that it has no `session`, by the rule `checkRestoredOrigin` closes a row on.
-    private func originLost(_ session: String, host: String) async -> Bool {
-        let key = session.lowercased()
+    /// claimsWithoutSession is what `host` claims once its tree leaves `session` out, as `checkRestoredOrigin` asks;
+    /// nil when the tree still lists it or the answer is incomplete.
+    private func claimsWithoutSession(_ session: String, host: String) async -> [ControlZmxEntry]? {
         let discovery = await remoteTree(host: host)
-        guard discovery.ok, let tree = discovery.result?.remote, !tree.sessions.contains(where: { $0.id.lowercased() == key }),
-              let inventory = await originInventory(host), inventory.inventoryComplete else { return false }
-        return !inventory.entries.contains { $0.sessionID?.lowercased() == key }
+        guard discovery.ok, let tree = discovery.result?.remote, !tree.sessions.contains(where: { $0.id.lowercased() == session }),
+              let inventory = await originInventory(host), inventory.inventoryComplete else { return nil }
+        return inventory.entries.filter { $0.sessionID != nil }
     }
 
     private func waitingPanes(of row: Session) -> [(pane: UUID, view: GhosttySurfaceView)] {

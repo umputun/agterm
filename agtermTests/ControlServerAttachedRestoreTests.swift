@@ -148,6 +148,40 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         }
     }
 
+    // the closed window refuses the stream, so no layout says that its split went first
+    func testAWaitingSplitItsClosedWindowNoLongerClaimsClosesAlone() async throws {
+        let split = UUID(), splitDaemon = "agterm-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb3"
+        for stillClaimed in [true, false] {
+            let claims = ["agterm-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3"] + (stillClaimed ? [splitDaemon] : [])
+            let runner = ScriptedRunner([tree(sessions: ""), inventory(complete: true, claimedBy: originSession, daemons: claims)])
+            let (server, store, row) = try makeServer(runner, split: (split, splitDaemon))
+            row.awaitsOriginCheck = false
+            server.startRemotePresentation(for: row)
+            try startWaiting(row, in: store)
+            let view = try startWaiting(row, in: store, split: true)
+            transport.closes.last?("no such session")
+
+            for _ in 0..<1000 where !server.waitingOriginChecks.isEmpty { await Task.yield() }
+
+            XCTAssertEqual(view.isDestroyed, !stillClaimed)
+            XCTAssertEqual(row.hasSplit, stillClaimed)
+            XCTAssertNotNil(store.session(withID: row.id))
+        }
+    }
+
+    // each check is up to two logins, and each login is a prompt from a confirming agent
+    func testAWaitThatStartsAfterTheAgentRefusedAsksTheHostNothing() throws {
+        let runner = ScriptedRunner([])
+        let (server, store, row) = try makeServer(runner)
+        row.awaitsOriginCheck = false
+        store.setRemoteConnection(.failed(RemotePresentationConnection.agentRefusedReason), forSession: row.id)
+        try startWaiting(row, in: store)
+
+        server.settleWaitingPanes(of: row.id)
+
+        XCTAssertEqual(server.waitingOriginChecks, [])
+    }
+
     func testAnOriginThatSendsNoLayoutsGetsAWaitingPaneAttachedWithoutTheWait() throws {
         for waitsFirst in [true, false] {
             let (server, store, row) = try makeServer(ScriptedRunner([]))
@@ -172,13 +206,15 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
     }
 
     @discardableResult
-    private func startWaiting(_ row: Session, in store: AppStore) throws -> GhosttySurfaceView {
-        let pane = row.paneIdentity
+    private func startWaiting(_ row: Session, in store: AppStore, split: Bool = false) throws -> GhosttySurfaceView {
+        let pane = split ? try XCTUnwrap(row.splitPaneIdentity) : row.paneIdentity
         let services = agtermApp.SurfaceServices(library: library, actions: AppActions(library: library),
                                                  zmxForegroundResolver: nil, spawnRegistry: nil,
                                                  launchContext: agtermApp.LaunchSpawnContext())
-        let view = agtermApp.makeSurface(for: row, store: store, env: ["AGTERM_PANE_ID": pane.uuidString], services: services)
-        row.surface = view
+        let env = ["AGTERM_PANE_ID": pane.uuidString]
+        let view = split ? agtermApp.makeSplitSurface(for: row, store: store, env: env, services: services)
+            : agtermApp.makeSurface(for: row, store: store, env: env, services: services)
+        if split { row.splitSurface = view } else { row.surface = view }
         ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n1", claim: false), pane: pane)
         XCTAssertTrue(ZmxLeadBook.shared.setAwaitsDaemon(true, nonce: "n1", pane: pane))
         store.remotePaneHeld(pane, forSession: row.id)
@@ -186,7 +222,8 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         return view
     }
 
-    private func makeServer(_ runner: ScriptedRunner, page: Bool = false) throws -> (ControlServer, AppStore, Session) {
+    private func makeServer(_ runner: ScriptedRunner, page: Bool = false,
+                            split: (pane: UUID, daemon: String)? = nil) throws -> (ControlServer, AppStore, Session) {
         let server = ControlServer(library: library, actions: AppActions(library: library), settingsModel: settings,
                                    identity: AppIdentity(version: "9.9.9", commit: "testsha"), remoteRunner: runner,
                                    socketPath: stateDir.appendingPathComponent("control-\(UUID().uuidString).sock").path)
@@ -194,15 +231,20 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         server.remoteTransport = transport
         addTeardownBlock { @MainActor in server.stopRemotePresentations() }
         let store = try XCTUnwrap(library.activeStore)
-        let row = try addRow(to: store, remoteSession: originSession, page: page)
+        let row = try addRow(to: store, remoteSession: originSession, page: page, split: split)
         return (server, store, row)
     }
 
-    private func addRow(to store: AppStore, remoteSession: String, page: Bool = false) throws -> Session {
+    private func addRow(to store: AppStore, remoteSession: String, page: Bool = false,
+                        split: (pane: UUID, daemon: String)? = nil) throws -> Session {
         let workspace = try XCTUnwrap(store.currentWorkspaceID)
         let row = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory(), remoteHost: "buildbox",
                                                  remoteSessionID: remoteSession, content: page ? .page : .terminal))
-        let daemons = page ? [:] : [row.paneIdentity: "agterm-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3"]
+        var daemons = page ? [:] : [row.paneIdentity: "agterm-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3"]
+        if let split {
+            (row.hasSplit, row.isSplit, row.splitPaneIdentity) = (true, true, split.pane)
+            daemons[split.pane] = split.daemon
+        }
         store.bindRemote(RemoteBinding(remoteSessionID: remoteSession, daemonsByLocalPane: daemons, presentationVersion: 1,
                                        origin: RemoteBinding.Origin(host: "buildbox", endpoint: endpoint, sessionName: "c")),
                          forSession: row.id)
@@ -230,12 +272,12 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
             + #""sessions":[\#(sessions)]}}}"#, stderr: "")
     }
 
-    private func inventory(complete: Bool, claimedBy sessionID: String?) -> RemoteCommandResult {
+    private func inventory(complete: Bool, claimedBy sessionID: String?, daemons: [String] = ["agterm-x"]) -> RemoteCommandResult {
         let claim = sessionID.map { #","sessionID":"\#($0)""# } ?? ""
+        let entries = daemons.map { #"{"daemon":"\#($0)","state":"running","observation":"running""# + claim + "}" }.joined(separator: ",")
         return RemoteCommandResult(status: 0, stdout: #"{"ok":true,"result":{"zmx":{"#
             + #""restore":{"configured":"live","requestedAtLaunch":"live","active":"live","restartRequired":false},"#
-            + #""inventoryComplete":\#(complete),"entries":[{"daemon":"agterm-x","state":"running","observation":"running""#
-            + claim + "}]}}}", stderr: "")
+            + #""inventoryComplete":\#(complete),"entries":["# + entries + "]}}}", stderr: "")
     }
 }
 

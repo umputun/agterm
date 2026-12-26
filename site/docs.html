@@ -887,7 +887,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>The pane takes the lead back only as <a href="#remote-sessions-lead">Who leads a pane</a> describes; otherwise it arrives covered.</li>
 <li>A pane that Mac lists but has not started yet reads <strong>Waiting for HOST to start this pane</strong>. It attaches by itself once the pane runs, and closes if the pane is removed there.</li>
 <li>Any other exit shows <strong>SESSION on HOST ended</strong>; any key closes the pane.</li>
-<li>While either panel is up, the pane takes no pastes or dropped files and says why, and <code>agtermctl session type</code> and <code>session paste</code> fail with an error that starts <code>pane is not connected</code>.</li>
+<li>While any of these panels is up, the pane takes no pastes or dropped files and says why, and <code>agtermctl session type</code> and <code>session paste</code> fail with an error that starts <code>pane is not connected</code>.</li>
 <li>If the other Mac closes the session, the row here closes by itself with no panel, whether it is open now or comes back at the next launch. A session closed there with undo keeps its row here until the undo window passes; undo there leaves it as it was.</li>
 </ul>
 <p><strong>Keepalive.</strong> When your ssh config sets no <code>ServerAliveInterval</code> for the host, or sets 0, agterm adds <code>ServerAliveInterval 5</code> and <code>ServerAliveCountMax 2</code>, so a dead connection is noticed within about 15 seconds. Set a large value to opt out. A connection that joins an existing ControlMaster ignores these; the master's settings decide.</p>
