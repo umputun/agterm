@@ -101,6 +101,7 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         server.remoteRowVisibilityChanged(row, shown: true)
 
         XCTAssertEqual(server.restoredOriginChecks["buildbox"], 0)
+        XCTAssertNil(server.remoteClients[row.id], "its stream starts once the page is back")
         store.closeSession(row.id)
     }
 

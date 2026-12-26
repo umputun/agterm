@@ -122,7 +122,8 @@ extension ControlServer {
     /// it back without passing through the attach, so the client follows the row and not the attach.
     func remoteRowVisibilityChanged(_ session: Session, shown: Bool) {
         if shown {
-            startRemotePresentation(for: session)
+            // an unchecked page's stream starts with the page, whose binding replaces the state a stream reported
+            if session.content != .page || !session.awaitsOriginCheck { startRemotePresentation(for: session) }
             // a check that ended while the row was closed never settled it
             if session.awaitsOriginCheck, let host = session.remoteHost { startRestoredOriginCheck(host) }
         } else {
