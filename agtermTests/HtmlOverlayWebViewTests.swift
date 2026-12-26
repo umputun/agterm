@@ -81,6 +81,9 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try window.hover(view, at: NSPoint(x: 200, y: 225))
         try await waitForScript("window.seen", in: view) { $0 == "true" }
         XCTAssertFalse(hasToolTip())
+
+        view.toolTipsShown = true
+        XCTAssertTrue(hasToolTip())
     }
 
     func testAFailedViewerLeavesMenuChordsToTheMenuAndClosesOnlyOnABareEscape() async throws {
