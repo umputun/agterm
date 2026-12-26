@@ -77,12 +77,18 @@ enum CompanionGroupFailure: Error {
 @MainActor
 final class RecordingAttachLines: RemoteAttachLines {
     var panes: [(daemon: String, local: UUID)] = []
+    var paneClaims: [Bool] = []
     var scratches: [String] = []
     var scratchLocals: [UUID] = []
     var scratchReclaims: [String?] = []
 
     func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID) -> String {
+        paneAttach(origin, daemon: daemon, local: local, claim: false)
+    }
+
+    func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID, claim: Bool) -> String {
         panes.append((daemon, local))
+        paneClaims.append(claim)
         return "attach-pane \(daemon)"
     }
 

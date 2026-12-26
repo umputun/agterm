@@ -135,6 +135,10 @@ public struct RemotePresentationState: Equatable, Sendable {
     public internal(set) var originEnded = false
     /// followsCompanions is the `tree` read-back of the app holding the origin's companion list for this row.
     public internal(set) var followsCompanions = false
+    /// splitRequests are the requests this Mac sent for a first split that has not arrived.
+    var splitRequests: Set<UUID> = []
+    /// splitRequested is whether the next split to arrive is one this Mac asked for.
+    public var splitRequested: Bool { !splitRequests.isEmpty }
     var heldPanes: Set<UUID> = []
     /// Whether the glyph on the row is the bridge's. A flag and not a comparison of values: a pane swap
     /// rewrites the indicator without changing who set it, and a local write of the very same value does

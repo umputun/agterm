@@ -273,8 +273,12 @@ extension ControlServer {
             return await runTerminate(terminate)
         case .forward(let forward, let origin, let row, let then, let attaches, let relayed):
             let choosesPane = relayed ? nil : choiceByHiding(forward, row: row)
+            let expected = relayed ? nil : expectSplit(forward, row: row)
             let outcome = await runOnOrigin(forward, origin: origin, attaches: attaches)
-            guard case .done(let reply) = outcome else { return Self.failure(outcome) }
+            guard case .done(let reply) = outcome else {
+                if let expected { library.store(forSession: row)?.dropExpectedSplit(expected, forSession: row) }
+                return Self.failure(outcome)
+            }
             if reply.ok {
                 choosesPane?()
                 if case .split(_, ControlToggleMode.off.rawValue, _) = forward { library.store(forSession: row)?.applyMissedHide(forSession: row) }
@@ -307,6 +311,12 @@ extension ControlServer {
     private func choiceByHiding(_ forward: AttachedForward, row: UUID) -> (@MainActor () -> Void)? {
         guard case .split(_, ControlToggleMode.off.rawValue, _) = forward else { return nil }
         return library.store(forSession: row)?.session(withID: row)?.choiceByHiding()
+    }
+
+    /// expectSplit notes a `forward` that asks for the row's first split, nil for any other.
+    private func expectSplit(_ forward: AttachedForward, row: UUID) -> UUID? {
+        guard case .split(_, let mode, _) = forward, let mode = ControlToggleMode.parse(mode), mode != .off else { return nil }
+        return library.store(forSession: row)?.expectSplit(forSession: row)
     }
 
     private static func failure(_ outcome: AttachedOutcome) -> ControlResponse {
@@ -427,9 +437,14 @@ extension ControlServer {
 }
 
 extension ControlServer: RemoteAttachLines {
-    /// paneAttach never claims the lead: the pane was added on the origin, whose surface keeps it until a key here.
     func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID) -> String {
-        let lead = ZmxLeadAttachment(claim: false)
+        paneAttach(origin, daemon: daemon, local: local, claim: false)
+    }
+
+    /// paneAttach claims the lead only for a split asked for here: the origin's surface keeps one added there until a
+    /// key here.
+    func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID, claim: Bool) -> String {
+        let lead = ZmxLeadAttachment(claim: claim)
         guard let line = try? RemoteSession.attachPaneCommand(host: origin.host, endpoint: origin.endpoint, daemon: daemon,
                                                               session: origin.sessionName, pane: .right, lead: lead, awaitsDaemon: true) else {
             return Self.unaddressable(origin.host, what: "pane")

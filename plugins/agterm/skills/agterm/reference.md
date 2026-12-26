@@ -3169,6 +3169,9 @@ Each pane's `lead` in `tree` reads `leader`, `follower` or `unowned`. It is abse
 daemon to lead, which is every local pane outside Live sessions mode (`agtermctl restore mode`), and when
 an agterm on either side predates the lead. `agtermctl session lead [--pane left|right]` takes the lead
 for this Mac, as a key press or click on the cover does.
+A split opened from here, in an attached session (`session split` or Command-D) or a window of another Mac, is led by
+this Mac and takes the focus; one opened on the origin is led there. In a window of an agterm-server host it only takes
+the focus. With `--attach-pending` the focus here does not move.
 
 A pane or scratch that reconnects after its ssh dropped takes the lead back when this Mac led it at the drop and
 nobody has used it since: this Mac's lost connection still holds the lead, or another Mac took it only
