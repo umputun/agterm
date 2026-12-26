@@ -587,7 +587,8 @@ formats.html = async () => {
   // the keyboard of a phone covers the lower part of the page instead of resizing it
   const fitScreen = () => {
     document.body.style.height = `${visualViewport.height}px`;
-    document.body.style.transform = visualViewport.offsetTop ? `translateY(${visualViewport.offsetTop}px)` : '';
+    const shift = visibleShift();
+    document.body.style.transform = shift ? `translateY(${shift}px)` : '';
   };
   visualViewport.addEventListener('resize', fitScreen);
   visualViewport.addEventListener('scroll', fitScreen);

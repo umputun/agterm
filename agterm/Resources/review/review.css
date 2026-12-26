@@ -93,10 +93,11 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 /* the bar of a screen without a strip; its icons are drawn as masks, so they take the text color */
 .bar {
   --hairline: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
-  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 4px;
+  position: sticky; top: 0; z-index: 3;
   background: var(--page); border-bottom: var(--hairline); font: 14px/44px -apple-system, sans-serif;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
+.bar .controls { display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 4px; }
 .short .bar { display: none; }
 .bar button { display: inline-flex; flex: 1 0 40px; align-items: center; justify-content: center; gap: 4px; height: 44px; white-space: nowrap; }
 .bar .icon { width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
@@ -107,9 +108,10 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .bar .file { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M12 12v6M9 15h6'/%3E%3C/svg%3E"); }
 .bar .whole { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v6m0 0L9 6m3 3 3-3M12 21v-6m0 0-3 3m3-3 3 3M4 12h16'/%3E%3C/svg%3E"); }
 .bar .whole.on { color: var(--accent); }
-.bar .problem { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.bar .saving { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.bar .problem { padding: 0 12px 8px; color: var(--agterm-color-1, #c8463c); font-size: 13px; line-height: 18px; }
 .bar .problem:empty { display: none; }
-.bar .again { flex: none; color: var(--agterm-color-1, #c8463c); font-size: 13px; }
+.bar .again { display: flex; width: 100%; height: 34px; margin-top: -4px; color: var(--agterm-color-1, #c8463c); }
 .bar :is(.cancel, .submit) { flex: 0 0 auto; padding: 0 9px; }
 .bar .submit { height: 30px; margin-right: 4px; border-radius: 6px; line-height: 30px; font-weight: 600; background: color-mix(in srgb, var(--accent) 40%, var(--page)); }
 .bar .submit.held { font-weight: 400; color: var(--muted); background: var(--faint); }
@@ -122,7 +124,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
   padding: 6px; border-radius: 8px; background: var(--page); border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent);
   box-shadow: 0 6px 24px rgb(0 0 0 / 28%); font: 13px/20px -apple-system, sans-serif;
 }
-.bar ~ .list { top: 48px; }
+.bar ~ .list { top: calc(var(--bar-height) + 3px); }
 .list input {
   flex: none; margin-bottom: 6px; padding: 4px 8px; border-radius: 6px; outline: none; font: inherit; color: var(--fg); background: none;
   border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent);

@@ -40,13 +40,6 @@ struct NativeReviewActions: View {
         HStack(spacing: 6) {
             NativeReviewLists(page: page, status: status, foreground: foreground, toolTipsShown: toolTipsShown)
             Rectangle().fill(foreground.opacity(0.25)).frame(width: 1, height: 16)
-            if status.unsaved {
-                Button("Not saved, try again") { page.saveAgain() }
-                    .buttonStyle(HtmlToolbarButtonStyle(tint: .red, width: nil))
-                    .toolTip("The disk refused the last change", isShown: toolTipsShown)
-            } else if let problem = status.problem {
-                Text(problem).lineLimit(1).foregroundStyle(.red).toolTip(problem, isShown: toolTipsShown)
-            }
             Button(status.cancelLabel) { page.cancel() }
                 .buttonStyle(HtmlToolbarButtonStyle(tint: foreground, width: nil))
                 .toolTip("Cancel the review (esc)", isShown: toolTipsShown)
@@ -61,5 +54,39 @@ struct NativeReviewActions: View {
         }
         .focusable(false)
         .fixedSize()
+    }
+}
+
+/// NativeReviewProblem is the line under the strip with what the user has to know about the last change.
+struct NativeReviewProblem: View {
+    let page: any ReviewedPage
+    let foreground: Color
+    let background: Color
+    let toolTipsShown: Bool
+
+    var body: some View {
+        let status = page.status
+        if status.unsaved {
+            line {
+                Button("Not saved, try again") { page.saveAgain() }
+                    .buttonStyle(HtmlToolbarButtonStyle(tint: .red, width: nil))
+                    .focusable(false)
+                    .toolTip("The disk refused the last change", isShown: toolTipsShown)
+            }
+        } else if let problem = status.problem {
+            line { Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private func line(_ content: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            content()
+                .font(.system(size: 12))
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(background)
+            Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
+        }
     }
 }

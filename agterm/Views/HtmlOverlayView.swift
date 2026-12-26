@@ -43,6 +43,9 @@ struct HtmlOverlayView: View {
                         controlsRow(native)
                         Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
                     }
+                    if let reviewed = reviewedPage {
+                        NativeReviewProblem(page: reviewed, foreground: foreground, background: background, toolTipsShown: toolTipsShown)
+                    }
                 }
                 .background { if visible, floatsOverPanes { HudClickCover() } }
             }

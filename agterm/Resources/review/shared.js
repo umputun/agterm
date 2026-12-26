@@ -11,6 +11,9 @@ const make = (cls, text = '', tag = 'div') => {
 };
 const escapeHTML = (s) => s.replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const touch = matchMedia('(pointer: coarse)').matches;
+// how far the visible part is down the view. While the keyboard rises iOS reports a shift that part has no room for,
+// and may keep it until the next scroll
+const visibleShift = () => Math.max(0, Math.min(visualViewport.offsetTop, innerHeight - visualViewport.height));
 const formats = {};
 
 let content = null;
@@ -384,8 +387,9 @@ document.addEventListener('pointerdown', (ev) => {
 const bar = make('bar');
 const barButtons = {};
 const buildBar = () => {
-  const add = (name, title, act) => {
-    const b = bar.appendChild(make(name, '', 'button'));
+  const controls = make('controls');
+  const add = (name, title, act, to = controls) => {
+    const b = to.appendChild(make(name, '', 'button'));
     b.setAttribute('aria-label', title);
     b.addEventListener('click', act);
     barButtons[name] = b;
@@ -397,11 +401,13 @@ const buildBar = () => {
   add('questions', 'Questions', () => openList('questions'));
   add('file', 'Note on the whole file', () => write(view.fileTarget()));
   add('whole', 'Whole files', () => send('whole'));
-  bar.append(make('problem', '', 'span'));
-  add('again', 'Not saved, try again', () => send('again'));
+  controls.append(make('saving', '', 'span'));
   add('cancel', 'Cancel', () => send('cancel'));
   add('submit', 'Submit', () => send('submit', {asks: false}));
+  bar.append(controls, make('problem'));
+  add('again', 'Not saved, try again', () => send('again'), bar);
   document.body.prepend(bar);
+  new ResizeObserver(() => document.body.style.setProperty('--bar-height', `${bar.offsetHeight}px`)).observe(bar);
 };
 let savingTimer = 0;
 const drawBar = () => {
@@ -417,17 +423,22 @@ const drawBar = () => {
   barButtons.questions.lastChild.textContent = cards;
   barButtons.whole.hidden = !wholeFits;
   barButtons.whole.classList.toggle('on', !!whole);
-  barButtons.again.hidden = !unsaved;
   barButtons.again.textContent = 'Not saved, try again';
   barButtons.cancel.textContent = cancel;
   barButtons.submit.textContent = submit;
   barButtons.submit.classList.toggle('held', open > 0);
+  const before = bar.offsetHeight, at = scrollY;
   // the question takes the bar over, so a second tap meets the button that asked and never another one
   bar.dataset.alert = alert || '';
-  const say = bar.querySelector('.problem');
-  say.textContent = unsaved ? '' : problem || '';
+  barButtons.again.hidden = !unsaved;
+  bar.querySelector('.problem').textContent = unsaved ? '' : problem || '';
+  // a message that comes or goes leaves the text where it was
+  const grown = bar.offsetHeight - before;
+  if (grown && at > 0) scrollTo({top: at + grown, behavior: 'instant'});
+  const wait = bar.querySelector('.saving');
+  wait.textContent = '';
   clearTimeout(savingTimer);
-  if (saving && !problem) savingTimer = setTimeout(() => { say.textContent = 'Saving'; }, 1000);
+  if (saving && !problem) savingTimer = setTimeout(() => { wait.textContent = 'Saving'; }, 1000);
 };
 
 // MARK: keys
@@ -546,7 +557,7 @@ const flow = (sheet, lineSelector) => {
       // WebKit follows the caret, and here nothing but the text fits
       if (isShort && isTyping) return;
       if (isShort) el = editor().editor.area;
-      const r = el.getBoundingClientRect(), from = visibleTop() + 8, to = visualViewport.offsetTop + visualViewport.height - 8;
+      const r = el.getBoundingClientRect(), from = visibleTop() + 8, to = visibleShift() + visualViewport.height - 8;
       if (isShort) return scrollBy({top: el.value ? r.bottom - to : r.top - from, behavior: 'instant'});
       const line = this.lineOf(editor().item)?.getBoundingClientRect().top ?? r.top;
       const under = (r.bottom - line > to - from ? r.top : line) - from, over = r.bottom - to;
