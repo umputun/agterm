@@ -180,6 +180,37 @@ final class ControlServerSessionActionsTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === other)
     }
 
+    func testAHideFromTheOriginGivesTheKeyboardBackToItsPane() async throws {
+        let (store, session) = try addSession()
+        store.selectSession(session.id)
+        store.toggleSplit(session.id)
+        session.surface = SessionRestoreTestSurface(paneToken: "left")
+        session.splitSurface = SessionRestoreTestSurface(paneToken: "right")
+        let (left, right) = (UUID(), UUID())
+        store.bindRemote(RemoteBinding(remoteSessionID: "origin", daemonsByLocalPane: [
+            session.paneIdentity: ZmxSupport.daemonName(for: left),
+            try XCTUnwrap(session.splitPaneIdentity): ZmxSupport.daemonName(for: right),
+        ], presentationVersion: 1), forSession: session.id)
+        let id = try XCTUnwrap(library.activeWindowID)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        WindowRegistry.shared.register(id, window: window)
+        defer { WindowRegistry.shared.unregister(id) }
+        let pane = FocusableView()
+        window.contentView?.addSubview(pane)
+        XCTAssertTrue(window.makeFirstResponder(pane))
+        server.attachPresentationHub()
+
+        store.applyRemoteLayout(PresentationLayout(panes: [left, right], primary: left, axis: "vertical", shown: false),
+                                forSession: session.id, attach: NoAttachLines())
+        XCTAssertFalse(session.isSplit)
+        pane.removeFromSuperview()
+        window.contentView?.addSubview(pane)
+
+        for _ in 0..<30 where window.firstResponder !== pane { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(window.firstResponder === pane)
+    }
+
     func testSwapImmediatelyAfterSplitOnWaitsForBothSlots() async throws {
         let (_, session) = try addSession()
         XCTAssertTrue(server.splitSession(session.id.uuidString, window: nil, mode: "on").ok)
@@ -607,6 +638,11 @@ final class ControlServerSessionActionsTests: XCTestCase {
 @MainActor
 private final class FocusableView: NSView {
     override var acceptsFirstResponder: Bool { true }
+}
+
+private final class NoAttachLines: RemoteAttachLines {
+    func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID) -> String { "" }
+    func scratchAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID) -> String { "" }
 }
 
 @MainActor

@@ -207,7 +207,9 @@ extension AppStore {
             scheduleTreeChanged()
             if !presented { context.effects.catalogRowAdded(session) }
         }
-        let needsAttach = reconcileCatalogPanes(session, to: entry, wasEnded: wasEnded, wasHeld: wasHeld, context: context)
+        let needsAttach = movingRemotePanes(of: session) {
+            reconcileCatalogPanes(session, to: entry, wasEnded: wasEnded, wasHeld: wasHeld, context: context)
+        }
         refreshCatalogBinding(session, entry: entry, host: host)
         return needsAttach
     }

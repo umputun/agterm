@@ -34,12 +34,10 @@ final class RemoteLayoutCloseTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func replica(withPaneToken: Bool = false, reachable: Bool = false, realized: Bool = false) throws
-        -> (Session, GhosttySurfaceView) {
+    private func replica(withPaneToken: Bool = false, reachable: Bool = false) throws -> (Session, GhosttySurfaceView) {
         let workspace = try XCTUnwrap(store.currentWorkspaceID)
         let session = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: "/tmp",
-                                                     command: realized ? "/bin/cat" : "ssh origin", wait: true,
-                                                     remoteHost: "origin"))
+                                                     command: "ssh origin", wait: true, remoteHost: "origin"))
         let endpoint = ControlZmxEndpoint(executable: "/a/zmx", socketDirectory: "/tmp/z")
         store.bindRemote(RemoteBinding(remoteSessionID: "origin", daemonsByLocalPane: [
             session.paneIdentity: ZmxSupport.daemonName(for: origin),
@@ -51,14 +49,6 @@ final class RemoteLayoutCloseTests: XCTestCase {
         let env = withPaneToken ? ["AGTERM_PANE_ID": session.paneIdentity.uuidString] : [:]
         let view = agtermApp.makeSurface(for: session, store: store, env: env, services: services)
         session.surface = view
-        if realized {
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 480, height: 320), styleMask: [],
-                                  backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = view
-            addTeardownBlock { window.orderOut(nil) }
-            XCTAssertTrue(view.isRealized)
-        }
         return (session, view)
     }
 
@@ -98,7 +88,8 @@ final class RemoteLayoutCloseTests: XCTestCase {
     }
 
     func testAHideThatBeatTheNewPaneAppliesOnceItRuns() async throws {
-        let (session, _) = try replica(reachable: true, realized: true)
+        let (session, _) = try replica(reachable: true)
+        session.surface = LiveSurface()
         let added = UUID()
         for shown in [true, false] {
             _ = store.applyRemoteLayout(PresentationLayout(panes: [origin, added], primary: origin, axis: "vertical", shown: shown),

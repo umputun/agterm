@@ -253,6 +253,9 @@ public final class AppStore {
     @ObservationIgnored public var onRemoteRowVisibility: ((Session, Bool) -> Void)?
     /// onRemoteRowPromoted is told when an attached session's companion row becomes top-level, by any path.
     @ObservationIgnored public var onRemoteRowPromoted: ((Session) -> Void)?
+    /// onRemotePanesMoved is told a row whose panes a layout or a remote window's catalog just moved. It runs before a
+    /// view redraws, while the view that had the keyboard is still its window's first responder.
+    @ObservationIgnored public var onRemotePanesMoved: ((Session) -> Void)?
     /// onOriginFrame sends a frame to an attached session's origin; false when the origin does not take it.
     @ObservationIgnored public var onOriginFrame: ((UUID, PresentationFrame.Body) -> Bool)?
     /// onReplicaPageChanged is told the local id of a page shown for an origin whose reported state changed.

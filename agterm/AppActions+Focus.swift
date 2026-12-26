@@ -300,14 +300,26 @@ extension AppActions {
     }
 
     /// keepKeyboard returns the keyboard to `holder` after a split change re-hosts its pane, which leaves the window
-    /// itself first responder a beat later. Any other view that takes the keyboard meanwhile keeps it.
+    /// itself first responder a beat later. Any other view that takes the keyboard meanwhile keeps it, and a terminal
+    /// that got covered does not get it back.
     func keepKeyboard(on holder: NSView, of session: Session, attempt: Int = 0) {
-        guard let window = window(of: session), sessionIsSelected(session),
+        guard let window = window(of: session), sessionIsSelected(session), !terminalZoomActive(for: session), !dashboardActive(for: session),
+              !(holder is GhosttySurfaceView) || session.topmostSurface === holder,
               window.firstResponder === holder || window.firstResponder === window else { return }
         if window.firstResponder === window, holder.window === window { window.makeFirstResponder(holder) }
         guard attempt < 12 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
             self?.keepKeyboard(on: holder, of: session, attempt: attempt + 1)
+        }
+    }
+
+    func remotePanesMoved(_ session: Session) {
+        guard sessionIsSelected(session), !terminalZoomActive(for: session), !dashboardActive(for: session),
+              let holder = keyboardHolder(of: session) else { return }
+        if (holder as? GhosttySurfaceView)?.isDestroyed == true {
+            HtmlOverlayRegistry.shared.refocus(session)
+        } else {
+            keepKeyboard(on: holder, of: session)
         }
     }
 
