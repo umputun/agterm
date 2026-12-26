@@ -146,7 +146,8 @@ extension ControlServer {
         let release: @MainActor () -> Void = { record.poolUser.map { record.pool?.release($0) } }
         if let review = record.review, record.channel?.closed == false {
             record.channel?.onClose = release
-            return review.finish()
+            Task { await review.finish() }
+            return
         }
         record.channel?.onClose = nil
         record.channel?.close("page closed")

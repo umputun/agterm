@@ -2,51 +2,21 @@ import AppKit
 import SwiftUI
 import agtermCore
 
-/// NativeReview is a review on a native text page: its cards, notes and the one open editor. The draft itself lives in
-/// its `ReviewHolder`, here or on another machine; this sends it each change and draws whatever it holds, a change by a
-/// command included.
+/// NativeReview is a review on a native text page: it draws what its `ReviewModel` holds, a change by a command included,
+/// and brings it the clicks and keys.
 @MainActor
 final class NativeReview {
     /// Stop is what the keys act on: a line of the text, a card with the choice in it, or a note.
     enum Stop: Equatable { case line(ReviewAnchor), card(String, choice: Int?), note(ReviewAnchor) }
 
-    struct Editor {
-        let target: NativeReviewItem.Key
-        let box: AskEditorBox
-        /// original is what the item held when the editor opened; written is what the editor last saved over it.
-        var original: ReviewReply
-        var written: ReviewReply?
-        var text: String
-        /// wantsFocus is true until the editor's view first joins the window.
-        var wantsFocus = true
-    }
-
-    /// Alert is a question or a refusal shown on a button for a moment.
-    struct Alert: Equatable {
-        enum Button { case submit, cancel }
-        let button: Button
-        let label: String
-        /// confirms is true when a second press of the same button goes through.
-        let confirms: Bool
-    }
-
     var source: ReviewSource
-    private let holder: any ReviewHolder
+    let model: ReviewModel
     weak var page: NativeTextPage?
-    private(set) var draft: ReviewDraft
-    private(set) var editor: Editor?
+    private(set) var editorBox: AskEditorBox?
     var stop: Stop?
     /// notesHidden leaves the cards and notes out of the text.
     var notesHidden = false
-    private var missing: Set<String> = []
-    private(set) var alert: Alert?
-    private var alertTask: Task<Void, Never>?
-    private var saving: Task<Void, Never>?
-    private var unsaved = false
-    private var problem: String?
     private var closed = false
-    /// ending is true while the machine that keeps the review has not answered a submit or a cancel.
-    private var ending = false
     private(set) var places = ReviewPlaces(count: 0)
     private var lines = TextLineIndex("")
     /// whole shows a diff's whole files.
@@ -64,122 +34,53 @@ final class NativeReview {
     private var texts: [String: (theme: NativeTextTheme, prose: Bool, text: NSAttributedString)] = [:]
     private var parsed: [String: NativeMarkdown] = [:]
 
-    /// pause is why the review takes no input now, nil while it does.
-    private var pause: String? { holder.pause ?? (ending ? "Ending the review" : nil) }
     var review: Review { source.review }
+    var draft: ReviewDraft { model.draft }
     var view: NativeTextView? { page?.textView }
-    var editorBox: AskEditorBox? { editor?.box }
     /// editing is the item with the open editor.
-    var editing: NativeReviewItem.Key? { editor?.target }
+    var editing: NativeReviewItem.Key? { model.editor?.target }
 
     init(_ source: ReviewSource, in holder: any ReviewHolder, page: NativeTextPage) {
         self.source = source
-        self.holder = holder
+        model = ReviewModel(source.review, in: holder)
         self.page = page
-        let current = holder.current
-        draft = current?.draft ?? ReviewDraft(for: source.review)
-        unsaved = current?.unsaved ?? false
-        watch()
+        model.onChange = { [weak self] in
+            self?.fill()
+            self?.page?.refillReviewList()
+        }
+        model.onEditorClosed = { [weak self] in self?.editorClosed($0) }
+        model.onEnd = { [weak page] outcome, done in page?.endReview?(outcome, done) }
+        model.onLeave = { [weak page] in page?.closePage?() }
     }
 
     func close() {
         guard !closed else { return }
-        store()
+        model.close()
         closed = true
         ReviewRegistry.shared.removeScreen(self, of: review.id)
-        alertTask?.cancel()
-        editor = nil
+        editorBox = nil
     }
 
-    // MARK: Draft
-
-    private func watch() {
-        guard !closed else { return }
-        withObservationTracking { _ = (holder.current, holder.problem, holder.pause) } onChange: { [weak self] in
-            Task { @MainActor in
-                self?.watch()
-                self?.readDraft()
-                self?.fill()
-                self?.page?.refillReviewList()
-            }
-        }
-    }
-
-    private func readDraft() {
-        // an ended review's page is on its way out and keeps what it shows
-        guard let current = holder.current else { return }
-        (draft, unsaved) = current
-        missing = draft.blocking(in: review).isEmpty ? [] : missing.intersection(draft.unanswered(in: review).map(\.id))
-    }
-
-    /// send is false when the draft refused the edit; one the disk refused is in the draft and counts as taken.
-    @discardableResult
-    private func send(_ edit: ReviewEdit) -> Bool {
-        problem = nil
-        // the strip says so for as long as it lasts
-        guard pause == nil else { return false }
-        if let failure = holder.apply(edit) {
-            if case .notSaved = failure {} else { problem = failure.message }
-        }
-        readDraft()
-        return problem == nil
-    }
-
-    /// report shows `problem` in the strip until the next change.
-    func report(_ problem: String) {
-        self.problem = problem
-        fill()
-    }
-
-    /// handOver saves and closes the open editor before the review goes to another screen, and says why it could not.
-    func handOver() -> String? {
-        guard !closed else { return nil }
-        return save() ? nil : problem ?? "the open editor could not be saved"
-    }
-
-    /// saveAgain retries what the disk refused; the draft keeps it, so any edit writes it all.
-    func saveAgain() {
-        let file = places.fileAnchor(at: 0) ?? ReviewAnchor()
-        send(.note(file, draft.note(at: file) ?? ""))
-        fill()
-    }
-
-    private func saved(_ target: NativeReviewItem.Key) -> ReviewReply {
-        switch target {
-        case .card(let id): draft.replies[id] ?? ReviewReply()
-        case .note(let anchor): ReviewReply(text: draft.note(at: anchor) ?? "")
-        }
-    }
-
-    @discardableResult
-    private func put(_ reply: ReviewReply, at target: NativeReviewItem.Key) -> Bool {
-        switch target {
-        case .card(let id): send(.reply(card: id, reply))
-        case .note(let anchor): send(.note(anchor, reply.text))
-        }
-    }
+    /// saveAgain retries what the disk refused.
+    func saveAgain() { model.saveAgain(places.fileAnchor(at: 0) ?? ReviewAnchor()) }
 
     // MARK: Editor
 
-    /// write opens an item's text for editing. A card's opens in place of any other editor, whose text is saved; a note
-    /// waits for the open one, which takes the keyboard back.
+    /// write opens an item's text for editing, or gives the keyboard back to the editor already open.
     func write(_ target: NativeReviewItem.Key) {
-        guard pause == nil else { return }
-        if let editor {
-            if editor.target == target { return focusEditor() }
-            if case .note = target { return focusEditor() }
-            guard save() else { return }
+        guard model.open(target) else {
+            fill()
+            return focusEditor()
         }
-        disarm()
-        let held = saved(target)
         let box = AskEditorBox(askID: "review")
+        var wantsFocus = true
         box.onAttach = { [weak self, weak box] in
-            guard let self, let box, editor?.box === box, editor?.wantsFocus == true else { return }
-            editor?.wantsFocus = false
+            guard let self, let box, editorBox === box, wantsFocus else { return }
+            wantsFocus = false
             focusEditor()
             reveal(target)
         }
-        editor = Editor(target: target, box: box, original: held, text: held.text)
+        editorBox = box
         switch target {
         case .card(let id): stop = .card(id, choice: nil)
         case .note(let anchor): stop = .note(anchor)
@@ -190,7 +91,7 @@ final class NativeReview {
 
     /// focusEditor gives the open editor the keyboard.
     func focusEditor() {
-        guard let target = editor?.box.focusTarget as? NSTextView, let window = target.window,
+        guard let target = editorBox?.focusTarget as? NSTextView, let window = target.window,
               !GhosttySurfaceView.paletteOwnsFocus(in: window) else { return }
         page?.fieldFocused()
         guard window.firstResponder !== target else { return }
@@ -199,128 +100,52 @@ final class NativeReview {
     }
 
     func typed(_ text: String) {
-        guard editor != nil, editor?.text != text else { return }
-        editor?.text = text
+        guard let editor = model.editor, editor.text != text else { return }
+        model.typed(text)
         page?.textView.body.onUserInput?()
-        disarm()
-        if saving == nil {
-            saving = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled else { return }
-                self?.store()
-                self?.fill()
-            }
-        }
         fill()
-        if let target = editing { reveal(target) }
+        reveal(editor.target)
     }
 
-    // saves what is typed so far, leaving the editor open; false when the draft refused it
-    @discardableResult
-    private func store() -> Bool {
-        saving?.cancel()
-        saving = nil
-        guard !closed, let editor else { return true }
-        var reply = saved(editor.target)
-        guard editor.text != (editor.written ?? editor.original).text else { return true }
-        reply.text = editor.text
-        if case .card(let id) = editor.target, review.card(id)?.multi == false, !editor.text.allSatisfy(\.isWhitespace) { reply.picks = [] }
-        guard put(reply, at: editor.target) else { return false }
-        self.editor?.written = saved(editor.target)
-        return true
-    }
-
-    private func closeEditor() {
-        saving?.cancel()
-        saving = nil
-        let held = editor?.box.owns(view?.window?.firstResponder) == true
-        editor = nil
+    private func editorClosed(_ target: NativeReviewItem.Key) {
+        let held = editorBox?.owns(view?.window?.firstResponder) == true
+        editorBox = nil
         // a note left empty is gone, and its line is current again
-        if case .note(let anchor) = stop, saved(.note(anchor)).text.isEmpty {
+        if case .note(let anchor) = target, stop == .note(anchor), model.saved(target).text.isEmpty {
             stop = anchor.lines == nil ? firstLine(from: view?.topLine ?? 0) : .line(anchor)
         }
         if held { focusPage() }
         fill()
     }
 
-    /// save keeps what is typed and closes the editor, if one is open. Text the draft refused stays in the open editor,
-    /// and the answer is false.
+    /// save keeps what is typed and closes the editor, if one is open. Text the draft refused stays in the open editor.
     @discardableResult
     func save() -> Bool {
-        guard editor != nil else { return true }
-        guard store() else {
+        guard model.save() else {
             fill()
             focusEditor()
             return false
         }
-        closeEditor()
         return true
-    }
-
-    /// cancelEditor puts back what the item held, unless a command changed it since the editor's own last save.
-    func cancelEditor() {
-        guard let editor else { return }
-        if let written = editor.written, saved(editor.target) == written { put(editor.original, at: editor.target) }
-        closeEditor()
-    }
-
-    func deleteText() {
-        guard let editor else { return }
-        var reply = saved(editor.target)
-        reply.text = ""
-        put(reply, at: editor.target)
-        closeEditor()
     }
 
     func editorKey(_ key: AskKey) {
         switch key {
         case .activate: save()
-        case .cancel: cancelEditor()
+        case .cancel: model.cancelEditor()
         default: break
         }
     }
 
     // MARK: Choices
 
-    /// choiceCount is a card's options, then a multiple choice's "none of these" and its select-all button.
-    static func choiceCount(_ card: ReviewCard) -> Int { card.options.isEmpty ? 0 : card.options.count + (card.multi ? 2 : 0) }
-
     /// choose is a click or Space on choice `index` of `card`.
     func choose(_ index: Int, of card: ReviewCard) {
-        guard index < Self.choiceCount(card), pause == nil else { return }
-        disarm()
-        let target = NativeReviewItem.Key.card(card.id)
-        let replaces = editing == target && !card.multi
-        if replaces {
-            closeEditor()
-        } else if editing != target {
-            guard save() else { return }
+        guard model.choose(index, of: card) else {
+            fill()
+            return focusEditor()
         }
-        var reply = saved(target)
-        let labels = card.options.map(\.label)
-        if !card.multi {
-            // a pick made while typing replaces that text, even with the same pick still saved under it
-            reply.picks = !replaces && reply.picks == [labels[index]] ? [] : [labels[index]]
-            reply.text = ""
-        } else if index < labels.count {
-            reply.picks = reply.picks.contains(labels[index]) ? reply.picks.filter { $0 != labels[index] } : reply.picks + [labels[index]]
-            reply.none = false
-        } else if index == labels.count {
-            reply.none.toggle()
-            reply.picks = []
-        } else {
-            reply.picks = reply.picks.count == labels.count ? [] : labels
-            reply.none = false
-        }
-        put(reply, at: target)
-        if editor != nil {
-            let now = saved(target)
-            editor?.original.picks = now.picks
-            editor?.original.none = now.none
-            if editor?.written != nil { editor?.written = now }
-        } else {
-            focusPage()
-        }
+        if editing == nil { focusPage() }
         stop = .card(card.id, choice: index)
         fill()
     }
@@ -341,70 +166,22 @@ final class NativeReview {
     func submitKey(_ event: NSEvent) -> Bool {
         guard Self.isSubmit(event) else { return false }
         if event.isARepeat { return true }
-        if editor != nil { save() } else { submit(asks: true) }
+        if editing != nil { save() } else { submit(asks: true) }
         return true
     }
 
     /// submit sends the answer, or shows which questions still hold it back.
     func submit(asks: Bool = false) {
-        guard save() else { return }
-        let blocking = Set(draft.blocking(in: review).map(\.id))
-        if !blocking.isEmpty {
-            missing = blocking
-            show(Alert(button: .submit, label: "\(blocking.count) unanswered", confirms: false))
+        switch model.submit(asks: asks) {
+        case .unsaved:
+            fill()
+            focusEditor()
+        case .unanswered:
             notesHidden = false
             fill()
-            if let first = order.first(where: { blocking.contains($0.cardID ?? "") })?.cardID, let card = review.card(first) { open(card) }
-            return
+            if let first = order.first(where: { model.missing.contains($0.cardID ?? "") })?.cardID, let card = review.card(first) { open(card) }
+        case .asked, .sent: break
         }
-        if asks, draft.holdsInput, !(alert?.button == .submit && alert?.confirms == true) {
-            return show(Alert(button: .submit, label: "Press ⌘↵ again", confirms: true))
-        }
-        end(.submitted)
-    }
-
-    /// cancel ends the review with no answer, asked for twice once there is anything to lose.
-    func cancel() {
-        // the machine that keeps it does not answer, so a second press closes the page here and leaves the review open there
-        if ending { return page?.closePage?() ?? () }
-        let typing = editor.map { !$0.text.allSatisfy(\.isWhitespace) && saved($0.target).text.isEmpty } ?? false
-        let notes = draft.notes.count + (typing ? 1 : 0)
-        let answers = draft.replies.values.count { !$0.seeded }
-        if notes + answers > 0, !(alert?.button == .cancel && alert?.confirms == true) {
-            let what = notes == 0 ? "\(answers) answer\(answers == 1 ? "" : "s")" : answers == 0 ? "\(notes) note\(notes == 1 ? "" : "s")"
-                : "\(notes + answers) notes and answers"
-            return show(Alert(button: .cancel, label: "Discard \(what)?", confirms: true))
-        }
-        end(.cancelled)
-    }
-
-    private func end(_ outcome: ReviewOutcome) {
-        guard !ending, let endReview = page?.endReview else { return }
-        disarm()
-        ending = true
-        endReview(outcome) { [weak self] failure in
-            guard let failure else { return }
-            self?.ending = false
-            self?.report(failure.message)
-        }
-    }
-
-    private func show(_ alert: Alert) {
-        self.alert = alert
-        alertTask?.cancel()
-        alertTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled else { return }
-            self?.disarm()
-        }
-        fillBar()
-    }
-
-    func disarm() {
-        alertTask?.cancel()
-        guard alert != nil else { return }
-        alert = nil
-        fillBar()
     }
 
     // MARK: Drawing
@@ -446,17 +223,14 @@ final class NativeReview {
     private func items(_ page: NativeTextPage) -> [(item: NativeReviewItem, spot: NativeReviewLayout.Spot)] {
         var found: [(item: NativeReviewItem, spot: NativeReviewLayout.Spot)] = []
         func add(_ id: NativeReviewItem.Key, _ anchor: ReviewAnchor, tone: NativeReviewItem.Tone, card: ReviewCard?) {
-            let editing = editor?.target == id ? editor?.text : nil
+            let editing = model.editor.flatMap { $0.target == id ? $0.text : nil }
             guard !notesHidden || editing != nil else { return }
-            var reply = saved(id)
-            let saved = !reply.text.isEmpty
-            if let editing, let card, !card.multi, !editing.allSatisfy(\.isWhitespace) { reply.picks = [] }
             var item = NativeReviewItem(id: id, tone: tone, place: label(of: anchor, isNote: card == nil), theme: page.theme, prose: page.markdown)
             item.card = card
-            item.reply = reply
+            item.reply = model.shown(id)
             item.editing = editing
-            item.saved = saved
-            item.isMissing = card.map { missing.contains($0.id) } ?? false
+            item.saved = !item.reply.text.isEmpty
+            item.isMissing = card.map { model.missing.contains($0.id) } ?? false
             switch (stop, id) {
             case (.card(let current, let choice), .card(let own)) where current == own: (item.isCurrent, item.choice) = (true, choice)
             case (.note(let current), .note(let own)) where current == own: item.isCurrent = true
@@ -473,7 +247,7 @@ final class NativeReview {
             add(.card(card.id), card.anchor, tone: tone, card: card)
         }
         for note in draft.notes { add(.note(note.anchor), note.anchor, tone: .note, card: nil) }
-        if case .note(let anchor) = editor?.target, draft.note(at: anchor) == nil { add(.note(anchor), anchor, tone: .note, card: nil) }
+        if case .note(let anchor) = editing, draft.note(at: anchor) == nil { add(.note(anchor), anchor, tone: .note, card: nil) }
         return found.enumerated().sorted { ($0.element.spot.position, $0.offset) < ($1.element.spot.position, $1.offset) }.map(\.element)
     }
 
@@ -486,18 +260,11 @@ final class NativeReview {
 
     // nil when sitting under its line says it all
     private func label(of anchor: ReviewAnchor, isNote: Bool) -> String? {
-        guard let lines = anchor.lines else { return isNote ? "whole file" : nil }
         if let found = places.lines(of: anchor), places.anchor(at: found.upperBound) == anchor { return nil }
-        let side = anchor.side == .old ? "old " : ""
-        return "\(side)\(lines.first == lines.last ? "line" : "lines") \(lines.label)"
+        return anchor.label(isNote: isNote)
     }
 
-    private func fillBar() {
-        page?.bar.review = NativeReviewStatus(ready: true, notes: draft.notes.count, cards: review.cards.count,
-                                              open: draft.blocking(in: review).count,
-                                              notesHidden: notesHidden, alert: alert,
-                                              problem: pause ?? problem ?? holder.problem, unsaved: unsaved)
-    }
+    private func fillBar() { page?.bar.review = model.status }
 
     // MARK: Lines
 
@@ -529,7 +296,7 @@ final class NativeReview {
 
     /// clicked is a click on line `line` of the text.
     func clicked(_ line: Int) {
-        guard editor == nil else { return focusEditor() }
+        guard editing == nil else { return focusEditor() }
         guard let anchor = anchor(shown: line) else { return }
         write(.note(anchor))
     }
@@ -639,12 +406,17 @@ extension NativeReview: ReviewScreen {
     var name: String { "this Mac" }
 
     func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void) {
-        guard store() else {
+        guard model.store() else {
             fill()
-            return done(.refused(problem ?? "the review took no change"))
+            return done(.refused(model.problem ?? "the review took no change"))
         }
         done(ReviewRegistry.shared.saveAgain(review.id) ? .saved : .unsaved)
     }
 
     func resume() {}
+
+    func part() async {
+        if !closed, model.handOver() != nil { ReviewRegistry.shared.noteLoss(review.id) }
+        close()
+    }
 }

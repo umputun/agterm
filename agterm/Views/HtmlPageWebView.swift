@@ -58,6 +58,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     // navigations show() started, with their load: an older navigation cannot change the current load state
     private var builtNavigations: [(navigation: WKNavigation, load: Int)] = []
     private(set) var textPage: TextPageBridge?
+    private(set) var reviewPage: ReviewPageBridge?
     private let storageFailure: String?
     let replica: HtmlReplicaLink?
     let staged: StagedPageSource?
@@ -133,6 +134,11 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         #endif
         super.init()
+        reviewPage = overlay.source.reviewID.map { review in
+            let host = ReviewPageBridge.Host(load: { [weak self] in self?.showShell($0) }, fail: { [weak self] in self?.fail($0) },
+                                             openLink: { [weak self] in self?.askToOpen($0) })
+            return ReviewPageBridge(review, on: overlay.id, replica: replica?.review, webView: webView, sink: sink, host: host)
+        }
         prepare(self)
         installScripts()
         applyPdfAppearance()
@@ -168,6 +174,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         installScripts()
         applyPdfAppearance()
         if let textPage { return textPage.loadDocument(fresh: false) }
+        if let reviewPage { return reviewPage.wear(theme) }
         if styled { reloadShown() }
     }
 
@@ -228,6 +235,10 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             controller.addUserScript(WKUserScript(source: MarkdownAssets.shared.textScript, injectionTime: .atDocumentEnd,
                                                   forMainFrameOnly: true, in: Self.markdownWorld))
         }
+        if reviewPage != nil {
+            controller.addUserScript(WKUserScript(source: MarkdownAssets.shared.reviewScript, injectionTime: .atDocumentEnd,
+                                                  forMainFrameOnly: true, in: ReviewPageBridge.world))
+        }
         guard bridged else { return }
         controller.addUserScript(WKUserScript(source: HtmlOverlayBridge.adapterScript, injectionTime: .atDocumentEnd,
                                               forMainFrameOnly: true, in: HtmlOverlayBridge.world))
@@ -280,7 +291,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     var bridged: Bool { Self.bridged(overlay.source, linked: replica != nil) }
 
     private static func styled(_ source: HtmlSource, linked: Bool) -> Bool {
-        [.markdown, .text, .document].contains(source.kind) || bridged(source, linked: linked)
+        [.markdown, .text, .document, .review].contains(source.kind) || bridged(source, linked: linked)
     }
 
     // only a page its author wrote drives the control API; a markdown, text or clicked HTML file comes from untrusted output
@@ -369,7 +380,8 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         builtNavigations.removeAll()
         textPage?.stop()
         endPrompt()
-        webView.configuration.userContentController.removeAllScriptMessageHandlers()
+        // a review's handler stays until the last of what the user did is in
+        if let reviewPage { reviewPage.close() } else { webView.configuration.userContentController.removeAllScriptMessageHandlers() }
         observations.removeAll()
         webView.stopLoading()
         webView.navigationDelegate = nil
@@ -382,7 +394,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     // page and what the user is looking at; a pdf page shows only its staged bytes, so it reloads from its file too
     private var textLoaded: Bool {
         switch overlay.source {
-        case .file(_, nil), .image, .text, .document, .pdf: return true
+        case .file(_, nil), .image, .text, .document, .pdf, .review: return true
         case .markdown: return overlay.markdownLinks == nil
         case .replica(_, let content): return content != .html && overlay.markdownLinks == nil
         default: return false
@@ -450,7 +462,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
                 }.value
             }
         case .unreadable(let reason): fail(reason)
-        case .review: break
+        case .review: reviewPage?.load()
         }
     }
 
@@ -467,12 +479,18 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    private func showShell(_ html: String) {
+        textLoad += 1
+        let load = textLoad
+        Task { await show(html, load: load) }
+    }
+
     func show(_ html: String, load: Int) async {
         await show(load: load) { $0.loadHTMLString(html, baseURL: nil) }
     }
 
     func show(load: Int, _ start: (WKWebView) -> WKNavigation?) async {
-        let filtered = [.document, .pdf].contains(overlay.source.kind)
+        let filtered = [.document, .pdf, .review].contains(overlay.source.kind)
             ? await DocumentRules.shared.install(on: webView.configuration.userContentController) : true
         guard textLoad == load else { return }
         guard filtered else { return fail(DocumentRules.unavailable) }
@@ -613,6 +631,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if let reviewPage { return reviewPage.admits(action) ? .allow : .cancel }
         guard let url = action.request.url else { return .cancel }
         let target: HtmlNavigationTarget = action.targetFrame.map { $0.isMainFrame ? .mainFrame : .subframe } ?? .newWindow
         let userActivated = action.navigationType == .linkActivated
@@ -664,6 +683,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         builtNavigations.removeAll()
         committed = false
         shownURL = nil
+        if reviewPage?.processEnded() == true { return }
         fail("web content process terminated")
     }
 

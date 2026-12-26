@@ -558,7 +558,7 @@ public struct HtmlOverlayTheme: Equatable, Sendable {
         self.palette = palette.count == 16 ? palette.map { WatermarkConfig.isValidColorHex($0) ? $0 : "" } : []
     }
 
-    func stylesheet(themed: Bool) -> String {
+    public func stylesheet(themed: Bool) -> String {
         let look = themed ? "color-scheme: \(dark ? "dark" : "light"); color: \(foreground); " : ""
         let slots = palette.enumerated().compactMap { $1.isEmpty ? nil : "--agterm-color-\($0): \($1); " }.joined()
         return ":where(html) { \(look)--agterm-background: \(background); --agterm-foreground: \(foreground); \(slots)}"
@@ -610,9 +610,9 @@ public enum HtmlNavigationDecision: Sendable {
 /// openExternal requires app confirmation because WebKit reports synthetic clicks as link activations.
 public enum HtmlNavigationPolicy {
     public static func decide(_ action: HtmlNavigationAction, overlay: HtmlOverlay) -> HtmlNavigationDecision {
-        // ahead of the shared exits: a text page shows only the document the app built, so not even a
+        // ahead of the shared exits: a text or review page shows only the document the app built, so not even a
         // user-activated web link or another about: address leaves it
-        if overlay.source.kind == .text {
+        if [.text, .review].contains(overlay.source.kind) {
             return action.target == .mainFrame && action.url.absoluteString == "about:blank" ? .allow : .cancel
         }
         let scheme = action.url.scheme?.lowercased()

@@ -19,8 +19,7 @@ struct ReviewClosing {
         let kept = sessions.flatMap(\.openReviews).compactMap { registry.entry($0.id) }
             .map { Item(title: $0.review.title, screen: registry.screen(of: $0.review.id), kept: $0.review.id) }
         let shown = sessions.flatMap(\.shownReplicas).compactMap { page -> Item? in
-            let native = HtmlOverlayRegistry.shared.existing(page.id) as? NativeTextPage
-            return native?.replica?.review.map { Item(title: page.identity, screen: $0, kept: nil) }
+            HtmlOverlayRegistry.shared.existing(page.id)?.reviewed?.replica.map { Item(title: page.identity, screen: $0, kept: nil) }
         }
         reviews = kept + shown
     }

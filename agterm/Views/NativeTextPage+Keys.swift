@@ -5,7 +5,7 @@ extension NativeTextPage {
     func key(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), let key = event.characters else { return false }
         // the cancel key confirms on its second press, and any other key takes the question back
-        if !HtmlOverlayWebView.cancels(event) { review?.disarm() }
+        if !HtmlOverlayWebView.cancels(event) { review?.model.disarm() }
         if review?.key(key) == true { return true }
         switch key {
         case "/": focusSearch()

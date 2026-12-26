@@ -6,7 +6,7 @@ extension NativeReview {
     /// key takes a review's keys. With an editor open they give it the keyboard back.
     func key(_ key: String) -> Bool {
         guard let action = action(for: key) else { return false }
-        if editor != nil { focusEditor() } else { action() }
+        if editing != nil { focusEditor() } else { action() }
         return true
     }
 
@@ -129,7 +129,7 @@ extension NativeReview {
     }
 
     private static func enter(_ card: ReviewCard, last: Bool) -> Stop {
-        let count = choiceCount(card)
+        let count = card.choiceCount
         return .card(card.id, choice: count == 0 ? nil : last ? count - 1 : 0)
     }
 
@@ -152,7 +152,7 @@ extension NativeReview {
             line = last
         case .card(let id, let choice):
             guard let card = review.card(id) else { return nil }
-            if let choice, choice + 1 < Self.choiceCount(card) { return .card(id, choice: choice + 1) }
+            if let choice, choice + 1 < card.choiceCount { return .card(id, choice: choice + 1) }
             line = spots[.card(id)] == .top ? -1 : stopLine ?? 0
             let here = cards(at: line)
             if let at = here.firstIndex(where: { $0.id == id }), at + 1 < here.count { return Self.enter(here[at + 1], last: false) }
@@ -214,7 +214,7 @@ extension NativeReview {
 
     /// follow makes the line at `line` or the first one below it current after the page jumped there.
     func follow(_ line: Int) {
-        guard editor == nil else { return }
+        guard editing == nil else { return }
         stop = firstLine(from: line)
         fill()
     }

@@ -542,7 +542,7 @@ final class HostSessions {
         await switching?.value
         if current(), let pane {
             await pane.leaveForBackground()
-            await pane.presenceCleared()
+            await pane.left()
         }
         for clear in Array(left.values) { await clear.value }
     }
@@ -551,7 +551,7 @@ final class HostSessions {
         let id = ObjectIdentifier(shown)
         left[id] = Task { [weak self] in
             await step?.value
-            await shown.presenceCleared()
+            await shown.left()
             self?.left[id] = nil
         }
     }

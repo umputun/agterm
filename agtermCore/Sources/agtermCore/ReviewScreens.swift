@@ -9,6 +9,12 @@ public protocol ReviewScreen: AnyObject {
     func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void)
     /// resume gives the input back after a flush that led to nothing.
     func resume()
+    /// part takes the last of what was typed on a screen that lost the review, which it changes no more.
+    func part() async
+}
+
+extension ReviewScreen {
+    public func part() async {}
 }
 
 /// ReviewScreens is who shows each open review, and what is still to come from a screen that lost one.
@@ -21,6 +27,8 @@ final class ReviewScreens {
     private var shown: [UUID: Shown] = [:]
     /// moves are the reviews about to go to another screen, whose own one was asked to save.
     fileprivate var moves: [UUID: Move] = [:]
+    /// refused are the reviews whose move their own screen called off, tried again once that may have changed.
+    fileprivate(set) var refused: Set<UUID> = []
     /// drains are channels taken off their page, still delivering what was typed there.
     fileprivate(set) var drains: [UUID: PageServeStream] = [:]
     /// losses are the reviews some of whose text may never have arrived.
@@ -31,6 +39,7 @@ final class ReviewScreens {
         set {
             shown[id] = newValue.map { Shown(screen: $0) }
             moves[id] = nil
+            refused.remove(id)
         }
     }
 
@@ -92,7 +101,7 @@ extension ReviewRegistry {
     }
 
     /// noteLoss records that text typed for review `id` may be missing, which its next screen says once.
-    func noteLoss(_ id: UUID) {
+    public func noteLoss(_ id: UUID) {
         if entry(id) != nil { screens.losses.insert(id) }
     }
 
@@ -100,27 +109,36 @@ extension ReviewRegistry {
     public func takeLoss(_ id: UUID) -> Bool { screens.losses.remove(id) != nil }
 
     /// readyToMove is whether another screen can take review `id`: the one showing it has saved all that was typed there.
-    /// It asks that screen once, and `onReady` says when to look again. `stay` calls the move off.
+    /// It asks that screen once, and `onReady` says when to look again if the answer takes time. `stay` calls the move off.
     func readyToMove(_ id: UUID) -> Bool {
         guard !isDraining(id) else { return false }
         guard let screen = screens[id] else { return true }
         if let move = screens.moves[id] { return move == .ready }
         screens.moves[id] = .asked
+        var isLate = false
         screen.flush { [weak self] answer in
             guard let self, screens.moves[id] == .asked else { return }
             guard answer == .saved else {
                 screens.moves[id] = nil
+                screens.refused.insert(id)
                 return screen.resume()
             }
             screens.moves[id] = .ready
-            entry(id).map { onReady?($0.place.session) }
+            if isLate { entry(id).map { onReady?($0.place.session) } }
         }
+        isLate = true
         return screens.moves[id] == .ready
     }
 
     /// stay keeps review `id` on the screen that shows it, which takes input again.
     func stay(_ id: UUID) {
+        screens.refused.remove(id)
         if screens.moves.removeValue(forKey: id) != nil { screens[id]?.resume() }
+    }
+
+    /// retryMove looks again at a move of review `id` that its screen called off, after a saved change or once the text it could not save is gone.
+    func retryMove(_ id: UUID) {
+        if screens.refused.remove(id) != nil { entry(id).map { onReady?($0.place.session) } }
     }
 
     /// submit ends review `id` through `end` for a command, with what is being typed on the screen that shows it. Without

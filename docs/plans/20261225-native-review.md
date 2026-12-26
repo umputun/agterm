@@ -275,17 +275,16 @@ origin alike: `reviews[]` says it is waiting for a viewer, and it shows once a c
 ### Task 4: The bundled page: iPhone and rendered HTML
 
 **Files:**
-- Create: `agterm/Resources/review/{document.html,diff.html,render.html,shared.js,review.css}`, `agterm/Views/ReviewPageBridge.swift`,
-  `agtermCore/Sources/agtermCore/ReviewHtml.swift`
+- Create: `agterm/Resources/review/{document.js,diff.js,render.js,shared.js,review.css}`, `agterm/Views/ReviewPageBridge.swift`,
+  `agtermCore/Sources/agtermCore/{ReviewHtml,ReviewPage,ReviewModel}.swift`
 - Modify: `agterm/Views/HtmlPageWebView.swift`, `HtmlPageWebView+StagedPages.swift`, `HtmlOverlayRegistry.swift`, `project.yml`, `ios/project.yml`,
   `ios/App/Pages/PanePages.swift`, `ios/App/Terminal/PaneSession.swift`
 
-- [ ] webrev's page moved in (`page.html` as `document.html`, `webrev.css` as `review.css`, the local skill's `diff.html`), its script in a content world, reading the review and draft from the app and sending each change through the review bridge; markdown-it and highlight.js taken from `Resources/markdown`
-- [ ] the same colors, labels, order and Esc rule as on the Mac; phone layout kept
-- [ ] rendered HTML: start tags stamped with source lines in agtermCore, the page shown under the restrictions above
-- [ ] `page.review` in the phone's hello; `PaneSession.swift` gets room by moving its page handling to an extension file; the phone sends its last edit before it leaves a pane, and shows "saved" only once the origin confirms
-- [ ] tests: a reviewed page's script, meta refresh, nested frame and remote image do nothing, while an element of that page still shows and takes a note; a second pick made while the first is being saved, and an iPhone answer still in flight at a leave, arrive in the draft
-- [ ] a phone build for Eugene to judge the feel of cards and the editor under the finger
+- [x] webrev's page moved in (one shell built by the app, with `document.js`, `diff.js` and `render.js` for the formats and `review.css`), its script in a content world, reading the review and draft from the app and sending each change through the review bridge; markdown-it and highlight.js taken from `Resources/markdown`
+- [x] the same colors, labels, order and Esc rule as on the Mac; phone layout kept
+- [x] rendered HTML: start tags stamped with source lines in agtermCore, the page shown under the restrictions above
+- [x] `page.review` in the phone's hello; the phone sends its last edit before it leaves a pane, and shows "saved" only once the origin confirms
+- [x] tests: a reviewed page's script, meta refresh, nested frame and remote image do nothing, while an element of that page still shows and takes a note; a second pick made while the first is being saved, and an iPhone answer still in flight at a leave, arrive in the draft
 
 ### Task 5: Acceptance, documentation and the gate
 
@@ -294,6 +293,7 @@ origin alike: `reviews[]` says it is waiting for a viewer, and it shows once a c
   `plugins/agterm/skills/agterm/{SKILL.md,reference.md}`
 - Create: screenshots for `site/docs.html`
 
+- [ ] a phone build for Eugene to judge the feel of cards and the editor under the finger
 - [ ] before Eugene is asked to test: every automatic check runs, committed tests or not. A script drives each command, card type, answer format and refusal against an isolated Debug copy and compares the answers with webrev's for the same cards; restart, window close, undo, pane swap and full disk are each played through; screenshots of all three formats, dark and light, are looked at
 - [ ] a manual test list for Eugene, in the order he would try things, naming what each step should show and what was already checked automatically
 - [ ] acceptance on real screens: review started on the Mac, two cards answered on the iPhone, pane taken back, both answers in the draft; the same with a second Mac and with a Linux host as the origin; in each case an agent's review moves to the screen in use by itself, as webrev's page does today, and an ordinary HTML overlay still does too

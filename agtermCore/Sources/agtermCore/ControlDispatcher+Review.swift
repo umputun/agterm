@@ -44,6 +44,10 @@ extension ControlDispatcher {
             return ControlResponse(ok: false, error: "review.open: --size-percent must be 1...100")
         }
         if pane != nil, percent != nil || open.fit == true { return ControlResponse(ok: false, error: PaneOverlayError.sizePercentConflict) }
+        if open.kind == .html, !["html", "htm"].contains((open.file as NSString).pathExtension.lowercased()) {
+            return ControlResponse(ok: false, error: "review.open: --render takes an .html or .htm file, not \((open.file as NSString).lastPathComponent)")
+        }
+        if open.kind == .html, open.fit == true { return ControlResponse(ok: false, error: "review.open: --fit takes a text, not a rendered page") }
         if percent != nil, open.fit == true { return ControlResponse(ok: false, error: "review.open: --fit and --size-percent exclude each other") }
         return await actions.openReview(request.target, window: request.args?.window,
                                         options: ControlReviewOpenOptions(request: open, pane: pane, sizePercent: percent))

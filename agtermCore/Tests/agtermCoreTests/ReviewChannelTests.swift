@@ -46,13 +46,18 @@ struct ReviewChannelTests {
     }
 
     private func connect() async throws -> ReviewReplica {
+        let replica = try attach()
+        try await replica.load()
+        return replica
+    }
+
+    private func attach() throws -> ReviewReplica {
         var ends: [Int32] = [0, 0]
         try #require(socketpair(AF_UNIX, UnixSocket.streamType, 0, &ends) == 0)
         host.pageServeStreams[page] = PageServeStream.adopt(descriptor: ends[0], page: page, source: review.page, attachment: nil, host: host)
         let client = PageServeClient()
         let replica = ReviewReplica(client)
         client.start(Wire(ends[1]))
-        try await replica.load()
         return replica
     }
 
@@ -111,6 +116,23 @@ struct ReviewChannelTests {
         registry.discard(review.id)
     }
 
+    @Test func aRefusedTextGivenUpNoLongerStopsAMove() async throws {
+        try open()
+        let screen = try await connect(), stream = try #require(host.pageServeStreams[page])
+        let model = ReviewModel(review, in: screen)
+        screen.saveScreen = { model.handOver() }
+        #expect(model.open(.note(second)))
+        model.typed(String(repeating: "x", count: 70_000))
+        #expect(!registry.readyToMove(review.id))
+        try await until { registry.screens.refused.contains(review.id) && screen.pause == nil }
+        model.cancelEditor()
+        try await until { !registry.screens.refused.contains(review.id) }
+        #expect(await screen.answer(within: .seconds(3)) == .saved)
+        screen.resume()
+        #expect(await stream.answer(within: .seconds(3)) == .saved)
+        registry.discard(review.id)
+    }
+
     @Test func textTypedAsThePageGoesStillArrives() async throws {
         try open()
         let screen = try await connect()
@@ -119,7 +141,7 @@ struct ReviewChannelTests {
         host.pageServeStreams[page] = nil
         stream.drain()
         #expect(!registry.readyToMove(review.id))
-        screen.finish()
+        await screen.finish()
         try await until { !registry.isDraining(review.id) }
         stream.takeReview(id: 99, data: try JSONEncoder().encode(ReviewRequest.edit(.note(second, "after the end"), revision: registry.version(review.id)?.revision ?? 0)))
         #expect(saved == ["last words"])
@@ -196,6 +218,50 @@ struct ReviewChannelTests {
         #expect(!registry.readyToMove(review.id))
         #expect(screen.resumed == 2)
         #expect(registry.entry(review.id) != nil)
+
+        // the move a screen called off was not tried again once its text could be saved
+        var ready = 0
+        registry.onReady = { _ in ready += 1 }
+        _ = registry.apply(.note(ReviewAnchor(), "now it can"), to: review.id)
+        _ = registry.apply(.note(ReviewAnchor(), "more"), to: review.id)
+        #expect(ready == 1)
+
+        // nor when the text it refused was given up, which changes nothing in the draft
+        let model = ReviewModel(review, in: LocalReview(review.id))
+        #expect(model.open(.note(second)))
+        model.typed(String(repeating: "x", count: 70_000))
+        #expect(!model.store())
+        #expect(!registry.readyToMove(review.id))
+        model.cancelEditor()
+        #expect(ready == 2)
         registry.discard(review.id)
+    }
+
+    @Test func theNextScreenWaitsForTheLastTextOfTheOneBefore() async throws {
+        final class Screen: ReviewScreen {
+            let name = "test"
+            var last: () -> Void = {}
+            var overtaken = { false }
+            func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void) { done(.saved) }
+            func resume() {}
+            func part() async {
+                for _ in 0..<20 where !overtaken() { try? await Task.sleep(for: .milliseconds(5)) }
+                last()
+            }
+        }
+        try open()
+        let before = Screen()
+        before.last = { [registry, review, second] in _ = registry.apply(.note(second, "last words"), to: review.id) }
+        registry.setScreen(before, of: review.id)
+        let next = try attach()
+        before.overtaken = { next.current != nil }
+        var read: [String?] = []
+        let reads = (0..<2).map { _ in
+            Task { try await next.load(); read.append(next.current?.draft.note(at: second)) }
+        }
+        for load in reads { try await load.value }
+        #expect(read == ["last words", "last words"])
+        #expect(await next.submit() == nil)
+        #expect(registry.answer(review.id)?.notes.map(\.text) == ["last words"])
     }
 }

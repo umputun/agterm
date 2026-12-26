@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import agtermCore
 
 /// NativeTextBarModel is what a native text page's bar and file list show; the page writes it, and the controls call
 /// back into the page.
@@ -44,7 +45,7 @@ final class NativeTextBarModel {
     var background = Color.clear
     var rule = Color.gray
     /// review is a review's own state, nil on any other page.
-    var review: NativeReviewStatus?
+    var review: ReviewStatus?
     /// whole says whether a diff review shows whole files, nil on any other page; wholeFits is false for a change too large to.
     var whole: Bool?
     var wholeFits = true

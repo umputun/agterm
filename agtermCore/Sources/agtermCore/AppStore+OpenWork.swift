@@ -213,12 +213,19 @@ extension AppStore {
         guard !headless, session.content != .page else { return offered }
         for (pane, overlay) in localPages(session) {
             // text the disk refused is only in this screen's review, which stays until a retry saves it
-            if let review = overlay.source.reviewID, ReviewRegistry.shared.entry(review)?.unsaved == true { continue }
+            let review = overlay.source.reviewID
+            if let review, ReviewRegistry.shared.entry(review)?.unsaved == true { continue }
             let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.paneIdentity } ?? session.paneIdentity
             let wanted = place(session, pane: identity, for: .page(RemotePageNeeds()))
             keepCandidate(overlay.id, in: session, onlyFor: wanted, holder: nil)
-            guard case .viewer(let next)? = wanted else { continue }
+            guard case .viewer(let next)? = wanted else {
+                review.map(ReviewRegistry.shared.stay)
+                continue
+            }
+            // a web page answers later, and a claim made before that would be refused
+            guard review.map(ReviewRegistry.shared.readyToMove) ?? true else { continue }
             offered = offerPageCandidate(overlay.id, forSession: session.id, to: next, now: now) || offered
+            if session.remoteOverlays.candidate(job: overlay.id.uuidString) == nil { review.map(ReviewRegistry.shared.stay) }
         }
         return offered
     }
@@ -231,7 +238,7 @@ extension AppStore {
         discardPageCandidate(page)
     }
 
-    private func localPages(_ session: Session) -> [(OverlayPane?, HtmlOverlay)] {
+    func localPages(_ session: Session) -> [(OverlayPane?, HtmlOverlay)] {
         var pages: [(OverlayPane?, HtmlOverlay)] = []
         if session.htmlOverlayActive, let overlay = session.htmlOverlay, overlay.replicaOf == nil { pages.append((nil, overlay)) }
         for pane in OverlayPane.allCases {

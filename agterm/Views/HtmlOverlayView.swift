@@ -70,6 +70,11 @@ struct HtmlOverlayView: View {
         return HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor) as? NativeTextPage
     }
 
+    private var reviewedPage: (any ReviewedPage)? {
+        guard overlay.source.reviewID != nil else { return nil }
+        return HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor).reviewed
+    }
+
     private func strip(_ native: NativeTextPage?) -> some View {
         let registry = HtmlOverlayRegistry.shared
         return StripLayout {
@@ -115,8 +120,8 @@ struct HtmlOverlayView: View {
                         store.hideHtmlOverlay(overlay.id)
                     }
                 }
-                if let native, native.isReview {
-                    NativeReviewActions(page: native, toolTipsShown: toolTipsShown)
+                if let reviewed = reviewedPage {
+                    NativeReviewActions(page: reviewed, foreground: foreground, toolTipsShown: toolTipsShown)
                 } else {
                     button("xmark", "Close", "htmlOverlay.close", enabled: true) {
                         if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }

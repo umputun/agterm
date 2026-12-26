@@ -113,7 +113,7 @@ public final class PresentationHub {
     public static let phoneKinds = ["status", statusClearKind, "context", "layout", askFormKind, askOtherKind, pendingSnapshotKind,
                                     leadReportKind, offerIdentityKind, endedKind, asksOnlyKind, pageContentKind, pageDocumentKind,
                                     pagePdfKind, pageLinksKind, pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageForwardKind,
-                                    pageAcceptKind, appearanceKind, statusRestoredKind] + pageKinds
+                                    pageAcceptKind, appearanceKind, statusRestoredKind, pageReviewKind] + pageKinds
     /// appearanceKind is a phone's capability of drawing the origin's terminal look; a Mac viewer keeps its own.
     public static let appearanceKind = "appearance"
     /// asksOnlyKind is a viewer's word that no overlay or pick goes to it; it still takes the pages its kinds show.

@@ -124,7 +124,7 @@ final class NativeTextPage: OverlayPage {
         bar.wrapped = overlay.textWrap
         bar.wraps = !markdown
         bar.columns = TextPage.isTable(file: textFile)
-        bar.review = overlay.source.reviewID == nil ? nil : NativeReviewStatus()
+        bar.review = overlay.source.reviewID == nil ? nil : ReviewStatus()
         bar.parts = markdown ? "Headings" : "Files"
         bar.query = query
         paintBar()
@@ -147,6 +147,7 @@ final class NativeTextPage: OverlayPage {
     var view: NSView { textView }
     var focusView: NSView { review?.editorBox?.focusTarget ?? textView.body }
     var textSteps: (any TextPageSteps)? { self }
+    var reviewed: (any ReviewedPage)? { isReview ? NativeReviewedPage(page: self) : nil }
 
     private static func path(of source: HtmlSource) -> String {
         switch source {
@@ -583,7 +584,7 @@ final class NativeTextPage: OverlayPage {
 
     /// fieldShows is true when the field `editor` edits, Find or the file filter, holds `text` as the model sees it.
     func fieldShows(_ text: String, in editor: NSTextView) -> Bool {
-        if isNoteEditor(editor) { return review?.editor?.text == text }
+        if isNoteEditor(editor) { return review?.model.editor?.text == text }
         return textView.listHoldsFocus && textView.window?.firstResponder === editor ? bar.listOpen && bar.filter == text : bar.query == text
     }
 

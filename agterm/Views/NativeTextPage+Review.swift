@@ -14,8 +14,8 @@ extension NativeTextPage {
                 closeFiles(refocus: true)
                 return true
             }
-            if let review, review.editor != nil, !findHoldsFocus {
-                review.cancelEditor()
+            if let review, review.editing != nil, !findHoldsFocus {
+                review.model.cancelEditor()
                 return true
             }
             if textView.findShown {
@@ -29,7 +29,7 @@ extension NativeTextPage {
     }
 
     func cancelReview() {
-        if let review { return review.cancel() }
+        if let review { return review.model.cancel() }
         // with its record gone nothing can answer the review, and only its page is left
         if overlay.source.reviewID.flatMap(ReviewRegistry.shared.entry) == nil { closePage?() }
     }
@@ -38,24 +38,15 @@ extension NativeTextPage {
     private func loadReview() async -> Bool {
         guard let id = overlay.source.reviewID else { return false }
         if review?.readable == true { return true }
-        let holder: any ReviewHolder, record: Review, source: ReviewSource?, wholeFits: Bool
-        if let replica = replica?.review {
-            try? await replica.load()
-            if review?.readable == true { return true }
-            guard !closed, let state = replica.state else { return false }
-            (holder, record, source, wholeFits) = (replica, state.review, replica.source, state.wholeFits)
-        } else {
-            guard let entry = ReviewRegistry.shared.entry(id) else { return false }
-            source = ReviewRegistry.shared.source(id)
-            (holder, record, wholeFits) = (LocalReview(id), entry.review, source?.wholeFits == true)
-        }
+        guard let shown = await ShownReview.read(id, replica: replica?.review), !closed else { return false }
+        if review?.readable == true { return true }
         review?.close()
-        let review = NativeReview(source ?? ReviewSource(review: record, text: "", content: .document("", blocks: false)), in: holder, page: self)
-        review.readable = source != nil
+        let review = NativeReview(shown.source, in: shown.holder, page: self)
+        review.readable = shown.isReadable
         review.holdsWhole = replica?.review == nil
         self.review = review
         if let replica = replica?.review {
-            replica.saveScreen = { [weak review] in review?.handOver() }
+            replica.saveScreen = { [weak review] in review?.model.handOver() }
         } else {
             ReviewRegistry.shared.setScreen(review, of: id)
         }
@@ -63,14 +54,12 @@ extension NativeTextPage {
         textView.cards = NativeReviewLayout(view: textView, review: review)
         textView.body.onLine = { [weak review] in review?.clicked($0) }
         textView.body.onSubmit = { [weak review] in review?.submitKey($0) ?? false }
-        if record.kind == .diff {
+        if shown.source.review.kind == .diff {
             bar.whole = false
-            bar.wholeFits = wholeFits
+            bar.wholeFits = shown.wholeFits
         }
-        return source != nil
+        return shown.isReadable
     }
-
-    private static let unreadable = "The reviewed text cannot be read"
 
     /// readReview shows the text the review was opened with, which no reload changes.
     func readReview() {
@@ -85,7 +74,7 @@ extension NativeTextPage {
             let found = await loadReview()
             guard load == self.load, !closed else { return }
             guard found, let review else {
-                sink?.setHtmlLoadState(id, state: .failed, error: Self.unreadable)
+                sink?.setHtmlLoadState(id, state: .failed, error: ReviewPageBridge.unreadable)
                 return
             }
             raw = review.source.text
@@ -95,7 +84,7 @@ extension NativeTextPage {
 
     /// reviewMarkdown lays the reviewed markdown out with the pictures copied when the review opened.
     func reviewMarkdown() async -> Result<NativeTextDocument, MarkdownDocumentRead.Failure> {
-        guard await loadReview(), let source = review?.source, case .document(let lines, _) = source.content else { return .failure(.init(description: Self.unreadable)) }
+        guard await loadReview(), let source = review?.source, case .document(let lines, _) = source.content else { return .failure(.init(description: ReviewPageBridge.unreadable)) }
         let text = source.text, pictures = source.pictures.document
         return .success(await Task.detached(priority: .userInitiated) {
             var document = NativeTextDocument(markdown: NativeMarkdown.parse(text, positions: true),
@@ -136,7 +125,7 @@ extension NativeTextPage {
                 guard read, let source = replica.source else {
                     busy = false
                     if whole { (review.whole, bar.whole) = (false, false) }
-                    return review.report("The diff could not be read again")
+                    return review.model.report("The diff could not be read again")
                 }
                 review.source = source
                 review.holdsWhole = whole

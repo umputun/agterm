@@ -3,7 +3,7 @@ import SwiftUI
 import WebKit
 import XCTest
 @testable import agterm
-import agtermCore
+@testable import agtermCore
 
 private final class LoopbackServer: @unchecked Sendable {
     struct Response {
@@ -731,6 +731,49 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         try await checkSilentDocument(try registry.webPage(for: overlay, store: store), server: server)
     }
 
+    func testAReviewedPageRunsAndLoadsNothingAndStillTakesANote() async throws {
+        let server = try LoopbackServer(.ipv4(.loopback), routes: [:])
+        servers.append(server)
+        let origin = "http://127.0.0.1:\(try await server.start())"
+        let attack = "document.getElementById('p').textContent = 'ran'; webkit.messageHandlers.agtermReview.postMessage({do: 'cancel'})"
+        let html = """
+            <!doctype html><style>@import "\(origin)/import"; body { background: url(\(origin)/bg) }</style>
+            <base href="\(origin)/"><meta http-equiv="refresh" content="0; url=\(origin)/refresh">
+            <link rel="preconnect" href="\(origin)"><link rel="stylesheet" href="\(origin)/css">
+            <p id="p">text</p>
+            <img src="\(origin)/img" onerror="\(attack)"><iframe src="\(origin)/frame"></iframe>
+            <iframe srcdoc="<script>parent.\(attack)</script>"></iframe><script>\(attack)</script>
+            """
+        let review = Review(title: "page.html", path: "page.html", kind: .html)
+        _ = try store.openReview(ReviewSource(review: review, text: html, content: ReviewSource.content(html, of: review)),
+                                 in: session.id, pane: nil).get()
+        let page = try registry.webPage(for: try XCTUnwrap(current), store: store)
+        let window = try present(page.webView)
+        defer { window.orderOut(nil) }
+        let bridge = try XCTUnwrap(page.reviewPage)
+        func text() async throws -> String? {
+            try await page.webView.callAsyncJavaScript("return document.querySelector('iframe')?.contentDocument?.getElementById('p')?.textContent",
+                                                       arguments: [:], in: nil, contentWorld: ReviewPageBridge.world) as? String
+        }
+        for _ in 0..<2 {
+            bridge.load()
+            for _ in 0..<100 where try await text() == nil { try await Task.sleep(for: .milliseconds(20)) }
+            try await Task.sleep(for: .milliseconds(300))
+            let shown = try await text()
+            XCTAssertEqual(shown, "text")
+        }
+        XCTAssertEqual(server.connections, 0)
+        XCTAssertNotNil(ReviewRegistry.shared.entry(review.id))
+
+        let place = try await page.webView.callAsyncJavaScript("""
+            const frame = document.querySelector('iframe'), at = frame.getBoundingClientRect();
+            const r = frame.contentDocument.getElementById('p').getBoundingClientRect();
+            return [at.x + r.x + 5, at.y + r.y + r.height / 2];
+            """, arguments: [:], in: nil, contentWorld: ReviewPageBridge.world)
+        try click(try XCTUnwrap(place as? [Double]), in: page.webView, window: window)
+        try await waitFor("the note's editor") { bridge.model?.editor?.target == .note(ReviewAnchor(lines: ReviewLines(4, 4))) }
+    }
+
     private func writeBeacon() async throws -> (LoopbackServer, String) {
         let server = try LoopbackServer(.ipv4(.loopback), routes: [:])
         servers.append(server)
@@ -797,7 +840,10 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
             (() => { const r = document.getElementById('\(id)').getBoundingClientRect();
                      return [r.x + r.width / 2, r.y + r.height / 2] })()
             """)
-        let center = try XCTUnwrap(value as? [Double])
+        try click(try XCTUnwrap(value as? [Double]), in: view, window: window)
+    }
+
+    private func click(_ center: [Double], in view: WKWebView, window: NSWindow) throws {
         let local = NSPoint(x: center[0], y: view.isFlipped ? center[1] : view.bounds.height - center[1])
         let point = view.convert(local, to: nil)
         let content = try XCTUnwrap(window.contentView)

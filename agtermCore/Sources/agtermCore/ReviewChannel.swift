@@ -8,6 +8,8 @@ public enum ReviewRequest: Codable, Equatable, Sendable {
     case cancel
     /// flushed answers `ReviewPush.flush`; without a token it is the last word of a screen that closes.
     case flushed(UUID?, ReviewFlush)
+    /// refusedTextGone says that the text a screen could not save was given up, which may have stopped a move.
+    case refusedTextGone
 }
 
 /// ReviewReceipt is the origin's answer to a request, with the draft's revision after it.
@@ -96,7 +98,11 @@ public protocol ReviewHolder: AnyObject {
     var problem: String? { get }
     /// pause is why the review takes no input now, nil while it does.
     var pause: String? { get }
+    /// isSaving is whether an edit is on its way to the machine that keeps the review.
+    var isSaving: Bool { get }
     func apply(_ edit: ReviewEdit) -> ReviewFailure?
+    /// refusedTextIsGone says that the open editor, whose text `apply` refused, closed: what it stopped can go on.
+    func refusedTextIsGone()
 }
 
 /// LocalReview is a review this machine's registry holds.
@@ -114,11 +120,42 @@ public final class LocalReview: ReviewHolder {
 
     public var current: (draft: ReviewDraft, unsaved: Bool)? { registry.entry(id).map { ($0.draft, $0.unsaved) } }
     public var pause: String? { nil }
+    public var isSaving: Bool { false }
 
     public func apply(_ edit: ReviewEdit) -> ReviewFailure? {
         problem = nil
         if case .failure(let failure) = registry.apply(edit, to: id) { return failure }
         return nil
+    }
+
+    public func refusedTextIsGone() { registry.retryMove(id) }
+}
+
+/// ShownReview is a review as a page first reads it, from this machine's registry or from the one that keeps it.
+public struct ShownReview {
+    public let holder: any ReviewHolder
+    /// source is empty when the reviewed text is gone; the notes on it can still be sent or thrown away.
+    public let source: ReviewSource
+    public let isReadable: Bool
+    /// wholeFits is whether a diff can show whole files.
+    public let wholeFits: Bool
+
+    /// read is nil when nothing keeps review `id`.
+    @MainActor
+    public static func read(_ id: UUID, replica: ReviewReplica?) async -> ShownReview? {
+        if let replica {
+            try? await replica.load()
+            return replica.state.map { ShownReview(replica, of: $0.review, source: replica.source, wholeFits: $0.wholeFits) }
+        }
+        let source = ReviewRegistry.shared.source(id)
+        return ReviewRegistry.shared.entry(id).map { ShownReview(LocalReview(id), of: $0.review, source: source, wholeFits: source?.wholeFits == true) }
+    }
+
+    private init(_ holder: any ReviewHolder, of review: Review, source: ReviewSource?, wholeFits: Bool) {
+        self.holder = holder
+        self.source = source ?? ReviewSource(review: review, text: "", content: .document("", blocks: false))
+        isReadable = source != nil
+        self.wholeFits = wholeFits
     }
 }
 
@@ -144,11 +181,15 @@ public final class ReviewReplica: ReviewHolder {
     public private(set) var source: ReviewSource?
     /// refusal is why the origin did not take the last edit it refused.
     private var refusal: String?
+    /// unsaved is why the open editor's text could not be saved for the last flush.
+    @ObservationIgnored private var unsaved: String?
     private var notice: String?
     /// paused is the flush that stopped the input; only its own resume gives it back.
     private var paused: UUID?
     private var isEnding = false
     private var isClosing = false
+    /// flushes tells a flush of this screen from one called off since.
+    @ObservationIgnored private var flushes = 0
     /// outsideChanges counts the changes other hands made to the draft shown here.
     @ObservationIgnored private var outsideChanges = 0
     private var waiting: [ReviewEdit] = []
@@ -159,7 +200,9 @@ public final class ReviewReplica: ReviewHolder {
     @ObservationIgnored private var closing = false
     @ObservationIgnored private var idle: [CheckedContinuation<Void, Never>] = []
     /// saveScreen has the screen hand over the text of its open editor and says why it could not.
-    @ObservationIgnored public var saveScreen: (@MainActor () -> String?)?
+    @ObservationIgnored public var saveScreen: (@MainActor () async -> String?)?
+    /// asked is the flush whose screen has not handed its text over yet.
+    @ObservationIgnored private var asked: UUID?
 
     public init(_ client: PageServeClient) {
         self.client = client
@@ -173,6 +216,8 @@ public final class ReviewReplica: ReviewHolder {
     }
 
     public var problem: String? { refusal ?? notice }
+
+    public var isSaving: Bool { sending != nil || !waiting.isEmpty }
 
     public var current: (draft: ReviewDraft, unsaved: Bool)? {
         guard let state else { return nil }
@@ -226,11 +271,17 @@ public final class ReviewReplica: ReviewHolder {
         case .refresh:
             Task { try? await readState() }
         case .flush(let token):
-            if let problem = saveScreen?() { refusal = problem }
-            flushing = token
-            paused = token
-            settle()
+            asked = token
+            Task {
+                await saveEditor()
+                guard asked == token else { return }
+                asked = nil
+                flushing = token
+                paused = token
+                settle()
+            }
         case .resume(let token):
+            if asked == token { asked = nil }
             guard paused == token else { return }
             flushing = nil
             paused = nil
@@ -255,8 +306,10 @@ public final class ReviewReplica: ReviewHolder {
         return nil
     }
 
+    public func refusedTextIsGone() { Task { _ = await ask(.refusedTextGone) } }
+
     private var flushAnswer: ReviewFlush {
-        if let refusal { return .refused(refusal) }
+        if let problem = refusal ?? unsaved { return .refused(problem) }
         return !waiting.isEmpty ? .lost : state?.unsaved == true ? .unsaved : .saved
     }
 
@@ -286,12 +339,17 @@ public final class ReviewReplica: ReviewHolder {
         return failure
     }
 
-    /// finish closes the channel once everything typed is confirmed and a flush is answered; the page is gone.
-    public func finish() {
-        if let problem = saveScreen?() { refusal = problem }
+    // every flush asks anew, since the text it was refused for may be gone by now
+    private func saveEditor() async { unsaved = await saveScreen?() }
+
+    /// finish closes the channel once everything typed is confirmed, and returns then; the page is gone.
+    public func finish() async {
+        await saveEditor()
         saveScreen = nil
         closing = true
-        settle()
+        await settled()
+        _ = await ask(.flushed(nil, flushAnswer))
+        client.close("the review page closed")
     }
 
     private func failure(of request: ReviewRequest) async -> ReviewFailure? {
@@ -376,14 +434,11 @@ public final class ReviewReplica: ReviewHolder {
         let waiters = idle
         idle = []
         for waiter in waiters { waiter.resume() }
-        guard flushing != nil || closing else { return }
-        let token = closing ? nil : flushing
+        // `finish` answers for a flush that comes as the page goes
+        guard let token = flushing, !closing else { return }
         flushing = nil
         let answer = flushAnswer
-        Task {
-            _ = await ask(.flushed(token, answer))
-            if closing { client.close("the review page closed") }
-        }
+        Task { _ = await ask(.flushed(token, answer)) }
     }
 }
 
@@ -391,13 +446,20 @@ extension ReviewReplica: ReviewScreen {
     public var name: String { "this device" }
 
     public func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void) {
-        if let problem = saveScreen?() { return done(.refused(problem)) }
-        isClosing = true
+        flushes += 1
+        let mine = flushes
         Task {
+            await saveEditor()
+            if let unsaved { return done(.refused(unsaved)) }
+            guard mine == flushes else { return done(.refused("it was called off")) }
+            isClosing = true
             await settled()
             done(flushAnswer)
         }
     }
 
-    public func resume() { isClosing = false }
+    public func resume() {
+        flushes += 1
+        isClosing = false
+    }
 }

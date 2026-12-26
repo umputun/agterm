@@ -179,6 +179,7 @@ public final class ReviewRegistry {
         open[id] = entry
         let failure = saveDraft(id)
         if changed { onEvent?(event(.changed, entry)) }
+        if failure == nil { retryMove(id) }
         return failure.map(Result.failure) ?? .success(entry.draft.revision)
     }
 

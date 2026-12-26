@@ -575,6 +575,19 @@ struct AppStoreOpenWorkTests {
         screen.done?(.saved)
         store.reconcileOpenWork(forSession: session.id)
         #expect(session.htmlOverlay?.source.reviewID == id)
+
+        // an offer made before the text was saved had its claim refused, and the review reached no screen
+        ReviewRegistry.shared.setScreen(screen, of: id)
+        let offers = viewer.sink.pages.count
+        setLead(.follower, pane: session.paneIdentity)
+        lead(viewer, [session.paneIdentity])
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == offers)
+        screen.done?(.saved)
+        store.reconcileOpenWork(forSession: session.id)
+        let offer = try #require(viewer.sink.pages.dropFirst(offers).last), page = try #require(UUID(uuidString: offer.page))
+        #expect(store.claimRemotePage(token: offer.token) != nil)
+        #expect(store.commitPageCandidate(page, token: offer.token) != nil)
         #expect(store.endReview(id, .cancelled, by: .control) == nil)
     }
 }

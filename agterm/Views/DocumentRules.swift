@@ -1,6 +1,6 @@
 import WebKit
 
-/// DocumentRules is the content rule list a document page loads under. It blocks every network load, which the page's
+/// DocumentRules is the content rule list a document or a review page loads under. It blocks every network load, which the page's
 /// CSP cannot do alone: WebKit checks preconnect and DNS-prefetch hints against rule lists only.
 @MainActor
 final class DocumentRules {
@@ -12,7 +12,7 @@ final class DocumentRules {
     private var compiled: WKContentRuleList?
 
     /// install puts the rules on `controller`, compiling them on first use; false when WebKit refuses them. Only
-    /// document pages carry a rule list, so replacing the controller's lists keeps a reload from stacking them.
+    /// these pages carry a rule list, so replacing the controller's lists keeps a reload from stacking them.
     func install(on controller: WKUserContentController) async -> Bool {
         if compiled == nil {
             let list = try? await WKContentRuleListStore.default().compileContentRuleList(

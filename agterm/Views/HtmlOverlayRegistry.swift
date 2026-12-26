@@ -240,10 +240,13 @@ extension HtmlOverlayPage {
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }
         // an unhandled Esc returns only after the web process replies, so the page must still hold the keyboard then
-        webView.onCancel = overlay.escapeAction == nil ? nil : { [weak store, weak webView] in
+        webView.onCancel = overlay.escapeAction == nil && reviewPage == nil ? nil : { [weak store, weak webView, weak reviewPage] in
             guard let webView, webView.window?.firstResponder === webView,
                   !GhosttySurfaceView.paletteOwnsFocus(in: webView.window) else { return }
-            store?.escapeHtmlOverlay(id)
+            if let reviewPage { reviewPage.stepBack() } else { store?.escapeHtmlOverlay(id) }
+        }
+        if let reviewPage, let review = overlay.source.reviewID {
+            reviewPage.end = { [weak store] outcome, done in done(store?.endReview(review, outcome, by: .user)) }
         }
         webView.onUserInput = { [weak self, weak store] in
             self?.promptsSilenced = false

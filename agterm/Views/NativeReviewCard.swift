@@ -4,7 +4,7 @@ import agtermCore
 
 /// NativeReviewItem is one card or note as it is drawn. A view is rebuilt and measured only when its item changes.
 struct NativeReviewItem: Equatable, Identifiable {
-    enum Key: Hashable { case card(String), note(ReviewAnchor) }
+    typealias Key = ReviewModel.Target
     enum Tone { case question, remark, change, note }
 
     let id: Key
@@ -174,8 +174,8 @@ struct NativeReviewItemView: View {
             }
             HStack(spacing: 6) {
                 Button("Save") { review.save() }
-                Button("Cancel") { review.cancelEditor() }
-                if item.saved { Button("Delete") { review.deleteText() } }
+                Button("Cancel") { review.model.cancelEditor() }
+                if item.saved { Button("Delete") { review.model.deleteText() } }
                 Spacer()
                 Text("⌘↵ save   esc cancel").font(Font(smallFont)).foregroundStyle(foreground.opacity(0.5))
             }

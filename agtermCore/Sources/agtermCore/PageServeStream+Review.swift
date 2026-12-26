@@ -12,6 +12,9 @@ struct ReviewVersion: Equatable {
 final class ReviewChannelState {
     /// seen is the draft the viewer knows.
     var seen: ReviewVersion?
+    /// parting is the last text of the screen that had the review before, which every first read waits for.
+    fileprivate var parting: Task<Void, Never>?
+    fileprivate var parted = false
     fileprivate var flushes: [@MainActor (ReviewFlush) -> Void] = []
     /// token names the flush that stopped the viewer's input, until it is resumed.
     fileprivate var token: UUID?
@@ -36,7 +39,20 @@ extension PageServeStream {
         guard ownsReview, let reviewID = source.reviewID, let part = ReviewResource(rawValue: name) else {
             return serve(id: id, mimeType: "", body: nil)
         }
-        if part == .state { followReview() }
+        if part == .state {
+            // the page that showed the review here may still hold its last keys
+            if !review.parted, let last = ReviewRegistry.shared.screen(of: reviewID), last !== self {
+                let parting = review.parting ?? Task { await last.part() }
+                review.parting = parting
+                Task {
+                    await parting.value
+                    review.parted = true
+                    serveReview(id: id, name: name)
+                }
+                return
+            }
+            followReview()
+        }
         serve(id: id, mimeType: "application/octet-stream", body: part.body(of: reviewID, in: .shared))
     }
 
@@ -48,6 +64,9 @@ extension PageServeStream {
             return reply(.failure(id: id, error: "not a review request"))
         }
         let registry = ReviewRegistry.shared
+        if review.seen == nil {
+            guard case .flushed = request else { return answer(id, .failed(.refused("the review was not read yet"))) }
+        }
         switch request {
         case .edit(let edit, let revision):
             let result = registry.apply(edit, to: reviewID, revision: revision)
@@ -67,6 +86,9 @@ extension PageServeStream {
                 return answer(id, .failed(registry.version(reviewID).map { .stale($0.revision) } ?? .unknown))
             }
             end(id, reviewID, .submitted, host: host)
+        case .refusedTextGone:
+            answer(id, .done(revision: registry.version(reviewID)?.revision ?? 0))
+            registry.retryMove(reviewID)
         case .flushed(let token, let flush):
             answer(id, .done(revision: registry.version(reviewID)?.revision ?? 0))
             flushed(token, flush)

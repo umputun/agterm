@@ -215,9 +215,10 @@ extension AppStore {
 
     // MARK: - Shared
 
-    // the viewer showing a review stopped its input for a move that is off now
+    // the screen showing a review was asked to save for a move that is off now
     private func keepReviewWhereItIs(_ job: String, in session: Session) {
-        session.remoteOverlays.slot(job: job)?.page?.overlay.source.reviewID.map(ReviewRegistry.shared.stay)
+        let shown = session.remoteOverlays.slot(job: job)?.page?.overlay ?? localPages(session).first { $0.1.id.uuidString == job }?.1
+        shown?.source.reviewID.map(ReviewRegistry.shared.stay)
     }
 
     private func commit(_ candidate: PageCandidate, job: String, in session: Session, claimed: Bool) -> PageMove? {
