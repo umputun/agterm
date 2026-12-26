@@ -174,7 +174,7 @@ public final class ReviewModel {
         if let editor {
             if editor.target == target { return false }
             if case .note = target { return false }
-            guard save() else { return false }
+            guard leave() else { return false }
         }
         disarm()
         let held = saved(target)
@@ -213,18 +213,21 @@ public final class ReviewModel {
         return true
     }
 
-    /// write puts the editor's text in the draft. Text saved before goes over what a command changed since only with
-    /// `overCommand`, for the user's own Save.
+    /// write puts the editor's text in the draft. Text the user has not changed since the last store goes over a command's
+    /// change only with `overCommand`, for his own Save: what the editor shows is what he sends.
     private func write(overCommand: Bool) -> Bool {
-        guard !closed, let editor, editor.text != editor.stored || (overCommand && editor.written != nil) else { return true }
-        var reply = saved(editor.target)
-        guard editor.text != reply.text else {
+        guard !closed, let editor, overCommand || editor.text != editor.stored else { return true }
+        let held = saved(editor.target)
+        guard editor.text != held.text else {
             self.editor?.stored = editor.text
             return true
         }
+        var reply = held
         reply.text = editor.text
         if replacesPick(editor) { reply.picks = [] }
         guard put(reply, at: editor.target) else { return false }
+        // cancelling the edit restores the latest command's change
+        if held != editor.written ?? editor.original { self.editor?.original = held }
         self.editor?.written = saved(editor.target)
         self.editor?.stored = editor.text
         return true
@@ -243,8 +246,8 @@ public final class ReviewModel {
         onEditorClosed?(target)
     }
 
-    /// save keeps what is typed and closes the editor, if one is open. Text the draft refused stays in the open editor,
-    /// and the answer is false.
+    /// save is the user's own Save: it closes the editor, if one is open, with its text in the draft even over a command's
+    /// change. Text the draft refused stays in the open editor, and the answer is false.
     @discardableResult
     public func save() -> Bool {
         guard editor != nil else { return true }
@@ -253,12 +256,17 @@ public final class ReviewModel {
         return true
     }
 
-    /// handOver saves and closes the open editor before the review goes to another screen, and says why it could not.
-    public func handOver() -> String? {
-        guard !closed else { return nil }
-        guard store() else { return refusal ?? "the open editor could not be saved" }
+    /// leave closes the open editor as the user goes elsewhere, writing only text changed since the last store.
+    @discardableResult
+    public func leave() -> Bool {
+        guard store() else { return false }
         closeEditor()
-        return nil
+        return true
+    }
+
+    /// handOver leaves the open editor before the review goes to another screen, and says why it could not.
+    public func handOver() -> String? {
+        closed || leave() ? nil : refusal ?? "the open editor could not be saved"
     }
 
     /// cancelEditor puts back what the item held, unless a command changed it since the editor's own last save.
@@ -288,7 +296,7 @@ public final class ReviewModel {
         if replaces {
             closeEditor()
         } else if editor?.target != target {
-            guard save() else { return false }
+            guard leave() else { return false }
         }
         var reply = saved(target)
         let labels = card.options.map(\.label)

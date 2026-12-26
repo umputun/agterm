@@ -101,7 +101,7 @@ extension NativeTextPage {
 
     /// openFile shows file `index`, at its first change unless the caller goes somewhere in it.
     func openFile(_ index: Int, atChange: Bool = true) {
-        guard let diff, let review, diff.files.indices.contains(index), review.save() else { return }
+        guard let diff, let review, diff.files.indices.contains(index), review.leave() else { return }
         if index != file || !atChange {
             file = index
             review.stop = nil
@@ -137,7 +137,7 @@ extension NativeTextPage {
     /// stepDiffChange goes to the next or previous change, on into the next file: from the current line while it is in view,
     /// from the view's top otherwise.
     func stepDiffChange(forward: Bool) {
-        guard let diff, let review, !blocks.isEmpty, review.save() else { return }
+        guard let diff, let review, !blocks.isEmpty, review.leave() else { return }
         let own = diff.files[file].lines
         var at = forward ? own.lowerBound - 1 : own.upperBound
         if !own.isEmpty {
@@ -156,7 +156,7 @@ extension NativeTextPage {
     /// toggleWhole switches a diff between whole files and its changes alone, the current line, or the closest one still shown,
     /// staying in view.
     func toggleWhole() {
-        guard let review, bar.wholeFits, bar.whole != nil, !busy, review.save() else { return }
+        guard let review, bar.wholeFits, bar.whole != nil, !busy, review.leave() else { return }
         review.settleStop()
         let line = review.currentLine
         review.whole.toggle()
@@ -226,7 +226,7 @@ extension NativeReview {
 
     /// openStrip shows the lines left out below shown line `line`.
     func openStrip(_ line: Int) {
-        guard save(), let gap = gaps.first(where: { ($0.after.flatMap { shown($0) } ?? -1) == line }) else { return }
+        guard leave(), let gap = gaps.first(where: { ($0.after.flatMap { shown($0) } ?? -1) == line }) else { return }
         open([gap])
         stop = shown(gap.lines.lowerBound).flatMap { firstLine(from: $0) } ?? stop
         fill()

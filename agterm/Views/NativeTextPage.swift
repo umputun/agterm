@@ -138,7 +138,7 @@ final class NativeTextPage: OverlayPage {
         textView.onScroll = { [weak self] in self?.trackFile() }
         textView.body.onSection = { [weak self] section in
             // a fold can take the card with the open editor out of sight
-            if self?.review?.save() != false { self?.toggleSection(section) }
+            if self?.review?.leave() != false { self?.toggleSection(section) }
         }
         textView.body.onKey = { [weak self] in self?.key($0) ?? false }
         textView.body.onLink = { [weak self] in self?.clicked($0) }
@@ -778,7 +778,7 @@ extension NativeTextPage: TextPageSteps {
     func stepChange(forward: Bool) async -> Result<TextChanges, TextChangesFailure> {
         guard !busy, document != nil else { return .failure(.notLoaded) }
         guard !blocks.isEmpty else { return .failure(.noChanges) }
-        guard review?.save() != false else { return .failure(.unsaved) }
+        guard review?.leave() != false else { return .failure(.unsaved) }
         moveChange(forward: forward)
         return .success(TextChanges(count: blocks.count, current: (change ?? 0) + 1))
     }
@@ -794,7 +794,7 @@ extension NativeTextPage: TextPageSteps {
         guard let sections, let index, sections.indices.contains(index) else {
             return .failure(markdown ? .noHeading(target) : .noFile(target))
         }
-        guard review?.save() != false else { return .failure(.unsaved) }
+        guard review?.leave() != false else { return .failure(.unsaved) }
         closeFiles(refocus: textView.listHoldsFocus)
         go(to: index)
         return .success(TextFiles(count: sections.count, current: index + 1, path: sections[index].path))

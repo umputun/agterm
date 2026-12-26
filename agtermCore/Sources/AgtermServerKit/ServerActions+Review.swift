@@ -30,6 +30,6 @@ extension ServerActions {
 
     public func endReview(_ id: UUID, outcome: ReviewOutcome, with answers: ReviewAnswers?) async -> ReviewFailure? {
         guard outcome == .submitted else { return store.endReview(id, outcome, by: .control) }
-        return await ReviewRegistry.shared.submit(id) { store.endReview(id, outcome, by: .control, with: answers) }
+        return await ReviewRegistry.shared.submit(id, revision: answers?.revision) { store.endReview(id, outcome, by: .control, with: answers) }
     }
 }

@@ -97,13 +97,21 @@ struct ReviewChannelTests {
         try await until { model.draft.note(at: second) == "a script's" }
         #expect(model.handOver() == nil)
         #expect(saved == ["from a script", "a script's"])
+
+        // saving an untouched editor kept a script's unseen text
+        #expect(model.open(.note(second)))
+        _ = registry.apply(.note(second, "unseen"), to: review.id)
+        try await until { model.draft.note(at: second) == "unseen" }
+        #expect(model.save())
+        #expect(saved == ["from a script", "a script's"])
         registry.discard(review.id)
     }
 
     // autosave stripped the seeded flag before the editor was cancelled
     @Test func escLeavesAPrecheckedAnswerAsItCame() async throws {
         let card = ReviewCard(id: "A1", kind: .question, text: "Which?", options: [.init(label: "a", checked: true), .init(label: "b")], multi: true)
-        let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document, cards: [card])
+        let other = ReviewCard(id: "A2", kind: .question, text: "Why?")
+        let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document, cards: [card, other])
         try registry.create(ReviewSource(review: review, text: "one\n", content: .document("one\n", blocks: false)),
                             place: ReviewPlace(session: UUID(), pane: nil))
         defer { registry.discard(review.id) }
@@ -116,8 +124,8 @@ struct ReviewChannelTests {
         #expect(model.choose(1, of: card) && model.choose(1, of: card))
         #expect(model.draft.holdsInput)
 
-        // a choice in the open editor made Esc put its old text back over a script's
-        for (script, leave) in [("one", { _ = model.handOver() }), ("two", { model.cancelEditor() })] {
+        // a choice in the open editor made Esc put its old text back over a script's, and so did opening another card
+        for (script, leave) in [("one", { _ = model.handOver() }), ("two", { model.cancelEditor() }), ("three", { _ = model.open(.card("A2")) })] {
             #expect(model.open(.card("A1")))
             model.typed("mine")
             #expect(model.store())
@@ -127,6 +135,17 @@ struct ReviewChannelTests {
             leave()
             #expect(registry.entry(review.id)?.draft.replies["A1"]?.text == script)
         }
+
+        // another autosave made Esc discard a script's text too
+        #expect(model.open(.card("A1")))
+        model.typed("mine")
+        #expect(model.store())
+        _ = registry.apply(.reply(card: "A1", ReviewReply(text: "four")), to: review.id)
+        try await until { model.saved(.card("A1")).text == "four" }
+        model.typed("mine again")
+        #expect(model.store())
+        model.cancelEditor()
+        #expect(registry.entry(review.id)?.draft.replies["A1"]?.text == "four")
     }
 
     @Test func aScreenThatLostThePageWritesNothing() async throws {
@@ -280,6 +299,12 @@ struct ReviewChannelTests {
         try open()
         let screen = try await connect()
         screen.saveScreen = { [weak screen, second] in screen?.apply(.note(second, "just typed"))?.message }
+
+        // a submit that was sure to be refused closed the editor on the viewing Mac
+        let stale = (registry.version(review.id)?.revision ?? 0) + 1
+        #expect(await registry.submit(review.id, revision: stale) { registry.end(review.id, .submitted, by: .control) } != nil)
+        #expect(saved.isEmpty)
+
         #expect(await registry.submit(review.id) { registry.end(review.id, .submitted, by: .control) } == nil)
         #expect(registry.answer(review.id)?.notes.map(\.text) == ["just typed"])
     }

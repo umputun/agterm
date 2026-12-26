@@ -131,11 +131,16 @@ final class NativeReview {
         fill()
     }
 
-    /// save keeps what is typed and closes the editor, if one is open. Text the draft refused stays in the open editor.
+    /// save is the user's own Save of the open editor. Text the draft refused stays in it.
     @discardableResult
-    func save() -> Bool {
+    func save() -> Bool { close(model.save) }
+
+    /// leave closes the open editor, if there is one, with what is typed kept; false when the draft refused it.
+    func leave() -> Bool { close(model.leave) }
+
+    private func close(_ editorClosed: () -> Bool) -> Bool {
         let saved = editing
-        guard model.save() else {
+        guard editorClosed() else {
             fill()
             focusEditor()
             return false

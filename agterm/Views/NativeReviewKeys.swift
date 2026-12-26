@@ -431,7 +431,7 @@ extension NativeReview {
     }
 
     func pick(_ item: NativeReviewItem.Key) {
-        guard save() else { return }
+        guard leave() else { return }
         if case .note(let anchor) = item, draft.note(at: anchor) == nil { return }
         go(to: item)
         if case .card = item { write(item) }

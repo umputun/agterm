@@ -280,8 +280,13 @@ public final class ReviewPage {
         case .write: target(of: message).map { _ = model.open($0) }
         case .typed: hear(message)
         case .save:
-            leave = message.leave ?? leave
-            if hear(message) { model.save() }
+            let typed = hear(message)
+            if let number = message.leave {
+                leave = number
+                if typed { model.leave() }
+            } else if typed {
+                model.save()
+            }
         case .cancelEdit: if isOpen(message.editor) { model.cancelEditor() }
         case .delete: if isOpen(message.editor) { model.deleteText() }
         case .choose:

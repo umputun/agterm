@@ -142,8 +142,10 @@ extension ReviewRegistry {
     }
 
     /// submit ends review `id` through `end` for a command, with what is being typed on the screen that shows it. Without
-    /// that text the review stays open and the answer says why, once when the screen that had it is gone.
-    public func submit(_ id: UUID, within limit: Duration = .seconds(3), end: () -> ReviewFailure?) async -> ReviewFailure? {
+    /// that text the review stays open and the answer says why, once when the screen that had it is gone. A `revision` that
+    /// is already old is refused before the screen is asked, which can close the editor the user types in.
+    public func submit(_ id: UUID, revision: Int? = nil, within limit: Duration = .seconds(3), end: () -> ReviewFailure?) async -> ReviewFailure? {
+        if let revision, let draft = entry(id)?.draft, draft.revision != revision { return .stale(draft.revision) }
         guard let screen = screens[id] else {
             return takeLoss(id) ? .refused("not submitted, the last text typed may be missing: submit again to send the review as it is") : end()
         }

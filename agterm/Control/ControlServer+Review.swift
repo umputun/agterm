@@ -30,7 +30,7 @@ extension ControlServer {
 
     func endReview(_ id: UUID, outcome: ReviewOutcome, with answers: ReviewAnswers?) async -> ReviewFailure? {
         guard outcome == .submitted else { return library.endReview(id, outcome, by: .control) }
-        return await ReviewRegistry.shared.submit(id) { library.endReview(id, outcome, by: .control, with: answers) }
+        return await ReviewRegistry.shared.submit(id, revision: answers?.revision) { library.endReview(id, outcome, by: .control, with: answers) }
     }
 
     var remoteReviews: Set<UUID> { Set(reviewHosts.keys) }
