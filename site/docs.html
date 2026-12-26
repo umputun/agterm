@@ -1491,13 +1491,14 @@ open Makefile,*.go,*.tex code -g &quot;$AGT_PATH:${AGT_LINE:-1}&quot;</code></pr
 <h3 id="keymap-check">Check what is bound</h3>
 <p>Run <code>agtermctl keymap list</code> to check diagnostics and the resolved bindings for built-ins and custom commands. If a binding looks right, focus a terminal pane and check whether the action is available. The keyboard monitor uses the loaded keymap directly, even when the menu shows a different shortcut.</p>
 <p>The last list shows the shortcuts AppKit can handle through the menu bar. It omits alternatives, custom commands, <code>undo_close</code> (⌘Z) and <code>toggle_fullscreen</code> (⌃⌘F). The menu carries the <code>reload_page</code> shortcut only when a page can reload and no palette is open.</p>
-<p><code>increase_font_size</code>'s default is listed as <code>cmd++</code>, which the file cannot parse: write that chord as <code>cmd+shift+=</code> in <code>keymap.conf</code>.</p>
+<p>When <code>cmd++</code> is the primary shortcut for <code>increase_font_size</code>, it also accepts ⌘⇧= on a US keyboard. For a secondary shortcut or the last key of a sequence, write <code>cmd+shift+=</code> explicitly, as in <code>map f5|cmd+shift+= increase_font_size</code>. Use <code>cmd++</code> for an unshifted plus key, including keypad plus.</p>
 <h3 id="keymap-limits">Limits</h3>
 <ul>
 <li>A built-in's menu shortcut is a single chord. A leader sequence binds as an alternative and never shows next to the menu item.</li>
 <li>A built-in cannot be bound to a bare arrow key with no modifier: it would take the key from the terminal, the palettes, the dashboard and every text field. Any modifier makes it bindable.</li>
-<li><code>+</code> and <code>&gt;</code> cannot be a bare key, since they are separators; bind those keys as <code>shift+=</code> and <code>shift+.</code>.</li>
-<li>The switcher reserves Tab with Control held. Ctrl-1 and Ctrl-2 are reserved for pane focus. They use the physical number-row keys even if you remap the pane actions.</li>
+<li>When a key types <code>+</code> without Shift, write <code>ctrl++</code> for Control and that key. On Czech and Slovak layouts, <code>map ctrl++ next_session</code> takes the first pane shortcut. For shifted symbols on a US keyboard, use <code>shift+=</code> for <code>+</code> and <code>shift+.</code> for <code>&gt;</code>.</li>
+<li>The switcher reserves Tab with Control held. The physical Ctrl-1 and Ctrl-2 keys on the number row focus panes when no binding matches. Remapping <code>focus_right_pane</code> to F6 keeps Ctrl-2. To give that key to another action, use the character your layout produces, for example <code>map ctrl+2 next_session</code> on US or <code>map ctrl+é next_session</code> on French. Either key can start or finish a sequence.</li>
+<li>In Find, the pane shortcut still works unless a binding starts with that key. Press Control before the number. Adding Control to a held number no longer switches panes. Check <code>agtermctl keymap list</code> for the current layout's shortcuts.</li>
 <li>Shortcut hints differ by verb. A built-in shows macOS glyphs (⌘⇧E), alternatives separated by spaces and a sequence's chords joined by <code>&gt;</code> (⌘T ⌃A&gt;T), in the palette and in tooltips. A command shows the spelling you typed (<code>cmd+shift+e</code>), alternatives joined by <code>|</code>.</li>
 </ul>
 </section>

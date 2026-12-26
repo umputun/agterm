@@ -135,7 +135,8 @@ extension ControlServer {
         let payload = ControlKeymap.project(keymap: settingsModel.keymap,
                                             diagnostics: settingsModel.keymapDiagnostics,
                                             path: settingsModel.keymapPath,
-                                            menu: ControlServer.liveMenuKeyEquivalents())
+                                            menu: ControlServer.liveMenuKeyEquivalents(),
+                                            paneFallbacks: KeyboardMonitor.paneFallbacks(for: settingsModel.keymap))
         return ControlResponse(ok: true, result: ControlResult(keymap: payload))
     }
 

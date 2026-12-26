@@ -107,7 +107,7 @@ paths:
   only a seeded file: see `StockMenuChordTests` and
   `ActionRunnerTests.testKeymapReloadRebindsTheBuiltinAlternatives`.
 - `KeyboardMonitor` owns the local event monitor, timers and physical key ownership.
-  Ctrl-Tab and physical Ctrl-1/2 run before editor and repeat checks. If Control joins a held key,
+  Ctrl-Tab runs before editor and repeat checks. If Control joins a held Tab,
   consume the matching repeat without claiming the release. Control release commits a switch and still reaches AppKit.
   `KeybindEngine` matches all other bindings, including menu shortcuts, through one `KeybindMatcher`.
   Leaders expire after 1.5 seconds. Terminal takeover and question handback claim presses through
@@ -218,11 +218,12 @@ paths:
   dropped still dies. That is the price of determinism — never add a recovery pass, a fixpoint or a
   re-derivation to reclaim it. Only the offender a diagnostic quotes
   follows file order, where a bind conflicts with several.
-  `isReservedMonitorChord` covers control+tab with any extra modifiers and control+1/2 with Control alone,
-  anywhere in a leader, and also rejects built-in maps.
+  `isReservedMonitorChord` reserves Ctrl-Tab with any extra modifiers anywhere in a map or command.
   Standard menu items such as ⌘Q/⌘C/⌘, remain AppKit's responsibility.
 - `Action.defaultChord` supplies the primary default. Physical Ctrl-1/2 (key codes 18/19)
-  resolve directly to pane actions in `KeyboardMonitor`, independently of the configured shortcuts.
+  focus panes on a fresh press only when the matcher misses. A disabled or yielded action still
+  counts as a match. Editors only check whether a binding starts with the chord. `keymap list`
+  includes the active fallbacks in pane action alternatives using the current layout.
   Undo Close and Toggle Full Screen have no menu equivalent.
   The monitor and the menu both hold every other primary, and the monitor runs it first, when enabled, while a terminal has focus.
   Its chords come from `keymap.conf` only: a macOS App Shortcuts override is ignored there by decision,
@@ -276,9 +277,9 @@ paths:
   Use `key_`, as `ghostty-defaults.conf` does for `super+key_c/key_v/key_a` (issue #30).
   The `ghostty` section of `site/docs.html` documents the distinction.
 - A built-in reaches a leader only as an alternative, never as its menu equivalent: an `NSMenuItem` holds
-  exactly one key-equivalent character. Literal `+`/`>` are separators and not
-  bare tokens, but bind as `shift+=`/`shift+.`. `increase_font_size`'s stored `Chord(key:"+")` cannot
-  round-trip and prints `(not expressible)` in the starter file. Ctrl-Tab and Ctrl-1/2 are reserved. Palette custom hints use raw kitty syntax, not macOS glyphs.
+  exactly one key-equivalent character. A final `++` after modifiers denotes the literal plus key,
+  so `ctrl++` on Czech and Slovak layouts and the shipped `cmd++` round-trip through the parser.
+  Bare `+` and `>` remain separators. Ctrl-Tab is reserved. Palette custom hints use raw kitty syntax, not macOS glyphs.
 - `shortcutGlyph(for:)` over `glyphHint(for:)` is the single resolver behind built-in palette hints and
   the toolbar/sidebar tooltips. It space-joins the menu chord's glyphs and each alternative's, a sequence's
   own chords joined by `>` so a run cannot read as one chord (`⌘T ⌃␣>S`),

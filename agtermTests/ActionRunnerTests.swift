@@ -211,7 +211,7 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertTrue(session.splitFocused)
     }
 
-    func testReservedPaneShortcutsWorkInFieldEditorsAndOnLateControl() throws {
+    func testPaneFallbackWorksInFieldEditorsButRequiresAFreshPress() throws {
         let fix = try fixture()
         let session = try XCTUnwrap(fix.store.activeSession)
         session.hasSplit = true
@@ -227,9 +227,107 @@ final class ActionRunnerTests: XCTestCase {
         }
         window.makeFirstResponder(nil)
         XCTAssertFalse(fix.monitor.handle(keyDown("2", keyCode: 19, mods: []), in: window))
-        XCTAssertTrue(fix.monitor.handle(keyDown("2", keyCode: 19, mods: .control, repeating: true), in: window))
-        XCTAssertTrue(session.splitFocused)
+        XCTAssertFalse(fix.monitor.handle(keyDown("2", keyCode: 19, mods: .control, repeating: true), in: window))
+        XCTAssertFalse(session.splitFocused)
         XCTAssertFalse(fix.monitor.handle(keyDown("2", keyCode: 19, mods: [], type: .keyUp), in: window))
+    }
+
+    func testDirectPaneKeyBindingRunsInsteadOfFocusingPane() throws {
+        let press = keyDown("2", keyCode: 19, mods: .control)
+        let chord = try XCTUnwrap(press.menuChord)
+        let fix = try fixture(keymap: "map \(chord.displayString) toggle_sidebar")
+        let session = try XCTUnwrap(fix.store.activeSession)
+        session.hasSplit = true
+        session.isSplit = true
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertFalse(session.splitFocused)
+        XCTAssertTrue(fix.monitor.handle(keyDown("2", keyCode: 19, mods: [], type: .keyUp), in: window))
+    }
+
+    func testPrimaryPaneKeyBindingReachesMenuFromFieldEditor() throws {
+        let chord = try XCTUnwrap(keyDown("2", keyCode: 19, mods: .control).menuChord)
+        let fix = try fixture(keymap: "map \(chord.displayString) toggle_sidebar")
+        let editor = NSTextView()
+        editor.isFieldEditor = true
+        window.contentView = editor
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        let target = MenuTarget(fix, action: .toggleSidebar)
+        let menu = NSMenu()
+        let item = menu.addItem(withTitle: "Toggle Sidebar", action: #selector(MenuTarget.performAction(_:)),
+                                keyEquivalent: chord.key)
+        item.keyEquivalentModifierMask = .control
+        item.target = target
+        let press = try current(keyDown(chord.key, keyCode: 19, mods: .control))
+        XCTAssertFalse(fix.monitor.handle(press, in: window))
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(menu.performKeyEquivalent(with: press))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(keyDown(chord.key, keyCode: 19, mods: .control, repeating: true), in: window))
+        XCTAssertTrue(fix.monitor.handle(keyDown(chord.key, keyCode: 19, mods: [], type: .keyUp), in: window))
+    }
+
+    func testPaneKeyLeaderIsListedAndDoesNotArmInAnEditor() throws {
+        let press = keyDown("2", keyCode: 19, mods: .control)
+        let chord = try XCTUnwrap(press.menuChord).displayString
+        let fix = try fixture(keymap: "map \(chord)>f5 toggle_sidebar")
+        let session = try XCTUnwrap(fix.store.activeSession)
+        session.hasSplit = true
+        session.isSplit = true
+        let server = controlServer(fix)
+        let actions = try XCTUnwrap(server.listKeymap().result?.keymap?.actions)
+        XCTAssertNil(actions.first { $0.action == "focus_right_pane" }?.alternates)
+        XCTAssertEqual(actions.first { $0.action == "toggle_sidebar" }?.alternates, ["\(chord)>f5"])
+        let editor = NSTextView()
+        window.contentView = editor
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        XCTAssertFalse(fix.monitor.handle(press, in: window))
+        XCTAssertFalse(session.splitFocused)
+        window.makeFirstResponder(nil)
+        XCTAssertFalse(fix.monitor.handle(f5(), in: window))
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertFalse(session.splitFocused)
+
+        try write(keymap: "map f6 focus_right_pane")
+        fix.settings.reloadKeymap()
+        let reloaded = try XCTUnwrap(server.listKeymap().result?.keymap?.actions)
+        XCTAssertEqual(reloaded.first { $0.action == "focus_right_pane" }?.alternates, [chord])
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertTrue(session.splitFocused)
+    }
+
+    func testPaneKeyAsLeaderTailDoesNotSwitchPanesOnRepeat() throws {
+        let press = keyDown("2", keyCode: 19, mods: .control)
+        let chord = try XCTUnwrap(press.menuChord).displayString
+        let fix = try fixture(keymap: "map f5>\(chord) toggle_sidebar")
+        let session = try XCTUnwrap(fix.store.activeSession)
+        session.hasSplit = true
+        session.isSplit = true
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(keyDown("2", keyCode: 19, mods: .control, repeating: true), in: window))
+        XCTAssertFalse(session.splitFocused)
+        XCTAssertTrue(fix.monitor.handle(keyDown("2", keyCode: 19, mods: [], type: .keyUp), in: window))
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertTrue(session.splitFocused)
+    }
+
+    func testDisabledAndPageOwnedPaneBindingsNeverFallBack() throws {
+        let press = keyDown("2", keyCode: 19, mods: .control)
+        let chord = try XCTUnwrap(press.menuChord).displayString
+        let fix = try fixture(keymap: "map \(chord) session_forward")
+        let session = try XCTUnwrap(fix.store.activeSession)
+        session.hasSplit = true
+        session.isSplit = true
+        XCTAssertFalse(Action.sessionForward.isEnabled(in: fix.actions.actionContext))
+        XCTAssertFalse(fix.monitor.handle(press, in: window))
+        XCTAssertFalse(session.splitFocused)
+        _ = try openPage(fix, focus: .web)
+        XCTAssertFalse(fix.monitor.handle(press, in: window))
+        XCTAssertFalse(session.splitFocused)
     }
 
     // regression: the pane Ctrl-2 focused got the key's release, and its repeats once Control was up.
@@ -242,7 +340,7 @@ final class ActionRunnerTests: XCTestCase {
             XCTAssertTrue(monitor.handle(keyDown(key, keyCode: code, mods: [], type: .keyUp), in: window), key)
 
             XCTAssertFalse(monitor.handle(keyDown(key, keyCode: code, mods: []), in: window), key)
-            XCTAssertTrue(monitor.handle(keyDown(key, keyCode: code, mods: .control, repeating: true), in: window), key)
+            XCTAssertEqual(monitor.handle(keyDown(key, keyCode: code, mods: .control, repeating: true), in: window), code == 48, key)
             XCTAssertFalse(monitor.handle(keyDown(key, keyCode: code, mods: [], type: .keyUp), in: window), key)
         }
     }

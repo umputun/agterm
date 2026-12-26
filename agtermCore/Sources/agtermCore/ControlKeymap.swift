@@ -3,13 +3,9 @@ public struct ControlKeymapAction: Codable, Sendable, Equatable {
     /// The action's `keymap.conf` name, e.g. `close_session`.
     public var action: String
     /// The resolved chord in kitty syntax (`cmd+shift+e`), omitted when the action is keyless.
-    ///
-    /// One shipped default cannot be typed back into `keymap.conf`: `increase_font_size` is ⌘+, rendering
-    /// `cmd++`, which does not re-parse (`+` is the chord joiner). Reported verbatim anyway — the live `menu`
-    /// half renders that item identically, so a placeholder would turn the one row that compares correctly
-    /// into a false mismatch.
     public var chord: String?
     /// The action's monitor-bound alternatives in kitty syntax (`ctrl+space>s`), omitted when it has none.
+    /// Pane actions also include any active physical fallback in the current keyboard layout's spelling.
     ///
     /// `chord` stays the MENU key equivalent alone so it keeps comparing directly against the `menu` half;
     /// a leader sequence or a second chord can only reach the key monitor, never an `NSMenuItem`.
@@ -168,10 +164,11 @@ public extension ControlKeymap {
     /// file's own reference comment does (window, workspace, session, …) instead of scattering them
     /// alphabetically.
     static func project(keymap: Keymap, diagnostics: [KeymapDiagnostic], path: String,
-                        menu: [ControlKeymapMenuItem]? = nil) -> ControlKeymap {
+                        menu: [ControlKeymapMenuItem]? = nil, paneFallbacks: [Action: Chord] = [:]) -> ControlKeymap {
         let actions = Action.bindable.map { action in
             let resolved = keymap.equivalent(for: action)
-            let alternates = keymap.sequences(for: action).map(\.displayString)
+            var alternates = keymap.sequences(for: action).map(\.displayString)
+            if let fallback = paneFallbacks[action] { alternates.append(fallback.displayString) }
             return ControlKeymapAction(action: action.rawValue,
                                        chord: resolved?.displayString,
                                        alternates: alternates.isEmpty ? nil : alternates,

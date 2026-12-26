@@ -20,8 +20,52 @@ command "Second" ctrl+shift+g echo two
 """
 
 struct KeymapTests {
-    @Test(arguments: ["ctrl+1", "ctrl+2", "ctrl+1>x", "ctrl+a>ctrl+2"])
-    func paneShortcutsAreReservedInMapsAndCommands(_ binding: String) {
+    @Test(arguments: ["ctrl+1", "ctrl+2", "ctrl+1>x", "ctrl+a>ctrl+2", "ctrl+é", "ctrl++", "ctrl++>f5"])
+    func paneKeysCanStartOrFinishMapsAndCommands(_ binding: String) throws {
+        let keys = try #require(parseKeybind(binding))
+        let (map, mapErrors) = parseKeymap("map \(binding) toggle_sidebar")
+        #expect(mapErrors.isEmpty)
+        var engine = KeybindEngine(keymap: map)
+        #expect(engine.hasBinding(startingWith: keys[0]))
+        for key in keys.dropLast() { #expect(engine.advance(key) == .armed) }
+        #expect(engine.advance(keys[keys.count - 1]) == .firedBuiltin(.toggleSidebar, viaLeader: keys.count > 1))
+
+        let (commands, commandErrors) = parseKeymap("command \"Probe\" \(binding) echo ok")
+        #expect(commandErrors.isEmpty)
+        #expect(commands.commands.first?.shortcut == binding)
+    }
+
+    @Test func listedPaneShortcutOnCzechAndSlovakLayoutsCanBeRebound() throws {
+        let plus = Chord(mods: .control, key: "+")
+        let listing = ControlKeymap.project(keymap: parseKeymap("").0, diagnostics: [], path: "keymap.conf",
+                                            paneFallbacks: [.focusLeftPane: plus])
+        let shortcut = try #require(listing.actions.first { $0.action == "focus_left_pane" }?.alternates?.first)
+        #expect(shortcut == "ctrl++")
+        let (map, errors) = parseKeymap("map \(shortcut) toggle_sidebar")
+        #expect(errors.isEmpty)
+        #expect(map.equivalent(for: .toggleSidebar) == plus)
+        #expect(parseKeybind("cmd++") == [Chord(mods: .command, key: "+")])
+    }
+
+    @Test(arguments: ["+", "++", "ctrl+", "ctrl+++", "ctrl++a", "ctrl+a++", "c++"])
+    func literalPlusRequiresModifiersAndNoOtherKey(_ token: String) {
+        #expect(parseKeybind(token) == nil)
+    }
+
+    @Test func conflictingCommandsLeaveThePaneKeyFree() {
+        let (map, errors) = parseKeymap("""
+        command "First" ctrl+1 echo first
+        command "Second" ctrl+1 echo second
+        """)
+        #expect(!errors.isEmpty)
+        var engine = KeybindEngine(keymap: map)
+        let key = Chord(mods: .control, key: "1")
+        #expect(!engine.hasBinding(startingWith: key))
+        #expect(engine.advance(key) == .unmatched)
+    }
+
+    @Test(arguments: ["ctrl+tab", "ctrl+shift+tab", "ctrl+tab>x", "ctrl+a>ctrl+opt+tab"])
+    func switcherIsReservedInMapsAndCommands(_ binding: String) {
         let (map, mapErrors) = parseKeymap("map \(binding) toggle_sidebar")
         #expect(mapErrors.first?.message.contains("reserved shortcut") == true)
         #expect(map.equivalent(for: .toggleSidebar) == Action.toggleSidebar.defaultChord)

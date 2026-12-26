@@ -47,6 +47,11 @@ public struct KeybindEngine: Sendable {
 
     public var isArmed: Bool { matcher.isArmed }
 
+    /// Look up a fresh press without advancing a pending sequence or arming a leader.
+    public func hasBinding(startingWith chord: Chord) -> Bool {
+        matcher.hasBinding(startingWith: chord)
+    }
+
     public var isRepeating: Bool { matcher.isRepeating }
 
     public func isRepeatTail(_ chord: Chord) -> Bool { matcher.isRepeatTail(chord) }

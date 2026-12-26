@@ -61,7 +61,7 @@ also no-ops with no session selected or an overlay already open.
 
 Causes, in order: a parse error (see the diagnostics); the chord conflicts with a built-in or another
 custom command and was dropped to palette-only (it still runs from `⌃⇧P`, tagged `custom`); a reserved
-chord (Tab with Control held, Ctrl+1 or Ctrl+2); a first chord without a modifier or function key
+chord (Tab with Control held); a first chord without a modifier or function key
 (`f1` through `f20`); a native text field, Settings, another auxiliary window or a sheet has focus.
 Try the shortcut in a terminal pane. The command runs in a non-interactive
 `/bin/sh -c` (no aliases/functions, a smaller `PATH` — use absolute paths or `$SHELL -lc '…'`); a

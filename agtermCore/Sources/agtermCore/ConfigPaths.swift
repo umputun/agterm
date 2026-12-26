@@ -102,8 +102,6 @@ public enum ConfigPaths {
         // longer than any current one can never silently truncate.
         let nameColumnWidth = (Action.bindable.map { $0.rawValue.count }.max() ?? 0) + 2
         let actionLines = Action.bindable.map { action -> String in
-            // a default whose key can't round-trip through the keymap grammar (increase_font_size's `+`
-            // clashes with the `+` separator) documents as not-expressible, not an unparseable `cmd++`.
             let chord = action.defaultChord.map(starterChordSyntax) ?? "(no default)"
             return "#   \(action.rawValue.padding(toLength: nameColumnWidth, withPad: " ", startingAt: 0))\(chord)"
         }.joined(separator: "\n")
@@ -120,7 +118,8 @@ public enum ConfigPaths {
         #   map <chord> [--repeat] <action>
         #       Rebind a built-in action. Chords use kitty syntax: mods joined by `+`, e.g.
         #       `cmd+shift+l`, `ctrl+\\``. Mods: ctrl, cmd, opt, shift. A Shift-typed symbol is
-        #       shift+<base key> (shift+/ for ?, shift+= for +, shift+5 for %). Several
+        #       shift+<base key> (shift+/ for ?, shift+= for +, shift+5 for %).
+        #       If the key types + without Shift, use ctrl++ for Control and that key. Several
         #       alternatives may be joined by `|` with no spaces around it; the first single-chord
         #       alternative becomes the menu shortcut and the rest fire through a key monitor, so
         #       their first chord needs a modifier or a function key (f1 through f20). A line offering

@@ -72,7 +72,7 @@ Work down this list:
 
 1. **Read the diagnostics.** Open Settings ▸ Key Mapping. A malformed `command` line is listed there and skipped.
 2. **Chord conflict.** If your chord collides with a built-in shortcut or with another custom command, the binding is dropped and the command becomes palette-only. It still runs from the action palette (`⌃⇧P`), where it is listed with a `custom` tag. Pick a free chord, or run it from the palette.
-3. **Reserved chords.** The session switcher reserves Tab whenever Control is held. Pane focus reserves the physical Ctrl+1 and Ctrl+2 keys.
+3. **Reserved chords.** The session switcher reserves Tab whenever Control is held. The physical Ctrl+1 and Ctrl+2 keys focus panes if no binding matches. Check `agtermctl keymap list` for the chord on your layout, such as `ctrl+é` for the second key on French.
 4. **Check the first chord.** A custom shortcut must start with a modifier or a function key (`f1` through `f20`). `command "x" g …` is palette-only; `command "x" cmd+g …` and `command "x" f5 …` bind.
 5. **Keyboard focus.** Custom shortcuts pause while you edit text, including in rename fields and palette search. They also pause in Settings, other auxiliary windows and sheets. Click a terminal pane and try again.
 6. **The command runs in a plain `/bin/sh -c`, not your login shell.** It does not load `~/.zshrc` or `~/.bashrc`, so shell aliases and functions are not available and `PATH` may be shorter than in your terminal. Use absolute paths, or wrap the body in `$SHELL -lc '…'`.

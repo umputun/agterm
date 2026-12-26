@@ -2014,8 +2014,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `errorPane` (left/right, omitted for session-wide); diagnostics. Human rows show `--repeat` and opted-in error
   options. `repeats` is true, on an action or a command, only while its `--repeat` line kept a leader sequence.
   An action's `chord` is the menu key equivalent alone, so it keeps comparing
-  against `menu`, while `alternates` holds its monitor-bound binds in kitty syntax and is omitted when
-  empty; the human actions column joins the whole set with `|`. Both halves are canonical kitty syntax, not
+  against `menu`. The `alternates` array holds monitor-bound shortcuts and is omitted when empty.
+  For pane focus it includes the physical Ctrl-1 or Ctrl-2 fallback in the current layout's spelling
+  unless a resolved binding starts with that chord. The human actions column joins the whole set
+  with `|`. Both halves are canonical kitty syntax, not
   the file's own spelling — only a custom command's `shortcut` is preserved verbatim. `overridden` compares
   the MENU chord alone, so an action bound only by alternatives reports no override.
   The two chord sets may differ during deferred rebuild or collision.

@@ -115,7 +115,7 @@ final class KeyboardMonitor {
             return false
         }
 
-        // Reserved shortcuts also work in editors. If Control joins a held key,
+        // The switcher also works in editors. If Control joins a held key,
         // handle the repeat but leave the release with whoever got the press.
         let cycle = code == Self.tabKey && event.modifierFlags.contains(.control)
         if cycle || (code == Self.escapeKey && switcher.isActive) {
@@ -128,17 +128,14 @@ final class KeyboardMonitor {
             }
             return true
         }
-        if let action = Self.reservedAction(event) {
-            resetSequence()
-            if !event.isARepeat { presses.held[code] = .swallow }
-            runner.run(action, in: window)
-            return true
-        }
         let focus = Self.focus(of: window.firstResponder)
         if focus == .textEditor { resetSequence() }
         // Yield matching menu repeats without giving up ownership of the release.
         if focus != .terminal && repeatsMenuStep(event) { return false }
-        if focus == .textEditor { return presses.held[code] != nil }
+        if focus == .textEditor {
+            if event.isARepeat { return presses.held[code] != nil }
+            return focusPaneIfUnbound(event, in: window, editor: true)
+        }
         if event.isARepeat {
             guard let press = presses.held[code] else {
                 // Focus may have moved from an editor, or Command joined a held key.
@@ -155,7 +152,7 @@ final class KeyboardMonitor {
             if armed { presses.held[code] = .swallow }
             return armed
         }
-        guard let chord = event.menuChord else { return false }
+        guard let chord = event.menuChord else { return focusPaneIfUnbound(event, in: window) }
         return dispatch(chord, event: event, in: window, focus: focus)
     }
 
@@ -173,14 +170,33 @@ final class KeyboardMonitor {
         return true
     }
 
-    // Keep pane focus on the same physical keys even when the number row types symbols.
-    private static func reservedAction(_ event: NSEvent) -> Action? {
-        guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .control else { return nil }
-        switch event.keyCode {
-        case 18: return .focusLeftPane
-        case 19: return .focusRightPane
-        default: return nil
+    // Only the fallback uses physical positions. Configured shortcuts follow the active layout.
+    private static let paneKeys: [UInt16: Action] = [18: .focusLeftPane, 19: .focusRightPane]
+
+    private func focusPaneIfUnbound(_ event: NSEvent, in window: NSWindow, editor: Bool = false) -> Bool {
+        guard let action = Self.paneKeys[event.keyCode],
+              event.modifierFlags.intersection([.command, .option, .control, .shift]) == .control else { return false }
+        // Editors skip dispatch, so check the first chord without starting a sequence.
+        if editor, let chord = event.menuChord, engine.hasBinding(startingWith: chord) { return false }
+        resetSequence()
+        presses.held[event.keyCode] = .swallow
+        runner.run(action, in: window)
+        return true
+    }
+
+    /// Resolve the two physical keys on the current layout when listing shortcuts.
+    static func paneFallbacks(for keymap: Keymap) -> [Action: Chord] {
+        let engine = KeybindEngine(keymap: keymap)
+        var fallbacks: [Action: Chord] = [:]
+        for (code, action) in paneKeys {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0,
+                                         windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                                         isARepeat: false, keyCode: code)
+            if let chord = event?.menuChord, !engine.hasBinding(startingWith: chord) {
+                fallbacks[action] = chord
+            }
         }
+        return fallbacks
     }
 
     private func isDisabledCommandShortcut(_ event: NSEvent) -> Bool {
@@ -224,7 +240,7 @@ final class KeyboardMonitor {
         }
         switch result {
         case .unmatched:
-            return false
+            return focusPaneIfUnbound(event, in: window)
         case .armed:
             presses.held[code] = .swallow
             scheduleReset(after: Self.leaderTimeout)

@@ -208,10 +208,9 @@ public func namedKey(forKeyEquivalent character: String) -> String? {
     }
 }
 
-/// Ctrl-Tab allows extra modifiers. The physical pane shortcuts require Control alone.
+/// The session switcher takes Ctrl-Tab even with additional modifiers.
 public func isReservedMonitorChord(_ chord: Chord) -> Bool {
-    if chord.mods.contains(.control), chord.key == "tab" { return true }
-    return chord.mods == .control && (chord.key == "1" || chord.key == "2")
+    chord.mods.contains(.control) && chord.key == "tab"
 }
 
 /// A single key press: zero or more modifiers plus a base key (a lowercased single character or one
@@ -291,7 +290,7 @@ public enum KeybindTarget: Hashable, Sendable {
 /// The grammar is chords separated by `>`, each a `+`-joined list of modifier words and a final base key,
 /// case-insensitive: `cmd+shift+e`, `ctrl+a>b`, `ctrl + a > b`. The base key is a single printable character
 /// or one of `bindableNamedKeys`; any other multi-char word (`esc`, `f21`) is rejected. Returns `nil` for an
-/// empty input, an empty chord (a trailing `>` or `+`), a chord with no base key or more than one, an
+/// empty input, an empty chord, a chord with no base key or more than one, an
 /// unrecognized modifier word, or an unproducible named key.
 public func parseKeybind(_ s: String) -> Keybind? {
     let chordStrings = s.split(separator: ">", omittingEmptySubsequences: false)
@@ -352,12 +351,14 @@ func alternativeKeybinds(_ s: String) -> [(raw: String, keybind: Keybind)]? {
 /// Parse a single chord (a `+`-joined list of modifier words plus one base key), or `nil` when it is empty,
 /// has no or multiple base keys, names an unknown modifier, or a multi-char key outside `bindableNamedKeys`.
 private func parseChord(_ s: String) -> Chord? {
-    let tokens = s.split(separator: "+", omittingEmptySubsequences: false)
+    // In ctrl++ the first + separates the modifier and the second is the unshifted key.
+    let literalPlus = s.hasSuffix("++")
+    let tokens = s.dropLast(literalPlus ? 2 : 0).split(separator: "+", omittingEmptySubsequences: false)
         .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
     guard !tokens.isEmpty, !tokens.contains(where: { $0.isEmpty }) else { return nil }
 
     var mods: Modifier = []
-    var key: String?
+    var key: String? = literalPlus ? "+" : nil
     for token in tokens {
         if let mod = modifier(for: token) {
             mods.insert(mod)

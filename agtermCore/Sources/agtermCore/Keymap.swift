@@ -501,7 +501,7 @@ private func validateBindings(_ alternatives: [MonitorAlternative], menuOwners: 
 
 /// Reject alternatives starting with a built-in primary chord. The matcher cannot both fire a
 /// single-chord action and wait for a longer binding such as `cmd+t>s` on the same prefix.
-/// Reserved shortcuts preempt the matcher at any position, including the tail of `ctrl+a>ctrl+1`.
+/// The session switcher preempts the matcher at any position, including the tail of `ctrl+a>ctrl+tab`.
 /// These checks apply to both commands and built-in alternatives. `menuOwners` already has every
 /// override applied, so a bind may freely reuse a default chord the user moved a built-in off of. A rejected
 /// override's revived default names its owner in the diagnostic because the conflict was not visible as written.

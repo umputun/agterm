@@ -36,6 +36,10 @@ public struct KeybindMatcher: Sendable {
     /// timer and the on-screen hint.
     public var isArmed: Bool { !pending.isEmpty }
 
+    func hasBinding(startingWith chord: Chord) -> Bool {
+        binds.contains { $0.keybind.first == chord }
+    }
+
     /// Whether a repeatable sequence just fired and its prefix is still live. Not `isArmed`: a key that
     /// repeats nothing ends the window and is matched afresh, so Esc and ordinary typing still pass through.
     public var isRepeating: Bool { repeatPrefix != nil }
