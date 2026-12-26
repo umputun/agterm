@@ -105,6 +105,21 @@ struct TerminalSelection: Equatable {
         return lines.joined(separator: "\n")
     }
 
+    /// paragraphs joins the neighboring lines of a selection's `text`, without their indents, nil when it has none to join.
+    static func paragraphs(from text: String) -> String? {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        var joined: [String] = []
+        for line in lines {
+            let body = String(line.drop(while: \.isWhitespace))
+            if !body.isEmpty, joined.last?.isEmpty == false {
+                joined[joined.count - 1] += " " + body
+            } else {
+                joined.append(body)
+            }
+        }
+        return joined.count < lines.count ? joined.joined(separator: "\n") : nil
+    }
+
     private static func trimmed(_ line: String) -> String {
         String(line.reversed().drop { $0 == " " }.reversed())
     }
