@@ -2586,8 +2586,8 @@ Key Mapping). Four verbs, line-based; blank lines and `#` comments ignored:
 - `--repeat` (either verb, after the chord) is tmux's `bind -r`: after a leader sequence fires, its prefix
   stays live until 0.5 s after the tail is released, so the last chord of any `--repeat` sequence sharing that prefix fires again alone
   (`ctrl+a>ctrl+l ctrl+l`); holding the tail autorepeats it. Any other key ends the window and is matched
-  afresh. A tail without a modifier (`ctrl+a>n`) takes that letter when typed within the window. Only a
-  leader sequence can repeat: `keymap list` reports `repeats` true only when one survived.
+  afresh. A tail without a modifier (`ctrl+a>n`) takes that letter when typed within the window.
+  `--repeat` applies only to a leader sequence: `keymap list` reports `repeats` true only when one survived.
 - `global-hotkey <chord>` — bind ONE system-wide chord that summons the quick terminal while any
   application is frontmost. Unset unless the line is present. Exactly one chord: no alternatives, no
   leader sequence, and it needs a modifier unless it is a function key.
