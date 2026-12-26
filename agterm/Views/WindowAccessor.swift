@@ -257,6 +257,8 @@ struct WindowAccessor: NSViewRepresentable {
                 guard let self else { return }
                 self.bringForward(window)
                 WindowRegistry.shared.markPresented(windowID, window: window)
+                // an earlier update prompt can suppress the launch window or end up behind it
+                if library.openIDs().allSatisfy(WindowRegistry.shared.isPresented) { UpdateController.shared.start() }
             }
             scheduleUITestWindowForward(window)
             // a reopened/raised window can become key DURING creation, before these observers exist, missing
