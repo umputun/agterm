@@ -191,7 +191,7 @@ public struct ReviewPatch: Sendable {
                 if onNew { new += 1; newLeft -= 1 }
                 continue
             }
-            if mark == UInt8(ascii: "d"), bytes[start..<end].starts(with: Array("diff ".utf8)) {
+            if Self.fileMarks.contains(where: bytes[start..<end].starts(with:)) {
                 files.append(File(path: "", row: row, header: start..<end))
                 continue
             }
@@ -211,12 +211,18 @@ public struct ReviewPatch: Sendable {
     }
 
     private static func path(ofHeader header: String) -> String {
-        combinedPath(header) ?? TextPage.diffSections(in: header).first?.path ?? ""
+        unmergedPath(header) ?? TextPage.diffSections(in: header).first?.path ?? ""
     }
 
-    /// combinedPath is the path of a file git prints against both sides of a merge in progress, whose hunks are not read.
-    static func combinedPath(_ header: String) -> String? {
+    // what a file's first row starts with; git prints the second alone for a conflicted file it compares with nothing
+    private static let fileMarks = [Array("diff ".utf8), Array(unmergedMark.utf8)]
+    private static let unmergedMark = "* Unmerged path "
+
+    /// unmergedPath is the path of a file with a merge conflict, whose changes are not read.
+    static func unmergedPath(_ header: String) -> String? {
         let row = header.prefix { $0 != "\n" }
+        // git leaves this name unquoted
+        if row.hasPrefix(unmergedMark) { return String(row.dropFirst(unmergedMark.count)) }
         guard let mark = ["diff --cc ", "diff --combined "].first(where: row.hasPrefix) else { return nil }
         let path = String(row.dropFirst(mark.count))
         return path.hasPrefix("\"") ? TextPage.unquoted(path).value : path

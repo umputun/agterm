@@ -70,7 +70,7 @@ public struct ReviewDiff: Sendable {
     }
 
     private static func facts(_ header: String) -> (Status, [String]) {
-        if ReviewPatch.combinedPath(header) != nil { return (.modified, ["unmerged file, its changes are not shown: use --diff HEAD"]) }
+        if ReviewPatch.unmergedPath(header) != nil { return (.modified, ["unmerged file, its changes are not shown: use --diff HEAD"]) }
         var status = Status.modified, facts: [String] = [], mode: String?
         for row in header.split(separator: "\n").dropFirst() {
             func rest(_ prefix: String) -> String? { row.hasPrefix(prefix) ? String(row.dropFirst(prefix.count)) : nil }

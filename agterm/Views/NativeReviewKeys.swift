@@ -88,7 +88,7 @@ extension NativeReview {
     }
 
     private var pickAction: (() -> Void)? {
-        guard let (card, choice) = currentCard, let choice else { return nil }
+        guard let (card, choice) = currentCard, let choice, isInView(choice, of: card.id) else { return nil }
         return { [self] in choose(choice, of: card) }
     }
 
@@ -110,6 +110,12 @@ extension NativeReview {
     private func isInView(_ id: NativeReviewItem.Key) -> Bool {
         guard let view, let frame = view.cards?.frame(of: id) else { return false }
         return frame.intersects(view.visibleArea)
+    }
+
+    // a card can show with the choice the keys are on scrolled away or covered
+    private func isInView(_ choice: Int, of card: String) -> Bool {
+        guard let view, let frame = view.cards?.frame(of: .card(card)), let rect = choices[card]?[choice] else { return false }
+        return view.shows(CGPoint(x: frame.minX + rect.midX, y: frame.minY + rect.midY))
     }
 
     // the shown line the stop is on or under, 0 for the cards above the text

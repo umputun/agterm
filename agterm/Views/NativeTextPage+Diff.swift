@@ -354,7 +354,10 @@ struct NativeReviewFiles: View {
 
     private func line(_ row: Row) -> some View {
         let isOpen = row.index == model.openFile
-        return Button { model.page?.openFile(row.index) } label: {
+        return Button {
+            model.page?.review?.focusPage()
+            model.page?.openFile(row.index)
+        } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(row.status.rawValue).font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(color(of: row.status))
                 (Text(row.folder).foregroundStyle(model.foreground.opacity(0.5)) + Text(row.name)).lineLimit(1).truncationMode(.middle)

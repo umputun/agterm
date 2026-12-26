@@ -292,6 +292,11 @@ const setStop = (next, scroll = true) => {
   const choice = stop.choice === undefined ? null : stop.el.querySelectorAll('.choice')[stop.choice];
   view.reveal(stop.el, choice);
 };
+// a card can show with the choice the keys are on scrolled away, folded or under another card
+const isUncovered = (el) => {
+  const r = el.getBoundingClientRect();
+  return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+};
 const choicesIn = (el) => (isItem(el) ? el.querySelectorAll('.choice').length : 0);
 const enter = (el, last) => {
   const count = choicesIn(el);
@@ -573,6 +578,7 @@ document.addEventListener('keydown', (ev) => {
   // the keys that ask first confirm on their second press, and any other key takes the question back
   if (!['q', 'Q'].includes(ev.key)) send('key'); else if (ev.repeat) return;
   const item = stop?.el && isItem(stop.el) && view.isShown(stop.el) ? drawn.get(stop.el.dataset.key)?.item : null;
+  const choice = item && stop.choice !== undefined ? stop.el.querySelectorAll('.choice')[stop.choice] : null;
   const act = {
     j: () => step(1), k: () => step(-1), ArrowDown: () => step(1), ArrowUp: () => step(-1),
     a: () => noteAtStop(), A: writeFileNote,
@@ -584,7 +590,7 @@ document.addEventListener('keydown', (ev) => {
   }[ev.key];
   if (ev.key === ' ') {
     ev.preventDefault();
-    if (item && stop.choice !== undefined) return send('choose', {card: item.card, index: stop.choice});
+    if (choice && isUncovered(choice)) return send('choose', {card: item.card, index: stop.choice});
     return turn(ev.shiftKey ? -1 : 1);
   }
   if (ev.key === 'Enter') {

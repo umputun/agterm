@@ -566,6 +566,11 @@ final class NativeTextView: NSView, OverlayPageView {
     /// visibleArea is the shown part of the text view, in its coordinates.
     var visibleArea: NSRect { scrollView.documentVisibleRect }
 
+    /// shows is whether `point` of the text view is on screen, under neither the pinned header nor Find.
+    func shows(_ point: CGPoint) -> Bool {
+        visibleArea.contains(point) && ![header, find].contains { $0.map { !$0.isHidden && $0.bounds.contains($0.convert(point, from: body)) } ?? false }
+    }
+
     /// rowTop is the top of shown line `line`'s first row in the text view.
     func rowTop(_ line: Int) -> CGFloat { body.lineRect(line, last: false).minY }
 

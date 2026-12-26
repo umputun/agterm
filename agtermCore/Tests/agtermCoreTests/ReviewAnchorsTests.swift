@@ -57,11 +57,16 @@ struct ReviewAnchorsTests {
         #expect(gaps.map(\.count).reduce(0, +) == 36)
     }
 
-    @Test func aConflictedFileSaysItsChangesAreNotShown() throws {
-        let diff = ReviewDiff(ReviewPatch("diff --cc a b\nindex 1,2..0\n--- a/a b\n+++ b/a b\n@@@ -1,1 -1,1 +1,4 @@@\n++<<<<<<< HEAD\n +Y\n"))
-        let file = try #require(diff.files.first)
-        #expect(file.path == "a b")
-        #expect(file.lines.isEmpty && !file.facts.isEmpty)
+    @Test(arguments: [
+        "diff --cc a b\nindex 1,2..0\n--- a/a b\n+++ b/a b\n@@@ -1,1 -1,1 +1,4 @@@\n++<<<<<<< HEAD\n +Y\n",
+        "* Unmerged path a b\n"
+    ]) func aConflictedFileSaysItsChangesAreNotShown(conflict: String) {
+        let other = "diff --git a/c b/c\n--- a/c\n+++ b/c\n@@ -1 +1 @@\n-x\n+y\n"
+        for text in [conflict + other, other + conflict] {
+            let files = ReviewDiff(ReviewPatch(text)).files
+            #expect(Set(files.map(\.path)) == ["a b", "c"])
+            #expect(files.first { $0.path == "a b" }.map { $0.lines.isEmpty && !$0.facts.isEmpty } == true)
+        }
     }
 
     @Test func aShortViewKeepsTheNumbersOfALaterHunk() throws {
