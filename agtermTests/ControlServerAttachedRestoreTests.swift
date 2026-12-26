@@ -169,17 +169,50 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         }
     }
 
-    // each check is up to two logins, and each login is a prompt from a confirming agent
-    func testAWaitThatStartsAfterTheAgentRefusedAsksTheHostNothing() throws {
-        let runner = ScriptedRunner([])
-        let (server, store, row) = try makeServer(runner)
+    // agterm-server keeps a session it lost in a reboot, with no claim for it
+    func testAPaneWaitingForASessionAServerLostAttachesWithoutTheWait() async throws {
+        let runner = ScriptedRunner([tree(sessions: ""), inventory(complete: true, claimedBy: "another")])
+        let (server, store, row) = try makeServer(runner, headless: true)
         row.awaitsOriginCheck = false
-        store.setRemoteConnection(.failed(RemotePresentationConnection.agentRefusedReason), forSession: row.id)
-        try startWaiting(row, in: store)
+        let view = try startWaiting(row, in: store)
+        var attached: [GhosttySurfaceView] = []
+        PaneLead.reconnect = { old, _, _ in
+            attached.append(old)
+            return true
+        }
+        addTeardownBlock { @MainActor in PaneLead.reconnect = nil }
 
-        server.settleWaitingPanes(of: row.id)
+        await server.checkWaitingOrigin(row.id)
 
-        XCTAssertEqual(server.waitingOriginChecks, [])
+        XCTAssertNotNil(store.session(withID: row.id))
+        XCTAssertEqual(attached, [view])
+    }
+
+    // each check is up to two logins, and each login is a prompt from a confirming agent
+    func testARefusedLoginStartsNoOtherLogin() async throws {
+        for refusedDuringCheck in [false, true] {
+            let runner = ScriptedRunner([tree(sessions: ""), inventory(complete: true, claimedBy: "another")])
+            let (server, store, row) = try makeServer(runner)
+            row.awaitsOriginCheck = false
+            try startWaiting(row, in: store)
+            let id = row.id
+            let refuse: @MainActor @Sendable () -> Void = {
+                store.setRemoteConnection(.failed(RemotePresentationConnection.agentRefusedReason), forSession: id)
+            }
+            if refusedDuringCheck {
+                runner.beforeCall = { call in
+                    if call == 0 { await refuse() }
+                }
+            } else {
+                refuse()
+            }
+
+            server.settleWaitingPanes(of: id)
+            for _ in 0..<1000 where !server.waitingOriginChecks.isEmpty { await Task.yield() }
+
+            XCTAssertEqual(server.waitingOriginChecks, [])
+            XCTAssertEqual(runner.invocations.count, refusedDuringCheck ? 1 : 0)
+        }
     }
 
     func testAnOriginThatSendsNoLayoutsGetsAWaitingPaneAttachedWithoutTheWait() throws {
@@ -222,7 +255,7 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         return view
     }
 
-    private func makeServer(_ runner: ScriptedRunner, page: Bool = false,
+    private func makeServer(_ runner: ScriptedRunner, page: Bool = false, headless: Bool = false,
                             split: (pane: UUID, daemon: String)? = nil) throws -> (ControlServer, AppStore, Session) {
         let server = ControlServer(library: library, actions: AppActions(library: library), settingsModel: settings,
                                    identity: AppIdentity(version: "9.9.9", commit: "testsha"), remoteRunner: runner,
@@ -231,11 +264,11 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         server.remoteTransport = transport
         addTeardownBlock { @MainActor in server.stopRemotePresentations() }
         let store = try XCTUnwrap(library.activeStore)
-        let row = try addRow(to: store, remoteSession: originSession, page: page, split: split)
+        let row = try addRow(to: store, remoteSession: originSession, page: page, headless: headless, split: split)
         return (server, store, row)
     }
 
-    private func addRow(to store: AppStore, remoteSession: String, page: Bool = false,
+    private func addRow(to store: AppStore, remoteSession: String, page: Bool = false, headless: Bool = false,
                         split: (pane: UUID, daemon: String)? = nil) throws -> Session {
         let workspace = try XCTUnwrap(store.currentWorkspaceID)
         let row = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory(), remoteHost: "buildbox",
@@ -246,7 +279,8 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
             daemons[split.pane] = split.daemon
         }
         store.bindRemote(RemoteBinding(remoteSessionID: remoteSession, daemonsByLocalPane: daemons, presentationVersion: 1,
-                                       origin: RemoteBinding.Origin(host: "buildbox", endpoint: endpoint, sessionName: "c")),
+                                       origin: RemoteBinding.Origin(host: "buildbox", endpoint: endpoint, sessionName: "c"),
+                                       originHeadless: headless),
                          forSession: row.id)
         row.awaitsOriginCheck = true
         return row

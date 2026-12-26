@@ -2467,7 +2467,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   without `ended`, so a pane that starts to wait with no stream up, and each stream failure while it waits, asks the
   host for the session (`ControlServer.settleWaitingPanes`) and ends the row on the answer `checkRestoredOrigin` closes
   one on. A waiting
-  split or scratch with no claim left there closes alone while the session keeps one (`layoutWithoutLost`). An origin that agreed no `layout` kind gets a waiting pane attached again without the wait.
+  split or scratch with no claim left there closes alone while the session keeps one (`layoutWithoutLost`).
+  agterm-server claims only running panes and keeps the session of lost ones, so there the pane attaches again without
+  the wait and reads ended. An origin that agreed no `layout` kind gets a waiting pane attached again without the wait.
   The guard stays for a daemon gone after the check. An attached row's scratch is its origin's
   (`Session.scratchFollowsOrigin`): `session.scratch` is refused while the row has no layout (`not connected`) or
   its origin predates `scratchShown` (`too old`). A stopped origin scratch parks and attaches again through the
