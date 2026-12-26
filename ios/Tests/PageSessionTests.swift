@@ -1,6 +1,7 @@
 import agtermCore
 import Foundation
 import Testing
+import UIKit
 @testable import agterm
 
 @MainActor
@@ -60,7 +61,16 @@ struct PageSessionTests {
                                                      sleep: sleep.sleep))
         defer { session.close() }
         session.open()
-        try #require(await eventually(30) { session.pages.covering?.overlay.loadState == .loaded })
+        let loaded = await eventually(30) {
+            guard let page = session.pages.covering, let web = page.view?.webView else { return false }
+            if web.window == nil {
+                guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return false }
+                web.frame = window.bounds
+                window.addSubview(web)
+            }
+            return page.overlay.loadState == .loaded
+        }
+        try #require(loaded, "phase \(session.phase), requests \(channels.first?.paths ?? []), load \(String(describing: session.pages.covering?.overlay.loadState))")
         let page = try #require(session.pages.covering)
         let view = try #require(page.view)
         view.webView.evaluateJavaScript("location.href = 'second.html'", completionHandler: nil)

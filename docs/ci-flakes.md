@@ -688,6 +688,13 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   The slow loads happen without the other tests, and the page's file was served in about 0.1 s or less.
   No first load exceeded 30 s, so the timeout itself was not reproduced.
 - **Fix.** `scripts/test-ios.sh` waits for the simulator to finish booting before it runs the tests.
+- **Seen after bootstatus.** Job 162279855972 in run 52457983945 on PR #1476 failed at the first
+  `loadState == .loaded` check after 30.061 s, before the channel dropped.
+  The test created a zero-sized web view outside a window. On an iPhone 17 simulator, WebKit reported
+  the document hidden and neither of two frame callbacks ran within 200 ms. Both ran with the view in
+  the test host's window. Local loads finished in under a second either way, so the cause of the CI delay
+  is unconfirmed. The test now shows the page in the window and reports the phase, requests and load
+  state if the same 30 s wait expires.
 
 ## Cloudflare Pages preview
 

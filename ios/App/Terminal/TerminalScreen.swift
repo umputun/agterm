@@ -3,8 +3,8 @@ import Foundation
 import Observation
 import UIKit
 
-/// TerminalScreen is what one pane view shows and sends: its terminal, replaced with a fresh one for every attach since
-/// each attach starts with a snapshot, and the input that writes to it.
+/// TerminalScreen is what one pane view shows and sends: its terminal and the input that writes to it. Each attach starts
+/// with a fresh terminal. It replaces the one on screen when text or an image arrives, or when the quiet wait ends.
 @MainActor
 @Observable
 final class TerminalScreen {
@@ -16,10 +16,12 @@ final class TerminalScreen {
     @ObservationIgnored var redraw: () -> Void = {}
     /// onInput is the view's, told before each typed write and each paste attempt.
     @ObservationIgnored var onInput: () -> Void = {}
+    /// onClose tells the view to end input gestures, even if typing was already closed.
+    @ObservationIgnored var onClose: () -> Void = {}
     /// replies gets the terminal's own answers to queries; nil answers nothing. Kept apart from typed input: the pane's
     /// current leader answers even while the keyboard is closed.
     @ObservationIgnored var replies: ((Data) -> Void)? {
-        didSet { terminal.onReply = replies }
+        didSet { (incoming ?? terminal).onReply = replies }
     }
     /// appearance is the host's terminal look, kept across attaches; nil or `.empty` leaves the phone's own.
     @ObservationIgnored var appearance: PresentationAppearance? {
@@ -53,13 +55,21 @@ final class TerminalScreen {
     @ObservationIgnored private var hold: Hold?
     /// opening is whether a new attach is held.
     private(set) var opening = false
+    /// incoming takes a new attach's output while `terminal` still shows the last one's.
+    private var incoming: VTerminal?
+    var awaitingSnapshot: Bool { incoming != nil }
+    var receivingAlternate: Bool { (incoming ?? terminal).alternateScreen }
+    /// reported is whether the incoming attach's role is known.
+    @ObservationIgnored private var reported = false
+    /// previous keeps the last buffer across a quiet attach that drops before receiving any content.
+    @ObservationIgnored private var previous: VTerminal?
     @ObservationIgnored private var fedSinceStill = false
     @ObservationIgnored private var settling: Task<Void, Never>?
     @ObservationIgnored private var limit: Task<Void, Never>?
     @ObservationIgnored var sleep: RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) }
     /// titles gets every title the stream sets, in parse order.
     @ObservationIgnored var titles: ((String) -> Void)? {
-        didSet { terminal.onTitle = titles }
+        didSet { (incoming ?? terminal).onTitle = titles }
     }
 
     init(cols: Int = 80, rows: Int = 24) {
@@ -74,9 +84,11 @@ final class TerminalScreen {
     private func restyle() {
         let host = appearance.flatMap { $0 == .empty ? nil : $0 }
         let next = host ?? .phone(dark: systemDark)
-        terminal.apply(next)
-        // programs choose colors for the Mac's background, so they need raising only where the phone brings its own
-        terminal.readable = host == nil
+        for styled in [terminal, incoming, previous].compactMap({ $0 }) {
+            styled.apply(next)
+            // programs choose colors for the Mac's background, so they need raising only where the phone brings its own
+            styled.readable = host == nil
+        }
         // from the host's own background: the terminal's reflects a program's OSC 11 too
         hostDark = host.map { UIColor(agtermHex: $0.background ?? "")?.isDark ?? true }
         guard next != look else { return }
@@ -86,25 +98,90 @@ final class TerminalScreen {
 
     /// reset starts a fresh terminal at the attach's grid, keeping the callbacks.
     func reset(cols: Int, rows: Int) {
+        incoming = nil
+        previous = nil
         terminal = VTerminal(cols: cols, rows: rows)
         restyle()
         terminal.onReply = replies
         terminal.onTitle = titles
+        cover()
+    }
+
+    private func cover() {
         release()
         hold = .blank
         opening = true
         redraw()
     }
 
+    /// prepare starts a new attach's terminal behind the text already shown, which stays readable until the host answers.
+    func prepare(cols: Int, rows: Int, firstOpen: Bool) {
+        if firstOpen, terminal.isBlank { return reset(cols: cols, rows: rows) }
+        release()
+        let next = VTerminal(cols: cols, rows: rows)
+        incoming = next
+        reported = false
+        restyle()
+        next.onReply = replies
+        next.onTitle = titles
+    }
+
+    /// adopt switches to the incoming terminal and holds its drawing while history settles.
+    func adopt(receivedContent: Bool = false) {
+        guard let next = incoming else { return }
+        previous = receivedContent ? nil : previous ?? terminal
+        terminal = next
+        incoming = nil
+        cover()
+        settleLater()
+    }
+
+    enum AttachEnd { case drop, leave, repair }
+
+    /// abandon keeps the fallback across a shell repair and restores it if the replacement drops empty.
+    func abandon(_ end: AttachEnd) {
+        switch end {
+        case .drop:
+            if let previous { terminal = previous }
+            previous = nil
+        case .leave:
+            if reported, let incoming { terminal = incoming }
+            previous = nil
+        case .repair:
+            break
+        }
+        incoming = nil
+        release()
+        redraw()
+    }
+
     func resize(cols: Int, rows: Int) {
+        if let incoming {
+            incoming.resize(cols: cols, rows: rows)
+            return refit(cols: cols, rows: rows)
+        }
         terminal.resize(cols: cols, rows: rows)
         holdStill()
         redraw()
     }
 
-    func feed(_ data: Data) {
+    /// refit fits text no attach is updating to the view. A full-screen program's rows stay, since only it can redraw them.
+    func refit(cols: Int, rows: Int) {
+        guard !terminal.alternateScreen, terminal.cols != cols || terminal.rows != rows else { return }
+        terminal.resize(cols: cols, rows: rows)
+        release()
+        redraw()
+    }
+
+    func feed(_ data: Data, onAlternate: (() -> Void)? = nil) {
+        if let next = incoming {
+            let received = next.feed(data, checkingForContent: true, onAlternate: onAlternate)
+            // bytes before the role report only clear the screen
+            if incoming === next, reported, received { adopt(receivedContent: true) }
+            return
+        }
         let rows = terminal.totalRows
-        terminal.feed(data)
+        if terminal.feed(data, checkingForContent: previous != nil, onAlternate: onAlternate) { previous = nil }
         fedSinceStill = true
         guard let hold else { return redraw() }
         if case .still = hold, terminal.alternateScreen { return release() }
@@ -114,10 +191,13 @@ final class TerminalScreen {
         if terminal.totalRows != rows { settleLater() }
     }
 
-    /// attached starts the wait of a new attach at the host's role report: bytes that come before it say nothing of the
-    /// snapshot, which can be late.
+    /// attached records the role report so incoming output may replace the old terminal. On first open it starts the hold's settle timer.
     func attached() {
-        if opening { settleLater() }
+        if incoming != nil {
+            reported = true
+        } else if opening {
+            settleLater()
+        }
     }
 
     var held: VTFrame? {
@@ -191,5 +271,6 @@ final class TerminalScreen {
         input.gesture = nil
         open = false
         input.ctrlLatched = false
+        onClose()
     }
 }
