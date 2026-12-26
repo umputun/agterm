@@ -62,6 +62,24 @@ struct ReviewRegistryTests {
         #expect(registry.entry(id)?.draft.note(at: anchor) == "from the Mac")
     }
 
+    @Test func aRefusedSubmitTakesNoneOfItsAnswers() throws {
+        let cards = ["A1", "A2"].map { ReviewCard(id: $0, kind: .question, text: "which?", options: [.init(label: "x"), .init(label: "y")]) }
+        let source = source(cards: cards)
+        let id = source.review.id
+        let registry = ReviewRegistry()
+        try registry.create(source, place: ReviewPlace(session: UUID(), pane: nil))
+        _ = try registry.apply(.reply(card: "A1", ReviewReply(picks: ["x"])), to: id).get()
+        let draft = registry.entry(id)?.draft
+        let one = ReviewAnswers.Answer(picks: ["y"]), both = ["A1": one, "A2": one]
+        for answers in [ReviewAnswers(cards: ["A1": one]), ReviewAnswers(revision: 0, cards: both),
+                        ReviewAnswers(cards: ["A1": one, "A2": .init(picks: ["z"])])] {
+            #expect(registry.end(id, .submitted, by: .control, with: answers) != nil)
+            #expect(registry.entry(id)?.draft == draft)
+        }
+        #expect(registry.end(id, .submitted, by: .control, with: ReviewAnswers(revision: 1, cards: both)) == nil)
+        #expect(registry.answer(id)?.replies.map(\.picks) == [["y"], ["y"]])
+    }
+
     @Test func aNoteTheDiskRefusesStaysAndHoldsBackASubmit() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = source()

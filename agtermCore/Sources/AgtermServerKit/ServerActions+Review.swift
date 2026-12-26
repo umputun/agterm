@@ -28,8 +28,8 @@ extension ServerActions {
         }
     }
 
-    public func endReview(_ id: UUID, outcome: ReviewOutcome) async -> ReviewFailure? {
+    public func endReview(_ id: UUID, outcome: ReviewOutcome, with answers: ReviewAnswers?) async -> ReviewFailure? {
         guard outcome == .submitted else { return store.endReview(id, outcome, by: .control) }
-        return await ReviewRegistry.shared.submit(id) { store.endReview(id, outcome, by: .control) }
+        return await ReviewRegistry.shared.submit(id) { store.endReview(id, outcome, by: .control, with: answers) }
     }
 }

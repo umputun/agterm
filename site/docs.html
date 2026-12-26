@@ -2082,12 +2082,17 @@ agtermctl review open --diff --staged
 agtermctl review open report.html --render    # the page as it renders
 agtermctl review open notes.txt --fit         # a panel to fit a short text
 agtermctl review show 9f3c                    # what it holds so far
+agtermctl review show 9f3c --content          # the text under review
 agtermctl review note 9f3c --lines 12-15 "why twice?"
 agtermctl review answer 9f3c A1 --pick sqlite
 agtermctl review submit 9f3c
 agtermctl review result 9f3c --wait           # also after a restart</code></pre>
 <p>With <code>--wait</code>, and from <code>result</code>, the exit code is 0 for a submitted review, 2 for a cancelled one and 1 on an error.</p>
 <p>Without <code>--target</code> and <code>--window</code> the review opens over the session the command runs in. <code>--pane left|right</code> covers one split pane; over the whole session, <code>--size-percent</code> makes it a floating panel. A diff takes revisions and paths as <code>git diff</code> does and reads the repository of the current directory.</p>
+<p>A script that answers for you can do it in one step. It reads the review with <code>review show ID --json</code> and sends its answers with the revision it read, so it cannot send over something you changed or are typing meanwhile:</p>
+<pre class="bash"><code>agtermctl review submit 9f3c --revision 7 --answers '{"A1": {"picks": ["sqlite"]}}'</code></pre>
+<p>When the review has changed since, or an answer does not fit its card, the command is refused and none of its answers stay. <code>review answer</code> takes the same two options and leaves the review open; it compares with what is saved, and a note saves itself within half a second of typing.</p>
+<p><code>--tag TEXT</code> on <code>review open</code> marks a review with a word of your own, which <code>review show</code> and <code>tree</code> give back.</p>
 <p><strong>Cards.</strong> <code>--cards FILE</code> pins questions and comments to the text. The file is a JSON array, and the cards get the ids <code>A1</code>, <code>A2</code> and so on:</p>
 <pre><code>[
   {"kind": "question", "lines": "12", "text": "Where should the cache live?",
@@ -2640,7 +2645,7 @@ agtermctl session status idle --target &quot;$AGTERM_SESSION_ID&quot;       # cl
 <li>Typing into a blocked or completed session clears its status, on the first key by default. <strong>Settings ▸ Agent Status ▸ Status reset</strong> can move that to <strong>On Enter</strong>, so a reply you started and walked away from keeps the glyph until you send it; Esc or Ctrl-C still clears a blocked one, since cancelling the prompt answers it. <strong>Disabled</strong> leaves the status to the agent's next hook or Clear Status.</li>
 <li>Esc or Ctrl-C interrupts an active session and clears its status, whatever the setting. In a split it ends that pane's work only, so the row shows what the other pane still runs.</li>
 <li>To come back to a session later, <strong>Mark for Attention</strong> in its row menu gives an idle session a completed status that stays when you visit it, so attention navigation stops on it again. It never replaces a live status; typing in the session's main pane, Clear Status or the agent's next update clears it as usual.</li>
-<li>An open <a href="#reviews">review</a> keeps its session blocked: typing, Clear Status and an agent's update change nothing you see until the review ends. The session then shows the status it would have without the review.</li>
+<li>An open <a href="#reviews">review</a> keeps its session blocked: typing, Clear Status and an agent's update change nothing you see until the review ends; <code>tree --json</code> has the status under it as <code>reportedStatus</code>. The session then shows the status it would have without the review.</li>
 </ul>
 <h3 id="status-attention">Finding the sessions that need you</h3>
 <p><strong>Attention navigation</strong> (⌃⌥↑/↓) steps through blocked and completed sessions. Two settings under <strong>Settings ▸ Agent Status</strong>, both off by default, widen it:</p>

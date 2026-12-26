@@ -1790,8 +1790,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   undo made here ended without a row for it, and whichever row attaches the origin session again takes them.
   A refused undo counts the same: the host answers so too when another screen undid it, or when its save failed.
   An undo made on the host itself is not seen here, so it keeps them only when the session is attached again before that.
-- A command names no revision and applies to the draft as it is; an edit from a screen carries the revision it saw and is
+- A command applies to the draft as it is unless it names a revision; an edit from a screen carries the revision it saw and is
   refused as stale. A submit first flushes the screen that shows the review, and a flush that fails refuses the submit.
+  Its `--answers` are checked on a copy of the draft and go straight into the saved answer, so a refusal leaves none.
+- An open editor writes by itself (autosave, a flush, a move) only text typed since it last wrote, so a command's change to
+  the same item stands; the user's own Save or Submit puts his text back over it.
 - The session reads `blocked` while a review is open. That is derived in `agentIndicator`; rules that decide or rewrite a
   status use `reportedIndicator`, so no hook, clear or restore removes it.
 - **On another screen** it needs the viewer capability `page.review` and follows the pane's lead like a page. It then

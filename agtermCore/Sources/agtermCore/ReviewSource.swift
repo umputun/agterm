@@ -12,14 +12,17 @@ public struct ReviewOpenRequest: Codable, Equatable, Sendable {
     public var cards: String?
     /// fit sizes the panel to the review's content.
     public var fit: Bool?
+    public var tag: String?
 
-    public init(kind: ReviewKind, file: String, path: String, title: String? = nil, cards: String? = nil, fit: Bool? = nil) {
+    public init(kind: ReviewKind, file: String, path: String, title: String? = nil, cards: String? = nil, fit: Bool? = nil,
+                tag: String? = nil) {
         self.kind = kind
         self.file = file
         self.path = path
         self.title = title
         self.cards = cards
         self.fit = fit
+        self.tag = tag
     }
 }
 
@@ -109,7 +112,7 @@ public struct ReviewSource: Sendable {
             }
         }
         if request.kind == .document, MarkdownPage.isMarkdown(request.path) { pictures.document = documentPictures(text, folder: folder(of: request.file)) }
-        let review = Review(id: draft.id, title: draft.title, path: draft.path, kind: draft.kind, cards: cards)
+        let review = Review(id: draft.id, title: draft.title, path: draft.path, kind: draft.kind, cards: cards, tag: request.tag)
         return ReviewSource(review: review, text: text, content: content, pictures: pictures, fit: request.fit ?? false)
     }
 

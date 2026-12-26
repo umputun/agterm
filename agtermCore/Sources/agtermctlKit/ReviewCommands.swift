@@ -29,6 +29,7 @@ struct ReviewCommand: ParsableCommand {
         @Flag(name: .long, help: "Review an HTML file as the page it renders, not as source.") var render = false
         @Option(name: .long, help: "A JSON file with the questions, remarks and change notes to pin to the text.") var cards: String?
         @Option(name: .long, help: "The title shown over the review.") var title: String?
+        @Option(name: .long, help: "A word of your own for what the review is, given back by review show and tree.") var tag: String?
         @Option(name: .long, help: "Cover one split pane (left/primary/top or right/split/bottom) instead of the whole session.") var pane: String?
         @Option(name: .long, help: "Panel size as a percentage of the session, 1...100.") var sizePercent: Int?
         @Flag(name: .long, help: "Size the panel to a short text.") var fit = false
@@ -74,11 +75,11 @@ struct ReviewCommand: ParsableCommand {
             if let patch {
                 let command = GitDiff(revisions: arguments, paths: paths, staged: staged).description
                 request = ReviewOpenRequest(kind: .diff, file: patch, path: command, title: title,
-                                            cards: cards.map(Session.Overlay.absolutePath), fit: fit ? true : nil)
+                                            cards: cards.map(Session.Overlay.absolutePath), fit: fit ? true : nil, tag: tag)
             } else {
                 let file = Session.Overlay.absolutePath(arguments[0])
                 request = ReviewOpenRequest(kind: render ? .html : .document, file: file, path: file, title: title,
-                                            cards: cards.map(Session.Overlay.absolutePath), fit: fit ? true : nil)
+                                            cards: cards.map(Session.Overlay.absolutePath), fit: fit ? true : nil, tag: tag)
             }
             var args = ControlArgs(sizePercent: sizePercent, pane: pane)
             args.review = ControlReviewArgs(open: request)
@@ -91,16 +92,23 @@ struct ReviewCommand: ParsableCommand {
     struct Show: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Print a review with the notes and answers it holds so far.")
         @Argument(help: "The review's id or a unique prefix of it.") var id: String
+        @Flag(name: .long, help: "Print the reviewed text instead, a diff with three lines around each change; with --json, add it as content.")
+        var content = false
         @OptionGroup var options: BasicOptions
 
         func run() throws {
-            let reply = try SocketClient(path: options.socketPath()).send(ReviewCommand.request(.reviewShow, ControlReviewArgs(id: id)))
+            let request = ReviewCommand.request(.reviewShow, ControlReviewArgs(id: id, content: content ? true : nil))
+            let reply = try SocketClient(path: options.socketPath()).send(request)
             guard !options.json, reply.response.ok, let review = reply.response.result?.review else {
                 SocketClient.printResponse(reply, json: options.json)
                 if !reply.response.ok { throw ExitCode.failure }
                 return
             }
-            print(ReviewFormatter.text(review))
+            if let text = review.content {
+                print(text, terminator: text.hasSuffix("\n") ? "" : "\n")
+            } else {
+                print(ReviewFormatter.text(review))
+            }
         }
     }
 
@@ -131,31 +139,64 @@ struct ReviewCommand: ParsableCommand {
     }
 
     struct Answer: RequestCommand {
-        static let configuration = CommandConfiguration(abstract: "Answer a card of a review, replacing its answer.")
+        static let configuration = CommandConfiguration(abstract: "Answer a card of a review, or with --answers several at once, replacing the answers.")
         @Argument(help: "The review's id or a unique prefix of it.") var id: String
-        @Argument(help: "The card, such as A1.") var card: String
+        @Argument(help: "The card, such as A1.") var card: String?
         @Option(name: .long, help: "Pick this option by its label; repeat it on a multiple choice.") var pick: [String] = []
         @Flag(name: .long, help: "Pick none of a multiple choice's options.") var none = false
         @Option(name: .long, help: "Reply in words.") var text: String?
         @Flag(name: .long, help: "Take the answer back.") var clear = false
+        @OptionGroup var together: AnswersOptions
         @OptionGroup var options: BasicOptions
 
         func validate() throws {
             let answers = !pick.isEmpty || none || text != nil
+            if together.answers != nil {
+                guard card == nil, !answers, !clear else { throw ValidationError("--answers takes no CARD and no other answer") }
+                guard try together.read()?.cards.isEmpty == false else { throw ValidationError("--answers names no card") }
+                return
+            }
+            guard card != nil else { throw ValidationError("name a card, or use --answers") }
             guard answers != clear else { throw ValidationError("use --pick, --none or --text to answer, or --clear alone") }
         }
 
         func makeRequest() throws -> ControlRequest {
-            ReviewCommand.request(.reviewAnswer, ControlReviewArgs(id: id, card: card, reply: ReviewReply(picks: pick, text: text ?? "", none: none)))
+            let one = card.map { [$0: ReviewAnswers.Answer(picks: pick, text: text, none: none)] }
+            let answers = try one.map { ReviewAnswers(revision: together.revision, cards: $0) } ?? together.read()
+            return ReviewCommand.request(.reviewAnswer, ControlReviewArgs(id: id, answers: answers))
         }
     }
 
     struct Submit: RequestCommand {
-        static let configuration = CommandConfiguration(abstract: "Submit a review as it is now, as its Submit button would.")
+        static let configuration = CommandConfiguration(
+            abstract: "Submit a review as it is now, as its Submit button would, or with --answers in one step.")
         @Argument(help: "The review's id or a unique prefix of it.") var id: String
+        @OptionGroup var together: AnswersOptions
         @OptionGroup var options: BasicOptions
 
-        func makeRequest() throws -> ControlRequest { ReviewCommand.request(.reviewSubmit, ControlReviewArgs(id: id)) }
+        func validate() throws { _ = try together.read() }
+
+        func makeRequest() throws -> ControlRequest {
+            ReviewCommand.request(.reviewSubmit, ControlReviewArgs(id: id, answers: try together.read()))
+        }
+    }
+
+    /// AnswersOptions are answers to several cards that a review takes together or not at all.
+    struct AnswersOptions: ParsableArguments {
+        @Option(name: .long, help: ArgumentHelp(#"Answers by card, such as {"A1": {"picks": ["Yes"]}, "A2": {"text": "later"}}; also "none": true."#, valueName: "json"))
+        var answers: String?
+        @Option(name: .long, help: "Refuse when the review has changed since this revision, which review show prints.") var revision: Int?
+
+        func read() throws -> ReviewAnswers? {
+            guard let answers else { return revision.map { ReviewAnswers(revision: $0) } }
+            do {
+                return ReviewAnswers(revision: revision, cards: try JSONDecoder().decode([String: ReviewAnswers.Answer].self, from: Data(answers.utf8)))
+            } catch DecodingError.dataCorrupted(let context) {
+                throw ValidationError("--answers: \(context.debugDescription)")
+            } catch {
+                throw ValidationError("--answers is not a JSON object of cards and their answers")
+            }
+        }
     }
 
     struct Cancel: RequestCommand {
@@ -317,6 +358,7 @@ enum ReviewFormatter {
     /// text is a review for reading: its state, every card with its answer, then the notes.
     static func text(_ review: ControlReview) -> String {
         var lines = ["\(review.title) [\(review.state)]", "id: \(review.id)", "path: \(review.path)", "revision: \(review.revision)"]
+        if let tag = review.tag { lines.append("tag: \(tag)") }
         if review.unsaved == true { lines.append("not saved: the last change is only in memory") }
         if let answer = review.answer { return (lines + ["", answer.text]).joined(separator: "\n") }
         for card in review.cards ?? [] {

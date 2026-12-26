@@ -99,7 +99,8 @@ enum ReviewCards {
         }
     }
 
-    private struct Key: CodingKey {
+    /// Key is any name in an object, for finding the ones nothing reads.
+    struct Key: CodingKey {
         let stringValue: String
         var intValue: Int? { nil }
         init(stringValue: String) { self.stringValue = stringValue }

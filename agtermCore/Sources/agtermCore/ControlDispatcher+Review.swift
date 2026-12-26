@@ -10,20 +10,23 @@ extension ControlDispatcher {
         }
         if elsewhere.contains(id), registry.entry(id) == nil, registry.answer(id) == nil { return await actions.runRemoteReview(request, id: id) }
         switch request.cmd {
+        case .reviewShow where args?.content == true:
+            return await showContent(id)
         case .reviewShow, .reviewResult:
             return Self.reviewReply(id)
         case .reviewNote:
             guard let anchor = args?.anchor, let text = args?.text else {
                 return ControlResponse(ok: false, error: "review.note requires a place and a text")
             }
-            return edit(.note(anchor, text), of: id)
+            return edit([.note(anchor, text)], of: id)
         case .reviewAnswer:
-            guard let card = args?.card, let reply = args?.reply else {
+            guard let answers = args?.answers, !answers.cards.isEmpty else {
                 return ControlResponse(ok: false, error: "review.answer requires a card and an answer")
             }
-            return edit(.reply(card: card, reply), of: id)
+            return edit(answers.edits, of: id, revision: answers.revision)
         case .reviewSubmit, .reviewCancel:
-            if let failure = await actions.endReview(id, outcome: request.cmd == .reviewSubmit ? .submitted : .cancelled) {
+            let submits = request.cmd == .reviewSubmit
+            if let failure = await actions.endReview(id, outcome: submits ? .submitted : .cancelled, with: submits ? args?.answers : nil) {
                 return ControlResponse(ok: false, error: "\(request.cmd.rawValue): \(failure.message)")
             }
             return Self.reviewReply(id)
@@ -53,12 +56,25 @@ extension ControlDispatcher {
                                         options: ControlReviewOpenOptions(request: open, pane: pane, sizePercent: percent))
     }
 
-    // a command names no revision: it applies to the draft as it is now
-    private func edit(_ edit: ReviewEdit, of id: UUID) -> ControlResponse {
-        switch ReviewRegistry.shared.apply(edit, to: id) {
+    // without a revision a command applies to the draft as it is now
+    private func edit(_ edits: [ReviewEdit], of id: UUID, revision: Int? = nil) -> ControlResponse {
+        switch ReviewRegistry.shared.apply(edits, to: id, revision: revision) {
         case .success: return Self.reviewReply(id)
         case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
         }
+    }
+
+    /// showContent describes open review `id` with its text; the text of a large diff takes a while to cut.
+    private func showContent(_ id: UUID) async -> ControlResponse {
+        let registry = ReviewRegistry.shared
+        guard let entry = registry.entry(id) else { return ControlResponse(ok: false, error: "review.show: an ended review keeps no text") }
+        guard let source = registry.source(id), let body = ReviewResource.text.body(of: id, in: registry) else {
+            return ControlResponse(ok: false, error: "review.show: the reviewed text cannot be read")
+        }
+        var review = ControlReview(entry)
+        review.pictures = source.pictures != ReviewPictures()
+        review.content = await Task.detached { body().map { String(decoding: $0, as: UTF8.self) } }.value
+        return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, review: review))
     }
 
     /// reviewReply describes review `id`, open or ended.

@@ -2234,7 +2234,7 @@ hiding under covers, and cancellation rules.
 ## review
 
 `agtermctl review open FILE [--render]` asks the user to review a document, `agtermctl review open --diff [--staged]
-[REV [REV]] [-- PATH...]` a diff, and prints the review id. Options of both: `--cards FILE`, `--title T`,
+[REV [REV]] [-- PATH...]` a diff, and prints the review id. Options of both: `--cards FILE`, `--title T`, `--tag TEXT`,
 `--pane left|right`, `--size-percent N` or `--fit`, `--target T`, `--window W`, `--wait`. The target defaults to the
 calling pane's session; with `--window` alone, to that window's active one. `--size-percent` is 1-100; `--pane` takes no size. The review keeps a copy of what it shows, so editing the file moves no note.
 A file in a merge conflict shows no lines in a diff review; `--diff HEAD` compares it with HEAD instead.
@@ -2247,8 +2247,16 @@ A file in a merge conflict shows no lines in a diff review; `--diff HEAD` compar
   `draft.notes` as `[{anchor, text}]` and `draft.replies` keyed by card id as `{picks, text, none, seeded}`; an anchor is
   `{path?, side?, lines?: {first, last}}`, on each card too. This is not the shape of the answer below. `review result ID [--wait]`: the answer of an ended one. agterm
   keeps the newest 32.
+- `review show ID --content`: the text under review instead: the document as opened, or the diff with three lines around
+  each change, card and note. With `--json` it is `content`, and `pictures: true` says that the review holds picture files its markdown or cards name. Refused after the end.
 - `review note ID [--path P] (--file | [--side old|new] --lines N[-M]) TEXT`: writes a note; empty text removes it.
 - `review answer ID CARD [--pick LABEL]... [--none] [--text T] | --clear`: answers a card.
+- `review answer ID --answers '{"A1": {"picks": ["sqlite"]}, "A2": {"text": "later"}}'`: several cards, all or none; `{}` for a
+  card takes its answer back, an unknown name is an error.
+- `--revision N` on `answer` and `submit` refuses when the review has changed since `review show` gave that `revision`; a submit
+  counts text still being typed, an answer only what is saved.
+  `review submit ID --revision N --answers JSON` answers and submits in one step; refused, it leaves none of these answers behind.
+- `--tag TEXT` is the opener's own word for the review, given back as `tag` by `review show` and `tree`.
 - `review submit ID`, `review cancel ID`: end it. The user ends his own review: submit one only when he asked.
 
 Cards file, a JSON array; the cards get the ids `A1`, `A2`...:
@@ -2279,8 +2287,8 @@ the question stayed open (in a diff, a note on that file; `text` is then a fixed
 ended with its session, pane or window; it is the route, no proof. A submit is feedback on the
 text; it approves no push, post or merge.
 
-Read-back: `reviews` on the session node, `{id, title, kind, pane?, open, notes, hidden?, waiting?}`; the session reads
-`blocked` while one is open. `waiting` is true while no screen shows it, as on agterm-server with nothing attached.
+Read-back: `reviews` on the session node, `{id, title, kind, pane?, open, notes, hidden?, waiting?, tag?}`; the session reads
+`blocked` while one is open, and `reportedStatus` and `reportedStatusPane` hold the status under it, `idle` included. `waiting` is true while no screen shows it, as on agterm-server with nothing attached.
 The review moves by itself to the Mac or iPhone leading its pane (the main pane for a review over the session), with what
 was saved. One opened from a viewing Mac over another host's session stays on that Mac. `overlay close` cancels it at once,
 `overlay submit` is refused.

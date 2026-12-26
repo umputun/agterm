@@ -60,13 +60,16 @@ public struct Review: Codable, Equatable, Sendable {
     public let path: String
     public let kind: ReviewKind
     public let cards: [ReviewCard]
+    /// tag is the opener's own word for what the review is, which agterm only gives back.
+    public let tag: String?
 
-    public init(id: UUID = UUID(), title: String, path: String, kind: ReviewKind, cards: [ReviewCard] = []) {
+    public init(id: UUID = UUID(), title: String, path: String, kind: ReviewKind, cards: [ReviewCard] = [], tag: String? = nil) {
         self.id = id
         self.title = title
         self.path = path
         self.kind = kind
         self.cards = cards
+        self.tag = tag
     }
 
     public func card(_ id: String) -> ReviewCard? { cards.first { $0.id == id } }
@@ -107,6 +110,9 @@ public struct ReviewReply: Codable, Equatable, Sendable {
         self.none = none
         self.seeded = seeded
     }
+
+    /// takeChoice takes the options of `other` and leaves the text.
+    mutating func takeChoice(of other: ReviewReply) { (picks, none, seeded) = (other.picks, other.none, other.seeded) }
 
     var isAnswer: Bool { none || !picks.isEmpty || !ReviewText.isBlank(text) }
 }

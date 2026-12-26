@@ -176,21 +176,38 @@ public final class ReviewRegistry {
     /// again saves it.
     @discardableResult
     public func apply(_ edit: ReviewEdit, to id: UUID, revision: Int? = nil) -> Result<Int, ReviewFailure> {
+        apply([edit], to: id, revision: revision)
+    }
+
+    /// apply makes all `edits` as one change, or none of them.
+    func apply(_ edits: [ReviewEdit], to id: UUID, revision: Int?) -> Result<Int, ReviewFailure> {
         guard var entry = open[id] else { return .failure(missing(id)) }
-        if let revision, revision != entry.draft.revision { return .failure(.stale(entry.draft.revision)) }
-        guard let source = source(id) else { return .failure(.refused("the reviewed text cannot be read")) }
-        let checked: ReviewEdit
-        switch source.content.check(edit, review: entry.review) {
-        case .success(let edit): checked = edit
-        case .failure(let error): return .failure(.refused(error.message))
+        let before = entry.draft.revision
+        switch edited(entry, by: edits, revision: revision) {
+        case .success(let draft): entry.draft = draft
+        case .failure(let failure): return .failure(failure)
         }
-        let changed = entry.draft.apply(checked)
-        guard changed || entry.unsaved else { return .success(entry.draft.revision) }
+        let changed = entry.draft.revision != before
+        guard changed || entry.unsaved else { return .success(before) }
         open[id] = entry
         let failure = saveDraft(id)
         if changed { onEvent?(event(.changed, entry)) }
         if failure == nil { retryMove(id) }
         return failure.map(Result.failure) ?? .success(entry.draft.revision)
+    }
+
+    /// edited is the draft of `entry` with all `edits` made, checked and not stored.
+    private func edited(_ entry: Entry, by edits: [ReviewEdit], revision: Int?) -> Result<ReviewDraft, ReviewFailure> {
+        var draft = entry.draft
+        if let revision, revision != draft.revision { return .failure(.stale(draft.revision)) }
+        guard let source = source(entry.review.id) else { return .failure(.refused("the reviewed text cannot be read")) }
+        for edit in edits {
+            switch source.content.check(edit, review: entry.review) {
+            case .success(let checked): _ = draft.apply(checked)
+            case .failure(let error): return .failure(.refused(error.message))
+            }
+        }
+        return .success(draft)
     }
 
     /// saveAgain tries a draft the disk refused once more, and says whether the draft is on the disk now.
@@ -213,13 +230,19 @@ public final class ReviewRegistry {
         return nil
     }
 
-    /// end closes review `id` with `outcome`. A submit is refused while a question blocks it or its answer cannot be
-    /// saved; a cancel always ends the review.
+    /// end closes review `id` with `outcome`. A submit takes `answers` with it and is refused while a question blocks it or
+    /// its answer cannot be saved, which leaves the draft as it was; a cancel always ends the review.
     @discardableResult
-    func end(_ id: UUID, _ outcome: ReviewOutcome, by route: ReviewRoute, at date: Date = Date()) -> ReviewFailure? {
-        guard let entry = open[id] else { return missing(id) }
+    func end(_ id: UUID, _ outcome: ReviewOutcome, by route: ReviewRoute, with answers: ReviewAnswers? = nil, at date: Date = Date()) -> ReviewFailure? {
+        guard var entry = open[id] else { return missing(id) }
         let content: ReviewContent
         if outcome == .submitted {
+            if let answers {
+                switch edited(entry, by: answers.edits, revision: answers.revision) {
+                case .success(let draft): entry.draft = draft
+                case .failure(let failure): return failure
+                }
+            }
             let blocking = entry.draft.blocking(in: entry.review)
             guard blocking.isEmpty else { return .open(blocking.map(\.id)) }
             guard let source = source(id) else { return .refused("the reviewed text cannot be read") }
@@ -238,7 +261,7 @@ public final class ReviewRegistry {
         open[id] = nil
         loaded[id] = nil
         forgetScreens(of: id)
-        answers.append(answer)
+        self.answers.append(answer)
         dropOldAnswers()
         onEvent?(event(.ended(outcome, route), entry))
         return nil

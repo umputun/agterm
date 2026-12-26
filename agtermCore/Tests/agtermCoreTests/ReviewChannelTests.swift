@@ -88,11 +88,20 @@ struct ReviewChannelTests {
         try await until { model.draft.note(at: second) == "a script's" }
         #expect(model.save())
         #expect(saved == ["from a script", "typed more"])
+
+        // the editor's old text came back over the script's when the review went to another screen
+        #expect(model.open(.note(second)))
+        model.typed("typed again\n")
+        #expect(model.store())
+        _ = registry.apply(.note(second, "a script's"), to: review.id)
+        try await until { model.draft.note(at: second) == "a script's" }
+        #expect(model.handOver() == nil)
+        #expect(saved == ["from a script", "a script's"])
         registry.discard(review.id)
     }
 
     // autosave stripped the seeded flag before the editor was cancelled
-    @Test func escLeavesAPrecheckedAnswerAsItCame() throws {
+    @Test func escLeavesAPrecheckedAnswerAsItCame() async throws {
         let card = ReviewCard(id: "A1", kind: .question, text: "Which?", options: [.init(label: "a", checked: true), .init(label: "b")], multi: true)
         let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document, cards: [card])
         try registry.create(ReviewSource(review: review, text: "one\n", content: .document("one\n", blocks: false)),
@@ -106,6 +115,18 @@ struct ReviewChannelTests {
         #expect(!model.draft.holdsInput)
         #expect(model.choose(1, of: card) && model.choose(1, of: card))
         #expect(model.draft.holdsInput)
+
+        // a choice in the open editor made Esc put its old text back over a script's
+        for (script, leave) in [("one", { _ = model.handOver() }), ("two", { model.cancelEditor() })] {
+            #expect(model.open(.card("A1")))
+            model.typed("mine")
+            #expect(model.store())
+            _ = registry.apply(.reply(card: "A1", ReviewReply(text: script)), to: review.id)
+            try await until { model.saved(.card("A1")).text == script }
+            #expect(model.choose(0, of: card))
+            leave()
+            #expect(registry.entry(review.id)?.draft.replies["A1"]?.text == script)
+        }
     }
 
     @Test func aScreenThatLostThePageWritesNothing() async throws {

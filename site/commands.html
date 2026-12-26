@@ -321,10 +321,11 @@
               for session-wide placement, <code>remote</code> is true on an origin while the Mac presenting the session
               draws it, and <code>replica</code> is true on that Mac for its copy), <code>reviews</code> (the session's open
               <a href="#review">reviews</a>, oldest first, each as
-              <code>{id, title, kind, pane?, open, notes, hidden?, waiting?}</code>: <code>kind</code> is
+              <code>{id, title, kind, pane?, open, notes, hidden?, waiting?, tag?}</code>: <code>kind</code> is
               <code>document</code>, <code>diff</code> or <code>html</code>, <code>open</code> counts the questions
               without an answer, <code>notes</code> the notes, and <code>waiting</code> is true while no screen shows
-              it), <code>scratch</code>,
+              it), <code>reportedStatus</code> and <code>reportedStatusPane</code> (while a review is open, the status
+              under the <code>blocked</code> it causes, <code>idle</code> included; omitted without one), <code>scratch</code>,
               <code>flagged</code>, <code>snoozeEffectiveUntil</code> (when a snoozed session returns, epoch seconds:
               the later of its own time and its snoozed parent's), <code>snoozedUntil</code> (its own snooze's time,
               omitted on a companion hidden only by its parent), <code>snoozeWake</code> and
@@ -3458,7 +3459,7 @@
 
           <div class="cmd">
             <div class="sig">
-              agtermctl review open FILE [--render] [--cards FILE] [--title TITLE] [--pane left|right] [--size-percent N
+              agtermctl review open FILE [--render] [--cards FILE] [--title TITLE] [--tag TEXT] [--pane left|right] [--size-percent N
               | --fit] [--target T] [--window W] [--wait]
             </div>
             <div class="wire">review.open</div>
@@ -3473,7 +3474,8 @@
               <code>--size-percent</code> is 1 to 100. <code>--pane</code> covers one split pane and takes no size.
               <code>--fit</code> sizes the panel to a short text and does not go with <code>--render</code>. The target
               defaults to the session the command runs in, else <code>active</code>; with <code>--window</code> alone it
-              is that window's active session.
+              is that window's active session. <code>--tag</code> is a word of your own for what the review is, which
+              agterm only gives back in <code>review show</code> and <code>tree</code>.
             </p>
             <p>
               <code>--wait</code> prints the id on stderr, waits, prints the answer and exits like
@@ -3504,15 +3506,21 @@
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl review show ID</div>
+            <div class="sig">agtermctl review show ID [--content]</div>
             <div class="wire">review.show</div>
             <p>
               Print a review with its cards, notes and answers so far, before the user has submitted anything, or the
               answer of an ended one. <code>--json</code> returns <code>result.review</code> with
               <code>state</code> (<code>open</code>, <code>submitted</code>, <code>cancelled</code>),
-              <code>title</code>, <code>path</code> and <code>revision</code>; an open review adds <code>kind</code>,
+              <code>title</code>, <code>path</code>, <code>tag</code> and <code>revision</code>; an open review adds <code>kind</code>,
               <code>cards</code>, <code>draft</code> and, when the last change is only in memory, <code>unsaved</code>.
               An ended one adds <code>answer</code>.
+            </p>
+            <p>
+              <code>--content</code> prints the text under review instead: the document as it was opened, or the diff with
+              three lines around each change and every line with a card or a note. With <code>--json</code> it is
+              <code>content</code> beside the rest, and <code>pictures</code> is <code>true</code> when the review
+              holds picture files that a markdown document or a card names. It is refused once the review has ended.
             </p>
             <p class="note">
               Before the end the draft is not in the shape of the answer. <code>draft.notes</code> is a list of
@@ -3540,17 +3548,36 @@
             <p>
               Answer a card, replacing its answer. <code>--pick</code> may be repeated for a question that takes
               several; <code>--none</code> picks none of those. <code>--clear</code> takes the answer back.
+              <code>--revision N</code> refuses the answer when the saved review has changed since
+              <code>review show</code> printed that revision.
             </p>
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl review submit ID</div>
+            <div class="sig">agtermctl review answer ID --answers JSON [--revision N]</div>
+            <div class="wire">review.answer</div>
+            <p>
+              Answer several cards at once, all or none. The JSON is an object of card ids, each with
+              <code>picks</code>, <code>text</code> and <code>none</code> as needed:
+              <code>{&quot;A1&quot;: {&quot;picks&quot;: [&quot;sqlite&quot;]}, &quot;A2&quot;: {&quot;text&quot;:
+              &quot;later&quot;}}</code>. An empty object for a card takes its answer back, and an unknown name is an error.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review submit ID [--answers JSON] [--revision N]</div>
             <div class="wire">review.submit</div>
             <p>
               Submit the review as it is, with the text of a note still open on a screen. It is refused while a question
               has no answer, unless a note on the file says why (in a diff, on that question's file), and while text
               could not be saved. It is also refused once when the last text typed on a lost screen may be missing;
               the same command again sends the review without it.
+            </p>
+            <p>
+              <code>--answers</code> puts answers on cards, as in <code>review answer</code>, and submits in one step.
+              <code>--revision</code> refuses when the review has changed since that revision, text still being typed on a
+              screen included. A refused submit adds none of these answers. Any edits
+              already saved stay in the draft.
             </p>
           </div>
 

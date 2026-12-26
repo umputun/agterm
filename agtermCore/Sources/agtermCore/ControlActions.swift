@@ -237,8 +237,8 @@ public protocol ControlActions {
     func goSessionOverlayFiles(_ target: String?, window: String?, pane: OverlayPane?, to: String) async -> ControlResponse
     /// openReview reads the files `options` names and shows them as a review over the session or one pane.
     func openReview(_ target: String?, window: String?, options: ControlReviewOpenOptions) async -> ControlResponse
-    /// endReview ends review `id` for a command, after the screen showing it handed over what it still holds.
-    func endReview(_ id: UUID, outcome: ReviewOutcome) async -> ReviewFailure?
+    /// endReview ends review `id` for a command, a submit with `answers` once the screen showing it handed over what it still holds.
+    func endReview(_ id: UUID, outcome: ReviewOutcome, with answers: ReviewAnswers?) async -> ReviewFailure?
     /// remoteReviews are the reviews shown here that another host keeps.
     var remoteReviews: Set<UUID> { get }
     /// runRemoteReview runs `request` about review `id` on the host that keeps it.

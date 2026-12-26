@@ -17,6 +17,8 @@ public final class ReviewModel {
         var original: ReviewReply
         var written: ReviewReply?
         public fileprivate(set) var text: String
+        /// stored is `text` as it was last put in the draft, which trims it.
+        var stored: String
 
         /// isNew is an editor opened on nothing, whose Cancel leaves nothing behind.
         public var isNew: Bool { original.text.isEmpty }
@@ -177,7 +179,7 @@ public final class ReviewModel {
         disarm()
         let held = saved(target)
         editors += 1
-        editor = Editor(id: editors, target: target, original: held, text: held.text)
+        editor = Editor(id: editors, target: target, original: held, text: held.text, stored: held.text)
         return true
     }
 
@@ -196,12 +198,14 @@ public final class ReviewModel {
         }
     }
 
-    /// store saves what is typed so far, leaving the editor open; false when the draft refused it.
+    /// store saves what was typed since the last time, leaving the editor open; false when the draft refused it.
     @discardableResult
-    public func store() -> Bool {
+    public func store() -> Bool { store(overCommand: false) }
+
+    private func store(overCommand: Bool) -> Bool {
         saving?.cancel()
         saving = nil
-        guard write() else {
+        guard write(overCommand: overCommand) else {
             wasRefused = true
             return false
         }
@@ -209,15 +213,20 @@ public final class ReviewModel {
         return true
     }
 
-    private func write() -> Bool {
-        guard !closed, let editor, editor.written != nil || editor.text != editor.original.text else { return true }
+    /// write puts the editor's text in the draft. Text saved before goes over what a command changed since only with
+    /// `overCommand`, for the user's own Save.
+    private func write(overCommand: Bool) -> Bool {
+        guard !closed, let editor, editor.text != editor.stored || (overCommand && editor.written != nil) else { return true }
         var reply = saved(editor.target)
-        // compared with the draft, not with the last save here: a command may have changed the item since
-        guard editor.text != reply.text else { return true }
+        guard editor.text != reply.text else {
+            self.editor?.stored = editor.text
+            return true
+        }
         reply.text = editor.text
         if replacesPick(editor) { reply.picks = [] }
         guard put(reply, at: editor.target) else { return false }
         self.editor?.written = saved(editor.target)
+        self.editor?.stored = editor.text
         return true
     }
 
@@ -239,7 +248,7 @@ public final class ReviewModel {
     @discardableResult
     public func save() -> Bool {
         guard editor != nil else { return true }
-        guard store() else { return false }
+        guard store(overCommand: true) else { return false }
         closeEditor()
         return true
     }
@@ -247,7 +256,9 @@ public final class ReviewModel {
     /// handOver saves and closes the open editor before the review goes to another screen, and says why it could not.
     public func handOver() -> String? {
         guard !closed else { return nil }
-        return save() ? nil : refusal ?? "the open editor could not be saved"
+        guard store() else { return refusal ?? "the open editor could not be saved" }
+        closeEditor()
+        return nil
     }
 
     /// cancelEditor puts back what the item held, unless a command changed it since the editor's own last save.
@@ -298,10 +309,8 @@ public final class ReviewModel {
         put(reply, at: target)
         if editor != nil {
             let now = saved(target)
-            editor?.original.picks = now.picks
-            editor?.original.none = now.none
-            editor?.original.seeded = now.seeded
-            if editor?.written != nil { editor?.written = now }
+            editor?.original.takeChoice(of: now)
+            editor?.written?.takeChoice(of: now)
         }
         return true
     }

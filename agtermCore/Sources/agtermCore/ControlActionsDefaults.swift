@@ -17,7 +17,7 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("review.open"))
     }
 
-    func endReview(_: UUID, outcome _: ReviewOutcome) async -> ReviewFailure? {
+    func endReview(_: UUID, outcome _: ReviewOutcome, with _: ReviewAnswers?) async -> ReviewFailure? {
         .refused(ControlActionsUnsupported.message("review"))
     }
 

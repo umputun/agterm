@@ -40,9 +40,9 @@ extension WindowLibrary {
     }
 
     /// endReview ends review `id` whether its window is open or closed.
-    public func endReview(_ id: UUID, _ outcome: ReviewOutcome, by route: ReviewRoute) -> ReviewFailure? {
-        guard let store = reviewStore(id) else { return ReviewRegistry.shared.end(id, outcome, by: route) }
-        return store.endReview(id, outcome, by: route)
+    public func endReview(_ id: UUID, _ outcome: ReviewOutcome, by route: ReviewRoute, with answers: ReviewAnswers? = nil) -> ReviewFailure? {
+        guard let store = reviewStore(id) else { return ReviewRegistry.shared.end(id, outcome, by: route, with: answers) }
+        return store.endReview(id, outcome, by: route, with: answers)
     }
 
     func cancelReviews(where matching: (ReviewPlace) -> Bool) {

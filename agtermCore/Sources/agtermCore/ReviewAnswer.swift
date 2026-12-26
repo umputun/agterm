@@ -58,6 +58,7 @@ public struct ReviewAnswer: Codable, Equatable, Sendable {
     public let id: UUID
     public let title: String
     public let path: String
+    public let tag: String?
     public let outcome: ReviewOutcome
     public let by: ReviewRoute
     public let notes: [Note]
@@ -76,6 +77,7 @@ public struct ReviewAnswer: Codable, Equatable, Sendable {
         id = review.id
         title = review.title
         path = review.path
+        tag = review.tag
         self.outcome = outcome
         self.by = by
         notes = own.map { Note(path: $0.anchor.path, side: $0.anchor.side, lines: $0.anchor.lines?.label, text: $0.text) }

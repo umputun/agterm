@@ -76,9 +76,9 @@ extension AppStore {
         return .success(id)
     }
 
-    /// endReview ends review `id` of a session here and closes its page. nil when it ended.
-    public func endReview(_ id: UUID, _ outcome: ReviewOutcome, by route: ReviewRoute) -> ReviewFailure? {
-        if let failure = ReviewRegistry.shared.end(id, outcome, by: route) { return failure }
+    /// endReview ends review `id` of a session here, a submit with `answers`, and closes its page. nil when it ended.
+    public func endReview(_ id: UUID, _ outcome: ReviewOutcome, by route: ReviewRoute, with answers: ReviewAnswers? = nil) -> ReviewFailure? {
+        if let failure = ReviewRegistry.shared.end(id, outcome, by: route, with: answers) { return failure }
         // a session inside its undo time is out of the tree but keeps its slots
         for session in workspaces.flatMap(\.sessions) + pendingCloseMembers().map(\.session)
         where session.openReviews.contains(where: { $0.id == id }) {

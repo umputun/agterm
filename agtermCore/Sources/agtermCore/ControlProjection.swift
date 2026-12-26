@@ -444,6 +444,9 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     public let snoozeShowing: Bool?
     /// reviews are the session's open reviews, oldest first; omitted with none.
     public let reviews: [ControlReviewNode]?
+    /// reportedStatus and its pane are the status under the `blocked` of an open review, idle included; omitted with none.
+    public let reportedStatus: String?
+    public let reportedStatusPane: String?
 
     public init(id: String, name: String, cwd: String, title: String? = nil, active: Bool, split: Bool,
                 hasSplit: Bool? = nil, backedByZmx: Bool?, splitAxis: String? = nil,
@@ -471,8 +474,11 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
                 tint: String? = nil, tintOn: [String]? = nil, parent: String? = nil, collapsed: Bool? = nil,
                 content: String? = nil, info: SessionInfo? = nil, remoteSessionID: String? = nil, followsCompanions: Bool? = nil,
                 progress: [ControlPaneProgress]? = nil, snoozedUntil: Double? = nil, snoozeEffectiveUntil: Double? = nil,
-                snoozeWake: String? = nil, snoozeShowing: Bool? = nil, reviews: [ControlReviewNode]? = nil) {
+                snoozeWake: String? = nil, snoozeShowing: Bool? = nil, reviews: [ControlReviewNode]? = nil,
+                reportedStatus: String? = nil, reportedStatusPane: String? = nil) {
         self.reviews = reviews
+        self.reportedStatus = reportedStatus
+        self.reportedStatusPane = reportedStatusPane
         self.progress = progress
         self.snoozedUntil = snoozedUntil
         self.snoozeEffectiveUntil = snoozeEffectiveUntil
