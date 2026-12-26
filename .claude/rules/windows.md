@@ -189,6 +189,12 @@ session drag are out of scope.
   Double-click reads live `AppleActionOnDoubleClick`: Zoom/Fill zooms, Minimize miniaturizes,
   Do Nothing does nothing, and an absent key defaults to Zoom.
   Decorative titlebar regions disable hit testing; buttons remain above them.
+- With the toolbar hidden, the top 32pt of the terminal area lie in the window server's title-bar drag region.
+  The hit-testable background on `detailPane` takes the deck out of it.
+  The same background in `zoomTerminalHost` had no effect: a zoomed terminal's top rows still move the window.
+  To measure it on a Debug instance, load a small dylib with lldb and call
+  `_regionForOpaqueDescendants:forMove:forUnderTitlebar:` (YES, NO) on the content view's superview, then test points
+  with `CGSPointInRegion`: a point inside is the app's, one outside moves the window.
 - `window.fullscreen` uses `toggleFullScreen`, a distinct native Space. GUI surfaces are the palette,
   `Action.toggleFullscreen` with Ctrl-Command-F through the key monitor, AppKit's own injected
   View menu item, and the green button. Control resolves an open ID; read back the `.fullScreen` style mask.
