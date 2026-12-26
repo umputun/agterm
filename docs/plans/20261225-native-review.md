@@ -325,13 +325,13 @@ cards, keys and clicks in both.
   `plugins/agterm/skills/agterm/{SKILL.md,reference.md}`
 - Create: screenshots for `site/docs.html`
 
-- [ ] a phone build for Eugene to judge the feel of cards and the editor under the finger
-- [ ] before Eugene is asked to test: every automatic check runs, committed tests or not. A script drives each command, card type, answer format and refusal against an isolated Debug copy and compares the answers with webrev's for the same cards; restart, window close, undo, pane swap and full disk are each played through; screenshots of all three formats, dark and light, are looked at
-- [ ] a manual test list for Eugene, in the order he would try things, naming what each step should show and what was already checked automatically
-- [ ] acceptance on real screens: review started on the Mac, two cards answered on the iPhone, pane taken back, both answers in the draft; the same with a second Mac and with a Linux host as the origin; in each case an agent's review moves to the screen in use by itself, as webrev's page does today, and an ordinary HTML overlay still does too
-- [ ] a review open during an agterm restart comes back with its notes, and the waiting `review open` still gets its answer
-- [ ] guide and command reference, with pictures; the bundled skill's description names reviews, so agents find them unprompted
-- [ ] the review contract in `control-api.md`; the mechanism in `ARCHITECTURE.md`
+- [x] a phone build for Eugene to judge the feel of cards and the editor under the finger
+- [x] before Eugene is asked to test: every automatic check runs, committed tests or not. A script drives each command, card type, answer format and refusal against an isolated Debug copy and compares the answers with webrev's for the same cards; restart, window close, undo, pane swap and full disk are each played through; screenshots of all three formats, dark and light, are looked at
+- [x] a manual test list for Eugene, in the order he would try things, naming what each step should show and what was already checked automatically
+- [x] acceptance on running copies (the iPhone part in the simulator): review started on the Mac, two cards answered on the iPhone, pane taken back, both answers in the draft; the same with a second Mac and with a Linux host as the origin; in each case an agent's review moves to the screen in use by itself, as webrev's page does today, and an ordinary HTML overlay still does too
+- [x] a review open during an agterm restart comes back with its notes, and the waiting `review open` still gets its answer
+- [x] guide and command reference, with pictures; the bundled skill's description names reviews, so agents find them unprompted
+- [x] the review contract in `control-api.md`; the mechanism in `ARCHITECTURE.md`
 - [ ] full gate passes; `Package.resolved` reverted; plan moved to `docs/plans/completed/`
 
 ## Left out

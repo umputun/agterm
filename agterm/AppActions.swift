@@ -983,6 +983,8 @@ final class AppActions {
     var focusGeneration: [UUID: Int] = [:]
     /// activeFocusGeneration is separate because `focusActiveSession` follows the frontmost window, whichever session it shows.
     var activeFocusGeneration = 0
+    /// keyboardReturns holds, per session, the last `keepKeyboard` still running; an older one stops when it is not its own.
+    var keyboardReturns: [UUID: KeyboardReturn] = [:]
 
     /// The focused terminal: the key window's first responder if a surface (main, split or quick terminal),
     /// else the active session's focused pane.

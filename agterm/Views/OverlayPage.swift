@@ -44,6 +44,21 @@ struct PageFieldReturn {
     let focus: () -> Void
 }
 
+/// KeyboardReturn is what `AppActions.keepKeyboard` gives the keyboard back to.
+@MainActor
+final class KeyboardReturn {
+    let holder: NSView
+    let field: PageFieldReturn?
+    /// typedPage is the page `holder` is in, when text was being typed there.
+    let typedPage: UUID?
+
+    init(to holder: NSView) {
+        self.holder = holder
+        field = HtmlOverlayRegistry.shared.fieldReturn(to: holder)
+        typedPage = HtmlOverlayRegistry.shared.typedPage(holder)
+    }
+}
+
 /// ReviewedPage is a review on a page of either renderer.
 @MainActor
 protocol ReviewedPage {

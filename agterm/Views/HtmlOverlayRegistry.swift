@@ -171,6 +171,11 @@ final class HtmlOverlayRegistry {
         pages.values.first { holder.isDescendant(of: $0.view) }?.fieldReturn()
     }
 
+    /// typedPage is the page `holder` is in, when text is being typed there.
+    func typedPage(_ holder: NSView) -> UUID? {
+        pages.first { holder.isDescendant(of: $1.view) && (KeyboardMonitor.editsText(holder) || $1.reviewed?.isWriting == true) }?.key
+    }
+
     /// coverHoldsFocus says whether the page covering `session` has the keyboard.
     func coverHoldsFocus(of session: Session) -> Bool {
         session.topmostHtmlOverlay.flatMap { pages[$0.id] }?.holdsFocus == true

@@ -2838,6 +2838,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A visible change re-hosts the panes and leaves the window itself first responder, so a layout and a remote
   window's catalog apply theirs through `movingRemotePanes`: `AppActions.remotePanesMoved` keeps the keyboard on its
   pane, or gives it to the survivor when the catalog closed that pane. An attached row's close refocuses in `handlePaneExit`.
+  A split asked for here arrives a round trip later, so `focusRequestedSplit` leaves the keyboard in a review's editor
+  or list filter and in a native page's Find or list, on either pane. Those fields are built again with the pane: `KeyboardReturn`
+  names the page meanwhile, and its `PageFieldReturn` puts the keyboard back in the field, since a letter of a filter that
+  reached the page would act as one of its keys.
 - Confirmed removal closes a mapped replica without requiring acknowledgement, including one already
   held after ssh exited. If it is the last realized replica, it stays until its ssh exits, then the row
   may close and following stops. Automatic primary removal is skipped while a local split is pending.
