@@ -75,8 +75,10 @@ extension WorkspaceSidebar.Coordinator {
         beginMouseRename(of: node)
     }
 
-    /// beginMouseRename edits `node`'s name, ending a pane focus retry that would take the keyboard from the field.
+    /// beginMouseRename edits `node`'s name, ending the focus retries that would take the keyboard from the field;
+    /// the first click of a double-click starts one when it selects the row.
     func beginMouseRename(of node: SidebarNode) {
+        actions.activeFocusGeneration += 1
         if let session = store.activeSession { actions.supersedePaneFocus(for: session) }
         renameController.beginEditing(node: node)
     }

@@ -61,7 +61,7 @@ final class SidebarRowViewsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(outline.row(forItem: try sessionNode(added.id)), 0)
     }
 
-    func testAMouseRenameKeepsTheKeyboardFromARunningPaneFocus() throws {
+    func testAMouseRenameKeepsTheKeyboardFromARunningFocusRetry() throws {
         let store = try XCTUnwrap(library.activeStore)
         let session = try XCTUnwrap(store.activeSession)
         buildSidebar(for: store)
@@ -72,12 +72,14 @@ final class SidebarRowViewsTests: XCTestCase {
         actions.focusSplitPane(session, wantSplit: false)
         XCTAssertTrue(window.firstResponder === surface)
         let running = try XCTUnwrap(actions.focusGeneration[library.windowID(forSession: session.id) ?? session.id])
+        let active = actions.activeFocusGeneration
 
         let node = try sessionNode(session.id)
         coordinator.beginMouseRename(of: node)
-        actions.focusSplitPane(session, wantSplit: false, attempt: 1, generation: running)
-
         let cell = try XCTUnwrap(outline.view(atColumn: 0, row: outline.row(forItem: node), makeIfNecessary: true) as? NSTableCellView)
+        actions.focusSplitPane(session, wantSplit: false, attempt: 1, generation: running)
+        XCTAssertNotNil(cell.textField?.currentEditor())
+        actions.focusActiveSession(attempt: 1, generation: active)
         XCTAssertNotNil(cell.textField?.currentEditor())
     }
 

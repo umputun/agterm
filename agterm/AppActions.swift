@@ -976,6 +976,8 @@ final class AppActions {
     /// opposite-target ping-pong flicker — last-focus-wins per window. Keyed by window (one NSWindow = one
     /// first responder) so one window's focus op never cancels another's still-materializing retry.
     var focusGeneration: [UUID: Int] = [:]
+    /// activeFocusGeneration is separate because `focusActiveSession` follows the frontmost window, whichever session it shows.
+    var activeFocusGeneration = 0
 
     /// The focused terminal: the key window's first responder if a surface (main, split or quick terminal),
     /// else the active session's focused pane.
