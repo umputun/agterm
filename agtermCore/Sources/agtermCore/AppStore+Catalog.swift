@@ -54,12 +54,12 @@ extension AppStore {
 
     /// prepareCatalogWorkspaces removes the rows of sessions the catalog no longer has and adds or renames its
     /// workspaces. Workspaces it no longer has leave in `finishCatalogWorkspaces`, once their surviving rows
-    /// have moved out. A row in `hidden` is only detached here, so its reviews stay open.
-    func prepareCatalogWorkspaces(_ catalog: [CatalogWorkspace], hidden: Set<UUID> = [], collapsed: Set<UUID>, removed: (UUID) -> Void) {
+    /// have moved out. Their reviews stay open, since a row may return.
+    func prepareCatalogWorkspaces(_ catalog: [CatalogWorkspace], collapsed: Set<UUID>, removed: (UUID) -> Void) {
         let wanted = Set(catalog.flatMap(\.sessions).map(\.id))
         for session in workspaces.flatMap(\.sessions) where !wanted.contains(session.id) {
             removed(session.id)
-            if hidden.contains(session.id) { keepReviews(of: session) }
+            keepReviews(of: session)
             closeSessionRow(session.id)
         }
         var changed = false

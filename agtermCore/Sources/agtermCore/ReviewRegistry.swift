@@ -3,11 +3,11 @@ import Observation
 
 /// ReviewPlace is where a review shows, kept so it comes back there after a restart or a closed window.
 public struct ReviewPlace: Codable, Equatable, Sendable {
-    public let session: UUID
+    public internal(set) var session: UUID
     /// pane is the identity of the pane the review covers, nil for the whole session.
-    public let pane: UUID?
-    /// window is the window the review was opened in, nil on a host without windows.
-    public let window: UUID?
+    public internal(set) var pane: UUID?
+    /// window is the window the review is in, nil on a host without windows.
+    public internal(set) var window: UUID?
     public var sizePercent: Int?
     public var points = OverlayPointSize()
     public var fit: Bool

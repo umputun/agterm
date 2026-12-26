@@ -20,7 +20,8 @@ extension ReviewScreen {
 /// ReviewScreens is who shows each open review, and what is still to come from a screen that lost one.
 @MainActor
 final class ReviewScreens {
-    enum Move { case asked, ready }
+    /// late is a screen that did not answer at once.
+    enum Move { case asked, late, ready }
 
     private struct Shown { weak var screen: (any ReviewScreen)? }
 
@@ -115,18 +116,17 @@ extension ReviewRegistry {
         guard let screen = screens[id] else { return true }
         if let move = screens.moves[id] { return move == .ready }
         screens.moves[id] = .asked
-        var isLate = false
         screen.flush { [weak self] answer in
-            guard let self, screens.moves[id] == .asked else { return }
+            guard let self, let move = screens.moves[id], move != .ready else { return }
             guard answer == .saved else {
                 screens.moves[id] = nil
                 screens.refused.insert(id)
                 return screen.resume()
             }
             screens.moves[id] = .ready
-            if isLate { entry(id).map { onReady?($0.place) } }
+            if move == .late { entry(id).map { onReady?($0.place) } }
         }
-        isLate = true
+        if screens.moves[id] == .asked { screens.moves[id] = .late }
         return screens.moves[id] == .ready
     }
 

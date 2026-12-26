@@ -56,7 +56,7 @@ public enum RemotePageResources {
     }
 
     private static func linkContent(_ requested: String, grant: MarkdownLinkGrant) -> ContentResource? {
-        guard !LinkPolicy.markdownExtensions.contains(URL(fileURLWithPath: requested).pathExtension.lowercased()) else {
+        guard !MarkdownPage.isMarkdown(requested) else {
             return MarkdownPage.linkedDocument(requested, grant: grant).map { ContentResource(path: $0, maxBytes: MarkdownPage.maxBytes, check: .text) }
         }
         return MarkdownPage.localPath(requested, folder: grant.root).map { ContentResource(path: $0, maxBytes: MarkdownPage.maxImageBytes, check: .picture) }

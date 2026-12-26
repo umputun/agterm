@@ -49,6 +49,8 @@ public final class WindowLibrary {
     public private(set) var remoteRecentClosedItems: [RemoteRecentClosedItem]
     /// attachedUndos are each window's undoable terminates of attached rows, oldest first, while their grace lasts.
     public internal(set) var attachedUndos: [UUID: [AttachedUndo]] = [:]
+    /// attachedReviews are the open reviews of attached rows that closed with an undo, until their session shows here again.
+    @ObservationIgnored var attachedReviews: [AttachedReview] = []
 
     /// The id of the frontmost on-screen window, mirrored into the index on change. Outlives the window
     /// only when it was the last one closed, so the index records which window the user exited from.

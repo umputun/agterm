@@ -111,6 +111,11 @@ public final class RemoteCatalogMirror {
     private var pendingSplitClaims: [UUID: SplitClaim] = [:]
     /// pendingPaneClaims are the panes of rows this Mac claimed that could not attach yet, by row, until each can.
     private var pendingPaneClaims: [UUID: Set<UUID>] = [:]
+    /// goneSince is when the catalog stopped listing each session that a review of this window is on.
+    private var goneSince: [UUID: Date] = [:]
+    /// asked are the absences the ping on its way is about.
+    private var asked: [UUID: Date]?
+    var now: @MainActor () -> Date = { Date() }
 
     public init(host: String, store: AppStore, effects: any RemoteCatalogEffects, viewState: RemoteWindowViewState,
                 pool: SshConnectionPool? = nil, originWindow: UUID? = nil, claimOnOpen: Bool = false) {
@@ -286,6 +291,7 @@ public final class RemoteCatalogMirror {
         pendingClaims.removeAll()
         pendingSplitClaims.removeAll()
         pendingPaneClaims.removeAll()
+        (goneSince, asked) = ([:], nil)
         guard !isRefused else { return }
         needsSnapshot = false
         chunks = CatalogChunks()
@@ -296,7 +302,29 @@ public final class RemoteCatalogMirror {
     /// connectionLost keeps the last rows and screens and shows Disconnected; nothing is queued for the server.
     public func connectionLost(_ reason: String) {
         guard !isRefused else { return }
+        asked = nil
         setState(.disconnected(reason))
+    }
+
+    /// closeTime is longer than a close on the host can still be undone, with the time its undo takes to be sent here.
+    static let closeTime = AppStore.pendingCloseGraceInterval + 2
+
+    /// closeQuestion is a ping to send once a session with an open review has been gone for longer than its close can be
+    /// undone. The reviews end at the answer, since an undo sent before it is applied by then.
+    func closeQuestion() -> CatalogFrame? {
+        guard state == .connected, !needsSnapshot, asked == nil else { return nil }
+        let due = goneSince.filter { now().timeIntervalSince($0.value) > Self.closeTime }
+        guard !due.isEmpty else { return nil }
+        asked = due
+        return .ping
+    }
+
+    private func endAskedReviews() {
+        guard let asked else { return }
+        self.asked = nil
+        let closed = asked.filter { goneSince[$0.key] == $0.value }.keys
+        closed.forEach { goneSince[$0] = nil }
+        store?.cancelReviews(ofSessions: Set(closed))
     }
 
     /// receive takes one stream frame and returns what to send back.
@@ -330,7 +358,8 @@ public final class RemoteCatalogMirror {
                 onCatalogMoved?(false)
             }
         case .ping: return .ack
-        case .ack, .windows, .window: break
+        case .ack: endAskedReviews()
+        case .windows, .window: break
         }
         return nil
     }
@@ -427,9 +456,9 @@ public final class RemoteCatalogMirror {
         pendingCollapse.subtract(shown.map(\.id))
         let flaggedOrder = store.flaggedOrder
         let filtering = store.focusEnabled, marked = store.focusedWorkspaceIDs
-        store.cancelReviews(goneFrom: catalog)
-        let hidden = Set(catalog.workspaces.flatMap(\.sessions).map(\.id)).subtracting(shown.flatMap(\.sessions).map(\.id))
-        store.prepareCatalogWorkspaces(shown, hidden: hidden, collapsed: collapsed) { removed in
+        let gone = store.cancelReviews(goneFrom: catalog), time = now()
+        goneSince = Dictionary(uniqueKeysWithValues: gone.map { ($0, goneSince[$0] ?? time) })
+        store.prepareCatalogWorkspaces(shown, collapsed: collapsed) { removed in
             effects.catalogRowRemoved(removed)
         }
         store.keepFlaggedSlots(of: parkedFlags, from: flaggedOrder)

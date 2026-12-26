@@ -34,7 +34,7 @@ extension Session {
     }
 
     /// showsReview says whether a slot holds review `id` here or on another screen, hidden or not.
-    public func showsReview(_ id: UUID) -> Bool {
+    func showsReview(_ id: UUID) -> Bool {
         holdsReviewHere(id) || remoteOverlays.slots.contains { $0.owner != nil && $0.page?.overlay.source.reviewID == id }
     }
 
@@ -67,7 +67,10 @@ extension AppStore {
             return .failure(ReviewOpenError(message: failure.message(pane: pane)))
         }
         let wasBlocked = session.agentIndicator.status == .blocked
-        changeStatus(of: session, announce: true) { session.openReviews.append(SessionReview(id: id, pane: identity)) }
+        changeStatus(of: session, announce: true) {
+            session.statusRestored = false
+            session.openReviews.append(SessionReview(id: id, pane: identity))
+        }
         if !wasBlocked { notePhoneWaiting(session, pane: identity ?? session.paneIdentity, blocked: true) }
         ReviewRegistry.shared.announceOpened(id)
         return .success(id)
@@ -97,7 +100,8 @@ extension AppStore {
     /// fitReview sizes the panel of review `id`, opened to fit its content, until the user gives it a size.
     public func fitReview(_ id: UUID, points: OverlayPointSize) {
         guard let session = workspaces.lazy.flatMap(\.sessions).first(where: { $0.htmlOverlay?.source.reviewID == id }),
-              session.htmlOverlay?.replicaOf != nil || ReviewRegistry.shared.entry(id)?.place.fit == true else { return }
+              let page = session.htmlOverlay,
+              page.replicaOf != nil ? !page.isResized : ReviewRegistry.shared.entry(id)?.place.fit == true else { return }
         session.overlaySizePercent = HudLayout.maxSizePercent
         session.overlayPoints = points
     }
@@ -139,16 +143,28 @@ extension AppStore {
         }
     }
 
-    /// cancelReviews ends the reviews of this window that nothing can show again: their session or pane is gone from
-    /// `catalog`, or the session ended while detached. A live session listing no pane is between two catalog changes.
-    func cancelReviews(goneFrom catalog: CatalogSnapshot) {
-        guard let windowID else { return }
+    /// cancelReviews ends the reviews of this window whose pane is gone from `catalog` or whose session ended while
+    /// detached. It answers the sessions the catalog lacks, which an undone close may bring back. A live session listing
+    /// no pane is between two catalog changes.
+    func cancelReviews(goneFrom catalog: CatalogSnapshot) -> Set<UUID> {
+        guard let windowID else { return [] }
+        var gone: Set<UUID> = []
         for entry in ReviewRegistry.shared.reviews(where: { $0.window == windowID }) {
-            if let session = catalog.session(entry.place.session) {
-                let ended = session.fields.lifecycle == .ended
-                let paneGone = entry.place.pane.map { pane in !session.panes.isEmpty && !session.panes.contains { $0.identity == pane } } ?? false
-                guard ended ? catalogDetachedSessions.contains(session.id) : paneGone else { continue }
+            guard let session = catalog.session(entry.place.session) else {
+                gone.insert(entry.place.session)
+                continue
             }
+            let ended = session.fields.lifecycle == .ended
+            let paneGone = entry.place.pane.map { pane in !session.panes.isEmpty && !session.panes.contains { $0.identity == pane } } ?? false
+            if ended ? catalogDetachedSessions.contains(session.id) : paneGone { _ = endReview(entry.review.id, .cancelled, by: .control) }
+        }
+        return gone
+    }
+
+    /// cancelReviews ends the reviews of this window on `sessions`, which are closed for good.
+    func cancelReviews(ofSessions sessions: Set<UUID>) {
+        guard let windowID, !sessions.isEmpty else { return }
+        for entry in ReviewRegistry.shared.reviews(where: { $0.window == windowID && sessions.contains($0.session) }) {
             _ = endReview(entry.review.id, .cancelled, by: .control)
         }
     }
@@ -166,9 +182,9 @@ extension AppStore {
 
     /// restoreReviews puts the open reviews of a loaded session back on it, blocked since they opened and with no alert.
     func restoreReviews(of session: Session) {
-        guard session.openReviews.isEmpty else { return }
+        let shown = Set(session.openReviews.map(\.id))
         var waiting: [ReviewRegistry.Entry] = []
-        for entry in ReviewRegistry.shared.reviews(where: { $0.session == session.id && $0.window == windowID }) {
+        for entry in ReviewRegistry.shared.reviews(where: { $0.session == session.id && $0.window == windowID }) where !shown.contains(entry.review.id) {
             if session.reviewSlot(entry.place.pane) == nil, session.remoteHost == nil {
                 ReviewRegistry.shared.end(entry.review.id, .cancelled, by: .control)
             } else {
@@ -176,15 +192,21 @@ extension AppStore {
             }
         }
         guard let first = waiting.first else { return }
-        session.openReviews = waiting.map { SessionReview(id: $0.review.id, pane: $0.place.pane) }
-        session.reviewTimes = StatusTimes(changedAt: first.openedAt, since: first.openedAt)
-        session.statusRestored = true
-        session.autoFollowConsumed = true
+        session.openReviews += waiting.map { SessionReview(id: $0.review.id, pane: $0.place.pane) }
+        if shown.isEmpty {
+            session.reviewTimes = StatusTimes(changedAt: first.openedAt, since: first.openedAt)
+            session.statusRestored = true
+            session.autoFollowConsumed = true
+        }
         showWaitingReviews(of: session)
     }
 
-    /// showWaitingReviews places each open review that no slot shows yet, once its pane is shown and its slot is free.
+    /// showWaitingReviews places each open review that no slot shows yet, once its pane is shown and its slot is free. One
+    /// whose slot no viewer took goes to the next placement pass.
     func showWaitingReviews(of session: Session) {
+        if session.remoteOverlays.slots.contains(where: { slot in
+            slot.owner == nil && slot.page?.overlay.source.reviewID != nil && localSlotFree(slot.pane, in: session)
+        }) { presentationHub?.scheduleOpenWork(session.id) }
         for review in session.openReviews where !session.placesReview(review.id) && !ReviewRegistry.shared.isDraining(review.id) {
             guard let entry = ReviewRegistry.shared.entry(review.id), let slot = session.reviewSlot(review.pane) else { continue }
             _ = placeReview(entry, in: session, pane: slot)

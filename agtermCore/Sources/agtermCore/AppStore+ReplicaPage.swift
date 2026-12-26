@@ -31,16 +31,17 @@ extension AppStore {
     }
 
     // a page offered again opens with the following, query, wrap and expand it had; a step is never replayed. A markdown
-    // page takes its query only where `markdown` says this viewer searches it.
+    // page or a review takes its query only where `markdown` says this viewer searches it.
     public static func seeded(_ overlay: HtmlOverlay, _ seed: PresentationTextState?, markdown: Bool = false) -> HtmlOverlay {
         guard let seed else { return overlay }
-        if markdown, overlay.source.kind == .markdown {
+        let kind = markdown ? overlay.source.viewer : overlay.source.kind
+        if markdown, kind == .markdown {
             var page = overlay
             page.searchRevision = seed.revision
             page.textSearch = seed.query.flatMap { $0.isEmpty ? nil : TextSearch(query: $0) }
             return page
         }
-        guard overlay.source.kind == .text else { return overlay }
+        guard kind == .text else { return overlay }
         var page = overlay
         if let following = seed.following, page.logState != nil { page.logState?.following = following }
         page.searchRevision = seed.revision
@@ -212,15 +213,16 @@ extension AppStore {
                                      appliedSeq: appliedSeq, text: Self.textState(page, markdown: Self.searchesMarkdown))
     }
 
-    /// textState is what a page's viewer reports of its text state; a markdown page has one only where `markdown` says
-    /// this viewer searches it and lists its headings.
+    /// textState is what a page's viewer reports of its text state; a markdown page or a review has one only where
+    /// `markdown` says this viewer searches it and lists its places.
     public static func textState(_ page: HtmlOverlay, markdown: Bool = false) -> PresentationTextState? {
-        if markdown, page.source.kind == .markdown {
+        let kind = markdown ? page.source.viewer : page.source.kind
+        if markdown, kind == .markdown {
             return PresentationTextState(following: nil, log: nil, query: page.textSearch?.query, revision: page.searchRevision,
                                          matches: page.textSearch?.matches, current: page.textSearch?.current, wrap: false,
                                          changes: nil, files: page.textFiles, expand: nil)
         }
-        guard page.source.kind == .text else { return nil }
+        guard kind == .text else { return nil }
         return PresentationTextState(following: page.logState?.following, log: page.logState?.report,
                                      query: page.textSearch?.query, revision: page.searchRevision,
                                      matches: page.textSearch?.matches, current: page.textSearch?.current,

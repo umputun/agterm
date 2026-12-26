@@ -45,7 +45,7 @@ public struct ReviewPictures: Codable, Equatable, Sendable {
 /// ReviewSource is a review read from its files, ready to open.
 public struct ReviewSource: Sendable {
     /// maxPatchBytes caps a stored patch; what a screen shows of it stays under `TextPage.maxBytes`.
-    public static let maxPatchBytes = 32 << 20
+    static let maxPatchBytes = 32 << 20
 
     public let review: Review
     public let text: String
@@ -67,17 +67,12 @@ public struct ReviewSource: Sendable {
         return text.utf8.count + review.cards.reduce(0) { $0 + $1.text.utf8.count } <= TextPage.maxBytes
     }
 
-    /// isMarkdown says whether a review of `path` shows rendered markdown.
-    public static func isMarkdown(_ path: String) -> Bool {
-        LinkPolicy.markdownExtensions.contains(URL(fileURLWithPath: path).pathExtension.lowercased())
-    }
-
     /// content reads `text` as `review` shows it.
     static func content(_ text: String, of review: Review) -> ReviewContent {
         switch review.kind {
         case .diff: return .patch(ReviewPatch(text))
         case .html: return .document(text, blocks: true)
-        case .document: return .document(text, blocks: isMarkdown(review.path))
+        case .document: return .document(text, blocks: MarkdownPage.isMarkdown(review.path))
         }
     }
 
@@ -113,7 +108,7 @@ public struct ReviewSource: Sendable {
                 throw ReviewOpenError(message: "the diff is too large to show (over \(TextPage.maxBytes >> 20) MB): name the paths to review")
             }
         }
-        if request.kind == .document, isMarkdown(request.path) { pictures.document = documentPictures(text, folder: folder(of: request.file)) }
+        if request.kind == .document, MarkdownPage.isMarkdown(request.path) { pictures.document = documentPictures(text, folder: folder(of: request.file)) }
         let review = Review(id: draft.id, title: draft.title, path: draft.path, kind: draft.kind, cards: cards)
         return ReviewSource(review: review, text: text, content: content, pictures: pictures, fit: request.fit ?? false)
     }
@@ -150,11 +145,14 @@ public struct ReviewSource: Sendable {
         var budget = MarkdownPage.maxImageBytes
         for card in cards {
             for text in [card.text] + card.options.flatMap({ [$0.label, $0.description] }) {
-                for match in text.matches(of: /(!?)\[[^\]]*\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\)/) {
-                    let written = String(match.2), reference = written.removingPercentEncoding ?? written
+                let images = MarkdownPage.imageSources(in: text).map { (written: $0, isLink: false) }
+                let links = text.matches(of: /(!?)\[[^\]]*\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\)/).filter(\.1.isEmpty)
+                    .map { (written: String($0.2), isLink: true) }
+                for (written, isLink) in images + links {
+                    let reference = written.removingPercentEncoding ?? written
                     guard found[reference] == nil else { continue }
                     guard let path = MarkdownPage.localPath(reference, folder: folder), let data = picture(path, maxBytes: budget) else {
-                        if match.1.isEmpty { continue }
+                        if isLink { continue }
                         throw ReviewOpenError(message: "\(card.id): cannot show \(reference): "
                             + "a card's picture is a PNG, JPEG, GIF or WebP inside the folder of the cards file")
                     }

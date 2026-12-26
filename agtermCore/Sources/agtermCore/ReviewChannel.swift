@@ -38,7 +38,27 @@ public enum ReviewFlush: Codable, Equatable, Sendable {
     case lost
 
     /// lossNotice is what the next screen of a review says after such a loss.
-    public static let lossNotice = "The last text typed on the other screen may be missing"
+    public static let lossNotice = "The last text you typed may be missing"
+}
+
+/// ReviewLosses are the reviews of other machines whose last text typed on this one may never have reached them.
+@MainActor
+@Observable
+final class ReviewLosses {
+    static let shared = ReviewLosses()
+
+    private var ids: [UUID] = []
+
+    func note(_ id: UUID) {
+        guard !ids.contains(id) else { return }
+        ids = ids.suffix(31) + [id]
+    }
+
+    func contains(_ id: UUID) -> Bool { ids.contains(id) }
+
+    func clear(_ id: UUID) {
+        if ids.contains(id) { ids.removeAll { $0 == id } }
+    }
 }
 
 /// ReviewState is a review as a viewer reads it.
@@ -55,7 +75,7 @@ public struct ReviewState: Codable, Equatable, Sendable {
 }
 
 /// ReviewResource names what a viewer reads of a review, in place of a file path.
-public enum ReviewResource: String, Sendable {
+enum ReviewResource: String, Sendable {
     case state
     /// text is the document, or a patch with the lines around its changes, cards and notes.
     case text
@@ -107,28 +127,28 @@ public protocol ReviewHolder: AnyObject {
 
 /// LocalReview is a review this machine's registry holds.
 @MainActor
-public final class LocalReview: ReviewHolder {
+final class LocalReview: ReviewHolder {
     private let id: UUID
     private let registry: ReviewRegistry
-    public private(set) var problem: String?
+    private(set) var problem: String?
 
-    public init(_ id: UUID, in registry: ReviewRegistry = .shared) {
+    init(_ id: UUID, in registry: ReviewRegistry = .shared) {
         self.id = id
         self.registry = registry
         if registry.takeLoss(id) { problem = ReviewFlush.lossNotice }
     }
 
-    public var current: (draft: ReviewDraft, unsaved: Bool)? { registry.entry(id).map { ($0.draft, $0.unsaved) } }
-    public var pause: String? { nil }
-    public var isSaving: Bool { false }
+    var current: (draft: ReviewDraft, unsaved: Bool)? { registry.entry(id).map { ($0.draft, $0.unsaved) } }
+    var pause: String? { nil }
+    var isSaving: Bool { false }
 
-    public func apply(_ edit: ReviewEdit) -> ReviewFailure? {
+    func apply(_ edit: ReviewEdit) -> ReviewFailure? {
         problem = nil
         if case .failure(let failure) = registry.apply(edit, to: id) { return failure }
         return nil
     }
 
-    public func refusedTextIsGone() { registry.retryMove(id) }
+    func refusedTextIsGone() { registry.retryMove(id) }
 }
 
 /// ShownReview is a review as a page first reads it, from this machine's registry or from the one that keeps it.
@@ -189,6 +209,7 @@ public final class ReviewReplica: ReviewHolder {
     /// paused is the flush that stopped the input; only its own resume gives it back.
     private var paused: UUID?
     private var isEnding = false
+    @ObservationIgnored private var isEnded = false
     private var isClosing = false
     /// flushes tells a flush of this screen from one called off since.
     @ObservationIgnored private var flushes = 0
@@ -217,7 +238,9 @@ public final class ReviewReplica: ReviewHolder {
         return paused == nil ? nil : "Moving to another screen"
     }
 
-    public var problem: String? { refusal ?? notice }
+    public var problem: String? {
+        refusal ?? notice ?? (state.map { ReviewLosses.shared.contains($0.review.id) } == true ? ReviewFlush.lossNotice : nil)
+    }
 
     public var isSaving: Bool { sending != nil || !waiting.isEmpty }
 
@@ -293,7 +316,11 @@ public final class ReviewReplica: ReviewHolder {
     // MARK: Writing
 
     public func apply(_ edit: ReviewEdit) -> ReviewFailure? {
-        guard let state, !client.closed else { return .refused("the connection to the review is gone") }
+        guard let state else { return .refused("the connection to the review is gone") }
+        guard !client.closed else {
+            if !isEnded { ReviewLosses.shared.note(state.review.id) }
+            return .refused("the connection to the review is gone")
+        }
         guard pause == nil else { return .refused("the review takes no change now") }
         let checked: ReviewEdit
         switch source?.content.check(edit, review: state.review) {
@@ -302,6 +329,7 @@ public final class ReviewReplica: ReviewHolder {
         case nil: return .refused("the reviewed text cannot be read")
         }
         (refusal, notice) = (nil, nil)
+        ReviewLosses.shared.clear(state.review.id)
         waiting.removeAll { Item($0) == Item(checked) }
         waiting.append(checked)
         send()
@@ -337,6 +365,7 @@ public final class ReviewReplica: ReviewHolder {
     private func ending(_ end: () async -> ReviewFailure?) async -> ReviewFailure? {
         isEnding = true
         let failure = await end()
+        isEnded = failure == nil
         if failure != nil { isEnding = false }
         return failure
     }
@@ -350,7 +379,9 @@ public final class ReviewReplica: ReviewHolder {
         saveScreen = nil
         closing = true
         await settled()
-        _ = await ask(.flushed(nil, flushAnswer))
+        let answer = flushAnswer
+        if !isEnded, let id = state?.review.id, answer != .saved, answer != .unsaved { ReviewLosses.shared.note(id) }
+        _ = await ask(.flushed(nil, answer))
         client.close("the review page closed")
     }
 
@@ -389,6 +420,7 @@ public final class ReviewReplica: ReviewHolder {
                 }
                 guard await take(receipt, for: edit) else { break }
             }
+            if !waiting.isEmpty, let id = state?.review.id { ReviewLosses.shared.note(id) }
             pump = nil
             settle()
         }

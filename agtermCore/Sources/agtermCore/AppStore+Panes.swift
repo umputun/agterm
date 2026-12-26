@@ -592,6 +592,7 @@ extension AppStore {
         guard let spec = session.hudSpec, session.hudActive else {
             session.overlaySizePercent = sizePercent.map { min(100, max(1, $0)) }
             session.overlayPoints = sizePercent == nil ? OverlayPointSize() : points
+            session.htmlOverlay?.isResized = true
             keepReviewSize(of: session)
             return true
         }

@@ -50,10 +50,14 @@ extension ControlServer {
 
     /// undoOriginClose undoes a terminate of attached rows on their origin, then attaches the sessions it brought back
     /// into `window`. An origin past its grace refuses, and the rows stay in Recent Closed. The origin's receipt also
-    /// names group members never attached here, which have no entry and are skipped.
+    /// names group members never attached here, which have no entry and are skipped. The rows' reviews are cancelled when the
+    /// origin refuses, and otherwise wait for a row that shows their session again.
     func undoOriginClose(_ undo: AttachedUndo, window: String, recordsHistory: Bool = false) async -> ControlResponse {
-        let reply = await originCommand(undo.host, ["session", "undo", "--target", undo.undoID]).reply
-        guard reply.ok else { return reply }
+        let (reply, answered) = await originCommand(undo.host, ["session", "undo", "--target", undo.undoID])
+        guard reply.ok else {
+            if answered { library.cancelAttachedReviews(undo.reviews) }
+            return reply
+        }
         let entry = { (session: String) in
             self.library.remoteRecentClosedItems.first { $0.host == undo.host && $0.originSessionID == session }
         }
@@ -130,6 +134,7 @@ extension ControlServer {
         for session in order {
             if let row = shownRow(session, host: host) {
                 if session == item.originSessionID { shown = row }
+                library.returnAttachedReviews(toRow: row)
                 continue
             }
             let parentWindow = destination(for: session, tree: tree, host: host)

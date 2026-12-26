@@ -144,6 +144,7 @@ public final class RemoteCatalogClient {
             return
         default: break
         }
+        if let ping = mirror.closeQuestion() { send(ping) }
         if mirror.needsSnapshot { resubscribe() }
     }
 

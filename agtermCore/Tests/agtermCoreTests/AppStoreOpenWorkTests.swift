@@ -533,6 +533,37 @@ struct AppStoreOpenWorkTests {
         #expect(store.endReview(id, .cancelled, by: .control) == nil)
     }
 
+    @Test func aReviewLeftOnAHiddenPaneByItsViewerShowsWithThePane() async throws {
+        let (store, session) = try session()
+        session.hasSplit = true
+        session.isSplit = true
+        let right = UUID()
+        session.splitPaneIdentity = right
+        setLead(.follower, pane: right)
+        let viewer = try viewer(session, acquire: true)
+        lead(viewer, [session.paneIdentity, right])
+        let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document)
+        let source = ReviewSource(review: review, text: "one\n", content: .document("one\n", blocks: false))
+        let id = try store.openReview(source, in: session.id, pane: .right).get()
+        defer { _ = store.endReview(id, .cancelled, by: .control) }
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == 1)
+        session.isSplit = false
+        var passes = 0
+        hub.onOpenWork = { [store] in
+            store.reconcileOpenWork(forSession: $0)
+            passes += 1
+        }
+        hub.unsubscribe(viewer.id)
+        for _ in 0..<100 where passes == 0 { await Task.yield() }
+        #expect(session.paneOverlay(.right) == nil && session.placesReview(id))
+
+        session.isSplit = true
+        store.dropUnrealizedPaneOverlays(of: session)
+        for _ in 0..<100 where session.paneOverlay(.right) == nil { await Task.yield() }
+        #expect(session.paneOverlay(.right)?.html?.source.reviewID == id)
+    }
+
     @Test(arguments: [false, true]) func anUndoneCloseBringsBackAReviewAViewerShowed(_ headless: Bool) throws {
         let (store, session) = try session(headless: headless)
         let viewer = try viewer(session, leads: true, acquire: true)

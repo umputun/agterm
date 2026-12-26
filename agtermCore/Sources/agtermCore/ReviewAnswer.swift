@@ -5,8 +5,8 @@ public enum ReviewOutcome: String, Codable, Sendable {
     case submitted, cancelled
 }
 
-/// ReviewRoute is where a review's end came from: a viewer the user acted in, or a control command. It is a record of the
-/// route, no proof of who acted.
+/// ReviewRoute is where a review's end came from: a viewer the user acted in, or `control` for a command and for a review
+/// that ended with its session, pane or window. It is a record of the route, no proof of who acted.
 public enum ReviewRoute: String, Codable, Sendable {
     case user, control
 }

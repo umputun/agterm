@@ -59,7 +59,7 @@ struct ReviewCommand: ParsableCommand {
             }
             guard let id = reply.response.result?.id else { throw SocketClientError("review.open result missing the id") }
             ModalCommandRunner.writeStandardError(id)
-            try ReviewResultRunner(json: options.json, send: client.send).wait(id)
+            try ReviewResultRunner(json: options.json, send: ReviewResultRunner.waiting(options.socketPath()).send).wait(id)
         }
 
         private func open(_ client: SocketClient) throws -> SocketReply {
@@ -178,7 +178,9 @@ struct ReviewCommand: ParsableCommand {
         @OptionGroup var options: BasicOptions
 
         func run() throws {
-            let runner = ReviewResultRunner(json: options.json, send: SocketClient(path: options.socketPath()).send)
+            let path = options.socketPath()
+            let client = wait ? ReviewResultRunner.waiting(path) : SocketClient(path: path)
+            let runner = ReviewResultRunner(json: options.json, send: client.send)
             if wait { try runner.wait(id) } else { try runner.read(id) }
         }
     }
@@ -195,6 +197,9 @@ struct ReviewResultRunner {
     /// retryBudget is how long a wait outlasts an agterm that does not answer, in seconds.
     static let retryBudget: TimeInterval = 600
     static let retryDelay: TimeInterval = 1
+
+    /// waiting is a client for the polls of a wait: one that hangs is given up and tried again.
+    static func waiting(_ path: String) -> SocketClient { SocketClient(path: path, callTimeout: 30) }
 
     let json: Bool
     let send: (ControlRequest) throws -> SocketReply

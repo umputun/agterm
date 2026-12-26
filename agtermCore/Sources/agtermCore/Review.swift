@@ -73,7 +73,7 @@ public struct Review: Codable, Equatable, Sendable {
 
     public var format: ReviewFormat {
         switch kind {
-        case .document: return ReviewSource.isMarkdown(path) ? .markdown : .text(path: path)
+        case .document: return MarkdownPage.isMarkdown(path) ? .markdown : .text(path: path)
         case .diff: return .diff
         case .html: return .html
         }
@@ -151,7 +151,7 @@ public struct ReviewDraft: Codable, Equatable, Sendable {
     }
 
     /// holdsInput is whether a cancel or submit asks again first: the user wrote a note or answered a card.
-    public var holdsInput: Bool {
+    var holdsInput: Bool {
         !notes.isEmpty || replies.values.contains { $0.isAnswer && !$0.seeded }
     }
 
@@ -183,9 +183,9 @@ public struct ReviewDraft: Codable, Equatable, Sendable {
 }
 
 /// ReviewText holds the text rules notes, replies and cards share.
-public enum ReviewText {
+enum ReviewText {
     /// maxBytes caps one note, reply or card text in UTF-8 bytes.
-    public static let maxBytes = 64 << 10
+    static let maxBytes = 64 << 10
 
     static func isBlank(_ text: String) -> Bool { text.allSatisfy(\.isWhitespace) }
 

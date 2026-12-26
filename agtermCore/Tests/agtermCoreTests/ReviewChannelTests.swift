@@ -188,6 +188,16 @@ struct ReviewChannelTests {
         #expect(await screen.answer(within: .seconds(3)) == .lost)
         #expect(saved.isEmpty)
         #expect(await screen.submit() != nil)
+
+        // the next screen on this device said nothing about it when the host's own word on it was already used up
+        _ = registry.takeLoss(review.id)
+        let next = try await connect()
+        #expect(next.problem == ReviewFlush.lossNotice)
+        #expect(next.apply(.note(second, "typed again")) == nil)
+        #expect(next.problem == nil)
+        #expect(screen.apply(.note(second, "one more key")) != nil)
+        await screen.finish()
+        #expect(next.problem == ReviewFlush.lossNotice)
         registry.discard(review.id)
     }
 

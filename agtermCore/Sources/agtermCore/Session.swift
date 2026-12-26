@@ -68,8 +68,8 @@ public final class Session: Identifiable {
     @ObservationIgnored var reviewTimes = StatusTimes()
     /// The completion a restore read from disk, held until `AppStore.settleRestoredCompletions` learns whether its pane's daemon survived.
     @ObservationIgnored var unsettledCompletion: CompletionSnapshot?
-    /// Whether the shown status is a settled restored completion no write has replaced: it announces nothing again,
-    /// here or on a Mac showing this session.
+    /// Whether the shown status is a settled restored completion no write has replaced, or the block of reviews an earlier
+    /// run left open: it announces nothing again, here or on a Mac showing this session.
     @ObservationIgnored var statusRestored = false
     /// The shell of the daemon the shown completion's pane ran in when it was written or restored; nil when the
     /// pane ran in no daemon of its own then, and a snapshot keeps no such completion.

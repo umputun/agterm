@@ -196,7 +196,10 @@ final class NativeReview {
 
     /// fill draws the draft as it stands. `keepingPlace` is false while the page sets a new text, which it places itself.
     func fill(keepingPlace: Bool = true) {
-        guard !closed, ready, let page, let view else { return }
+        guard !closed else { return }
+        // with its text gone the notes on it still count
+        if !readable { fillBar() }
+        guard ready, let page, let view else { return }
         if stop == nil { stop = firstLine(from: 0) }
         let items = items(page)
         order = items.map(\.item.id)

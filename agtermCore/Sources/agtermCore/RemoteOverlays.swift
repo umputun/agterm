@@ -111,7 +111,7 @@ public struct RemotePage: Equatable, Sendable {
         }
         hidden = state.hidden
         if let requested, state.appliedSeq >= requested.seq { self.requested = nil }
-        let textChanged = state.text.map { overlay.mirror($0) } ?? overlay.dropMarkdownReports()
+        let textChanged = state.text.map { overlay.mirror($0) } ?? overlay.dropViewerReports()
         return wasHidden != hidden || textChanged
     }
 

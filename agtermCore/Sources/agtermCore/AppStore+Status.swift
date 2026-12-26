@@ -211,7 +211,12 @@ extension AppStore {
     /// origin's `reset`, a selection clears an auto-reset status, a manual clear always clears. A clear naming no
     /// pane of the session, or a reason this build does not know, changes nothing.
     public func applyPresenterClear(_ clear: PresentationStatusClear, forSession id: UUID, reset: StatusReset) {
-        guard let session = session(withID: id), session.reportedIndicator.status != .idle, let reason = clear.reason else { return }
+        guard let session = session(withID: id), let reason = clear.reason else { return }
+        guard session.reportedIndicator.status != .idle else {
+            // the viewer took the block of an open review off its own row
+            if !session.openReviews.isEmpty { publishStatus(of: session) }
+            return
+        }
         switch reason {
         case .manual: endStatus(of: session, reason: .manual)
         case .select:

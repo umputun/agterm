@@ -440,6 +440,20 @@ extension AppStore {
         return search == nil && files == nil ? nil : ControlMarkdownViewNode(search: search, files: files)
     }
 
+    private static func textNode(_ page: HtmlOverlay, line: Int?) -> ControlTextOverlayNode {
+        let log = page.logState, file = page.source.textFile
+        return ControlTextOverlayNode(file: file, language: file.flatMap(TextPage.language(forFile:)), line: line,
+                                      tail: page.textLog?.tail, following: log?.following, lines: log?.report.lines,
+                                      clipped: log?.report.clipped, waiting: log?.report.waiting,
+                                      unreadable: log?.report.unreadable,
+                                      search: page.textSearch.map {
+                                          ControlTextSearchNode(query: $0.query, matches: $0.matches, current: $0.current)
+                                      },
+                                      changes: page.textChanges.map { ControlTextChangesNode(count: $0.count, current: $0.current) },
+                                      files: page.textFiles.map { ControlTextFilesNode(count: $0.count, current: $0.current, path: $0.path) },
+                                      wrap: page.textWrap ? true : nil, expand: page.textExpand ? true : nil)
+    }
+
     private func htmlOverlayNode(_ page: HtmlOverlay, pane: OverlayPane?, zoom: Double?, hidden: Bool,
                                  remote: Bool = false) -> ControlHtmlOverlayNode {
         var file: String?, cwd: String?, url: String?, image: String?, markdown: String?, document: String?, pdf: String?
@@ -453,21 +467,12 @@ extension AppStore {
         case .markdown(let path), .replica(let path, .markdown):
             markdown = path
             markdownView = Self.markdownView(page)
+        case .review(_, _, .markdown): markdownView = Self.markdownView(page)
+        case .review(_, _, .text), .review(_, _, .diff): text = page.presenterSearches ? Self.textNode(page, line: nil) : nil
         case .document(let path), .replica(let path, .document): document = path
         case .pdf(let path), .replica(let path, .pdf): pdf = path
-        case .unreadable, .review: break
-        case .text(let path, let line), .replica(let path, .text(let line)):
-            let log = page.logState
-            text = ControlTextOverlayNode(file: path, language: TextPage.language(forFile: path), line: line,
-                                          tail: page.textLog?.tail, following: log?.following, lines: log?.report.lines,
-                                          clipped: log?.report.clipped, waiting: log?.report.waiting,
-                                          unreadable: log?.report.unreadable,
-                                          search: page.textSearch.map {
-                                              ControlTextSearchNode(query: $0.query, matches: $0.matches, current: $0.current)
-                                          },
-                                          changes: page.textChanges.map { ControlTextChangesNode(count: $0.count, current: $0.current) },
-                                          files: page.textFiles.map { ControlTextFilesNode(count: $0.count, current: $0.current, path: $0.path) },
-                                          wrap: page.textWrap ? true : nil, expand: page.textExpand ? true : nil)
+        case .unreadable, .review(_, _, .html): break
+        case .text(_, let line), .replica(_, .text(let line)): text = Self.textNode(page, line: line)
         }
         return ControlHtmlOverlayNode(pane: pane?.rawValue, file: file, cwd: cwd, url: url, image: image, markdown: markdown, document: document, pdf: pdf, text: text,
                                       markdownView: markdownView, state: page.loadState.rawValue,

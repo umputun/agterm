@@ -303,7 +303,8 @@
                 canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, fileDrops, chromeless, persistent, browse, esc?, zoom?,
                 id, hidden?, remote?, replica?, clicked?, review?}</code
               >, one of file, url, image, markdown, document, text, pdf and review set, <code>review</code> being the id
-              of the <a href="#review">review</a> the slot shows, <code>document</code> being a ⌘-clicked
+              of the <a href="#review">review</a> the slot shows, with <code>text</code> (no <code>file</code> for a diff)
+              or <code>markdownView</code> beside it, <code>document</code> being a ⌘-clicked
               HTML file shown with its scripts off and no bridge, <code>clicked</code> marking a page a terminal click
               opened (see <code>browser links</code> for when a click replaces it), <code>text</code> being
               <code>{file, language?, line?}</code>; <code>remote</code> marks a page shown on the presenting Mac, whose
@@ -1654,6 +1655,10 @@
               the Settings shape for that state; an unknown name errors and leaves the status unchanged.
             </p>
             <p class="note">
+              While a <a href="#review">review</a> is open its session reads <code>blocked</code>. A status written
+              meanwhile, <code>idle</code> included, succeeds and counts by the pane rules below once the review ends.
+            </p>
+            <p class="note">
               <code>--pane</code> (default <code>left</code>) records which pane set the status. It makes
               keystroke-clear pane-scoped — a status set from a background pane survives typing in a different pane —
               and it makes any user-initiated GUI selection of a <code>blocked</code> or <code>completed</code> session
@@ -2552,7 +2557,7 @@
               and exits 0. Errors <code class="nowrap">no overlay</code> and
               <code class="nowrap">the overlay is not an html page</code>, and on the presenting Mac, for a page shown
               there for another Mac, <code class="nowrap">submit on the Mac that opened the page</code>, leaving the
-              page open.
+              page open. A review is refused too: end it with <a href="#review"><code>review submit</code></a>.
             </p>
           </div>
 
@@ -2562,7 +2567,8 @@
             <p>
               Close and destroy the overlay.
               <code>--pane</code> closes that split pane's overlay; omit it for the session-wide one. It takes a
-              <a href="#hud">HUD</a> down too, as a courtesy — the slot is the same one.
+              <a href="#hud">HUD</a> down too, as a courtesy — the slot is the same one. A
+              <a href="#review">review</a> is cancelled at once, notes and answers included.
             </p>
             <p class="note">
               For a program overlay shown on another Mac (<a href="#zmx">remote sessions</a>) the reply means the cancel
@@ -3505,6 +3511,14 @@
               <code>cards</code>, <code>draft</code> and, when the last change is only in memory, <code>unsaved</code>.
               An ended one adds <code>answer</code>.
             </p>
+            <p class="note">
+              Before the end the draft is not in the shape of the answer. <code>draft.notes</code> is a list of
+              <code>anchor</code> and <code>text</code>; <code>draft.replies</code> is an object keyed by card id, with
+              <code>picks</code>, <code>text</code>, <code>none</code> and <code>seeded</code> (true while the picks
+              are the ones the card came with). A card has an <code>anchor</code> too. An anchor has
+              <code>lines</code> as <code>{&quot;first&quot;: 3, &quot;last&quot;: 5}</code>, omitted for the whole
+              file, and in a diff <code>path</code> and <code>side</code>.
+            </p>
           </div>
 
           <div class="cmd">
@@ -3554,7 +3568,8 @@
               The object has <code>id</code>, <code>path</code>, <code>outcome</code>, <code>by</code> (<code
                 >user</code
               >
-              for the screen, <code>control</code> for a command; the route, no proof of who it was),
+              for the screen, <code>control</code> for a command or for a review that ended with its session, pane or
+              window; the route, no proof of who it was),
               <code>notes</code> (<code>lines</code>, <code>text</code>, and in a diff <code>path</code> and
               <code>side</code>) and <code>replies</code> (<code>id</code>, <code>lines</code>, <code>picks</code>,
               <code>text</code>, <code>none</code> or <code>deferred</code>, and in a diff <code>path</code> and

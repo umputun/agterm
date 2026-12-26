@@ -9,7 +9,7 @@ public enum ReviewContent: Sendable {
     /// document splits `text` the way the viewers number it: any line break ends a line, a last one adds none.
     public static func document(_ text: String, blocks: Bool) -> ReviewContent {
         var lines = TextPage.normalizingBreaks(text).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        if lines.last?.isEmpty == true { lines.removeLast() }
+        if lines.count > 1, lines.last?.isEmpty == true { lines.removeLast() }
         return .document(lines: lines, blocks: blocks)
     }
 
@@ -110,7 +110,7 @@ public struct ReviewPatch: Sendable {
         var header: Range<Int>
 
         /// lineIndexes finds the rows of `range` on `side`, in order; nil unless every line of it is in the patch.
-        public func lineIndexes(_ range: ReviewLines, side: ReviewSide) -> [Int]? {
+        func lineIndexes(_ range: ReviewLines, side: ReviewSide) -> [Int]? {
             var low = 0, high = lines.count
             // the numbers of rows on the other side are 0, so the search counts how far the side has got at a row
             while low < high {

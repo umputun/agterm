@@ -88,7 +88,7 @@ public struct ReviewPageDocument: Sendable {
         if text.hasSuffix("\n") { text.removeLast() }
         let nonce = UUID().uuidString
         let page = source.review.kind == .html ? ReviewHtml(source.text, nonce: nonce) : nil
-        let isMarkdown = source.review.kind == .document && ReviewSource.isMarkdown(source.review.path)
+        let isMarkdown = source.review.kind == .document && MarkdownPage.isMarkdown(source.review.path)
         let format = switch source.review.kind {
         case .diff: "diff"
         case .html: "html"

@@ -1772,11 +1772,18 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - It fills an overlay slot as `HtmlSource.review(id, title:, format:)`. Text, markdown and diffs are `NativeReview` over
   `NativeTextPage`; `--render`, and every format on the iPhone, is the page in `agterm/Resources/review/`, driven by
   `ReviewPageBridge`. Both use `ReviewModel`, so a rule about editors, answers or endings belongs there and in no view.
+- Read-back: `htmlOverlays[].review`, with `text` or `markdownView` beside it as a page of that viewer has.
 - An anchor is a line range, or path, side and range in a diff, never a shown row. `ReviewPlaces` finds the row.
 - A review ends in four ways only: a submit, a cancel, its session or pane gone for good, its window deleted. Hidden,
   moved, unclaimed, a closed window, a detached row, a quit and a lost viewer keep it open. Its place names its window, by
   which it is restored, cancelled and found. A viewer's `pageClosed` never ends it.
   `overlay close` cancels, `overlay submit` is refused.
+- **Gone for good on another host** is never read from a missing row, since the host may still undo the close.
+  A server window waits until the session has been missing longer than the undo time, then pings: the `ack` proves nothing
+  sent before it brings the session back (`RemoteCatalogMirror.closeQuestion`). A lost connection starts the wait again.
+  A terminated attached row keeps its reviews in `WindowLibrary.attachedReviews` until its undo expires or the host refuses
+  it, and whichever row attaches the origin session again takes them.
+  An undo made on the host itself is not seen here, so it keeps them only when the session is attached again before that.
 - A command names no revision and applies to the draft as it is; an edit from a screen carries the revision it saw and is
   refused as stale. A submit first flushes the screen that shows the review, and a flush that fails refuses the submit.
 - The session reads `blocked` while a review is open. That is derived in `agentIndicator`; rules that decide or rewrite a
@@ -1787,6 +1794,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   (`ReviewChannel`). A move waits until the current screen has saved its open editor, a refused save calls it off, and the next screen's first read waits for the last text of the one before
   (`ReviewScreen.part`). An edit not yet
   confirmed may be lost when its screen disconnects; the next one warns unless the one before said all its text was sent.
+  The device it was typed on remembers that too (`ReviewLosses`), since the host's mark may be used up before it reconnects.
 - Commands on a viewing Mac that name a review it showed go to the origin (`runRemoteReview`), after its end too.
 - **Security.** A review page has no general page bridge, and that bridge refuses `review.*` and an overlay submit or
   close aimed at a review. The bundled page's script runs in its own content world with page JavaScript off, and messages count

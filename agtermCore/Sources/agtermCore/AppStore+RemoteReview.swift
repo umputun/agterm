@@ -58,7 +58,7 @@ extension AppStore {
     }
 
     /// reviewReady places the review of session `id` again, once its earlier screen has sent everything.
-    public func reviewReady(inSession id: UUID) {
+    func reviewReady(inSession id: UUID) {
         guard let session = session(withID: id) else { return }
         showWaitingReviews(of: session)
         presentationHub?.scheduleOpenWork(id)

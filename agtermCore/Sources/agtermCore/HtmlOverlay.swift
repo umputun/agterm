@@ -345,9 +345,11 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// page report naming another revision is dropped.
     public internal(set) var textSearch: TextSearch?
     public internal(set) var searchRevision = 0
-    /// presenterSearches is false on an origin's record of a markdown page whose presenter neither searches it nor lists
-    /// its headings, as a phone or an older Mac; read-back then leaves both out, while the query stays for a re-offer.
+    /// presenterSearches is false on an origin's record of a markdown page or a review whose presenter neither searches it
+    /// nor lists its places, as a phone or an older Mac; read-back then leaves both out, while the query stays for a re-offer.
     public internal(set) var presenterSearches = true
+    /// isResized is set once the page's panel was given a size, which ends the fitting of another machine's review here.
+    var isResized = false
     /// textChanges is a diff page's last report on its changes, nil until it reports and on any other page.
     public internal(set) var textChanges: TextChanges?
     /// textFiles is a diff page's last report on the file in view or a markdown page's on its heading, nil until it
@@ -434,10 +436,10 @@ public struct HtmlOverlay: Equatable, Sendable {
         return before != (logState?.following, textSearch?.query, textWrap, textExpand)
     }
 
-    /// dropMarkdownReports marks a markdown page whose presenter reports no text state, so read-back never keeps what
-    /// the previous presenter found. Never a transition, like counts in `mirror`.
-    mutating func dropMarkdownReports() -> Bool {
-        guard source.kind == .markdown else { return false }
+    /// dropViewerReports marks a markdown page or a review whose presenter reports no text state, so read-back never keeps
+    /// what the previous presenter found. Never a transition, like counts in `mirror`.
+    mutating func dropViewerReports() -> Bool {
+        guard source.kind == .markdown || source.reviewID != nil else { return false }
         presenterSearches = false
         textFiles = nil
         return false

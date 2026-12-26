@@ -561,7 +561,8 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
 public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// pane is the pane role, omitted for the session-wide slot.
     public let pane: String?
-    /// file, url, image, markdown, document, pdf and text name the source; exactly one is set.
+    /// file, url, image, markdown, document, pdf, text and review name the source; exactly one is set, but a review of
+    /// text or a diff has `text` too.
     public let file: String?
     /// cwd is a file page's read grant, omitted when it has none.
     public let cwd: String?
@@ -573,7 +574,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// pdf is a PDF file shown by WebKit's PDF view, with no file grant or bridge.
     public let pdf: String?
     public let text: ControlTextOverlayNode?
-    /// markdownView is a markdown page's search and headings, omitted when it has neither.
+    /// markdownView is a markdown page's or review's search and headings, omitted when it has neither.
     public let markdownView: ControlMarkdownViewNode?
     /// state is `loading`, `loaded` or `failed`.
     public let state: String

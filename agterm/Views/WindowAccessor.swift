@@ -442,8 +442,13 @@ private final class WindowCloseDelegateProxy: NSObject, NSWindowDelegate {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         let count = store.workspaces.reduce(0) { $0 + $1.sessions.count }
-        guard count > 0 else { return forwardedShouldClose(sender) }
         guard !sheetOpen else { return false }
+        guard count > 0 else {
+            // the reviews of detached rows are still open in a window that lists none
+            guard ReviewClosing([store]).isNeeded else { return forwardedShouldClose(sender) }
+            close(sender)
+            return false
+        }
         sheetOpen = true
         let name = library.windows.first { $0.id == windowID }?.name ?? "window"
         let alert = NSAlert()

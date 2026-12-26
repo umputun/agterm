@@ -116,7 +116,7 @@ public struct ReviewPlaces: Sendable {
 
 extension ReviewPatch {
     /// headerRows are the rows of `file`'s header, down to the one before its first hunk.
-    public func headerRows(of file: File) -> ClosedRange<Int> { file.row...(file.row + header(of: file).count { $0 == "\n" }) }
+    func headerRows(of file: File) -> ClosedRange<Int> { file.row...(file.row + header(of: file).count { $0 == "\n" }) }
 
     /// languages maps each path a file's header names, as it spells it, to the file's language, for the files small enough to
     /// highlight.

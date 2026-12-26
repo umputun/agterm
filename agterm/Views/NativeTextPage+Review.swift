@@ -58,6 +58,7 @@ extension NativeTextPage {
             bar.whole = false
             bar.wholeFits = shown.wholeFits
         }
+        if !shown.isReadable { review.fill() }
         return shown.isReadable
     }
 
@@ -182,6 +183,11 @@ extension NativeReview {
         guard case .patch(let patch) = source.content else {
             return {
                 var document = NativeTextDocument(text: text, path: path, log: false, expand: expand)
+                // an escape sequence over a line break joins two lines, and every note below it would name another one
+                if document.styled.hidesBreaks {
+                    let shown = text.replacingOccurrences(of: "\u{1B}", with: "\u{241B}")
+                    document = NativeTextDocument(text: shown, path: path, log: false, expand: expand)
+                }
                 document.places = ReviewPlaces(count: document.lines.lineCount, records: document.records)
                 return document
             }

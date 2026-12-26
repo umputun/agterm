@@ -101,9 +101,11 @@ final class RemoteCatalogMirrorDetachTests {
         #expect(mirror.detachedItems == [RemoteDetachedItem(kind: .session, id: parent.id, name: "s", ended: false)])
     }
 
-    @Test func aDetachedSessionKeepsItsReviewUntilTheHostDropsIt() throws {
+    @Test func aDetachedSessionKeepsItsReviewUntilTheHostClosesItForGood() throws {
         let first = session(), other = session()
         open([first, other])
+        var time = Date()
+        mirror.now = { time }
         store.windowID = UUID()
         func review(pane: OverlayPane?) throws -> UUID {
             let source = ReviewSource(review: Review(title: "plan", path: "/tmp/plan.txt", kind: .document), text: "one\n",
@@ -124,7 +126,25 @@ final class RemoteCatalogMirrorDetachTests {
         replaced.panes = []
         _ = mirror.receive(.snapshot(snapshot([replaced, other], rev: 2)))
         #expect(ReviewRegistry.shared.entry(whole) != nil)
+        #expect(mirror.reattach(session: first.id) == nil)
+
+        // a close that was undone on the host ended the review
         _ = mirror.receive(.snapshot(snapshot([other], rev: 3)))
+        #expect(mirror.closeQuestion() == nil)
+        _ = mirror.receive(.snapshot(snapshot([first, other], rev: 4)))
+        #expect(store.session(withID: first.id)?.showsReview(whole) == true)
+
+        _ = mirror.receive(.snapshot(snapshot([other], rev: 5)))
+        time += RemoteCatalogMirror.closeTime + 1
+        #expect(mirror.closeQuestion() == .ping)
+        _ = mirror.receive(.snapshot(snapshot([first, other], rev: 6)))
+        _ = mirror.receive(.snapshot(snapshot([other], rev: 7)))
+        _ = mirror.receive(.ack)
+        #expect(ReviewRegistry.shared.entry(whole) != nil)
+
+        time += RemoteCatalogMirror.closeTime + 1
+        #expect(mirror.closeQuestion() == .ping)
+        _ = mirror.receive(.ack)
         #expect(ReviewRegistry.shared.answer(whole)?.outcome == .cancelled)
     }
 

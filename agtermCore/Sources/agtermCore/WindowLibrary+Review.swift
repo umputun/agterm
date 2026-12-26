@@ -1,5 +1,13 @@
 import Foundation
 
+/// AttachedReview is an open review of a row attached from another host, by where it was on that host.
+struct AttachedReview {
+    let id: UUID
+    let origin: AttachedOrigin
+    /// pane is the host's pane it covers, nil for the whole session.
+    let pane: UUID?
+}
+
 extension WindowLibrary {
     /// adoptReviews takes over the reviews an earlier run left open once every window of the launch is loaded: their events
     /// go to this library, and one whose window is gone, or no longer holds its session, is cancelled. A window that cannot
@@ -37,6 +45,44 @@ extension WindowLibrary {
 
     func cancelReviews(where matching: (ReviewPlace) -> Bool) {
         for entry in ReviewRegistry.shared.reviews(where: matching) { _ = endReview(entry.review.id, .cancelled, by: .control) }
+    }
+
+    /// keepAttachedReviews takes the open reviews off `row`, which closes with an undo on its host, and answers them.
+    public func keepAttachedReviews(of row: Session, in store: AppStore) -> [UUID] {
+        guard let origin = AttachedOrigin(row), !row.openReviews.isEmpty else { return [] }
+        var kept: [UUID] = []
+        for review in row.openReviews {
+            let pane = review.pane.map { AttachedOrigin.originPaneID(of: row, local: $0).flatMap(UUID.init(uuidString:)) }
+            if case .some(nil) = pane { continue }
+            attachedReviews.append(AttachedReview(id: review.id, origin: origin, pane: pane ?? nil))
+            kept.append(review.id)
+        }
+        for review in row.openReviews where !kept.contains(review.id) { _ = endReview(review.id, .cancelled, by: .control) }
+        store.keepReviews(of: row)
+        return kept
+    }
+
+    /// returnAttachedReviews puts the reviews kept from a host's session on `row`, which shows that session again.
+    public func returnAttachedReviews(toRow id: UUID) {
+        guard let store = store(forSession: id), let row = store.session(withID: id), let origin = AttachedOrigin(row) else { return }
+        let back = attachedReviews.filter { $0.origin.shares(origin) && $0.origin.session == origin.session }
+        guard !back.isEmpty else { return }
+        attachedReviews.removeAll { review in back.contains { $0.id == review.id } }
+        for review in back {
+            let pane = review.pane.map { row.remotePresentation?.binding.localPane(forRemote: $0) }
+            if case .some(nil) = pane {
+                _ = endReview(review.id, .cancelled, by: .control)
+                continue
+            }
+            ReviewRegistry.shared.setPlace(of: review.id) { ($0.session, $0.pane, $0.window) = (id, pane ?? nil, store.windowID) }
+        }
+        store.restoreReviews(of: row)
+    }
+
+    /// cancelAttachedReviews ends those of `reviews` that no row took back.
+    public func cancelAttachedReviews(_ reviews: [UUID]) {
+        for review in attachedReviews where reviews.contains(review.id) { _ = endReview(review.id, .cancelled, by: .control) }
+        attachedReviews.removeAll { reviews.contains($0.id) }
     }
 
     private func reviewStore(_ id: UUID) -> AppStore? {

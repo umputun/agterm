@@ -208,7 +208,7 @@ extension AppStore {
         return true
     }
 
-    private func localSlotFree(_ pane: OverlayPane?, in session: Session) -> Bool {
+    func localSlotFree(_ pane: OverlayPane?, in session: Session) -> Bool {
         guard let pane else { return !session.overlayActive || session.hudActive }
         return session.paneOverlay(pane) == nil && session.rendersPane(pane)
     }
