@@ -185,6 +185,7 @@ public final class ReviewModel {
     public func typed(_ text: String) {
         guard editor != nil, editor?.text != text else { return }
         editor?.text = text
+        holder.isTyping = true
         disarm()
         guard saving == nil else { return }
         saving = Task { [weak self] in
@@ -200,16 +201,22 @@ public final class ReviewModel {
     public func store() -> Bool {
         saving?.cancel()
         saving = nil
+        guard write() else {
+            wasRefused = true
+            return false
+        }
+        holder.isTyping = false
+        return true
+    }
+
+    private func write() -> Bool {
         guard !closed, let editor, editor.written != nil || editor.text != editor.original.text else { return true }
         var reply = saved(editor.target)
         // compared with the draft, not with the last save here: a command may have changed the item since
         guard editor.text != reply.text else { return true }
         reply.text = editor.text
         if replacesPick(editor) { reply.picks = [] }
-        guard put(reply, at: editor.target) else {
-            wasRefused = true
-            return false
-        }
+        guard put(reply, at: editor.target) else { return false }
         self.editor?.written = saved(editor.target)
         return true
     }
@@ -219,6 +226,7 @@ public final class ReviewModel {
         saving = nil
         guard let target = editor?.target else { return }
         editor = nil
+        holder.isTyping = false
         if wasRefused {
             (wasRefused, refusal) = (false, nil)
             holder.refusedTextIsGone()

@@ -12,6 +12,8 @@ struct ReviewVersion: Equatable {
 final class ReviewChannelState {
     /// seen is the draft the viewer knows.
     var seen: ReviewVersion?
+    /// unsent is true while the viewer holds text that has not arrived.
+    var unsent = false
     /// parting is the last text of the screen that had the review before, which every first read waits for.
     fileprivate var parting: Task<Void, Never>?
     fileprivate var parted = false
@@ -89,6 +91,9 @@ extension PageServeStream {
         case .refusedTextGone:
             answer(id, .done(revision: registry.version(reviewID)?.revision ?? 0))
             registry.retryMove(reviewID)
+        case .unsent(let unsent):
+            review.unsent = unsent
+            answer(id, .done(revision: registry.version(reviewID)?.revision ?? 0))
         case .flushed(let token, let flush):
             answer(id, .done(revision: registry.version(reviewID)?.revision ?? 0))
             flushed(token, flush)
@@ -209,9 +214,9 @@ extension PageServeStream: ReviewScreen {
         review.ended = true
         review.timer?.cancel()
         let registry = ReviewRegistry.shared
-        // a viewer that read the review and never said all of its text was here may have had more
+        // a viewer asked for its last text may have had some it never told of
         let isConfirmed = review.finished || review.answer == .saved || review.answer == .unsaved
-        if review.seen != nil, !isConfirmed { registry.noteLoss(id) }
+        if review.unsent || review.token != nil, !isConfirmed { registry.noteLoss(id) }
         registry.removeScreen(self, of: id)
         settle(.lost)
         registry.drained(id, from: self)

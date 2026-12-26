@@ -218,6 +218,39 @@ struct ReviewChannelTests {
         registry.discard(review.id)
     }
 
+    // every link lost by a sleeping Mac was called lost text
+    @Test func aLostConnectionWarnsOnlyOfTextThatWasNotSent() async throws {
+        try open()
+        _ = try await connect()
+        try #require(host.pageServeStreams[page]).shutdown()
+        #expect(!registry.takeLoss(review.id))
+
+        let screen = try await connect(), stream = try #require(host.pageServeStreams[page])
+        let model = ReviewModel(review, in: screen)
+        #expect(model.open(.note(second)))
+        model.typed("typed")
+        try await until { stream.review.unsent }
+        #expect(model.store())
+        try await until { !stream.review.unsent }
+        #expect(saved == ["typed"])
+        model.typed(String(repeating: "x", count: 70_000))
+        #expect(!model.store())
+        try await until { stream.review.unsent }
+        model.cancelEditor()
+        try await until { !stream.review.unsent }
+        stream.shutdown()
+        #expect(!registry.takeLoss(review.id))
+
+        let last = try await connect(), next = try #require(host.pageServeStreams[page])
+        let other = ReviewModel(review, in: last)
+        #expect(other.open(.note(second)))
+        other.typed("typed more")
+        try await until { next.review.unsent }
+        next.shutdown()
+        #expect(registry.takeLoss(review.id))
+        registry.discard(review.id)
+    }
+
     @Test func anotherHostsReviewIsCancelledByItsIDAlone() {
         #expect(ControlRequest(cmd: .reviewCancel).remoteReview(review.id)?.operands == [review.id.uuidString])
     }

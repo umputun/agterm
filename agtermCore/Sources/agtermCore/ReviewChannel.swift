@@ -10,6 +10,8 @@ enum ReviewRequest: Codable, Equatable, Sendable {
     case flushed(UUID?, ReviewFlush)
     /// refusedTextGone says that the text a screen could not save was given up, which may have stopped a move.
     case refusedTextGone
+    /// unsent says whether the screen holds text that has not reached the origin.
+    case unsent(Bool)
 }
 
 /// ReviewReceipt is the origin's answer to a request, with the draft's revision after it.
@@ -120,6 +122,8 @@ public protocol ReviewHolder: AnyObject {
     var pause: String? { get }
     /// isSaving is whether an edit is on its way to the machine that keeps the review.
     var isSaving: Bool { get }
+    /// isTyping is whether the open editor holds text that `apply` has not taken.
+    var isTyping: Bool { get set }
     func apply(_ edit: ReviewEdit) -> ReviewFailure?
     /// refusedTextIsGone says that the open editor, whose text `apply` refused, closed: what it stopped can go on.
     func refusedTextIsGone()
@@ -131,6 +135,7 @@ final class LocalReview: ReviewHolder {
     private let id: UUID
     private let registry: ReviewRegistry
     private(set) var problem: String?
+    var isTyping = false
 
     init(_ id: UUID, in registry: ReviewRegistry = .shared) {
         self.id = id
@@ -217,6 +222,10 @@ public final class ReviewReplica: ReviewHolder {
     @ObservationIgnored private var outsideChanges = 0
     private var waiting: [ReviewEdit] = []
     private var sending: ReviewEdit?
+    @ObservationIgnored public var isTyping = false { didSet { tellUnsent() } }
+    /// told is what the origin last heard of text held here.
+    @ObservationIgnored private var told = false
+    @ObservationIgnored private var telling: Task<Void, Never>?
     @ObservationIgnored private let client: PageServeClient
     @ObservationIgnored private var pump: Task<Void, Never>?
     @ObservationIgnored private var flushing: UUID?
@@ -332,6 +341,7 @@ public final class ReviewReplica: ReviewHolder {
         ReviewLosses.shared.clear(state.review.id)
         waiting.removeAll { Item($0) == Item(checked) }
         waiting.append(checked)
+        tellUnsent()
         send()
         return nil
     }
@@ -428,6 +438,20 @@ public final class ReviewReplica: ReviewHolder {
             if !waiting.isEmpty, let id = state?.review.id { ReviewLosses.shared.note(id) }
             pump = nil
             settle()
+            tellUnsent()
+        }
+    }
+
+    /// tellUnsent reports to the origin whether edits made here are still unconfirmed.
+    private func tellUnsent() {
+        guard telling == nil else { return }
+        telling = Task {
+            while true {
+                let unsent = isTyping || isSaving || refusal != nil
+                guard unsent != told, await ask(.unsent(unsent)) != nil else { break }
+                told = unsent
+            }
+            telling = nil
         }
     }
 
