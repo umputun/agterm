@@ -227,8 +227,9 @@ paths:
   The monitor and the menu both hold every other primary, and the monitor runs it first, when enabled, while a terminal has focus.
   Its chords come from `keymap.conf` only: a macOS App Shortcuts override is ignored there by decision,
   also when it gives the chord to another agterm item.
-- `Action.isRepeatable` identifies navigation and font actions that may repeat on a primary shortcut.
-  Direct F-keys and secondary shortcuts fire once per press. Repeats recheck the chord, window and action availability.
+- `Action.isRepeatable` controls every direct binding, including function keys and alternatives.
+  Only primary repeats can yield to AppKit. A held secondary step continues on a page, while
+  editors, sheets and auxiliary windows swallow its repeats. Recheck the chord, window and action availability.
   The terminal can receive the primary Reload Page shortcut when it is unavailable. The monitor
   consumes explicit alternatives and leader tails through release.
 - Write shifted symbols as `shift+<base>`: `shift+/` for `?`, `shift+=` for `+`, `shift+5` for `%`, and

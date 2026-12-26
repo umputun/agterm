@@ -2656,6 +2656,10 @@ at primary menu shortcuts, including navigation. agterm keeps `close_session`, `
 `reload_page` and `toggle_fullscreen` under its control. Focused pages keep native undo
 for single-chord `undo_close` bindings. An explicit leader sequence still fires on a page.
 
+Navigation steps and font size increases and decreases repeat on any held direct shortcut,
+including function keys and alternatives. With `map f5|ctrl+j next_session`, both keys repeat.
+Other direct shortcuts, including custom commands, fire once per press. Leader sequences use `--repeat`.
+
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`;
 base key is a single character or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`,
 or `f1` through `f20`. A key typed with Shift is written `shift+<base>`

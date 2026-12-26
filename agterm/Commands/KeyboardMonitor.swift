@@ -17,7 +17,7 @@ final class KeyboardMonitor {
 
     fileprivate enum HeldKey {
         case swallow
-        case step(Action, Chord)
+        case step(Action, Chord, primary: Bool)
         case tail(Chord)
     }
 
@@ -160,7 +160,8 @@ final class KeyboardMonitor {
     }
 
     private func repeatsMenuStep(_ event: NSEvent) -> Bool {
-        guard case .step(_, let chord) = presses.held[event.keyCode] else { return false }
+        // Only a primary shortcut has a menu equivalent for AppKit to handle.
+        guard case .step(_, let chord, primary: true) = presses.held[event.keyCode] else { return false }
         return event.menuChord == chord
     }
 
@@ -193,7 +194,7 @@ final class KeyboardMonitor {
     private func repeatPress(_ press: HeldKey, event: NSEvent, in window: NSWindow, focus: Focus) {
         switch press {
         case .swallow: break
-        case .step(let action, let chord):
+        case .step(let action, let chord, _):
             guard event.menuChord == chord else { return }
             _ = runner.run(action, in: window)
         case .tail(let chord):
@@ -228,7 +229,7 @@ final class KeyboardMonitor {
             presses.held[code] = .swallow
             scheduleReset(after: Self.leaderTimeout)
         case .fired(let command):
-            claim(code, chord: chord)
+            claimCommandOrSequence(code, chord: chord)
             runner.runFromKeybind(command, focusedSurface: window.firstResponder as? GhosttySurfaceView)
         case .firedBuiltin(let action, let viaLeader):
             let primary = !viaLeader && settings.keymap.equivalent(for: action) == matchedChord
@@ -237,7 +238,11 @@ final class KeyboardMonitor {
                 if !viaLeader && action == .undoClose { return false }
             }
             // Claim before dispatch. An action can reload the keymap or move focus synchronously.
-            claim(code, chord: chord, primary: primary ? action : nil)
+            if viaLeader {
+                claimCommandOrSequence(code, chord: chord)
+            } else {
+                presses.held[code] = Self.directPress(action, chord: chord, primary: primary)
+            }
             switch runner.run(action, in: window) {
             case .executed: break
             case .disabled:
@@ -262,20 +267,18 @@ final class KeyboardMonitor {
     /// Record the press before the action can change focus or disable itself.
     func recordMenuAction(_ action: Action, event: NSEvent?) {
         guard let event, event.type == .keyDown, !event.isARepeat, presses.held[event.keyCode] == nil else { return }
-        presses.held[event.keyCode] = Self.primaryPress(action, chord: event.menuChord)
+        presses.held[event.keyCode] = Self.directPress(action, chord: event.menuChord, primary: true)
     }
 
-    private static func primaryPress(_ action: Action, chord: Chord?) -> HeldKey {
-        guard action.isRepeatable, let chord, !bindableFunctionKeys.contains(chord.key) else { return .swallow }
-        return .step(action, chord)
+    private static func directPress(_ action: Action, chord: Chord?, primary: Bool) -> HeldKey {
+        guard action.isRepeatable, let chord else { return .swallow }
+        return .step(action, chord, primary: primary)
     }
 
-    private func claim(_ code: UInt16, chord: Chord, primary: Action? = nil) {
+    private func claimCommandOrSequence(_ code: UInt16, chord: Chord) {
         if engine.isRepeating {
             activeTail = code
             presses.held[code] = .tail(chord)
-        } else if let primary {
-            presses.held[code] = Self.primaryPress(primary, chord: chord)
         } else {
             presses.held[code] = .swallow
         }
