@@ -98,6 +98,14 @@ extension ControlServer {
         RemoteEndBook.shared.resolved(session: id)
     }
 
+    /// originSessionEnded closes the replicas of row `id`, whose origin removed the session for good.
+    func originSessionEnded(_ id: UUID) {
+        stopRemotePresentation(id)
+        RemoteEndBook.shared.clear(session: id)
+        guard let store = library.store(forSession: id) else { return }
+        agtermApp.closeEndedRemoteRow(store: store, sessionID: id)
+    }
+
     func stopRemotePresentation(_ id: UUID) {
         // nothing will answer a pending ping now, so its notice shows
         resolveRemoteEnd(id)
@@ -174,6 +182,7 @@ extension ControlServer {
                 self?.companionStreamChanged(connection, forSession: id)
                 self?.library.store(forSession: id)?.setRemoteConnection(connection, forSession: id)
                 self?.library.store(forSession: id)?.setRemoteStreamPaused(connection.pausesStream, forSession: id)
+                if connection != .connecting { self?.settleWaitingPanes(of: id) }
             },
             context: { [weak self] context in
                 self?.library.store(forSession: id)?.applyRemoteContext(context, forSession: id)
@@ -225,13 +234,7 @@ extension ControlServer {
                 return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session)
             },
             inUse: { [weak self] in self?.macInUse() },
-            ended: { [weak self] in
-                guard let self else { return }
-                stopRemotePresentation(id)
-                RemoteEndBook.shared.clear(session: id)
-                guard let store = library.store(forSession: id) else { return }
-                agtermApp.closeEndedRemoteRow(store: store, sessionID: id)
-            },
+            ended: { [weak self] in self?.originSessionEnded(id) },
             acked: { [weak self] in self?.resolveRemoteEnd(id) },
             renamed: { [weak self] name in self?.library.store(forSession: id)?.applyAcceptedRename(name, forSession: id) },
             statusSince: { [weak self] stamp in self?.library.store(forSession: id)?.applyRemoteStatusSince(stamp, forSession: id) },

@@ -21,6 +21,8 @@ enum PaneLead {
     /// Attaches a parked pane again without the claim, covered until its first report when `cover`, taking back
     /// the lead `reclaim` names while nobody used it since. False when nothing was attached.
     static var reconnect: ((_ old: GhosttySurfaceView, _ cover: Bool, _ reclaim: String?) -> Bool)?
+    /// awaitsDaemon tells the pane's store that its origin has not started it yet, or now has. Installed by the app.
+    static var awaitsDaemon: ((_ view: GhosttySurfaceView, _ waits: Bool) -> Void)?
     /// scratchStopped parks a remote window's scratch whose attach lost its link or ended, clearing its progress with
     /// `reason`; false for any other view.
     /// Installed by the app.
@@ -47,6 +49,15 @@ enum PaneLead {
         }
         // without the claim, so this attach leads only if nobody claimed the session in the meantime
         if role == .unowned { reattach?(view, false) }
+    }
+
+    /// linkReport takes the attach's word on its connection. A pane waiting for its origin to start it counts as held, so
+    /// a removal there closes even a row's last pane.
+    static func linkReport(_ notice: RemoteLinkNotice, from view: GhosttySurfaceView) {
+        guard notice.event != .lost else { return linkLost(notice, from: view) }
+        guard !view.isDestroyed, let pane = UUID(uuidString: view.paneToken),
+              ZmxLeadBook.shared.setAwaitsDaemon(notice.event == .waiting, nonce: notice.nonce, pane: pane) else { return }
+        awaitsDaemon?(view, notice.event == .waiting)
     }
 
     /// The attach wrapper's lost-connection report. Only the pane's current attachment is believed, and
@@ -121,6 +132,7 @@ struct PaneReattach {
               let command = try? RemoteSession.attachPaneCommand(
                   host: origin.host, endpoint: origin.endpoint, daemon: daemon, session: origin.sessionName,
                   pane: old.isSplitPane ? .right : .left, lead: lead,
+                  awaitsDaemon: session.remotePresentation?.originMayStart(local: identity) == true,
                   controlPath: PaneLead.catalogChannel?(session.id, "pane:\(identity)"))
         else { return nil }
         return PaneReattach(command: command, wait: true, environment: old.env, workingDirectory: old.workingDirectory)
@@ -133,7 +145,8 @@ struct PaneReattach {
         guard let binding = session.remotePresentation?.binding, let origin = binding.origin,
               let command = try? RemoteSession.attachPaneCommand(host: origin.host, endpoint: origin.endpoint,
                                                                  daemon: binding.scratchDaemon(for: identity), session: "scratch",
-                                                                 pane: .left, lead: lead)
+                                                                 pane: .left, lead: lead,
+                                                                 awaitsDaemon: session.remotePresentation?.originLists(scratch: identity) == true)
         else { return nil }
         return PaneReattach(command: command, wait: true, environment: old.env, workingDirectory: old.workingDirectory)
     }
@@ -148,6 +161,7 @@ extension GhosttySurfaceView {
     var disconnectedRefusal: String? {
         let pane = UUID(uuidString: paneToken)
         if RemoteReconnectBook.shared.waiting(pane: pane) { return "pane is not connected; it is waiting for its host to answer" }
+        if let pane, ZmxLeadBook.shared.awaitsDaemon(pane: pane) { return "pane is not connected; it is waiting for its host to start it" }
         // a remote window's ended or held pane runs a placeholder; `session` is nil for a scratch, which can outlive both
         let placeholder = session.map { row in row.ended || pane.map(row.catalogPaneHeld) == true } ?? false
         return placeholder || RemoteEndBook.shared.ended(pane: pane) ? "pane is not connected; it has stopped on its host" : nil

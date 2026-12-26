@@ -111,7 +111,7 @@ extension ControlServer {
     }
 
     /// originInventory is `host`'s own daemon list, nil when it gave none.
-    private func originInventory(_ host: String) async -> ControlZmxInventory? {
+    func originInventory(_ host: String) async -> ControlZmxInventory? {
         guard let argv = try? RemoteSession.controlCommand(host: host, arguments: ["zmx", "list"]) else { return nil }
         let result = await remoteRunner.run(argv, deadline: Self.remoteTreeDeadline)
         guard result.status == 0 else { return nil }

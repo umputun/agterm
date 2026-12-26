@@ -321,7 +321,7 @@ the read side of `font --pane`; each omitted when that pane isn't realized. `fon
 default/left target (the main pane, or the promoted split survivor once the primary exits — the same pane
 `font --pane left` writes), never the split pane while both exist; only the main pane's size survives a relaunch, so the split/scratch sizes and a
 promoted survivor are live-only — read them back here rather than from the snapshot), and `surfaces` (array
-of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, paneID?, originPaneID?, pendingMessages?, remote?}` where `kind` is
+of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, attachWaiting?, paneID?, originPaneID?, pendingMessages?, remote?}` where `kind` is
 `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`).
 Primary/split surfaces report `backedByZmx`, a Live scratch reports `true`, and other scratches and overlays omit it.
 `device` is `iphone` or `android` while a phone leads the pane, omitted for a Mac and while this Mac leads it. `paneID` is the surface's
@@ -337,6 +337,7 @@ takes its next ask, its next page and, on the main pane, the next session-wide p
 or `unowned`: whether this Mac's window size is the one the pane's program sees. A pane that does not
 lead is covered. Absent until the pane's terminal reports one (see Remote sessions).
 `attachEnded` is `true` while a remote pane shows the "SESSION on HOST ended" panel, omitted otherwise.
+`attachWaiting` is `true` while a remote pane waits for its host to start it, omitted otherwise.
 `reconnect` is present on a remote pane whose ssh lost its connection while agterm waits to attach it
 again: `failures` is the retry streak, the probes of its host that failed in a row plus one for a link
 that dropped again soon after attaching, started over by a key on the pane, a click on its panel, a wake or a network change,
@@ -806,7 +807,8 @@ error keeps those names for compatibility.
   surface, so `session new --no-select` followed straight away by `session type` does not race the mount.
   `--select` selects the session first, and only when its surface is not ready — a realized session is typed
   into without moving the user's selection. A surface that never comes up → `session not realized`.
-  A remote pane that waits to reconnect, or whose session ended on its host, types nothing and fails with an error
+  A remote pane that waits to reconnect or for its host to start it, or whose session ended there, types nothing and
+  fails with an error
   starting `pane is not connected`; `session paste` too.
   Text carrying a NUL is rejected with `text must not contain a NUL byte`, since libghostty's key-text
   field is NUL-terminated and could only deliver the run up to it.

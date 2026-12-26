@@ -83,6 +83,8 @@ public struct ZmxLeadState: Equatable, Sendable {
     /// True from a fresh attach that replaced a covered surface until its first report, so the cover
     /// stays up over a terminal that has nothing to show yet.
     public private(set) var reattaching: Bool
+    /// awaitsDaemon is set while this attachment says its origin has not started the pane yet.
+    public fileprivate(set) var awaitsDaemon = false
     private var generation: UInt32 = 0
 
     public init(attachment: ZmxLeadAttachment, reattaching: Bool = false) {
@@ -218,6 +220,15 @@ public final class ZmxLeadBook {
         onChange?()
         return state.role
     }
+
+    /// setAwaitsDaemon records what `pane`'s attachment `nonce` said about its daemon; false for any other attachment.
+    public func setAwaitsDaemon(_ waits: Bool, nonce: String, pane: UUID) -> Bool {
+        guard states[pane]?.attachment.nonce == nonce else { return false }
+        states[pane]?.awaitsDaemon = waits
+        return true
+    }
+
+    public func awaitsDaemon(pane: UUID?) -> Bool { pane.flatMap { states[$0]?.awaitsDaemon } ?? false }
 
     public func role(pane: UUID?) -> ZmxLeadRole? { pane.flatMap { states[$0]?.role } }
 

@@ -41,6 +41,24 @@ struct RemoteSessionTests {
                          "printf '%s\\n' 'agterm: remote session is gone'; exit 1"])
     }
 
+    // attaching first created the daemon with the guard, which could end the origin's new pane too
+    @Test func attachWaitsForADaemonThatShowsUpLateAndSaysSo() throws {
+        let fake = try FakeRemote()
+        defer { fake.cleanUp() }
+        let zmx = try fake.installZmx()
+        let socket = fake.root.appendingPathComponent(daemon)
+        try fake.installSleep(creating: socket, onCall: 22)
+
+        let run = try fake.runRemote(RemoteSession.attachCommand(
+            host: "buildbox", endpoint: ControlZmxEndpoint(executable: zmx, socketDirectory: fake.root.path),
+            daemon: daemon, lead: ZmxLeadAttachment(nonce: "n1", claim: false), awaitsDaemon: true))
+
+        #expect(run.status == 0)
+        #expect(FileManager.default.fileExists(atPath: socket.path), "it attached before the daemon was up")
+        #expect(run.stdout == "\u{1B}]2;agterm-remote;n1:waiting\u{07}\u{1B}]2;agterm-remote;n1:started\u{07}")
+        #expect(try fake.calls().map { Array($0.prefix(2)) } == [["attach", daemon]])
+    }
+
     // an inherited ZMX_SESSION made attach switch session instead of attaching, past the create-only guard
     @Test func attachClearsTheAccountsOwnZmxSessionVariables() throws {
         let fake = try FakeRemote()
@@ -197,6 +215,17 @@ private struct FakeRemote {
           >> '\(zmxEnvLog.path)'
         """)
         return root.appendingPathComponent("zmx").path
+    }
+
+    /// A `sleep` that returns at once and creates `file` on its nth call.
+    func installSleep(creating file: URL, onCall count: Int) throws {
+        let ticks = root.appendingPathComponent("ticks").path
+        try write(name: "sleep", script: """
+        n=0; [ ! -e '\(ticks)' ] || read -r n < '\(ticks)'
+        n=$((n + 1)); echo $n > '\(ticks)'
+        [ $n -lt \(count) ] || : > '\(file.path)'
+        [ $n -lt 200 ] || kill $PPID
+        """)
     }
 
     /// One line per argument, so an argument containing spaces stays one argument. `"$*"` would flatten

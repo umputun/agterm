@@ -16,21 +16,27 @@ public enum RemoteRetryBackoff {
     }
 }
 
-/// The attach wrapper's word that ssh lost the connection, a title under a reserved prefix like
-/// `ZmxLeadNotice`. It carries the attach's nonce, its lead nonce or a scratch's link nonce, so only the current
+/// The attach's word that ssh lost the connection, or that it waits for the origin to start the pane's daemon, a title
+/// under a reserved prefix like `ZmxLeadNotice`. It carries the attach's nonce, its lead nonce or a scratch's link nonce, so only the current
 /// attachment is believed.
 public struct RemoteLinkNotice: Equatable, Sendable {
     static let prefix = "agterm-remote;"
-    static let suffix = ":lost"
 
-    public let nonce: String
-
-    public init?(title: String) {
-        guard title.hasPrefix(Self.prefix), title.hasSuffix(Self.suffix) else { return nil }
-        nonce = String(title.dropFirst(Self.prefix.count).dropLast(Self.suffix.count))
+    public enum Event: String, Sendable {
+        case lost, waiting, started
     }
 
-    static func title(nonce: String) -> String { prefix + nonce + suffix }
+    public let nonce: String
+    public let event: Event
+
+    public init?(title: String) {
+        guard title.hasPrefix(Self.prefix), let colon = title.lastIndex(of: ":"),
+              let event = Event(rawValue: String(title[title.index(after: colon)...])) else { return nil }
+        nonce = String(title[..<colon].dropFirst(Self.prefix.count))
+        self.event = event
+    }
+
+    static func title(nonce: String, event: Event = .lost) -> String { prefix + nonce + ":" + event.rawValue }
 }
 
 /// Panes whose ssh lost the connection and wait to be attached again, keyed by pane identity like

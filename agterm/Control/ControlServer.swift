@@ -149,6 +149,8 @@ final class ControlServer {
     var companionFollow = CompanionFollowState()
     /// restoredOriginChecks is each host whose restored rows are being checked, with its failures in a row.
     var restoredOriginChecks: [String: Int] = [:]
+    /// waitingOriginChecks is each row whose origin is being asked whether it still has the session.
+    var waitingOriginChecks: Set<UUID> = []
     var remoteTransport: RemotePresentationTransport = RemotePresentationProcess()
     var remoteTick: Task<Void, Never>?
     /// remoteCatalogs holds one catalog stream per open remote window; `ControlServer+RemoteCatalog` owns them.

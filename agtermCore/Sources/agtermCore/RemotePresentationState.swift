@@ -128,6 +128,8 @@ public struct RemotePresentationState: Equatable, Sendable {
     /// apart from `connection`, which a page row's page channel also writes.
     public internal(set) var streamPaused = false
     public internal(set) var layout: PresentationLayout?
+    /// originSendsLayouts is what the last connected origin agreed; it counts only while connected.
+    var originSendsLayouts = true
     /// originEnded is set once the origin said it removed the session for good. Unlike `Session.ended`, which a
     /// catalog or headless row keeps, the row itself is on its way out.
     public internal(set) var originEnded = false
@@ -166,6 +168,40 @@ public struct RemotePresentationState: Equatable, Sendable {
 
     /// Typing in a pane here must not clear a status that pane does not stand for.
     public var allowsKeystrokeStatusClear: Bool { !statusOwnerUnknown }
+
+    /// originMayStart is whether the pane `local` attaches can still come up on its origin, so an attach waits for it:
+    /// the last layout lists it, or none has arrived on this stream yet. A headless origin keeps a lost pane in its
+    /// layout and never starts it again by itself.
+    public func originMayStart(local: UUID) -> Bool {
+        guard !originEnded, !connectedWithoutLayouts, !binding.originHeadless, !binding.catalogOwned, binding.presentationVersion != nil,
+              let remote = binding.remotePane(forLocal: local) else { return false }
+        return layout.map { $0.panes.contains(remote) } ?? (connection != .connected)
+    }
+
+    /// originLists is whether a Mac origin's last layout still has that scratch, so it can still come up there.
+    public func originLists(scratch: UUID) -> Bool {
+        !originEnded && !connectedWithoutLayouts && !binding.originHeadless && layout?.scratch == scratch
+    }
+
+    /// layoutWithoutLost is the origin's layout less what this row waits for and the daemons `claimed` there leave out:
+    /// one of its `panes` while the other is still claimed, so a row never loses its last one, and its scratch. Nil when
+    /// neither is gone.
+    public func layoutWithoutLost(panes: [UUID], waiting: Set<UUID>, scratchWaits: Bool, claimed: Set<String>) -> PresentationLayout? {
+        func isClaimed(_ pane: UUID) -> Bool { binding.daemon(forLocalPane: pane).map(claimed.contains) == true }
+        var result = layout
+        if panes.contains(where: { waiting.contains($0) && !isClaimed($0) }),
+           let remaining = panes.first(where: isClaimed).flatMap({ binding.remotePane(forLocal: $0) }) {
+            result = PresentationLayout(panes: [remaining], primary: remaining, shown: false, scratch: layout?.scratch,
+                                        scratchShown: layout?.scratchShown)
+        }
+        if scratchWaits, !binding.originHeadless, let scratch = result?.scratch, !claimed.contains(binding.scratchDaemon(for: scratch)) {
+            result?.scratch = nil
+            result?.scratchShown = false
+        }
+        return result == layout ? nil : result
+    }
+
+    private var connectedWithoutLayouts: Bool { connection == .connected && !originSendsLayouts }
 
     init(binding: RemoteBinding) {
         self.binding = binding

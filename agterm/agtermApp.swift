@@ -330,6 +330,10 @@ struct agtermApp: App {
                             let prior = server?.priorLeader(daemon: daemon)
                             return { server?.ownerRespawned(session: session, daemon: daemon, prior: prior) }
                         }
+                        PaneLead.awaitsDaemon = { [weak server = controlServer, library] view, waits in
+                            Self.remotePaneAwaitsDaemon(view, waits: waits, library: library, attach: server)
+                            if waits, let session = view.session ?? view.scratchOwner { server?.settleWaitingPanes(of: session.id) }
+                        }
                         PaneLead.waitToReconnect = { [weak server = controlServer, library] view, cover, reclaim in
                             guard let session = view.session, let store = library.store(holdingSession: session.id) else { return }
                             Self.remotePaneStopped(view, store: store, sessionID: session.id, attach: server)

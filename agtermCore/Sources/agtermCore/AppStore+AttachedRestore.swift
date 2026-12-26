@@ -78,13 +78,13 @@ extension AppStore {
             return session
         }
         session.commandWait = true
-        guard let primary = attachLine(origin, pane: session.paneIdentity, role: .left) else {
+        guard let primary = attachLine(origin, session: session, pane: session.paneIdentity, role: .left) else {
             session.initialCommand = RemoteSession.endedCommand(host: origin.host)
             return session
         }
         session.initialCommand = primary
         if let split = session.splitPaneIdentity {
-            session.splitInitialCommand = attachLine(origin, pane: split, role: .right)
+            session.splitInitialCommand = attachLine(origin, session: session, pane: split, role: .right)
             session.splitCommandWait = true
         }
         return session
@@ -92,11 +92,13 @@ extension AppStore {
 
     // without a claim, so a lead someone used while this Mac was away stays theirs; the saved lead names the old
     // attach to take it back from, and zmx patch 0008 decides whether the current leader yields
-    private func attachLine(_ origin: AttachedOriginSnapshot, pane: UUID, role: ZmxPaneRole) -> String? {
+    private func attachLine(_ origin: AttachedOriginSnapshot, session: Session, pane: UUID, role: ZmxPaneRole) -> String? {
         guard let saved = origin.panes.first(where: { $0.pane == pane }) else { return nil }
         let lead = ZmxLeadAttachment(claim: false, reclaim: saved.lead)
+        let waits = session.remotePresentation?.originMayStart(local: pane) == true
         guard let line = try? RemoteSession.attachPaneCommand(host: origin.host, endpoint: origin.endpoint, daemon: saved.daemon,
-                                                              session: origin.sessionName, pane: role, lead: lead) else { return nil }
+                                                              session: origin.sessionName, pane: role, lead: lead,
+                                                              awaitsDaemon: waits) else { return nil }
         ZmxLeadBook.shared.begin(lead, pane: pane)
         return line
     }

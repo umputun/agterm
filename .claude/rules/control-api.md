@@ -751,7 +751,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   overlay's output is otherwise unobservable, while its program is the caller's own and needs no second way in.
   Do not add a write twin, and do not make a covered `session.type` fail — a caller would lose the pane it
   still legitimately addresses.
-  A remote pane whose attach stopped is different: nothing is left to read the input, so `session.type`, pastes and
+  A remote pane whose attach stopped or still waits for its daemon is different: nothing is left to read the input, so `session.type`, pastes and
   drops are refused (`disconnectedRefusal`), ahead of the lead cover's refusal, which taking the lead would not clear.
 - `insert` is not that twin: it never reaches a pty. It types into the editor the user is looking at, a page's
   focused field or an ask's, named by page or ask id with a concrete `--window`, and only while that window is key,
@@ -2458,7 +2458,17 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   the layout with no mapping, into an empty split slot, including one a removal frees later
   (`attachOriginAdditions`, which then orders the pair as the saved layout does), and the scratch the layout names
   while `scratchShown` says so. A mapping is never
-  removed, so a replica closed here is never attached again. An attached row's scratch is its origin's
+  removed, so a replica closed here is never attached again. The origin publishes a pane before starting it, and an
+  attach that came first would create its daemon with the guard, ending the origin's own client too. So these attaches,
+  and every reattach or relaunch of a pane its Mac origin can still start (`RemotePresentationState.originMayStart`) or of
+  a scratch that origin's last layout lists, wait on the origin for the daemon's socket (`attachCommand(awaitsDaemon:)`), with no limit. After 2 s the wait reports
+  `RemoteLinkNotice` `:waiting`, then `:started`: `RemotePaneNotice` shows it, the surface node reads `attachWaiting`,
+  and the pane counts as held, so a removal closes it. A relaunched origin refuses the stream of a session it lost
+  without `ended`, so a pane that starts to wait with no stream up, and each stream failure while it waits, asks the
+  host for the session (`ControlServer.settleWaitingPanes`) and ends the row on the answer `checkRestoredOrigin` closes
+  one on. A waiting
+  split or scratch with no claim left there closes alone while the session keeps one (`layoutWithoutLost`). An origin that agreed no `layout` kind gets a waiting pane attached again without the wait.
+  The guard stays for a daemon gone after the check. An attached row's scratch is its origin's
   (`Session.scratchFollowsOrigin`): `session.scratch` is refused while the row has no layout (`not connected`) or
   its origin predates `scratchShown` (`too old`). A stopped origin scratch parks and attaches again through the
   reconnect tick (`AppStore.originScratchStopped`), and its lead follows Pane lead below.

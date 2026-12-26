@@ -25,6 +25,8 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     public let reconnect: ControlReconnect?
     /// attachEnded is true while this remote pane's attach ended and it shows the ended notice, omitted otherwise.
     public let attachEnded: Bool?
+    /// attachWaiting is true while this remote pane waits for its origin to start it, omitted otherwise.
+    public let attachWaiting: Bool?
     /// paneID is the token `--pane-id` resolves, omitted for a slot whose surface carries none.
     public let paneID: String?
     /// pendingMessages counts the pane's unacked bus messages, omitted at zero.
@@ -40,7 +42,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     }
 
     public init(id: String, kind: String, active: Bool, visible: Bool, backedByZmx: Bool?,
-                lead: ZmxLeadRole? = nil, device: String? = nil, reconnect: ControlReconnect? = nil, attachEnded: Bool? = nil,
+                lead: ZmxLeadRole? = nil, device: String? = nil, reconnect: ControlReconnect? = nil, attachEnded: Bool? = nil, attachWaiting: Bool? = nil,
                 paneID: String? = nil, pendingMessages: Int? = nil, remote: Bool? = nil, originPaneID: String? = nil) {
         self.id = id
         self.kind = kind
@@ -51,6 +53,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
         self.device = device
         self.reconnect = reconnect
         self.attachEnded = attachEnded
+        self.attachWaiting = attachWaiting
         self.paneID = paneID
         self.pendingMessages = pendingMessages
         self.remote = remote

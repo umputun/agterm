@@ -110,6 +110,37 @@ struct AppStoreRemoteLayoutTests {
         #expect(session.splitFocused)
     }
 
+    @Test(arguments: [false, true]) func onlyAMacOriginStartsAListedPaneOrScratchAgain(headless: Bool) throws {
+        let (store, session) = try attachedAlone(headless: headless)
+        let scratch = UUID()
+        store.applyRemoteLayout(PresentationLayout(panes: [originA], primary: originA, shown: false, scratch: scratch, scratchShown: true),
+                                forSession: session.id, attach: lines)
+
+        #expect(session.remotePresentation?.originMayStart(local: session.paneIdentity) == !headless)
+        #expect(session.remotePresentation?.originLists(scratch: scratch) == !headless)
+    }
+
+    // a closed window refuses the stream, so no layout says that its scratch went first
+    @Test func aScratchItsOriginNoLongerClaimsGoesOnlyWhileItWaits() throws {
+        let (store, session) = try attachedAlone(headless: false)
+        let scratch = UUID()
+        store.applyRemoteLayout(PresentationLayout(panes: [originA], primary: originA, shown: false, scratch: scratch, scratchShown: true),
+                                forSession: session.id, attach: lines)
+        let state = try #require(session.remotePresentation)
+        func remaining(waits: Bool, claimed: [UUID]) -> PresentationLayout? {
+            state.layoutWithoutLost(panes: [session.paneIdentity], waiting: [], scratchWaits: waits,
+                                    claimed: Set(claimed.map(ZmxSupport.daemonName(for:))))
+        }
+        #expect(remaining(waits: true, claimed: [originA, scratch]) == nil)
+        #expect(remaining(waits: false, claimed: [originA]) == nil)
+
+        store.applyRemoteLayout(try #require(remaining(waits: true, claimed: [originA])), forSession: session.id, attach: lines)
+
+        #expect(!session.scratchActive)
+        #expect(session.scratchDaemon == nil)
+        #expect(session.paneRole(forIdentity: session.paneIdentity) != nil)
+    }
+
     @Test func aClosedReplicaIsNeverRecreated() throws {
         let (store, session) = try attached()
         store.closeSplit(session.id)
