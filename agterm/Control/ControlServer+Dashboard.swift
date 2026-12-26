@@ -26,7 +26,9 @@ extension ControlServer {
                 return ControlResponse(ok: false, error: "window not open — window.select it first")
             }
             if close {
+                let wasOpen = controller.isOpen
                 controller.close()
+                if wasOpen, let session = store.activeSession { actions.focusSplitPane(session, wantSplit: session.splitFocused) }
                 return ControlResponse(ok: true)
             }
             if let error = PickRegistry.shared.controller(for: windowID)?.pendingModalError {

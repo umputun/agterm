@@ -293,6 +293,12 @@ extension AppActions {
         }
     }
 
+    /// supersedePaneFocus ends a `focusSplitPane` retry still running in `session`'s window, for a newer owner of
+    /// the keyboard such as Find.
+    func supersedePaneFocus(for session: Session) {
+        focusGeneration[library.windowID(forSession: session.id) ?? session.id, default: 0] += 1
+    }
+
     /// keyboardHolder is the view `session`'s window sends keys to, nil for a text field or none.
     func keyboardHolder(of session: Session) -> NSView? {
         guard let holder = window(of: session)?.firstResponder as? NSView, !KeyboardMonitor.editsText(holder) else { return nil }

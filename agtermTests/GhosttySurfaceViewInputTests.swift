@@ -324,6 +324,33 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         }
     }
 
+    // opening the dashboard over an open Find gave the keys to a terminal outside the grid
+    func testFindEndingUnderADashboardLeavesTheKeys() throws {
+        let fixture = try SessionAskTestFixture()
+        defer { fixture.close() }
+        let dashboard = DashboardController()
+        DashboardControllerRegistry.shared.register(fixture.windowID, controller: dashboard)
+        defer { DashboardControllerRegistry.shared.unregister(fixture.windowID) }
+        let terminal = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "/bin/cat")
+        defer { terminal.teardown() }
+        terminal.focusSession = fixture.session
+        terminal.frame = CGRect(x: 0, y: 0, width: 300, height: 300)
+        fixture.session.surface = terminal
+        let grid = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        fixture.window.contentView?.addSubview(terminal)
+        fixture.window.contentView?.addSubview(grid)
+        agtermApp.wireSearchCallbacks(terminal, store: fixture.store, sessionID: fixture.session.id, actions: fixture.actions)
+        fixture.window.makeFirstResponder(grid)
+        dashboard.open(members: [DashboardMember(session: UUID(), surface: .primary)], fontMode: .untouched)
+
+        terminal.onSearchEnd?()
+        XCTAssertTrue(fixture.window.firstResponder === grid)
+
+        dashboard.close()
+        terminal.onSearchEnd?()
+        XCTAssertTrue(fixture.window.firstResponder === terminal)
+    }
+
     private func assertPaneExit(keepsKeys: Bool, line: UInt = #line,
                                 show: (UUID, UUID, TerminalZoomController, DashboardController) -> Void) throws {
         let fixture = try SessionAskTestFixture()

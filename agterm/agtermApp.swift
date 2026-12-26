@@ -720,6 +720,7 @@ struct agtermApp: App {
             session.searchActive = true
             session.searchSurface = view
             if let needle, !needle.isEmpty { session.searchNeedle = needle }
+            if store.selectedSessionID == sessionID { actions.supersedePaneFocus(for: session) }
         }
         view.onSearchEnd = {
             guard let session = store.session(withID: sessionID) else { return }
@@ -739,6 +740,8 @@ struct agtermApp: App {
             // terminal zoom owns focus above the deck and zoom-enter ends an open search; this END lands a tick
             // later, so refocusing would steal first responder back from the zoomed terminal.
             guard windowID.flatMap({ TerminalZoomRegistry.shared.controller(for: $0) })?.target == nil else { return }
+            // the dashboard ends an open search the same way and keeps the keyboard for its grid.
+            guard windowID.flatMap({ DashboardControllerRegistry.shared.controller(for: $0) })?.isOpen != true else { return }
             // a control picker is the topmost modal: `session.search --to close` stays valid cleanup while one
             // is pending, but its async END must not return focus behind it.
             guard PickRegistry.shared.controller(for: windowID)?.modalPending != true else { return }
