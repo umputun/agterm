@@ -2765,6 +2765,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   added as its primary takes the primary slot in the same frame. Panes the origin adds attach as the bullet on
   origin additions says. A locally closed replica stays closed, and local panes keep their layout. Ratio and
   keyboard focus stay local; hiding the split maximizes this Mac's focused pane.
+  A visible change re-hosts the panes and leaves the window itself first responder, so a layout and a remote
+  window's catalog apply theirs through `movingRemotePanes`: `AppActions.remotePanesMoved` keeps the keyboard on its
+  pane, or gives it to the survivor when the catalog closed that pane. An attached row's close refocuses in `handlePaneExit`.
 - Confirmed removal closes a mapped replica without requiring acknowledgement, including one already
   held after ssh exited. If it is the last realized replica, it stays until its ssh exits, then the row
   may close and following stops. Automatic primary removal is skipped while a local split is pending.

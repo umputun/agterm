@@ -17,6 +17,20 @@ extension RemoteAttachLines {
     }
 }
 
+/// PanePlaces is where a row's panes are on screen; the axis of a hidden split places nothing.
+@MainActor
+private struct PanePlaces: Equatable {
+    let primary: UUID
+    let split: UUID?
+    let shownAxis: SplitAxis?
+
+    init(_ session: Session) {
+        primary = session.paneIdentity
+        split = session.splitPaneIdentity
+        shownAxis = session.isSplit ? session.splitAxis : nil
+    }
+}
+
 extension AppStore {
     /// applyRemoteLayout applies layout to the row's replicas, attaching a split or scratch the origin added after
     /// the attach, and returns local identities eligible for confirmed-removal handling.
@@ -25,11 +39,13 @@ extension AppStore {
         guard layout.isValid, let session = session(withID: id),
               let binding = session.remotePresentation?.binding, !binding.catalogOwned else { return [] }
         session.remotePresentation?.layout = layout
-        if let origin = binding.origin {
-            addOriginSplit(session, layout: layout, binding: binding, origin: origin, attach: attach)
-            applyOriginScratch(session, layout: layout, binding: binding, origin: origin, attach: attach)
+        movingRemotePanes(of: session) {
+            if let origin = binding.origin {
+                addOriginSplit(session, layout: layout, binding: binding, origin: origin, attach: attach)
+                applyOriginScratch(session, layout: layout, binding: binding, origin: origin, attach: attach)
+            }
+            arrangeMappedPair(session, as: layout)
         }
-        arrangeMappedPair(session, as: layout)
         return [session.splitPaneIdentity, session.paneIdentity].compactMap { $0 }.filter {
             canCloseRemovedRemotePane($0, forSession: id)
         }
@@ -39,14 +55,23 @@ extension AppStore {
     public func attachOriginAdditions(forSession id: UUID, attach: RemoteAttachLines) {
         guard let session = session(withID: id), let state = session.remotePresentation, !state.binding.catalogOwned,
               !state.originEnded, let origin = state.binding.origin, let layout = state.layout else { return }
-        addOriginSplit(session, layout: layout, binding: state.binding, origin: origin, attach: attach)
-        arrangeMappedPair(session, as: layout)
+        movingRemotePanes(of: session) {
+            addOriginSplit(session, layout: layout, binding: state.binding, origin: origin, attach: attach)
+            arrangeMappedPair(session, as: layout)
+        }
     }
 
     /// applyMissedHide retries a hide skipped before both panes were realized.
     public func applyMissedHide(forSession id: UUID) {
         guard let session = session(withID: id), session.isSplit, let layout = session.remotePresentation?.layout, !layout.shown else { return }
-        arrangeMappedPair(session, as: layout)
+        movingRemotePanes(of: session) { arrangeMappedPair(session, as: layout) }
+    }
+
+    func movingRemotePanes<Result>(of session: Session, _ change: () -> Result) -> Result {
+        let before = PanePlaces(session)
+        let result = change()
+        if PanePlaces(session) != before { onRemotePanesMoved?(session) }
+        return result
     }
 
     private func arrangeMappedPair(_ session: Session, as layout: PresentationLayout) {
@@ -59,13 +84,10 @@ extension AppStore {
         if layout.primary == splitOrigin {
             guard swapPanes(session.id, allowingUnrealized: !realized) == nil else { return }
         }
-        // a hidden, unfocused split can need the show to mount, while hiding an unrealized one strands its pending lead claim
-        if realized || layout.shown {
-            if let axis = layout.axis.flatMap(SplitAxis.init(rawValue:)) {
-                session.splitAxis = axis
-            }
-            setSplitVisibility(session.id, shown: layout.shown)
-        }
+        // hiding an unrealized pane strands its pending lead claim, so the hide and its axis wait for applyMissedHide
+        guard realized || layout.shown || !session.isSplit else { return }
+        if let axis = layout.axis.flatMap(SplitAxis.init(rawValue:)) { session.splitAxis = axis }
+        setSplitVisibility(session.id, shown: layout.shown)
     }
 
     /// addOriginSplit attaches a pane the origin added after the attach into the row's empty split slot. A pane the
