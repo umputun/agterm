@@ -179,6 +179,7 @@ extension ControlServer {
             : session.splitPaneIdentity == identity ? session.splitSurface : nil
         // no surface yet: the slot's own command is the attach
         guard let view = surface as? GhosttySurfaceView else { return }
+        RemoteReconnectBook.shared.cancel(pane: identity)
         PaneLead.reattach?(view, false)
     }
 

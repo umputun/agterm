@@ -72,6 +72,63 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         store.closeSession(row.id)
     }
 
+    func testARowRestoredWhileAPageIsFetchedIsCheckedToo() async throws {
+        let runner = ScriptedRunner([tree(sessions: ""), pageAttach, tree(sessions: ""), inventory(complete: true, claimedBy: "another")])
+        let (server, store, _) = try makeServer(runner, page: true)
+        let late = LateRow { [unowned self] in try? addRow(to: store, remoteSession: UUID().uuidString) }
+        runner.beforeCall = { call in
+            if call == 1 { await late.arrive() }
+        }
+
+        await server.checkRestoredOrigin("buildbox")
+
+        let row = try XCTUnwrap(late.row)
+        XCTAssertNil(store.session(withID: row.id))
+        XCTAssertNil(server.restoredOriginChecks["buildbox"])
+    }
+
+    func testAPageClosedWhileItIsFetchedIsCheckedAgainOnUndo() async throws {
+        let runner = ScriptedRunner([tree(sessions: ""), pageAttach])
+        let (server, store, row) = try makeServer(runner, page: true)
+        let closing = LateRow { store.softCloseSession(row.id) ? row : nil }
+        runner.beforeCall = { call in
+            if call == 1 { await closing.arrive() }
+        }
+
+        await server.checkRestoredOrigin("buildbox")
+        XCTAssertNil(server.restoredOriginChecks["buildbox"])
+        XCTAssertTrue(store.undoPendingClose())
+        server.remoteRowVisibilityChanged(row, shown: true)
+
+        XCTAssertEqual(server.restoredOriginChecks["buildbox"], 0)
+        XCTAssertNil(server.remoteClients[row.id], "its stream starts once the page is back")
+        store.closeSession(row.id)
+    }
+
+    // the reply was credited to the closed window's row, so the reopened one read as failed over a working page
+    func testAPageWhoseWindowIsReopenedWhileItIsFetchedIsNotMarkedFailed() async throws {
+        let runner = ScriptedRunner([tree(sessions: ""), pageAttach, tree(sessions: ""), pageAttach])
+        let (server, store, row) = try makeServer(runner, page: true)
+        let window = try XCTUnwrap(library.windowID(for: store))
+        let reopened = LateRow { [unowned self] in
+            store.save()
+            library.closeWindow(window)
+            return library.loadStore(for: window)?.session(withID: row.id)
+        }
+        runner.beforeCall = { call in
+            if call == 1 { await reopened.arrive() }
+        }
+
+        await server.checkRestoredOrigin("buildbox")
+
+        let shown = try XCTUnwrap(reopened.row)
+        XCTAssertFalse(shown === row)
+        XCTAssertNotNil(shown.htmlOverlay)
+        XCTAssertFalse(shown.awaitsOriginCheck)
+        if case .failed(let reason) = shown.remotePresentation?.connection { XCTFail("a working page reads failed: \(reason)") }
+        library.store(for: window)?.closeSession(shown.id)
+    }
+
     private func makeServer(_ runner: ScriptedRunner, page: Bool = false) throws -> (ControlServer, AppStore, Session) {
         let server = ControlServer(library: library, actions: AppActions(library: library), settingsModel: settings,
                                    identity: AppIdentity(version: "9.9.9", commit: "testsha"), remoteRunner: runner,
@@ -80,15 +137,20 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         server.remoteTransport = transport
         addTeardownBlock { @MainActor in server.stopRemotePresentations() }
         let store = try XCTUnwrap(library.activeStore)
+        let row = try addRow(to: store, remoteSession: originSession, page: page)
+        return (server, store, row)
+    }
+
+    private func addRow(to store: AppStore, remoteSession: String, page: Bool = false) throws -> Session {
         let workspace = try XCTUnwrap(store.currentWorkspaceID)
         let row = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory(), remoteHost: "buildbox",
-                                                 remoteSessionID: originSession, content: page ? .page : .terminal))
+                                                 remoteSessionID: remoteSession, content: page ? .page : .terminal))
         let daemons = page ? [:] : [row.paneIdentity: "agterm-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3"]
-        store.bindRemote(RemoteBinding(remoteSessionID: originSession, daemonsByLocalPane: daemons, presentationVersion: 1,
+        store.bindRemote(RemoteBinding(remoteSessionID: remoteSession, daemonsByLocalPane: daemons, presentationVersion: 1,
                                        origin: RemoteBinding.Origin(host: "buildbox", endpoint: endpoint, sessionName: "c")),
                          forSession: row.id)
         row.awaitsOriginCheck = true
-        return (server, store, row)
+        return row
     }
 
     private var pageAttach: RemoteCommandResult { pageAttach(source: #"{"file":{"path":"/srv/report.html","grantRoot":"/srv"}}"#) }
@@ -118,4 +180,14 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
             + #""inventoryComplete":\#(complete),"entries":[{"daemon":"agterm-x","state":"running","observation":"running""#
             + claim + "}]}}}", stderr: "")
     }
+}
+
+@MainActor
+private final class LateRow {
+    private(set) var row: Session?
+    private let add: () -> Session?
+
+    init(add: @escaping () -> Session?) { self.add = add }
+
+    func arrive() { row = add() }
 }

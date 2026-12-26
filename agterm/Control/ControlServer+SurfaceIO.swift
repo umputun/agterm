@@ -41,7 +41,6 @@ extension ControlServer {
         guard let surface = chosen as? GhosttySurfaceView else {
             return .failure(ControlResponse(ok: false, error: "session not realized"))
         }
-        if let refusal = coveredRefusal(surface) { return .failure(refusal) }
         surface.expediteSpawn()
         return .success((surface, id))
     }
@@ -131,6 +130,7 @@ extension ControlServer {
         case .failure(let response):
             return response
         case .success(let (surface, id)):
+            if let refusal = coveredRefusal(surface) { return refusal }
             // the cast alone only proves the SLOT is filled; a false return is the view without a surface.
             guard surface.performBindingAction("select_all") else {
                 return ControlResponse(ok: false, error: "session not realized")
@@ -637,7 +637,11 @@ extension ControlServer {
             guard let scratch = store.session(withID: id)?.scratchSurface else {
                 return ControlResponse(ok: false, error: "session has no scratch terminal")
             }
-            guard let surface = scratch as? GhosttySurfaceView, surface.injectAsUserInput(text: text) else {
+            guard let surface = scratch as? GhosttySurfaceView else {
+                return ControlResponse(ok: false, error: "session not realized")
+            }
+            if let refusal = surface.disconnectedRefusal { return ControlResponse(ok: false, error: refusal) }
+            guard surface.injectAsUserInput(text: text) else {
                 return ControlResponse(ok: false, error: "session not realized")
             }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))

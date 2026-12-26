@@ -129,8 +129,9 @@ extension ControlServer {
         }
     }
 
-    /// `session.type` through the daemon, nil when the pane's own surface takes it.
+    /// `session.type` through the daemon, or its refusal; nil when the pane's own surface takes it.
     func coveredType(_ text: String, into surface: GhosttySurfaceView, session: UUID) -> ControlResponse? {
+        if let refusal = surface.disconnectedRefusal { return ControlResponse(ok: false, error: refusal) }
         switch paneSource(surface) {
         case .surface: return nil
         case .refused(let reason): return ControlResponse(ok: false, error: reason)

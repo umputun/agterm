@@ -9,10 +9,14 @@ extension ControlServer {
     func resumeRestoredAttachedRows() {
         let rows = restoredAttachedRows()
         for row in rows where row.content == .terminal { startRemotePresentation(for: row) }
-        for host in Set(rows.compactMap(\.remoteHost)) where restoredOriginChecks[host] == nil {
-            restoredOriginChecks[host] = 0
-            Task { await checkRestoredOrigin(host) }
-        }
+        for host in Set(rows.compactMap(\.remoteHost)) { startRestoredOriginCheck(host) }
+    }
+
+    /// startRestoredOriginCheck checks `host`'s restored rows unless a check of it already runs.
+    func startRestoredOriginCheck(_ host: String) {
+        guard restoredOriginChecks[host] == nil else { return }
+        restoredOriginChecks[host] = 0
+        Task { await checkRestoredOrigin(host) }
     }
 
     /// checkRestoredOrigin asks `host` about its restored rows. A terminal session its tree lists is alive; one it leaves
@@ -56,21 +60,23 @@ extension ControlServer {
                 RemoteEndBook.shared.resolved(session: row.id)
             }
         }
-        guard waiting else {
-            restoredOriginChecks[host] = nil
-            return
-        }
-        retryRestoredOrigin(host)
+        if waiting { return retryRestoredOrigin(host) }
+        // a page request lets rows be restored, closed and undone, so another pass takes any still unchecked
+        await checkRestoredOrigin(host)
     }
 
     /// fillRestoredPage asks for page row `row`'s page and shows it there, or shows the host's refusal; true when the
     /// host did not answer and the row waits for another try.
     private func fillRestoredPage(_ row: Session, host: String, tree: ControlRemoteTree, listed: ControlRemoteSession?) async -> Bool {
         guard let saved = row.remotePresentation?.binding, let sessionName = listed?.name ?? saved.origin?.sessionName else {
+            row.awaitsOriginCheck = false
             return false
         }
+        let answer = await requestRemotePage(saved.remoteSessionID, host: host)
+        // a row closed meanwhile stays unchecked for undo, and a reopened window has another object under this id
+        guard library.store(forSession: row.id)?.session(withID: row.id) === row else { return false }
         let failure: String
-        switch await requestRemotePage(saved.remoteSessionID, host: host) {
+        switch answer {
         case .unanswered(let reason):
             library.store(forSession: row.id)?.setRemoteConnection(.failed(reason), forSession: row.id)
             return true

@@ -95,6 +95,43 @@ final class ControlServerPasteTransferTests: XCTestCase {
         XCTAssertTrue(stagedFiles().isEmpty)
     }
 
+    func testAPaneWithNoConnectionRefusesPastesAndTyping() async throws {
+        let session = try remoteSession().session
+        let store = try XCTUnwrap(library.activeStore)
+        let pane = session.paneIdentity
+        let view = realizedView(session: session, paneToken: pane)
+        session.surface = view
+        addTeardownBlock { @MainActor in
+            RemoteReconnectBook.shared.cancel(pane: pane)
+            RemoteEndBook.shared.clear(pane: pane)
+        }
+        let shown = await settledScreen(view)
+        var refusals: [String] = []
+        PasteTransfer.shared.refuse = { _, reason in refusals.append(reason) }
+        preserveGeneralPasteboard()
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([try file("a.txt") as NSURL])
+
+        RemoteReconnectBook.shared.wait(pane: pane, session: session.id, host: "studio", cover: false, now: Date())
+        view.paste(nil)
+        let whileWaiting = await server.injectText("lost", into: session.id, store: store, select: false, pane: nil)
+        RemoteReconnectBook.shared.cancel(pane: pane)
+        RemoteEndBook.shared.settle(pane: pane, session: session.id, host: "studio", name: "c")
+        view.paste(nil)
+        let onceEnded = await server.injectText("lost", into: session.id, store: store, select: false, pane: nil)
+        RemoteEndBook.shared.clear(pane: pane)
+        session.ended = true
+        view.paste(nil)
+        let inAnEndedRow = await server.injectText("lost", into: session.id, store: store, select: false, pane: nil)
+
+        XCTAssertFalse(whileWaiting.ok)
+        XCTAssertFalse(onceEnded.ok)
+        XCTAssertFalse(inAnEndedRow.ok)
+        XCTAssertEqual(refusals.count, 3)
+        XCTAssertTrue(runner.calls.isEmpty)
+        XCTAssertEqual(view.readScreenText(all: false, lines: nil), shown)
+    }
+
     func testAPaneCoveredDuringTheCopyInsertsNothing() async throws {
         let session = try remoteSession().session
         let view = realizedView(session: session, paneToken: session.paneIdentity)
