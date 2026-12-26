@@ -218,7 +218,9 @@ paths:
   dropped still dies. That is the price of determinism — never add a recovery pass, a fixpoint or a
   re-derivation to reclaim it. Only the offender a diagnostic quotes
   follows file order, where a bind conflicts with several.
-  `isReservedMonitorChord` reserves Ctrl-Tab with any extra modifiers anywhere in a map or command.
+  `isSwitcherChord` reserves Ctrl-Tab with any extra modifiers anywhere in a map or command.
+  The public `isReservedMonitorChord` also names Ctrl-1/2 and has no caller here: agterm-linux refuses
+  keymap lines by it, so keep its answer.
   Standard menu items such as ⌘Q/⌘C/⌘, remain AppKit's responsibility.
 - `Action.defaultChord` supplies the primary default. Physical Ctrl-1/2 (key codes 18/19)
   focus panes on a fresh press only when the matcher misses. A disabled or yielded action still

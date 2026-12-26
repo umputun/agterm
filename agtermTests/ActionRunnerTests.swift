@@ -325,8 +325,12 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertFalse(Action.sessionForward.isEnabled(in: fix.actions.actionContext))
         XCTAssertFalse(fix.monitor.handle(press, in: window))
         XCTAssertFalse(session.splitFocused)
-        _ = try openPage(fix, focus: .web)
+
+        try write(keymap: "map \(chord) toggle_sidebar")
+        fix.settings.reloadKeymap()
+        _ = try openPage(fix, focus: .native)
         XCTAssertFalse(fix.monitor.handle(press, in: window))
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
         XCTAssertFalse(session.splitFocused)
     }
 

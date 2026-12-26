@@ -64,6 +64,12 @@ struct KeymapTests {
         #expect(engine.advance(key) == .unmatched)
     }
 
+    // agterm-linux refuses keymap lines by this answer
+    @Test func paneKeysStayReservedForLinux() {
+        #expect(isReservedMonitorChord(Chord(mods: .control, key: "1")))
+        #expect(isReservedMonitorChord(Chord(mods: .control, key: "2")))
+    }
+
     @Test(arguments: ["ctrl+tab", "ctrl+shift+tab", "ctrl+tab>x", "ctrl+a>ctrl+opt+tab"])
     func switcherIsReservedInMapsAndCommands(_ binding: String) {
         let (map, mapErrors) = parseKeymap("map \(binding) toggle_sidebar")

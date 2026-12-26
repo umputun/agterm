@@ -2019,7 +2019,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   unless a resolved binding starts with that chord. The human actions column joins the whole set
   with `|`. Both halves are canonical kitty syntax, not
   the file's own spelling — only a custom command's `shortcut` is preserved verbatim. `overridden` compares
-  the MENU chord alone, so an action bound only by alternatives reports no override.
+  the MENU chord alone, so an action bound only by alternatives reports an override
+  exactly when it ships a default chord.
   The two chord sets may differ during deferred rebuild or collision.
   Host-free projection names arrow/return; represent AppKit globe as `fn+` even though grammar lacks it.
 - `config.reload` shares GUI/Edit-overlay reload and returns Ghostty diagnostic count. Keymap and config are
