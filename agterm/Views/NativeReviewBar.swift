@@ -157,7 +157,7 @@ struct NativeReviewProblem: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(background)
+                .background(background, ignoresSafeAreaEdges: [])
             Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
         }
     }

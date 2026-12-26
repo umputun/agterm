@@ -242,10 +242,11 @@ extension AppActions {
     /// text field opened since, such as Find or a note in a review, keeps the keyboard.
     func focusRequestedSplit(_ session: Session) {
         let typing = KeyboardMonitor.editsText(window(of: session)?.firstResponder)
-        let page = session.paneOverlay(.left)?.html.flatMap { HtmlOverlayRegistry.shared.existing($0.id) }
-        if let page, page.holdsFocus, typing || page.reviewed?.isWriting == true {
+        for pane in OverlayPane.allCases {
+            guard let page = session.paneOverlay(pane)?.html.flatMap({ HtmlOverlayRegistry.shared.existing($0.id) }), page.holdsFocus,
+                  typing || page.reviewed?.isWriting == true else { continue }
             // a page over a pane has the keyboard only while that pane is the focused one
-            session.splitFocused = false
+            session.splitFocused = pane == .right
             return
         }
         guard !typing else { return }
