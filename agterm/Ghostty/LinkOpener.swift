@@ -92,12 +92,14 @@ struct LinkOpener {
     }
 
     private func carryOut(_ route: LinkPolicy.Route, line: Int?, _ click: Click) {
-        guard click.surface != nil, let file = LinkPolicy.openerFile(for: route, source: click.source, intent: click.intent),
+        guard click.surface != nil, let file = LinkPolicy.openerFile(for: route, origin: click.origin, source: click.source, intent: click.intent),
               let rule = opener(file.lastPathComponent) else { return preview(route, click) }
         let isRegularFile = isRegularFile
         Task { @MainActor in
-            let regular = await Task.detached(priority: .userInitiated) { isRegularFile(file.path) }.value
-            guard regular else { return preview(route, click) }
+            let takes = await Task.detached(priority: .userInitiated) {
+                isRegularFile(file.path) && rule.takesTarget(ofPath: file.path)
+            }.value
+            guard takes else { return preview(route, click) }
             guard let surface = click.surface else { return }
             runOpener(rule, LinkPolicy.LinkLocation(path: file.path, line: line), surface)
         }

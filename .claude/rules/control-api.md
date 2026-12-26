@@ -1076,7 +1076,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   or page loss. The viewer keeps the click-time rules under its presentation connection id, renewed on start
   and `.failed`, so a reload or a new stream cannot change or answer the click; only the path that retires the
   click from `RemoteOpeners`' book reports or launches. Under a HUD, cover or zoom a booked click goes
-  `snapshotOnly`, which forbids a page fallback, so the click cannot replace the panel.
+  `snapshotOnly`, which forbids a page fallback, so the click cannot replace the panel. The origin, the viewer's
+  offer check and `OpenerStaging` share one size limit, `LinkPolicy.snapshotBytes`: the page's cap, or 64 MB for a
+  file no page shows. `OpenerStaging.stage` puts `com.apple.quarantine` on a copy no page shows, and one that cannot
+  be quarantined is reported as a failed copy and runs no rule.
 - A web link to a loopback host (`HtmlSource.namesLoopback`: an exact host or a `*.localhost` name),
   clicked in a program running on another host (a remote pane, a scratch on
   its origin, an overlay running an origin job: `linkClickRemoteSession`), opens the local end of a forward to that

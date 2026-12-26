@@ -49,6 +49,17 @@ public struct FileOpener: Equatable, Sendable {
         self.command = command
         self.line = line
     }
+
+    /// takesTarget says whether the rule also takes the file a symlink at `path` ends at, true when `path` is no symlink:
+    /// a program opening `report.xlsx` follows the link, so one ending at a `.command` script would run it. It reads the
+    /// filesystem, so the caller runs it off the main actor.
+    public func takesTarget(ofPath path: String) -> Bool {
+        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil else { return true }
+        guard let resolved = realpath(path, nil) else { return false }
+        defer { free(resolved) }
+        let name = (String(cString: resolved) as NSString).lastPathComponent
+        return selectors.contains { $0.matches(name) }
+    }
 }
 
 public extension Keymap {

@@ -197,5 +197,17 @@ struct LinkPolicyTests {
         for route in others {
             #expect(LinkPolicy.openerFile(for: route, source: .detected, intent: .normal) == nil)
         }
+        let opened = { (route: LinkPolicy.Route, origin: LinkPolicy.ClickOrigin) in
+            LinkPolicy.openerFile(for: route, origin: origin, source: .detected, intent: .normal)
+        }
+        for route in previews + [.reveal(file)] {
+            for origin in [LinkPolicy.ClickOrigin.pane(session), .scratch(session)] { #expect(opened(route, origin) == file) }
+            for origin in [LinkPolicy.ClickOrigin.remotePane(session), .hud, .programOverlay, .quick] {
+                #expect(opened(route, origin) == nil)
+            }
+        }
+        #expect(LinkPolicy.openerFile(for: .reveal(file), origin: .pane(session), source: .osc8, intent: .normal) == nil)
+        #expect(LinkPolicy.openerFile(for: .reveal(file), origin: .pane(session), source: .detected, intent: .reveal) == nil)
+        for route in others.dropFirst() { #expect(opened(route, .pane(session)) == nil) }
     }
 }

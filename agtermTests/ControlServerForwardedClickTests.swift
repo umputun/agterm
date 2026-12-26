@@ -121,6 +121,12 @@ final class ControlServerForwardedClickTests: XCTestCase {
         XCTAssertNil(session.htmlOverlay)
         XCTAssertTrue(server.claimPageServe(snapshot.token).ok)
         XCTAssertFalse(server.claimPageServe(snapshot.token).ok)
+
+        _ = try write("report.xlsx", "sheet")
+        clickForSnapshot("./report.xlsx", in: session, click: UUID(), openers: ["*.xlsx"])
+        try await waitUntil { presenter.snapshots.count == 2 }
+        XCTAssertEqual(presenter.snapshots.last?.name, "report.xlsx")
+        XCTAssertTrue(presenter.refusals.isEmpty)
     }
 
     private func clickForSnapshot(_ raw: String, in session: Session, click: UUID, openers: [String], only: Bool? = nil) {

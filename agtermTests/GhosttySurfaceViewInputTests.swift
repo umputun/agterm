@@ -79,7 +79,7 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
 
     private func recordOpeners(regular: Bool? = true) -> OpenerRuns {
         let runs = OpenerRuns()
-        let (keymap, _) = parseKeymap(#"open *.md,*.png,*.go,*.html mdview "$AGT_PATH""#)
+        let (keymap, _) = parseKeymap(#"open *.md,*.png,*.go,*.html,*.xlsx mdview "$AGT_PATH""#)
         LinkOpener.shared.opener = { keymap.opener(forFile: $0) }
         if let regular { LinkOpener.shared.isRegularFile = { _ in regular } }
         LinkOpener.shared.runOpener = { runs.runs.append(($0, $1, $2)) }
@@ -108,6 +108,22 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         XCTAssertEqual(followed.markdowns.map(\.0), [file, file, file])
         XCTAssertEqual(followed.revealed, [file])
         XCTAssertTrue(runs.runs.isEmpty)
+    }
+
+    func testARuleTakesAFileNoPageShowsFromAPaneAndNothingFromTheQuickTerminal() {
+        let session = Session(initialCwd: NSTemporaryDirectory())
+        let pane = bareSurface()
+        pane.session = session
+        let quick = bareSurface()
+        let followed = recordLinks(mode: .overlay, overlayOpens: true)
+        let runs = recordOpeners()
+
+        quick.openLink("/tmp/notes.md", intent: .normal, source: .detected)
+        pane.openLink("/tmp/report.xlsx", intent: .normal, source: .detected)
+        spin { !runs.runs.isEmpty && !followed.revealed.isEmpty }
+
+        XCTAssertEqual(runs.runs.map(\.1.path), ["/tmp/report.xlsx"])
+        XCTAssertEqual(followed.revealed.map(\.path), ["/tmp/notes.md"])
     }
 
     func testARelativeLocationIsResolvedOffTheMainActorAgainstThePaneDirectory() async throws {

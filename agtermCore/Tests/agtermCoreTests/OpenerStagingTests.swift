@@ -13,6 +13,26 @@ struct OpenerStagingTests {
         #expect(try stagedFolders(staging).isEmpty)
     }
 
+    @Test func onlyACopyNoPageShowsIsQuarantinedAndItsSizeIsCapped() throws {
+        let dir = try PasteFixture()
+        defer { dir.cleanUp() }
+        let staging = OpenerStaging(root: dir.root.appendingPathComponent("open"))
+
+        let sheet = try staging.stage(name: "report.xlsx", data: Data("x".utf8), size: 1)
+        let notes = try staging.stage(name: "notes.md", data: Data("x".utf8), size: 1)
+
+        #if os(macOS)
+        #expect(getxattr(sheet, "com.apple.quarantine", nil, 0, 0, 0) > 0)
+        #expect(getxattr(notes, "com.apple.quarantine", nil, 0, 0, 0) == -1)
+        #endif
+        #expect(throws: OpenerStaging.Failure.tooLarge) {
+            try staging.stage(name: "report.xlsx", data: Data(), size: 64 << 20 + 1)
+        }
+        #expect(throws: OpenerStaging.Failure.tooLarge) {
+            try staging.stage(name: "notes.md", data: Data(), size: MarkdownPage.maxBytes + 1)
+        }
+    }
+
     @Test func sweepAndRemoveLeaveEverythingUnderARootThatIsNotPrivate() throws {
         let dir = try PasteFixture()
         defer { dir.cleanUp() }
