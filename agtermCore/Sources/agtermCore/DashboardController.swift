@@ -159,6 +159,14 @@ public final class DashboardController {
             self.highlighted = survivors.first
         }
     }
+
+    /// hasLiveMember says a pane of the grid still exists in `store`; false once the next `reconcile` would close it.
+    public func hasLiveMember(in store: AppStore) -> Bool {
+        members.contains { member in
+            guard let session = store.session(withID: member.session) else { return false }
+            return member.surface == .primary || session.hasSplit
+        }
+    }
 }
 
 /// Maps a `WindowInfo.ID` to its live `DashboardController`, mirroring `TerminalZoomRegistry`, so the

@@ -211,6 +211,32 @@ final class ControlServerSessionActionsTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === pane)
     }
 
+    func testClosingTheSplitLeavesTheKeyboardInTheSurvivorsFindField() throws {
+        let (store, session) = try addSession()
+        store.selectSession(session.id)
+        store.toggleSplit(session.id)
+        let left = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        defer { left.teardown(); left.removeFromSuperview() }
+        let id = try XCTUnwrap(library.activeWindowID)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        WindowRegistry.shared.register(id, window: window)
+        defer { WindowRegistry.shared.unregister(id) }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 24))
+        window.contentView?.addSubview(left)
+        window.contentView?.addSubview(field)
+        session.surface = left
+        session.searchActive = true
+        session.searchSurface = left
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(window.firstResponder as? NSText)
+
+        XCTAssertTrue(server.closeSessionSplit(session.id.uuidString, window: nil).ok)
+
+        XCTAssertFalse(session.hasSplit)
+        XCTAssertTrue(window.firstResponder === editor)
+    }
+
     func testSwapImmediatelyAfterSplitOnWaitsForBothSlots() async throws {
         let (_, session) = try addSession()
         XCTAssertTrue(server.splitSession(session.id.uuidString, window: nil, mode: "on").ok)

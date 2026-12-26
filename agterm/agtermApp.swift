@@ -676,7 +676,8 @@ struct agtermApp: App {
         }
         // refocus the selected session's survivor, or the session reselected to: a background session's exit
         // leaves the keys where they are. The collapse/switch re-hosts the target, hence `refocus`'s retry.
-        guard selectedBefore == sessionID || store.selectedSessionID != selectedBefore, let active = store.activeSession else { return }
+        guard selectedBefore == sessionID || store.selectedSessionID != selectedBefore, let active = store.activeSession,
+              GhosttySurfaceView.actions?.exitLeavesKeyboard(active, in: store) != true else { return }
         HtmlOverlayRegistry.shared.refocus(active)
     }
 

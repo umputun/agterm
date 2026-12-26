@@ -312,6 +312,54 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         XCTAssertTrue(fixture.window.firstResponder is NSText)
     }
 
+    // the selected session's pane exit took the keys from a zoomed terminal or a dashboard to a hidden shell
+    func testPaneExitBehindAZoomOrADashboardLeavesTheKeysUntilItEnds() throws {
+        try assertPaneExit(keepsKeys: true) { _, other, zoom, _ in zoom.set(.on, target: .session(other, .primary)) }
+        try assertPaneExit(keepsKeys: false) { exiting, _, zoom, _ in zoom.set(.on, target: .session(exiting, .split)) }
+        try assertPaneExit(keepsKeys: true) { _, other, _, dashboard in
+            dashboard.open(members: [DashboardMember(session: other, surface: .primary)], fontMode: .untouched)
+        }
+        try assertPaneExit(keepsKeys: false) { exiting, _, _, dashboard in
+            dashboard.open(members: [DashboardMember(session: exiting, surface: .split)], fontMode: .untouched)
+        }
+    }
+
+    private func assertPaneExit(keepsKeys: Bool, line: UInt = #line,
+                                show: (UUID, UUID, TerminalZoomController, DashboardController) -> Void) throws {
+        let fixture = try SessionAskTestFixture()
+        defer { fixture.close() }
+        GhosttySurfaceView.actions = fixture.actions
+        defer { GhosttySurfaceView.actions = nil }
+        let workspaceID = try XCTUnwrap(fixture.store.workspaces.first?.id)
+        let other = try XCTUnwrap(fixture.store.addSession(toWorkspace: workspaceID, cwd: NSTemporaryDirectory()))
+        fixture.store.selectSession(fixture.session.id)
+        let (zoom, dashboard) = (TerminalZoomController(), DashboardController())
+        TerminalZoomRegistry.shared.register(fixture.windowID, controller: zoom)
+        DashboardControllerRegistry.shared.register(fixture.windowID, controller: dashboard)
+        defer {
+            TerminalZoomRegistry.shared.unregister(fixture.windowID)
+            DashboardControllerRegistry.shared.unregister(fixture.windowID)
+        }
+        let primary = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "/bin/cat")
+        defer { primary.teardown() }
+        primary.focusSession = fixture.session
+        primary.frame = CGRect(x: 300, y: 0, width: 300, height: 300)
+        fixture.window.contentView?.addSubview(primary)
+        let split = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        split.isSplitPane = true
+        (fixture.session.surface, fixture.session.splitSurface) = (primary, split)
+        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 200, height: 24))
+        fixture.window.contentView?.addSubview(field)
+        fixture.window.makeFirstResponder(field)
+        show(fixture.session.id, other.id, zoom, dashboard)
+
+        agtermApp.handlePaneExit(split, store: fixture.store, sessionID: fixture.session.id)
+
+        XCTAssertNil(fixture.session.splitSurface, line: line)
+        XCTAssertEqual(fixture.window.firstResponder is NSText, keepsKeys, line: line)
+        XCTAssertEqual(fixture.window.firstResponder === primary, !keepsKeys, line: line)
+    }
+
     private var surface: GhosttySurfaceView!
 
     override func setUp() async throws {

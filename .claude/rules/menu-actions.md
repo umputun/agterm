@@ -178,7 +178,8 @@ paths:
 - Scratch is searchable. With no cover on top, `searchTarget` checks the scratch FIRST, then the focused surface,
   so the scratch above a pane overlay keeps Command-F.
 - On scratch exit, clear search only when `searchSurface === scratchSurface`; pane-owned search survives.
-  Split/primary teardown follows the same ownership rule.
+  Split/primary teardown follows the same ownership rule, and every pane close leaves the keyboard in a Find field
+  still open on the survivor (`AppActions.findHasKeyboard`), a hidden survivor included.
 
 ## Split panes
 

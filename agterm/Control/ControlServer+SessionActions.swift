@@ -401,7 +401,7 @@ extension ControlServer: ControlActions {
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
             store.closeSplit(id)
-            actions.focusSplitPane(session, wantSplit: false)
+            actions.focusAfterPaneClose(session)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }
@@ -414,7 +414,7 @@ extension ControlServer: ControlActions {
             guard let identity = UUID(uuidString: paneID), store.closePane(id, identity: identity) else {
                 return ControlResponse(ok: false, error: AppStore.closePaneRefusal(paneID))
             }
-            actions.focusSplitPane(session, wantSplit: false)
+            actions.focusAfterPaneClose(session)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }

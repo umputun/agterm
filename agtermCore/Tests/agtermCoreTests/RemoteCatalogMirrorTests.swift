@@ -126,6 +126,22 @@ final class RemoteCatalogMirrorTests {
         #expect(store.selectedSessionID == replacement.fields.id)
     }
 
+    @Test func aSnapshotReplacingBothPanesEndsFindOnTheOldPrimary() throws {
+        let entry = session(panes: [pane(), pane()])
+        _ = open([entry])
+        let row = try #require(store.session(withID: entry.id))
+        let primary = Surface()
+        row.surface = primary
+        row.splitSurface = Surface()
+        row.searchActive = true
+        row.searchSurface = primary
+
+        _ = mirror.receive(.snapshot(snapshot([session(entry.id, panes: [pane(), pane()])], rev: 1)))
+
+        #expect(primary.tornDown)
+        #expect(!row.searchActive)
+    }
+
     @Test func aLostDaemonKeepsTheRowAndItsScreenAndMarksItEnded() throws {
         let only = pane()
         let entry = session(panes: [only])

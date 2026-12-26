@@ -299,6 +299,32 @@ extension AppActions {
         return holder
     }
 
+    func focusAfterPaneClose(_ session: Session) {
+        guard !findHasKeyboard(session) else { return }
+        focusSplitPane(session, wantSplit: false)
+    }
+
+    /// findHasKeyboard is true while the terminal Find of `session` is on screen and a text field outside any page or
+    /// ask is being edited in its window. The searched pane can be hidden, with no window of its own to ask.
+    func findHasKeyboard(_ session: Session) -> Bool {
+        guard session.searchActive, !session.searchSurfaceCovered else { return false }
+        let responder = window(of: session)?.firstResponder
+        return KeyboardMonitor.editsText(responder) && !KeyboardMonitor.pageFocused(responder)
+            && !AskEditorBox.isAskEditor(responder)
+    }
+
+    /// exitLeavesKeyboard is true when a pane exit must not move the keyboard to `session`: its Find has it, or its
+    /// window shows a zoomed terminal or a dashboard that outlives the exit. One that ends with the exit still reads
+    /// as open here, and restores focus itself only in the frontmost window.
+    func exitLeavesKeyboard(_ session: Session, in store: AppStore) -> Bool {
+        if findHasKeyboard(session) { return true }
+        guard let windowID = library.windowID(for: store) else { return false }
+        if let target = TerminalZoomRegistry.shared.controller(for: windowID)?.target {
+            return TerminalZoomController.isTargetValid(target, in: store)
+        }
+        return DashboardControllerRegistry.shared.controller(for: windowID)?.hasLiveMember(in: store) == true
+    }
+
     /// keepKeyboard returns the keyboard to `holder` after a split change re-hosts its pane, which leaves the window
     /// itself first responder a beat later. Any other view that takes the keyboard meanwhile keeps it, and a terminal
     /// that got covered does not get it back.
