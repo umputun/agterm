@@ -101,6 +101,33 @@ final class RemoteCatalogMirrorDetachTests {
         #expect(mirror.detachedItems == [RemoteDetachedItem(kind: .session, id: parent.id, name: "s", ended: false)])
     }
 
+    @Test func aDetachedSessionKeepsItsReviewUntilTheHostDropsIt() throws {
+        let first = session(), other = session()
+        open([first, other])
+        store.windowID = UUID()
+        func review(pane: OverlayPane?) throws -> UUID {
+            let source = ReviewSource(review: Review(title: "plan", path: "/tmp/plan.txt", kind: .document), text: "one\n",
+                                      content: .document("one\n", blocks: false))
+            return try store.openReview(source, in: first.id, pane: pane).get()
+        }
+        let whole = try review(pane: nil)
+        mirror.detach(sessions: [first.id])
+        #expect(ReviewRegistry.shared.entry(whole) != nil)
+        #expect(mirror.reattach(session: first.id) == nil)
+        #expect(store.session(withID: first.id)?.showsReview(whole) == true)
+
+        let pane = try review(pane: .left)
+        mirror.detach(sessions: [first.id])
+        var replaced = session(first.id)
+        _ = mirror.receive(.snapshot(snapshot([replaced, other], rev: 1)))
+        #expect(ReviewRegistry.shared.answer(pane)?.outcome == .cancelled)
+        replaced.panes = []
+        _ = mirror.receive(.snapshot(snapshot([replaced, other], rev: 2)))
+        #expect(ReviewRegistry.shared.entry(whole) != nil)
+        _ = mirror.receive(.snapshot(snapshot([other], rev: 3)))
+        #expect(ReviewRegistry.shared.answer(whole)?.outcome == .cancelled)
+    }
+
     private func snapshot(_ sessions: [CatalogSession], rev: Int) -> CatalogSnapshot {
         CatalogSnapshot(epoch: "e1", rev: rev, catalogID: catalogID, versions: Self.versions,
                         workspaces: [CatalogWorkspace(id: workspaceID, name: "w", sessions: sessions),

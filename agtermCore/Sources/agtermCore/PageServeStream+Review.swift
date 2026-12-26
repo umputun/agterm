@@ -209,7 +209,9 @@ extension PageServeStream: ReviewScreen {
         review.ended = true
         review.timer?.cancel()
         let registry = ReviewRegistry.shared
-        if !review.flushes.isEmpty || (review.draining && !review.finished) { registry.noteLoss(id) }
+        // a viewer that read the review and never said all of its text was here may have had more
+        let isConfirmed = review.finished || review.answer == .saved || review.answer == .unsaved
+        if review.seen != nil, !isConfirmed { registry.noteLoss(id) }
         registry.removeScreen(self, of: id)
         settle(.lost)
         registry.drained(id, from: self)

@@ -77,6 +77,7 @@ extension PageServeHost {
     public func finishPageMove(_ move: PageMove) {}
     public func pageCandidateFailed(_ page: UUID, token: String) -> Bool { false }
     public func reofferLostPage(_ page: UUID) -> Bool { false }
+    public func endReview(_: UUID, _: ReviewOutcome) -> ReviewFailure? { .refused("reviews are not supported here") }
     public var snapshotOffers: SnapshotOfferBook? { nil }
 }
 

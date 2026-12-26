@@ -2,29 +2,29 @@ import Foundation
 
 /// ReviewHtml marks a reviewed HTML page so that an element drawn from it names its source lines. It reads tags the way
 /// a browser's tokenizer does and changes nothing else; what the page may do is limited by the web view showing it.
-public struct ReviewHtml: Sendable {
+struct ReviewHtml: Sendable {
     /// Anchor is the source lines of one start tag. Its element carries the anchor's index in `attribute`.
-    public struct Anchor: Equatable, Sendable {
-        public let first: Int
+    struct Anchor: Equatable, Sendable {
+        let first: Int
         /// tagEnd is the line the start tag itself ends on.
-        public let tagEnd: Int
+        let tagEnd: Int
         /// last is the line of the matching end tag, nil without one. It holds only when the browser closed the element
         /// there too: `end(_:nonce:)` marks the spot, and every anchor before `next` has to be inside the element.
-        public internal(set) var last: Int?
+        var last: Int?
         /// next is the first anchor after the end tag.
-        public internal(set) var next = 0
+        var next = 0
     }
 
-    public static let attribute = "data-agterm-anchor"
+    static let attribute = "data-agterm-anchor"
 
     /// text is the page with its marks.
-    public let text: String
-    public let anchors: [Anchor]
+    let text: String
+    let anchors: [Anchor]
 
     /// end is the comment put after the end tag of anchor `index`; `nonce` keeps the page from writing one itself.
-    public static func end(_ index: Int, nonce: String) -> String { "\(nonce)-\(index)" }
+    static func end(_ index: Int, nonce: String) -> String { "\(nonce)-\(index)" }
 
-    public init(_ source: String, nonce: String) {
+    init(_ source: String, nonce: String) {
         var scan = Scan(source: Array(TextPage.normalizingBreaks(source).utf8), nonce: nonce)
         scan.run()
         text = String(decoding: scan.out, as: UTF8.self)

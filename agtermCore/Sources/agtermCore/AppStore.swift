@@ -229,7 +229,8 @@ public final class AppStore {
     @ObservationIgnored public internal(set) var snapshotUnsaved = false
     @ObservationIgnored let recentClosedStore: RecentClosedStore?
     @ObservationIgnored var recentClosedDidChange: (() -> Void)?
-    @ObservationIgnored var recentClosedWindow: UUID?
+    /// windowID is the window whose tree this is, nil outside a window library.
+    @ObservationIgnored public internal(set) var windowID: UUID?
     @ObservationIgnored let controlEventSink: ((ControlEventDraft) -> Void)?
     /// The settled selected-pane identity per session that `pane.focused` diffs against.
     @ObservationIgnored var paneFocusBaseline: [UUID: UUID] = [:]

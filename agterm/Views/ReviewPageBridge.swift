@@ -88,7 +88,7 @@ final class ReviewPageBridge {
     // a review that cannot be read still has its notes, which can be sent or thrown away
     private func read() async -> Bool {
         if page != nil { return true }
-        guard let shown = await ShownReview.read(review, replica: replica), !closed else { return false }
+        guard let shown = await ShownReview.read(review, replica: replica, for: self), !closed else { return false }
         if page != nil { return true }
         model?.close()
         let model = ReviewModel(shown.source.review, in: shown.holder)

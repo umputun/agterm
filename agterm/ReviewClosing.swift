@@ -1,8 +1,8 @@
 import AppKit
 import agtermCore
 
-/// ReviewClosing saves what is still typed in the reviews a closing window or a quit puts away. A review kept or shown on
-/// another machine is given three seconds.
+/// ReviewClosing saves what is still typed in the reviews a closing window or a quit puts away, one whose row is detached
+/// included. A review kept or shown on another machine is given three seconds.
 @MainActor
 struct ReviewClosing {
     private struct Item {
@@ -16,7 +16,8 @@ struct ReviewClosing {
 
     init(_ stores: [AppStore]) {
         let sessions = stores.flatMap(\.workspaces).flatMap(\.sessions), registry = ReviewRegistry.shared
-        let kept = sessions.flatMap(\.openReviews).compactMap { registry.entry($0.id) }
+        let windows = Set(stores.compactMap(\.windowID))
+        let kept = registry.reviews(where: { $0.window.map(windows.contains) == true })
             .map { Item(title: $0.review.title, screen: registry.screen(of: $0.review.id), kept: $0.review.id) }
         let shown = sessions.flatMap(\.shownReplicas).compactMap { page -> Item? in
             HtmlOverlayRegistry.shared.existing(page.id)?.reviewed?.replica.map { Item(title: page.identity, screen: $0, kept: nil) }

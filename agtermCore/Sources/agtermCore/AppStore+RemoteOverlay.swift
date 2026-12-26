@@ -186,6 +186,7 @@ extension AppStore {
         // and any other resize replaces the size whole and ends that
         let merge = slot.presenterSized && sizePercent == nil && !points.isEmpty
         session.remoteOverlays.resize(job: slot.job, sizePercent: size, points: merged, presenterSized: merge)
+        if let review = slot.page?.overlay.source.reviewID { ReviewRegistry.shared.setPlace(of: review) { $0.resize(size, merged) } }
         let sent = presentablePoints(merge ? points : merged, owner: owner)
         let delivered = slot.page != nil
             ? sendRemotePageCommand(sessionID, pane: nil, action: .resize, sizePercent: size, points: sent, merge: merge ? true : nil)
@@ -317,7 +318,9 @@ extension AppStore {
     private func trackingSlots(of session: Session, _ change: () -> Void) {
         let before = session.remoteOverlays.slots.map(\.job)
         change()
-        if session.remoteOverlays.slots.map(\.job) != before { scheduleTreeChanged() }
+        guard session.remoteOverlays.slots.map(\.job) != before else { return }
+        scheduleTreeChanged()
+        placeWaitingReviews(of: session)
     }
 
     func localOverlayHolds(_ pane: OverlayPane?, in session: Session) -> Bool {

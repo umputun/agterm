@@ -203,6 +203,9 @@ extension AppStore {
             else { return }
             var changed = false
             session.remoteOverlays.updatePage(state.page) { changed = $0.apply(state) }
+            if let page = session.remoteOverlays.slot(job: state.page)?.page, let review = page.overlay.source.reviewID {
+                ReviewRegistry.shared.setPlace(of: review) { $0.hidden = page.effectiveHidden }
+            }
             if changed { scheduleTreeChanged() }
         case .pageResult(let result):
             receiveRemoteTextResult(result, in: session, from: sender)
@@ -339,6 +342,7 @@ extension AppStore {
         guard !parkReview(job, in: session), let slot = session.remoteOverlays.slot(job: job), let page = slot.page else { return }
         dropPageCandidate(job, in: session)
         session.remoteOverlays.remove(job: job)
+        placeWaitingReviews(of: session)
         OfferlessHolders.shared.forget(job)
         settleRemoteTextWaits(job: job)
         HtmlPageOutcomes.shared.dismiss(page.overlay.id)

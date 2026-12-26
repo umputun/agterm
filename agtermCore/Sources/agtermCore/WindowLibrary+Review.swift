@@ -2,18 +2,31 @@ import Foundation
 
 extension WindowLibrary {
     /// adoptReviews takes over the reviews an earlier run left open once every window of the launch is loaded: their events
-    /// go to this library, and one whose session no window holds any more is cancelled. A window that cannot be read, or
-    /// one whose rows come from another host, may still hold it, so nothing is cancelled then.
+    /// go to this library, and one whose window is gone, or no longer holds its session, is cancelled. A window that cannot
+    /// be read may still hold it; one whose rows come from another host says so once its catalog is here.
     public func adoptReviews() {
         ReviewRegistry.shared.onEvent = { [weak self] in self?.emitReview($0) }
-        ReviewRegistry.shared.onReady = { [weak self] in self?.store(forSession: $0)?.reviewReady(inSession: $0) }
-        guard !windows.contains(where: \.isRemote) else { return }
-        var sessions: Set<UUID> = []
-        for window in windows {
-            guard let snapshot = try? persistenceStore(for: window.id).loadChecked() else { return }
-            sessions.formUnion(snapshot.workspaces.flatMap(\.sessions).map(\.id))
+        ReviewRegistry.shared.onReady = { [weak self] place in
+            place.window.flatMap { self?.stores[$0] }?.reviewReady(inSession: place.session)
         }
-        cancelReviews { !sessions.contains($0.session) }
+        cancelReviews(where: lostReviews())
+    }
+
+    /// lostReviews is which saved places nothing here can show again.
+    func lostReviews() -> (ReviewPlace) -> Bool {
+        let known = Set(windows.map(\.id))
+        var held: [UUID: Set<UUID>] = [:]
+        for window in windows where !window.isRemote {
+            guard let snapshot = try? persistenceStore(for: window.id).loadChecked() else { continue }
+            // a row attached from another host whose session ended is not restored
+            held[window.id] = Set(snapshot.workspaces.flatMap { workspace in
+                workspace.sessions.map(\.id) + (workspace.attached ?? []).map(\.session).filter { $0.ended != true }.map(\.id)
+            })
+        }
+        return { place in
+            guard let window = place.window, known.contains(window) else { return true }
+            return held[window].map { !$0.contains(place.session) } ?? false
+        }
     }
 
     /// endReview ends review `id` whether its window is open or closed.
@@ -27,13 +40,13 @@ extension WindowLibrary {
     }
 
     private func reviewStore(_ id: UUID) -> AppStore? {
-        guard let session = ReviewRegistry.shared.entry(id)?.place.session else { return nil }
-        return stores.values.first { $0.session(withID: session) != nil || $0.pendingCloseSession(withID: session) != nil }
+        ReviewRegistry.shared.entry(id)?.place.window.flatMap { stores[$0] }
     }
 
     private func emitReview(_ event: ReviewEvent) {
-        if let store = store(forSession: event.place.session) { return store.emitReview(event) }
-        onControlEvent?(controlEventRing.append(ControlEventDraft(kind: event.eventKind, session: event.place.session.uuidString,
+        if let store = event.place.window.flatMap({ stores[$0] }) { return store.emitReview(event) }
+        onControlEvent?(controlEventRing.append(ControlEventDraft(kind: event.eventKind, window: event.place.window?.uuidString,
+                                                                  session: event.place.session.uuidString,
                                                                   payload: event.payload())))
     }
 }

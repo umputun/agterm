@@ -586,7 +586,7 @@ public final class WindowLibrary {
         for sessionID in sessionIDsToSweep {
             WatermarkStorage.removeAllRenderedText(sessionID: sessionID, stateDir: directory)
         }
-        cancelReviews { sessionIDsToSweep.contains($0.session) }
+        cancelReviews { $0.window == id }
         stores[id] = nil
         openSetVersion += 1
         windows.remove(at: index)
@@ -776,7 +776,7 @@ public final class WindowLibrary {
             daemonProbe: daemonProbe
         )
         store.flaggedLayout = flaggedLayout
-        store.recentClosedWindow = windowID
+        store.windowID = windowID
         store.onSplitPromoted = { DashboardControllerRegistry.shared.controller(for: windowID)?.promoteSplitMember(session: $0) }
         // a remote window's panes are daemons on its server, never killed here
         if !remote { store.heldElsewhere = { [weak self] in self?.held(outside: windowID) ?? AppStore.HeldElsewhere() } }

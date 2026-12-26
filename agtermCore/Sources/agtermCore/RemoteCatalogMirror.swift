@@ -427,7 +427,9 @@ public final class RemoteCatalogMirror {
         pendingCollapse.subtract(shown.map(\.id))
         let flaggedOrder = store.flaggedOrder
         let filtering = store.focusEnabled, marked = store.focusedWorkspaceIDs
-        store.prepareCatalogWorkspaces(shown, collapsed: collapsed) { removed in
+        store.cancelReviews(goneFrom: catalog)
+        let hidden = Set(catalog.workspaces.flatMap(\.sessions).map(\.id)).subtracting(shown.flatMap(\.sessions).map(\.id))
+        store.prepareCatalogWorkspaces(shown, hidden: hidden, collapsed: collapsed) { removed in
             effects.catalogRowRemoved(removed)
         }
         store.keepFlaggedSlots(of: parkedFlags, from: flaggedOrder)

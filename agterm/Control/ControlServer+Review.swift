@@ -42,7 +42,7 @@ extension ControlServer {
         }
         let result = await remoteRunner.run(argv, deadline: Self.remoteTreeDeadline)
         return (try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)))
-            ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue): \(host) did not answer")
+            ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue): \(host) did not answer", unanswered: true)
     }
 
     /// cancelReviewKeptElsewhere ends the review a session here shows for another host, where closing its page here would

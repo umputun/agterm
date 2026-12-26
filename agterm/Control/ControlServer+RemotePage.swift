@@ -84,7 +84,8 @@ extension ControlServer {
                 let launcher = pageLauncher
                 Task { @MainActor [weak self] in
                     let ready = await pool.ready(path)
-                    guard self?.replicaPages[local]?.channel === channel else { return }
+                    // a review released before this waits for its channel to start or close
+                    guard self?.replicaPages[local] != nil else { return channel.close("page closed") }
                     guard ready else { return channel.close("no connection to \(pool.host)") }
                     channel.start(argv, launcher: launcher)
                 }

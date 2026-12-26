@@ -88,6 +88,40 @@ struct AppStoreReviewTests {
         #expect(ReviewRegistry.shared.answer(id)?.outcome == .cancelled)
     }
 
+    @Test func aLaunchKeepsReviewsOfAttachedAndRemoteRows() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-tests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = WindowLibrary(directory: directory)
+        let local = library.newWindow(name: "second"), remote = library.newRemoteWindow(host: "box"), attached = UUID()
+        let origin = AttachedOriginSnapshot(host: "box", sessionID: UUID().uuidString, sessionName: "s",
+                                            endpoint: ControlZmxEndpoint(executable: "/zmx", socketDirectory: "/run"),
+                                            presentationVersion: nil, headless: false, page: false, panes: [])
+        let row = AttachedSessionSnapshot(index: 0, session: SessionSnapshot(id: attached, customName: nil, cwd: "/tmp"), origin: origin)
+        try library.persistenceStore(for: local.id).save(Snapshot(workspaces: [WorkspaceSnapshot(id: UUID(), name: "w", sessions: [], attached: [row])]))
+        let isLost = library.lostReviews()
+        #expect(!isLost(ReviewPlace(session: attached, pane: nil, window: local.id)))
+        #expect(!isLost(ReviewPlace(session: UUID(), pane: nil, window: remote.id)))
+        #expect(isLost(ReviewPlace(session: UUID(), pane: nil, window: local.id)))
+        #expect(isLost(ReviewPlace(session: attached, pane: nil, window: UUID())))
+    }
+
+    @Test func aReviewWaitsForASlotAViewerHasAndTakesItOnceFree() async throws {
+        let (store, session) = splitStore()
+        session.remoteOverlays.reserve(RemoteOverlaySlot(job: "job", pane: .left, owner: 1, sizePercent: nil))
+        #expect(throws: ReviewOpenError.self) { try store.openReview(source(), in: session.id, pane: .left).get() }
+
+        session.remoteOverlays.remove(job: "job")
+        let id = try store.openReview(source(), in: session.id, pane: .left).get()
+        defer { _ = store.endReview(id, .cancelled, by: .control) }
+        store.keepReviews()
+        #expect(store.openPaneOverlay(session.id, pane: .left, command: "top") == nil)
+        store.restoreReviews(of: session)
+        #expect(!session.showsReview(id))
+        store.closePaneOverlay(session.id, pane: .left)
+        for _ in 0..<100 where !session.showsReview(id) { await Task.yield() }
+        #expect(session.showsReview(id))
+    }
+
     @Test func aPageCannotEndAReview() throws {
         let (store, session) = splitStore()
         let id = try store.openReview(source(), in: session.id, pane: .right).get()

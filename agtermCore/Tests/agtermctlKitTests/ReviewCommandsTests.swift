@@ -32,7 +32,7 @@ struct ReviewCommandsTests {
             """
         var replies: [Result<String, SocketClientError>] = [
             .success(#"{"ok":true,"result":{"review":{"state":"open","id":"R","title":"t","path":"/p","revision":0}}}"#),
-            .failure(SocketClientError("refused")), .failure(SocketClientError("refused")), .success(answer),
+            .failure(SocketClientError("refused")), .success(#"{"ok":false,"error":"box did not answer","unanswered":true}"#), .success(answer),
         ]
         let runner = ReviewResultRunner(json: false, send: { request in
             sent.append(request.cmd)

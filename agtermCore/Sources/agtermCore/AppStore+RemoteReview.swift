@@ -7,6 +7,7 @@ extension AppStore {
     /// that does, which the next placement pass offers it to. nil when it is placed.
     func placeReview(_ entry: ReviewRegistry.Entry, in session: Session, pane: OverlayPane?) -> HtmlOverlayOpenFailure? {
         let page = HtmlOverlay(source: entry.review.page), place = entry.place
+        guard session.remoteOverlays.slot(pane) == nil, !localOverlayHolds(pane, in: session) else { return .alreadyOpen }
         guard waitsForViewer(session, pane: place.pane), let source = Self.presentationSource(page.source) else {
             if let failure = openHtmlOverlay(session.id, pane: pane, overlay: page, sizePercent: place.sizePercent, points: place.points) {
                 return failure
@@ -14,7 +15,6 @@ extension AppStore {
             if place.hidden { session.setOverlayHidden(true, slot: pane) }
             return nil
         }
-        guard session.remoteOverlays.slot(pane) == nil, !localOverlayHolds(pane, in: session) else { return .alreadyOpen }
         if pane == nil, session.hudActive { closeHud(session.id) }
         let token = UUID().uuidString
         var held = RemotePage(overlay: page, token: token, claimDeadline: .distantPast)

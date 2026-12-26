@@ -39,7 +39,8 @@ public struct ReviewPlaces: Sendable {
         switch layout {
         case .text(let count, nil): return line < count ? Self.anchor(line + 1) : nil
         case .text(_, let records?):
-            guard let record = records.dropLast().lastIndex(where: { $0 <= line }) else { return nil }
+            // a CSV record over several source lines gives all of them one shown line; the gutter names the first
+            guard let start = records.dropLast().last(where: { $0 <= line }), let record = records.firstIndex(of: start) else { return nil }
             return Self.anchor(record + 1)
         case .blocks(let blocks, let source):
             guard blocks.indices.contains(line), let lines = blocks[line],

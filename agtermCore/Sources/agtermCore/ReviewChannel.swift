@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// ReviewRequest is what a viewer asks of the review it shows, over that page's channel.
-public enum ReviewRequest: Codable, Equatable, Sendable {
+enum ReviewRequest: Codable, Equatable, Sendable {
     case edit(ReviewEdit, revision: Int)
     case submit(revision: Int)
     case cancel
@@ -13,13 +13,13 @@ public enum ReviewRequest: Codable, Equatable, Sendable {
 }
 
 /// ReviewReceipt is the origin's answer to a request, with the draft's revision after it.
-public enum ReviewReceipt: Codable, Equatable, Sendable {
+enum ReviewReceipt: Codable, Equatable, Sendable {
     case done(revision: Int)
     case failed(ReviewFailure)
 }
 
 /// ReviewPush is what the origin tells the viewer showing a review.
-public enum ReviewPush: Codable, Equatable, Sendable {
+enum ReviewPush: Codable, Equatable, Sendable {
     /// refresh says the draft changed by other hands.
     case refresh
     /// flush stops the viewer's input and asks for everything not sent yet.
@@ -140,13 +140,15 @@ public struct ShownReview {
     /// wholeFits is whether a diff can show whole files.
     public let wholeFits: Bool
 
-    /// read is nil when nothing keeps review `id`.
+    /// read is nil when nothing keeps review `id`. One kept here is read once the page that had it before `screen` gave its
+    /// last text.
     @MainActor
-    public static func read(_ id: UUID, replica: ReviewReplica?) async -> ShownReview? {
+    public static func read(_ id: UUID, replica: ReviewReplica?, for screen: (any ReviewScreen)?) async -> ShownReview? {
         if let replica {
             try? await replica.load()
             return replica.state.map { ShownReview(replica, of: $0.review, source: replica.source, wholeFits: $0.wholeFits) }
         }
+        if let last = ReviewRegistry.shared.screen(of: id), last !== screen { await last.part() }
         let source = ReviewRegistry.shared.source(id)
         return ReviewRegistry.shared.entry(id).map { ShownReview(LocalReview(id), of: $0.review, source: source, wholeFits: source?.wholeFits == true) }
     }

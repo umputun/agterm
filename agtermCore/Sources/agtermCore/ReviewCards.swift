@@ -53,17 +53,17 @@ public struct ReviewCard: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// ReviewCardsError says what is wrong with a cards file, naming the card.
-public struct ReviewCardsError: Error, Equatable, Sendable {
-    public let message: String
+struct ReviewCardsError: Error, Equatable, Sendable {
+    let message: String
 }
 
 /// ReviewCards reads the cards file: a JSON array of the agent's cards.
-public enum ReviewCards {
+enum ReviewCards {
     /// maxBytes caps the cards file.
-    public static let maxBytes = 256 << 10
+    static let maxBytes = 256 << 10
 
     /// parse reads the cards and checks every key, option and place against the reviewed `content`.
-    public static func parse(_ data: Data, content: ReviewContent) throws -> [ReviewCard] {
+    static func parse(_ data: Data, content: ReviewContent) throws -> [ReviewCard] {
         guard data.count <= maxBytes else { throw ReviewCardsError(message: "cards file is over \(maxBytes >> 10) KB") }
         let raw: [Raw]
         do {

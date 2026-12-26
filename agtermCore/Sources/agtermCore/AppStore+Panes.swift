@@ -665,6 +665,7 @@ extension AppStore {
         session.discardHudBody()
         if let replica { session.onReplicaOverlayClosed?(replica.job) }
         if let review = page?.source.reviewID { forgetReview(review, in: session) }
+        placeWaitingReviews(of: session)
         scheduleTreeChanged()
     }
 
@@ -759,6 +760,7 @@ extension AppStore {
         session.setPaneOverlaySurface(nil, pane: pane)
         if let replica = overlay.replica { session.onReplicaOverlayClosed?(replica.job) }
         if let review = overlay.html?.source.reviewID { forgetReview(review, in: session) }
+        placeWaitingReviews(of: session)
         scheduleTreeChanged()
     }
 

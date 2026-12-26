@@ -38,7 +38,7 @@ extension NativeTextPage {
     private func loadReview() async -> Bool {
         guard let id = overlay.source.reviewID else { return false }
         if review?.readable == true { return true }
-        guard let shown = await ShownReview.read(id, replica: replica?.review), !closed else { return false }
+        guard let shown = await ShownReview.read(id, replica: replica?.review, for: review), !closed else { return false }
         if review?.readable == true { return true }
         review?.close()
         let review = NativeReview(shown.source, in: shown.holder, page: self)
@@ -174,11 +174,7 @@ extension NativeTextPage {
 
 extension NativeReview {
     /// anchors are the places a diff shows the lines of, besides its changes.
-    var anchors: Set<ReviewAnchor> {
-        var found = Set(review.cards.map(\.anchor) + draft.notes.map(\.anchor))
-        if case .note(let anchor) = editing { found.insert(anchor) }
-        return found
-    }
+    var anchors: Set<ReviewAnchor> { ReviewPage.anchors(model) }
 
     /// layOut is the work of laying the reviewed text or patch out, for a task off the main actor.
     func layOut(expand: Bool) -> @Sendable () -> NativeTextDocument {

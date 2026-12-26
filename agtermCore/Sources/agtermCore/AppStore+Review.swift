@@ -55,7 +55,7 @@ extension AppStore {
         let id = source.review.id
         let identity = pane.flatMap { $0 == .right ? session.splitPaneIdentity : session.paneIdentity }
         guard pane == nil || identity != nil else { return .failure(ReviewOpenError(message: PaneOverlayError.paneNotVisible)) }
-        let place = ReviewPlace(session: sessionID, pane: identity, sizePercent: sizePercent, fit: source.fit)
+        let place = ReviewPlace(session: sessionID, pane: identity, window: windowID, sizePercent: sizePercent, fit: source.fit)
         do {
             try ReviewRegistry.shared.create(source, place: place)
         } catch {
@@ -91,11 +91,7 @@ extension AppStore {
     /// keepReviewSize saves the size the user gave the panel of `session`'s review, over the one it opened with.
     func keepReviewSize(of session: Session) {
         guard let id = session.htmlOverlay?.source.reviewID else { return }
-        ReviewRegistry.shared.setPlace(of: id) { place in
-            place.sizePercent = session.overlaySizePercent
-            place.points = session.overlayPoints
-            place.fit = false
-        }
+        ReviewRegistry.shared.setPlace(of: id) { $0.resize(session.overlaySizePercent, session.overlayPoints) }
     }
 
     /// fitReview sizes the panel of review `id`, opened to fit its content, until the user gives it a size.
@@ -126,20 +122,34 @@ extension AppStore {
 
     /// keepReviews takes every review page out of its slot with the review still open, for a window that closes and may
     /// be opened again.
-    public func keepReviews() {
-        for session in workspaces.flatMap(\.sessions) {
-            session.openReviews = []
-            takeBackReviews(of: session)
-            if let page = session.htmlOverlay, page.source.reviewID != nil, page.replicaOf == nil {
-                session.htmlOverlay = nil
-                HtmlOverlayReleases.shared.moved(page)
+    public func keepReviews() { workspaces.flatMap(\.sessions).forEach(keepReviews) }
+
+    /// keepReviews does the same for one session whose row goes and may return.
+    func keepReviews(of session: Session) {
+        session.openReviews = []
+        takeBackReviews(of: session)
+        if let page = session.htmlOverlay, page.source.reviewID != nil, page.replicaOf == nil {
+            session.htmlOverlay = nil
+            HtmlOverlayReleases.shared.moved(page)
+        }
+        for pane in OverlayPane.allCases {
+            guard let page = session.paneOverlay(pane)?.html, page.source.reviewID != nil, page.replicaOf == nil else { continue }
+            session.setPaneOverlay(nil, pane: pane)
+            HtmlOverlayReleases.shared.moved(page)
+        }
+    }
+
+    /// cancelReviews ends the reviews of this window that nothing can show again: their session or pane is gone from
+    /// `catalog`, or the session ended while detached. A live session listing no pane is between two catalog changes.
+    func cancelReviews(goneFrom catalog: CatalogSnapshot) {
+        guard let windowID else { return }
+        for entry in ReviewRegistry.shared.reviews(where: { $0.window == windowID }) {
+            if let session = catalog.session(entry.place.session) {
+                let ended = session.fields.lifecycle == .ended
+                let paneGone = entry.place.pane.map { pane in !session.panes.isEmpty && !session.panes.contains { $0.identity == pane } } ?? false
+                guard ended ? catalogDetachedSessions.contains(session.id) : paneGone else { continue }
             }
-            for pane in OverlayPane.allCases {
-                guard var slot = session.paneOverlay(pane), let page = slot.html, page.source.reviewID != nil, page.replicaOf == nil else { continue }
-                slot.html = nil
-                session.setPaneOverlay(slot, pane: pane)
-                HtmlOverlayReleases.shared.moved(page)
-            }
+            _ = endReview(entry.review.id, .cancelled, by: .control)
         }
     }
 
@@ -148,7 +158,7 @@ extension AppStore {
     public func adoptReviews() {
         let registry = ReviewRegistry.shared, sessions = workspaces.flatMap(\.sessions)
         registry.onEvent = { [weak self] in self?.emitReview($0) }
-        registry.onReady = { [weak self] in self?.reviewReady(inSession: $0) }
+        registry.onReady = { [weak self] in self?.reviewReady(inSession: $0.session) }
         let known = Set(sessions.map(\.id))
         for entry in registry.reviews(where: { !known.contains($0.session) }) { registry.end(entry.review.id, .cancelled, by: .control) }
         sessions.forEach(restoreReviews)
@@ -158,7 +168,7 @@ extension AppStore {
     func restoreReviews(of session: Session) {
         guard session.openReviews.isEmpty else { return }
         var waiting: [ReviewRegistry.Entry] = []
-        for entry in ReviewRegistry.shared.reviews(where: { $0.session == session.id }) {
+        for entry in ReviewRegistry.shared.reviews(where: { $0.session == session.id && $0.window == windowID }) {
             if session.reviewSlot(entry.place.pane) == nil, session.remoteHost == nil {
                 ReviewRegistry.shared.end(entry.review.id, .cancelled, by: .control)
             } else {
@@ -179,6 +189,12 @@ extension AppStore {
             guard let entry = ReviewRegistry.shared.entry(review.id), let slot = session.reviewSlot(review.pane) else { continue }
             _ = placeReview(entry, in: session, pane: slot)
         }
+    }
+
+    /// placeWaitingReviews places them once the change that freed a slot of `session` is over.
+    func placeWaitingReviews(of session: Session) {
+        guard !session.openReviews.isEmpty else { return }
+        Task { [weak self, id = session.id] in self?.reviewReady(inSession: id) }
     }
 
     /// emitReview reports one change of a review of a session here.

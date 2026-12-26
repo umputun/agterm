@@ -78,5 +78,6 @@ extension NativeTextPage {
         open(over: match)
         guard let range = folds.shown(match) else { return }
         textView.reveal(NSRange(location: range.lowerBound, length: range.count))
+        review?.follow(textView.line(at: range.lowerBound))
     }
 }

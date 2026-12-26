@@ -6,17 +6,27 @@ public struct ReviewPlace: Codable, Equatable, Sendable {
     public let session: UUID
     /// pane is the identity of the pane the review covers, nil for the whole session.
     public let pane: UUID?
+    /// window is the window the review was opened in, nil on a host without windows.
+    public let window: UUID?
     public var sizePercent: Int?
     public var points = OverlayPointSize()
     public var fit: Bool
     public var hidden: Bool
 
-    public init(session: UUID, pane: UUID?, sizePercent: Int? = nil, fit: Bool = false, hidden: Bool = false) {
+    public init(session: UUID, pane: UUID?, window: UUID? = nil, sizePercent: Int? = nil, fit: Bool = false, hidden: Bool = false) {
         self.session = session
         self.pane = pane
+        self.window = window
         self.sizePercent = sizePercent
         self.fit = fit
         self.hidden = hidden
+    }
+
+    /// resize saves a size given to the panel, over the one it opened with.
+    mutating func resize(_ percent: Int?, _ points: OverlayPointSize) {
+        sizePercent = percent
+        self.points = points
+        fit = false
     }
 }
 
@@ -85,8 +95,8 @@ public final class ReviewRegistry {
     @ObservationIgnored public private(set) var directory: URL?
     /// onEvent is told every open, change and end.
     @ObservationIgnored public var onEvent: ((ReviewEvent) -> Void)?
-    /// onReady is told a session whose review can go to another screen now, or back into its slot.
-    @ObservationIgnored public var onReady: ((UUID) -> Void)?
+    /// onReady is told the place of a review that can go to another screen now, or back into its slot.
+    @ObservationIgnored public var onReady: ((ReviewPlace) -> Void)?
     @ObservationIgnored let screens = ReviewScreens()
 
     public init(directory: URL? = nil) { self.directory = directory }
@@ -199,7 +209,7 @@ public final class ReviewRegistry {
             return .notSaved(error.localizedDescription)
         }
         open[id]?.unsaved = false
-        if entry.unsaved { onReady?(entry.place.session) }
+        if entry.unsaved { onReady?(entry.place) }
         return nil
     }
 
@@ -240,7 +250,7 @@ public final class ReviewRegistry {
         change(&entry.place)
         guard entry.place != open[id]?.place else { return }
         open[id] = entry
-        try? saveEntry(entry)
+        _ = saveDraft(id)
     }
 
     func announceOpened(_ id: UUID) {

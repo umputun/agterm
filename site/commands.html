@@ -301,8 +301,9 @@
               <code
                 >{pane?, file?, cwd?, url?, image?, markdown?, document?, text?, pdf?, state, error?, page?, title?,
                 canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, fileDrops, chromeless, persistent, browse, esc?, zoom?,
-                id, hidden?, remote?, replica?, clicked?}</code
-              >, one of file, url, image, markdown, document, text and pdf set, <code>document</code> being a ⌘-clicked
+                id, hidden?, remote?, replica?, clicked?, review?}</code
+              >, one of file, url, image, markdown, document, text, pdf and review set, <code>review</code> being the id
+              of the <a href="#review">review</a> the slot shows, <code>document</code> being a ⌘-clicked
               HTML file shown with its scripts off and no bridge, <code>clicked</code> marking a page a terminal click
               opened (see <code>browser links</code> for when a click replaces it), <code>text</code> being
               <code>{file, language?, line?}</code>; <code>remote</code> marks a page shown on the presenting Mac, whose
@@ -2466,7 +2467,7 @@
               <code>text</code>, <code>copy</code>, <code>paste</code>, <code>selectall</code>, <code>search</code>,
               <code>background</code>, <code>lead</code>, <code>swap</code>, <code>focus</code>, <code>resize</code>,
               <code>split</code>, <code>split.close</code>, <code>split.close.pane</code>, <code>scratch</code>, <code>restart</code>,
-              <code>restore</code>, <code>session.overlay.open</code>, <code>session.hud.open</code>, a floating
+              <code>restore</code>, <code>session.overlay.open</code>, <code>session.hud.open</code>, <code>review.open</code>, a floating
               <code>session.overlay.resize</code>, a terminal-style <code>ask.open</code> (the default), and
               <code>surface.zoom</code>/<code>surface.cursor</code> aimed at the page explicitly. Close, rename, flag,
               tint, status, notify, and the page's own reload, navigate, result and submit keep working. The dashboard
@@ -2939,7 +2940,9 @@
             <div class="wire">window.close</div>
             <p>
               Close the on-screen window; the bundle is kept, so
-              <code class="nowrap">window select</code> reopens it.
+              <code class="nowrap">window select</code> reopens it. The last change of an open
+              <a href="#review">review</a> is saved first, which can take about 3 seconds when another screen shows it;
+              when that fails the command is refused and the window stays open.
             </p>
           </div>
 
@@ -3554,7 +3557,9 @@
               for the screen, <code>control</code> for a command; the route, no proof of who it was),
               <code>notes</code> (<code>lines</code>, <code>text</code>, and in a diff <code>path</code> and
               <code>side</code>) and <code>replies</code> (<code>id</code>, <code>lines</code>, <code>picks</code>,
-              <code>text</code>, and <code>none</code> or <code>deferred</code>).
+              <code>text</code>, <code>none</code> or <code>deferred</code>, and in a diff <code>path</code> and
+              <code>side</code>). A <code>deferred</code> reply is a question left open under a file note: its
+              <code>picks</code> are empty and its <code>text</code> is a fixed sentence from agterm.
             </p>
             <p class="note">
               A cancelled review prints nothing, or with <code>--json</code> the object with empty
@@ -3961,8 +3966,8 @@
             <div class="sig">agtermctl insert --window W (--page ID [--submit] | --ask ID) (TEXT | --stdin)</div>
             <div class="wire">insert, insert.submit</div>
             <p>
-              Type TEXT, or the text read from stdin, into the focused text field of an HTML page or a question dialog,
-              the way typing does: it replaces the selection and fires the page's <code>beforeinput</code> and
+              Type TEXT, or the text read from stdin, into the focused text field of an HTML page, the open note or reply
+              of a <a href="#review">review</a>, or a question dialog, the way typing does: it replaces the selection, and on an HTML page fires the page's <code>beforeinput</code> and
               <code>input</code> events. <code>--window</code> is required and names a window by id or unique prefix,
               never <code>active</code>. <code>--page</code> is an <code>htmlOverlays[].id</code> and <code>--ask</code> a
               session's <code>ask.id</code>, a handed-over question included, or the window's top-level
@@ -3973,7 +3978,7 @@
             <p>
               It types only while the window is the key window and the Ctrl-Tab switcher is closed. For a page: no
               picker, GUI question, dashboard or zoomed terminal covers the window, the page is loaded and on top of
-              the window's selected session with no question over it, and the page has the keyboard; the focused
+              the window's selected session with no question over it, and the page has the keyboard; on an HTML page the focused
               element is a <code>textarea</code> or a text input with a caret or selection, in the page itself, not read-only or
               disabled, and no composition is in progress. A one-line input refuses a line break, a
               <code>maxlength</code> the text would pass is refused rather than cut, and control characters other than
@@ -3982,7 +3987,7 @@
             </p>
             <p>
               <code>--submit</code> presses Return in the page's field once it holds the text, as the Return key does: a
-              chat box sends, a form submits, and a plain multi-line field gets a line break. The window, page and focus
+              chat box sends, a form submits, and a plain multi-line field gets a line break. On an HTML page the window, page and focus
               checks run again right before the key. It is refused with <code>--ask</code>. It is sent as <code>insert.submit</code>, so an
               agterm without it refuses the command and types nothing.
             </p>
@@ -4933,7 +4938,8 @@
             <code
               >overlay
               open|close|resize|result|reload|navigate|submit|hide|show|toggle|follow|search|wrap|changes|files</code
-            >, page sessions and page companions, <code>pick</code> and <code>ask</code>,
+            >, page sessions and page companions,
+            <code>review open|show|note|answer|submit|cancel|result</code>, <code>pick</code> and <code>ask</code>,
             <code>msg send|read|ack</code> between its own panes, <code>events</code> (so
             <code>session wait</code> works on the host), <code>session info</code>, <code>session progress</code>,
             <code>session seen</code>, <code>session flag</code>, <code>session snooze|unsnooze</code>,

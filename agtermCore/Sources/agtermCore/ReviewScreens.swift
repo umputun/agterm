@@ -97,7 +97,7 @@ extension ReviewRegistry {
     func drained(_ id: UUID, from stream: PageServeStream) {
         guard screens.drains[id] === stream else { return }
         screens.setDrain(nil, of: id)
-        entry(id).map { onReady?($0.place.session) }
+        entry(id).map { onReady?($0.place) }
     }
 
     /// noteLoss records that text typed for review `id` may be missing, which its next screen says once.
@@ -124,7 +124,7 @@ extension ReviewRegistry {
                 return screen.resume()
             }
             screens.moves[id] = .ready
-            if isLate { entry(id).map { onReady?($0.place.session) } }
+            if isLate { entry(id).map { onReady?($0.place) } }
         }
         isLate = true
         return screens.moves[id] == .ready
@@ -138,7 +138,7 @@ extension ReviewRegistry {
 
     /// retryMove looks again at a move of review `id` that its screen called off, after a saved change or once the text it could not save is gone.
     func retryMove(_ id: UUID) {
-        if screens.refused.remove(id) != nil { entry(id).map { onReady?($0.place.session) } }
+        if screens.refused.remove(id) != nil { entry(id).map { onReady?($0.place) } }
     }
 
     /// submit ends review `id` through `end` for a command, with what is being typed on the screen that shows it. Without

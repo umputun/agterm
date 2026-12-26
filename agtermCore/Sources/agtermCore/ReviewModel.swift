@@ -197,9 +197,10 @@ public final class ReviewModel {
     public func store() -> Bool {
         saving?.cancel()
         saving = nil
-        guard !closed, let editor else { return true }
+        guard !closed, let editor, editor.written != nil || editor.text != editor.original.text else { return true }
         var reply = saved(editor.target)
-        guard editor.text != (editor.written ?? editor.original).text else { return true }
+        // compared with the draft, not with the last save here: a command may have changed the item since
+        guard editor.text != reply.text else { return true }
         reply.text = editor.text
         if replacesPick(editor) { reply.picks = [] }
         guard put(reply, at: editor.target) else {

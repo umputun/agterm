@@ -755,7 +755,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A remote pane whose attach stopped or still waits for its daemon is different: nothing is left to read the input, so `session.type`, pastes and
   drops are refused (`disconnectedRefusal`), ahead of the lead cover's refusal, which taking the lead would not clear.
 - `insert` is not that twin: it never reaches a pty. It types into the editor the user is looking at, a page's
-  focused field or an ask's, named by page or ask id with a concrete `--window`, and only while that window is key,
+  focused field, a review's open note or an ask's, named by page or ask id with a concrete `--window`, and only while that window is key,
   the named page or ask is on top and its own editor holds first responder; anything else is refused with nothing
   typed. It goes through `insertText:`, so the page sees ordinary input events and no text enters script source.
   A refusal sent after `insertText:` when delivery could not be confirmed answers `result.insert = "unconfirmed"`,
@@ -1774,7 +1774,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `ReviewPageBridge`. Both use `ReviewModel`, so a rule about editors, answers or endings belongs there and in no view.
 - An anchor is a line range, or path, side and range in a diff, never a shown row. `ReviewPlaces` finds the row.
 - A review ends in four ways only: a submit, a cancel, its session or pane gone for good, its window deleted. Hidden,
-  moved, unclaimed, a closed window, a quit and a lost viewer keep it open. A viewer's `pageClosed` never ends it.
+  moved, unclaimed, a closed window, a detached row, a quit and a lost viewer keep it open. Its place names its window, by
+  which it is restored, cancelled and found. A viewer's `pageClosed` never ends it.
   `overlay close` cancels, `overlay submit` is refused.
 - A command names no revision and applies to the draft as it is; an edit from a screen carries the revision it saw and is
   refused as stale. A submit first flushes the screen that shows the review, and a flush that fails refuses the submit.
@@ -1785,14 +1786,14 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   another host's session stays there. The editor queues changes within half a second, for the page's own serve stream
   (`ReviewChannel`). A move waits until the current screen has saved its open editor, a refused save calls it off, and the next screen's first read waits for the last text of the one before
   (`ReviewScreen.part`). An edit not yet
-  confirmed may be lost when its screen disconnects; a flush or a last text that failed shows as a warning on the next one.
+  confirmed may be lost when its screen disconnects; the next one warns unless the one before said all its text was sent.
 - Commands on a viewing Mac that name a review it showed go to the origin (`runRemoteReview`), after its end too.
 - **Security.** A review page has no general page bridge, and that bridge refuses `review.*` and an overlay submit or
   close aimed at a review. The bundled page's script runs in its own content world with page JavaScript off, and messages count
   from the main frame only. A rendered page loads once into a sandboxed frame: no script, no nested frame, every
   network load blocked by rule (embedded data still shows), every later navigation refused; without the rules it is not shown. Card text and markdown are escaped.
 - `by` tells a screen's submit from `review submit`. It is no proof: a program on the socket can imitate a viewer.
-- A size set with `overlay resize` is saved with the review (`keepReviewSize`).
+- A size set with `overlay resize`, and whether it is hidden, are saved with the review (`ReviewRegistry.setPlace`).
 
 ## Status, notifications, and flags
 

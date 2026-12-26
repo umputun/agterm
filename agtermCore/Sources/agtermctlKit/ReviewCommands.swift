@@ -198,6 +198,7 @@ struct ReviewResultRunner {
 
     let json: Bool
     let send: (ControlRequest) throws -> SocketReply
+    var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
     var output: (String) -> Void = { print($0, terminator: $0.hasSuffix("\n") ? "" : "\n") }
     var errorOutput: (String) -> Void = ModalCommandRunner.writeStandardError
@@ -212,21 +213,22 @@ struct ReviewResultRunner {
 
     func wait(_ id: String) throws {
         var polls = 0
-        var silent: TimeInterval = 0
+        var silentSince: TimeInterval?
         while true {
-            let answer: ReviewAnswer?
+            let answer: ReviewAnswer?, started = now()
             do {
                 answer = try poll(id)
             } catch let error as SocketClientError {
-                guard silent < Self.retryBudget else {
+                let since = silentSince ?? started
+                guard now() - since < Self.retryBudget else {
                     errorOutput("error: agterm does not answer (\(error)); read the answer later with: agtermctl review result \(id) --wait")
                     throw ExitCode.failure
                 }
-                silent += Self.retryDelay
+                silentSince = since
                 sleep(Self.retryDelay)
                 continue
             }
-            silent = 0
+            silentSince = nil
             if let answer { return try finish(answer) }
             polls += 1
             sleep(SocketClient.pickPollDelay(afterPendingPoll: polls))
@@ -235,6 +237,7 @@ struct ReviewResultRunner {
 
     private func poll(_ id: String) throws -> ReviewAnswer? {
         let reply = try send(ReviewCommand.request(.reviewResult, ControlReviewArgs(id: id)))
+        if reply.response.unanswered == true { throw SocketClientError(reply.response.error ?? "no answer") }
         guard reply.response.ok, let review = reply.response.result?.review else {
             errorOutput(reply.response.ok ? "error: review.result missing the review" : SocketClient.formatResponse(reply.response))
             throw ExitCode.failure

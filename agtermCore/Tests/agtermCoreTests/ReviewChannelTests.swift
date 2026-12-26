@@ -78,6 +78,16 @@ struct ReviewChannelTests {
         #expect(screen.current?.draft.note(at: second) == "typed")
         try await until { saved == ["from a script", "typed"] }
         try await until { screen.current?.draft == registry.entry(review.id)?.draft }
+
+        // a command replaced the text after the editor had saved it, and Save wrote nothing
+        let model = ReviewModel(review, in: LocalReview(review.id))
+        #expect(model.open(.note(second)))
+        model.typed("typed more")
+        #expect(model.store())
+        _ = registry.apply(.note(second, "a script's"), to: review.id)
+        try await until { model.draft.note(at: second) == "a script's" }
+        #expect(model.save())
+        #expect(saved == ["from a script", "typed more"])
         registry.discard(review.id)
     }
 

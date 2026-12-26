@@ -119,7 +119,6 @@ const buildItem = (item) => {
 };
 
 const updateItem = (d, item) => {
-  const before = d.item;
   d.item = item;
   d.place.textContent = view.isExact(item) ? '' : item.place || '';
   d.el.classList.toggle('missing', item.missing);
@@ -139,7 +138,6 @@ const updateItem = (d, item) => {
   }
   if (item.editing && !d.editor) openEditor(d, item);
   if (d.editor) d.editor.remove.hidden = !item.text;
-  return !before || JSON.stringify(before) !== JSON.stringify(item);
 };
 
 // MARK: the editor
@@ -586,7 +584,6 @@ globalThis.agtermReview = {
     stop = null;
     content = next;
     cardText = markdown({breaks: true}, content.pictures);
-    document.body.classList.toggle('with-strip', !!content.strip);
     document.body.dataset.format = content.format;
     return Promise.resolve(formats[content.format]()).then((made) => {
       view = made;
@@ -614,9 +611,6 @@ globalThis.agtermReview = {
     if (!first.querySelector('.choice')) write({key: first.dataset.key});
   },
   back,
-  focus() {
-    editor()?.editor.area.focus({preventScroll: true});
-  },
   theme: () => view?.theme?.(),
 };
 const revealOpen = () => {
