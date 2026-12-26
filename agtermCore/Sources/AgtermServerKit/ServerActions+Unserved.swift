@@ -17,7 +17,6 @@ extension ServerActions {
     public func setSurfaceZoom(_ target: String?, window: String?, mode: ControlToggleMode) -> ControlResponse { unserved("setSurfaceZoom") }
     public func setDashboard(targets: [String], window: String?, close: Bool, fontMode: DashboardFontMode, mru: Bool) -> ControlResponse { unserved("setDashboard") }
     public func font(_ target: String?, window: String?, pane: StatusPane?, action: String) -> ControlResponse { unserved("font") }
-    public func runAction(_ action: Action) -> ControlResponse { unserved("runAction") }
     public func reloadKeymap() -> ControlResponse { unserved("reloadKeymap") }
     public func listKeymap() -> ControlResponse { unserved("listKeymap") }
     public func reloadGhosttyConfig() -> ControlResponse { unserved("reloadGhosttyConfig") }

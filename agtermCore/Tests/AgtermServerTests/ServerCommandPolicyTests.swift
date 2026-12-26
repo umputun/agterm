@@ -23,6 +23,13 @@ struct ServerCommandPolicyTests {
         "deferred to docs/backlog/server-user-event-hooks.md": [.hooksList, .hooksReload],
     ]
 
+    @MainActor
+    @Test func hostWithoutUIActionsInheritsUnsupportedResponse() throws {
+        let host = try ServerHarness()
+        let actions: any ControlActions = host.actions
+        #expect(actions.runAction(.toggleSplit) == ControlResponse(ok: false, error: ControlActionsUnsupported.message("action.run")))
+    }
+
     @Test func everyCommandIsServedWindowOnlyOrRefusedByDesign() {
         let misclassified = Command.allCases.filter { command in
             let places = [ServerCommandPolicy.served.contains(command), HeadlessCommandPolicy.physicalWindowRefusal(command) != nil]
