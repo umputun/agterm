@@ -428,10 +428,10 @@ final class VTerminal {
     private static let usKeys: [Character: (code: GhosttyKey, base: Character)] = {
         var keys: [Character: (code: GhosttyKey, base: Character)] = [" ": (GHOSTTY_KEY_SPACE, " ")]
         for (offset, letter) in "abcdefghijklmnopqrstuvwxyz".enumerated() {
-            keys[letter] = (GhosttyKey(rawValue: GHOSTTY_KEY_A.rawValue + Int32(offset)), letter)
+            keys[letter] = (GhosttyKey(rawValue: GHOSTTY_KEY_A.rawValue + GhosttyKey.RawValue(offset)), letter)
         }
         for (offset, (digit, shifted)) in zip("0123456789", ")!@#$%^&*(").enumerated() {
-            let code = GhosttyKey(rawValue: GHOSTTY_KEY_DIGIT_0.rawValue + Int32(offset))
+            let code = GhosttyKey(rawValue: GHOSTTY_KEY_DIGIT_0.rawValue + GhosttyKey.RawValue(offset))
             keys[digit] = (code, digit)
             keys[shifted] = (code, digit)
         }

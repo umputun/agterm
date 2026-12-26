@@ -160,6 +160,41 @@ struct TerminalViewTests {
         #expect(opened.map(\.absoluteString) == ["https://example.org/new"])
     }
 
+    @Test func copyingAsParagraphsJoinsHighlightedLinesAndRemovesEveryIndent() throws {
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        let screen = TerminalScreen(cols: 20, rows: 8)
+        screen.feed(Data("  The first part\r\n  goes  on\r\n\r\n    alone\r\n\r\n  abcdefghijklmnopqrstuvwx\r\n  ends é漢".utf8))
+        let host = TerminalHost(pasteboard: pasteboard)
+        host.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
+        host.attach(screen)
+        host.canvas.terminal = screen.terminal
+        host.layoutIfNeeded()
+        let all = TerminalSelection(anchor: .init(x: 0, y: 0), end: .init(x: 19, y: 7))
+
+        func action(_ title: String) throws -> UIAction {
+            host.canvas.select(all)
+            let menu = host.editMenuInteraction(UIEditMenuInteraction(delegate: host), menuFor: UIEditMenuConfiguration(identifier: nil, sourcePoint: .zero),
+                                                suggestedActions: [])
+            return try #require(menu?.children.first { $0.title == title } as? UIAction)
+        }
+
+        try action("Copy").performWithSender(nil, target: nil)
+        #expect(pasteboard.string == "  The first part\n  goes  on\n\n    alone\n\n  abcdefghijklmnopqrstuvwx\n  ends é漢")
+
+        let paragraph = try action("Copy as Paragraph")
+        screen.feed(Data("\u{1b}[1;3HNew".utf8))
+        paragraph.performWithSender(nil, target: nil)
+        #expect(pasteboard.string == "The first part goes  on\n\nalone\n\nabcdefghijklmnopqrstuvwx ends é漢")
+
+        pasteboard.string = "kept"
+        paragraph.performWithSender(nil, target: nil)
+        #expect(pasteboard.string == "kept")
+        #expect(TerminalSelection.paragraphs(from: "  one\n\n  two") == nil)
+        #expect(TerminalSelection.paragraphs(from: "甲\n\u{3000}\n乙") == nil)
+        #expect(TerminalSelection.paragraphs(from: "\u{3000}甲\n\u{3000}乙\n\u{3000}\n  Ship it.") == "甲 乙\n\nShip it.")
+    }
+
     // a real pan reports zero translation at .began, which read every sideways start as vertical
     @Test(arguments: [("kept", -200.0, 0.0, 10.0, 0), ("kept split", -10.0, -3000.0, 10.0, 0), ("kept split", -100.0, -3000.0, 10.0, 1),
                       ("kept split", -100.0, -3000.0, 600.0, 0), ("fitted split", -100.0, 0.0, 10.0, 0), ("fitted split", -100.0, -3000.0, 10.0, 1),

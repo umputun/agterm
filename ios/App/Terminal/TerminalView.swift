@@ -606,10 +606,12 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let selection = canvas.current(), let terminal = canvas.terminal else { return nil }
-        let copy = UIAction(title: "Copy") { [weak self] _ in self?.copySelection() }
-        guard TerminalLink.url(in: selection, of: terminal) != nil else { return UIMenu(children: [copy]) }
-        return UIMenu(children: [
-            copy,
+        var copies = [UIAction(title: "Copy") { [weak self] _ in self?.copySelection() }]
+        if TerminalSelection.paragraphs(from: canvas.selectedText) != nil {
+            copies.append(UIAction(title: "Copy as Paragraph") { [weak self] _ in self?.copyParagraphs() })
+        }
+        guard TerminalLink.url(in: selection, of: terminal) != nil else { return UIMenu(children: copies) }
+        return UIMenu(children: copies + [
             UIAction(title: "Open Link") { [weak self] _ in
                 guard let self, let link = takeLink() else { return }
                 openLink(link)
@@ -635,7 +637,16 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
 
     func copySelection() {
         guard canvas.selection != nil else { return }
-        pasteboard.string = canvas.selectedText
+        finishCopy(canvas.selectedText)
+    }
+
+    private func copyParagraphs() {
+        guard canvas.selection != nil, let joined = TerminalSelection.paragraphs(from: canvas.selectedText) else { return }
+        finishCopy(joined)
+    }
+
+    private func finishCopy(_ text: String) {
+        pasteboard.string = text
         deselect()
     }
 }
