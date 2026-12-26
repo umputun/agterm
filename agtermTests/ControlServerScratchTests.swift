@@ -50,7 +50,7 @@ final class ControlServerScratchTests: XCTestCase {
         XCTAssertFalse(server.runAction(.closeSplit).ok)
         XCTAssertTrue(server.runAction(.toggleScratch).ok)
         XCTAssertFalse(selected.scratchActive)
-        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        await withCheckedContinuation { continuation in RunLoop.main.perform { continuation.resume() } }
         XCTAssertTrue(selected.scratchActive)
         XCTAssertFalse(background.scratchActive)
     }
@@ -61,7 +61,7 @@ final class ControlServerScratchTests: XCTestCase {
         XCTAssertTrue(server.runAction(.toggleScratch).ok)
         let page = try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory(), content: .page))
         XCTAssertEqual(store.selectedSessionID, page.id)
-        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        await withCheckedContinuation { continuation in RunLoop.main.perform { continuation.resume() } }
         XCTAssertFalse(page.scratchActive)
         XCTAssertFalse(selected.scratchActive)
     }

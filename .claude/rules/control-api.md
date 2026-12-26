@@ -269,7 +269,8 @@ renumbering. Do not reintroduce a count anywhere.
 
 - `action.run` takes only `args.name`, an exact Action raw value. It checks enablement and returns on acceptance
   so the socket never waits for a modal action to finish. The Mac palette checks enablement again on the next
-  main queue turn. The HTML bridge gives it no window, and a phone panel refuses it. `agtermctl act` sends it.
+  main run-loop turn, outside the serial main queue so a modal can still service other requests.
+  The HTML bridge gives it no window, and a phone panel refuses it. `agtermctl act` sends it.
   `agtermctl call` accepts any wire command with an optional target and JSON args. A command that hands
   off its socket also needs a stream case in `Call.run` so the CLI relays frames after printing the reply.
 - `tree`, `events.read`

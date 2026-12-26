@@ -11,10 +11,12 @@ extension ControlServer {
         guard action.isEnabled(in: actions.actionContext) else {
             return ControlResponse(ok: false, error: "action disabled: \(action.rawValue)")
         }
-        // A modal panel can wait for user input. Let the accept loop finish this request
-        // and have the palette recheck enablement against the UI when the action runs.
-        DispatchQueue.main.async { [actions] in
-            actions.runPaletteCommand(action)
+        // A modal action starts a nested event loop. Run it outside the serial main queue
+        // so that loop can still service control requests and Ghostty ticks.
+        RunLoop.main.perform { [actions] in
+            MainActor.assumeIsolated {
+                _ = actions.runPaletteCommand(action)
+            }
         }
         return ControlResponse(ok: true)
     }
