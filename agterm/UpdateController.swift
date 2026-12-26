@@ -61,7 +61,8 @@ final class UpdateController: NSObject {
     func checkFromControl() async -> ControlResponse {
         let host = UpdateCheck.hostName
         guard let updater = controller?.updater else { return UpdateCheck.refusal(UpdateCheck.noFeed) }
-        switch UpdateCheck.decide(phase: flow.phase, sparkleCanCheck: updater.canCheckForUpdates) {
+        // the permission prompt leaves canCheckForUpdates true, but Sparkle drops silent probes without a callback
+        switch UpdateCheck.decide(phase: flow.phase, sparkleCanCheck: updater.canCheckForUpdates && !updater.sessionInProgress) {
         case .busy:
             return UpdateCheck.refusal(UpdateCheck.busy)
         case .focus:

@@ -2170,8 +2170,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   asks with `checkForUpdateInformation` (no UI, skipped versions filtered) and opens the window with
   `checkForUpdates` only for a find, whose refetch can still fail with that alert, after `willScheduleUpdateCheckAfterDelay`/`updaterWillNotScheduleUpdateCheck`, since
   rescheduling briefly marks a session running. Busy is `UpdateFlow.phase`, reserved before Sparkle's
-  asynchronous start, plus Sparkle's `canCheckForUpdates` for a session not yet reported; that flag alone turns
-  true while a menu check shows progress. An offer counts only from `standardUserDriverWillHandleShowingUpdate`,
+  asynchronous start. An idle phase permits a probe only when Sparkle's `canCheckForUpdates` is true and
+  `sessionInProgress` is false: both can be true while its permission question is open or a menu check shows
+  progress, and Sparkle drops a probe during a session without calling back. An offer counts only from `standardUserDriverWillHandleShowingUpdate`,
   so a background download stays busy. An ok reply names the host (`gethostname`, never `Host.current()`, which resolves over mDNS),
   since a remote pane's socket can belong to another Mac; agterm-server refuses it by policy.
 - `agtermctl version`'s `client:` line is HUMAN OUTPUT ONLY. `--json` stays the raw `ControlResponse` like
