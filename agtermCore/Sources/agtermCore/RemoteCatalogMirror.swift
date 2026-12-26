@@ -47,6 +47,7 @@ public final class RemoteCatalogMirror {
     /// SplitClaim is a split this Mac added, by the revision its reply reached and, once listed, its pane.
     private struct SplitClaim {
         let rev: Int?
+        let focuses: Bool
         var split: UUID?
     }
 
@@ -248,11 +249,11 @@ public final class RemoteCatalogMirror {
         if !ready.isEmpty { store.claimCatalogLead(row, panes: ready, host: host, effects: effects) }
     }
 
-    /// claimSplitWhenShown focuses the split this Mac added to row `id`, and takes its lead on a Mac origin, now or
+    /// claimSplitWhenShown focuses the split this Mac added to row `id` unless `focuses` is false, and takes its lead on a Mac origin, now or
     /// once the catalog lists it running, which comes after a held first listing while its daemon starts; the row's
     /// primary keeps whoever leads it.
-    func claimSplitWhenShown(_ id: UUID, rev: Int? = nil) {
-        pendingSplitClaims[id] = SplitClaim(rev: rev)
+    func claimSplitWhenShown(_ id: UUID, rev: Int? = nil, focuses: Bool = true) {
+        pendingSplitClaims[id] = SplitClaim(rev: rev, focuses: focuses)
         claimPendingSplit(id)
     }
 
@@ -273,6 +274,7 @@ public final class RemoteCatalogMirror {
               split.identity == row.splitPaneIdentity, split.held != true else { return }
         pendingSplitClaims[id] = nil
         if originIsMac { store.claimCatalogLead(row, panes: [split], host: host, effects: effects) }
+        guard claim.focuses else { return }
         row.splitFocused = true
         effects.catalogFocusSplit(row)
     }

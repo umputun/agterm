@@ -273,10 +273,10 @@ extension ControlServer {
             return await runTerminate(terminate)
         case .forward(let forward, let origin, let row, let then, let attaches, let relayed):
             let choosesPane = relayed ? nil : choiceByHiding(forward, row: row)
-            let expected = !relayed && expectsSplit(forward, row: row)
+            let expected = relayed ? nil : expectSplit(forward, row: row)
             let outcome = await runOnOrigin(forward, origin: origin, attaches: attaches)
             guard case .done(let reply) = outcome else {
-                if expected { library.store(forSession: row)?.dropExpectedSplit(forSession: row) }
+                if let expected { library.store(forSession: row)?.dropExpectedSplit(expected, forSession: row) }
                 return Self.failure(outcome)
             }
             if reply.ok {
@@ -313,10 +313,10 @@ extension ControlServer {
         return library.store(forSession: row)?.session(withID: row)?.choiceByHiding()
     }
 
-    /// expectsSplit notes a `forward` that asks for the row's first split, false for any other.
-    private func expectsSplit(_ forward: AttachedForward, row: UUID) -> Bool {
-        guard case .split(_, let mode, _) = forward, mode != ControlToggleMode.off.rawValue else { return false }
-        return library.store(forSession: row)?.expectSplit(forSession: row) == true
+    /// expectSplit notes a `forward` that asks for the row's first split, nil for any other.
+    private func expectSplit(_ forward: AttachedForward, row: UUID) -> UUID? {
+        guard case .split(_, let mode, _) = forward, let mode = ControlToggleMode.parse(mode), mode != .off else { return nil }
+        return library.store(forSession: row)?.expectSplit(forSession: row)
     }
 
     private static func failure(_ outcome: AttachedOutcome) -> ControlResponse {

@@ -58,19 +58,20 @@ extension AppStore {
     }
 
     /// expectSplit notes that this Mac is asking row `id`'s origin for its first split, so the pane arrives led and
-    /// focused here. Called before the request is sent: the layout can beat the reply. False when there is nothing to note.
+    /// focused here. Called before the request is sent: the layout can beat the reply. It answers the note's token for
+    /// dropExpectedSplit(_:forSession:), nil when there is nothing to note.
     @discardableResult
-    public func expectSplit(forSession id: UUID) -> Bool {
+    public func expectSplit(forSession id: UUID) -> UUID? {
         guard let session = session(withID: id), !session.hasSplit, let state = session.remotePresentation,
-              state.connection == .connected, state.layout?.panes.count == 1 else { return false }
-        session.remotePresentation?.splitRequests += 1
-        return true
+              state.connection == .connected, state.layout?.panes.count == 1 else { return nil }
+        let request = UUID()
+        session.remotePresentation?.splitRequests.insert(request)
+        return request
     }
 
-    /// dropExpectedSplit forgets one noted expectSplit(forSession:) whose request was refused or has no known outcome.
-    public func dropExpectedSplit(forSession id: UUID) {
-        guard let state = session(withID: id)?.remotePresentation, state.splitRequested else { return }
-        session(withID: id)?.remotePresentation?.splitRequests -= 1
+    /// dropExpectedSplit forgets the noted `request` once it was refused or its outcome is unknown.
+    public func dropExpectedSplit(_ request: UUID, forSession id: UUID) {
+        session(withID: id)?.remotePresentation?.splitRequests.remove(request)
     }
 
     /// attachOriginAdditions attaches a pane the saved layout lists once a removal here freed the split slot for it.
@@ -121,7 +122,7 @@ extension AppStore {
         let daemon = ZmxSupport.daemonName(for: added)
         let requested = layout.shown && session.remotePresentation?.splitRequested == true
         session.remotePresentation?.binding = binding.adding(local: local, daemon: daemon)
-        session.remotePresentation?.splitRequests = 0
+        session.remotePresentation?.splitRequests = []
         session.hasSplit = true
         session.splitFocused = requested
         session.splitPaneIdentity = local

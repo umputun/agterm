@@ -365,20 +365,20 @@ final class RemoteCatalogMirrorTests {
     }
 
     @Test func aSplitAddedFromHereTakesTheKeyboardAndOneAddedThereDoesNot() throws {
-        for requested in [true, false] {
+        for (requested, focuses) in [(true, true), (true, false), (false, false)] {
             let only = pane()
             let entry = session(panes: [only])
             _ = open([entry])
             let row = try #require(store.session(withID: entry.fields.id))
-            if requested { mirror.claimSplitWhenShown(row.id) }
+            if requested { mirror.claimSplitWhenShown(row.id, focuses: focuses) }
 
             let panes = [only, pane()]
             _ = mirror.receive(.snapshot(snapshot([session(row.id, panes: panes, shown: false)], rev: 1)))
             _ = mirror.receive(.snapshot(snapshot([session(row.id, panes: panes)], rev: 2)))
 
             #expect(row.isSplit)
-            #expect(row.splitFocused == requested)
-            #expect(effects.focused.contains(row.id) == requested)
+            #expect(row.splitFocused == focuses)
+            #expect(effects.focused.contains(row.id) == focuses)
         }
     }
 

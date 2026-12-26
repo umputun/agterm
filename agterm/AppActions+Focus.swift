@@ -320,7 +320,11 @@ extension AppActions {
     /// findHasKeyboard is true while the terminal Find of `session` is on screen and a text field outside any page or
     /// ask is being edited in its window. The searched pane can be hidden, with no window of its own to ask.
     func findHasKeyboard(_ session: Session) -> Bool {
-        guard session.searchActive, !session.searchSurfaceCovered else { return false }
+        session.searchActive && !session.searchSurfaceCovered && textFieldHasKeyboard(session)
+    }
+
+    /// textFieldHasKeyboard is true while a text field outside any page or ask is being edited in `session`'s window.
+    func textFieldHasKeyboard(_ session: Session) -> Bool {
         let responder = window(of: session)?.firstResponder
         return KeyboardMonitor.editsText(responder) && !KeyboardMonitor.pageFocused(responder)
             && !AskEditorBox.isAskEditor(responder)

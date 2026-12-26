@@ -146,9 +146,20 @@ struct AppStoreRemoteLayoutTests {
         let split = PresentationLayout(panes: [originA, originB], primary: originA, axis: "vertical", shown: true)
         let requests: [(led: Bool, make: (AppStore, UUID) -> Void)] = [
             (true, { $0.expectSplit(forSession: $1) }),
-            (true, { $0.expectSplit(forSession: $1); $0.expectSplit(forSession: $1); $0.dropExpectedSplit(forSession: $1) }),
+            (true, { store, row in
+                let first = store.expectSplit(forSession: row)
+                store.expectSplit(forSession: row)
+                first.map { store.dropExpectedSplit($0, forSession: row) }
+            }),
             (false, { _, _ in }),
-            (false, { $0.expectSplit(forSession: $1); $0.dropExpectedSplit(forSession: $1) }),
+            (false, { store, row in store.expectSplit(forSession: row).map { store.dropExpectedSplit($0, forSession: row) } }),
+            (true, { store, row in
+                let lost = store.expectSplit(forSession: row)
+                store.setRemoteConnection(.failed("gone"), forSession: row)
+                store.setRemoteConnection(.connected, forSession: row)
+                store.expectSplit(forSession: row)
+                lost.map { store.dropExpectedSplit($0, forSession: row) }
+            }),
             (false, {
                 $0.expectSplit(forSession: $1)
                 $0.setRemoteConnection(.failed("gone"), forSession: $1)

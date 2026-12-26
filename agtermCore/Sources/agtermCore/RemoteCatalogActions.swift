@@ -341,7 +341,8 @@ public struct PreparedRemoteOperation: Equatable, Sendable {
     /// attachesPane is the operation's own, false for a restart of a pane this window does not lay out, which no
     /// terminal would attach to release.
     let attachesPane: Bool
-    /// choosesPane is false for a hide relayed from another Mac, whose user picked the pane there.
+    /// choosesPane is false for a request relayed from another Mac or with `--attach-pending`: a hide records no pane and
+    /// a new split takes no focus here.
     public var choosesPane = true
 }
 
@@ -533,7 +534,7 @@ public final class RemoteCatalogActions {
             return ControlResponse(ok: false, error: "no connection to \(host)")
         case .reply(let reply) where reply.result?.receipt?.opID == opID:
             settle(opID, reply.result?.receipt)
-            if reply.ok { claimLead(operation.claimedRows(reply.result) + undone, newSplit: newSplit, rev: reply.result?.receipt?.rev) }
+            if reply.ok { claimLead(operation.claimedRows(reply.result) + undone, newSplit: newSplit, rev: reply.result?.receipt?.rev, focuses: prepared.choosesPane) }
             if selectingCreated, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
                 mirror.selectWhenShown(id, from: prepared.choice?.selection, recordsHistory: recordsHistory)
             }
@@ -579,9 +580,9 @@ public final class RemoteCatalogActions {
 
     /// claimLead takes the lead of what an operation this Mac sent brought into the window: rows it created, reopened
     /// or undid, and a split that did not exist when it was sent.
-    private func claimLead(_ rows: [UUID], newSplit: UUID?, rev: Int?) {
+    private func claimLead(_ rows: [UUID], newSplit: UUID?, rev: Int?, focuses: Bool) {
         rows.forEach(mirror.claimLeadWhenShown)
-        if let newSplit { mirror.claimSplitWhenShown(newSplit, rev: rev) }
+        if let newSplit { mirror.claimSplitWhenShown(newSplit, rev: rev, focuses: focuses) }
     }
 
     /// listRecent answers the window's Recent Closed. A Mac window's comes from its catalog, which lists only that

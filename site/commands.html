@@ -1417,7 +1417,9 @@
               <code>(split hidden)</code>. On a session attached from another host, <code>split</code> and
               <code>split close</code> run on that host, and a split it opens attaches here. On a Mac there,
               showing or hiding the split leaves the focused pane as it was, which is what
-              <code>--attach-pending</code> asks for.
+              <code>--attach-pending</code> asks for. A new split asked for from this Mac, in such a session or in a window
+              of another Mac, takes the focus here and is led by this Mac; in a window of an agterm-server host it only
+              takes the focus. With <code>--attach-pending</code> the focus here does not move.
             </p>
           </div>
 

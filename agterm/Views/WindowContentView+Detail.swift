@@ -190,8 +190,9 @@ extension WindowContentView {
         // rename for ~0.36s.
         .onChange(of: session.visibleCover) { _, cover in
             guard deckInteractive, isActive, !quickTerminal.holdsKey else { return }
-            // a covered pane that closes takes its cover along while the user may be typing in the survivor's Find
-            if cover == nil, actions.findHasKeyboard(session) { return }
+            // a covered pane that closes, or a split that arrives from another Mac, takes the cover away while the user
+            // may be typing in Find or a sidebar rename
+            if cover == nil, actions.textFieldHasKeyboard(session) { return }
             HtmlOverlayRegistry.shared.refocus(session)
         }
         // the scratch needs the same retry on SHOW too: its surface is kept alive across hides, so a re-show
