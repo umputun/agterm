@@ -134,8 +134,8 @@ final class ControlServerAttachedForwardTests: XCTestCase {
                       line(runner, 0))
     }
 
-    func testABareToggleBringsBackAPaneClosedHereAndIsRefusedWithoutTheStream() async throws {
-        let runner = ScriptedRunner([ok()])
+    func testABareToggleBringsBackAPaneClosedHereAndFailsWithoutTheStream() async throws {
+        let runner = ScriptedRunner([ok(), ok()])
         let (server, store) = try makeServer(runner)
         let row = try attachedRow(in: store, split: true)
         store.setRemoteConnection(.connected, forSession: row.id)
@@ -149,6 +149,18 @@ final class ControlServerAttachedForwardTests: XCTestCase {
         XCTAssertFalse(refusal.ok)
 
         store.setRemoteConnection(.connected, forSession: row.id)
+        let id = row.id
+        runner.beforeCall = { _ in
+            await MainActor.run {
+                store.setRemoteConnection(.failed("gone"), forSession: id)
+                store.setRemoteConnection(.connected, forSession: id)
+            }
+        }
+        let dropped = try await run(server, toggle)
+        XCTAssertFalse(dropped.ok)
+        XCTAssertFalse(row.hasSplit)
+
+        runner.beforeCall = nil
         let reply = try await run(server, toggle)
 
         XCTAssertTrue(reply.ok, reply.error ?? "")

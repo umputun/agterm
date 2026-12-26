@@ -303,8 +303,8 @@ extension ControlServer {
             if let expected, let store = library.store(forSession: row), let layout = store.grantExpectedSplit(expected, forSession: row) {
                 applyOriginLayout(layout, to: row, in: store)
             }
-            if expected != nil, let store = library.store(forSession: row), store.missesOriginPane(forSession: row),
-               store.session(withID: row)?.remotePresentation?.connection != .connected {
+            if let expected, let store = library.store(forSession: row), store.missesOriginPane(forSession: row),
+               !store.awaitsSplit(expected, forSession: row) {
                 return ControlResponse(ok: false, error: "the connection to \(origin.host) dropped; its split did not come back here")
             }
             let response = await follow(then, reply: reply, origin: origin, row: row, recordsHistory: recordsHistory)

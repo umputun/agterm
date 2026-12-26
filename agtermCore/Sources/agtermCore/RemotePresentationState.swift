@@ -183,7 +183,6 @@ public struct RemotePresentationState: Equatable, Sendable {
         splitGrant = SplitGrant(request: request, until: now.addingTimeInterval(SplitGrant.life))
     }
 
-    /// expireSplitGrant forgets a granted split request once its time ran out.
     mutating func expireSplitGrant(now: Date) {
         guard let grant = splitGrant, grant.until <= now else { return }
         splitRequests[grant.request] = nil

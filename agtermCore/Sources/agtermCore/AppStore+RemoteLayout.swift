@@ -62,7 +62,8 @@ extension AppStore {
     /// missesOriginPane is whether row `id`'s origin has a split of which this Mac shows one pane.
     public func missesOriginPane(forSession id: UUID) -> Bool {
         guard let session = session(withID: id), !session.hasSplit, let state = session.remotePresentation else { return false }
-        return (state.layout?.panes.count ?? state.binding.daemonsByPane.count) == 2
+        // saved mappings keep a pane the origin has since replaced
+        return state.layout.map { $0.panes.count == 2 } ?? (state.binding.daemonsByPane.count >= 2)
     }
 
     /// expectSplit notes a request to row `id`'s origin for the split this Mac does not show, called before it is sent:
@@ -80,6 +81,11 @@ extension AppStore {
     /// dropExpectedSplit forgets the noted `request` once it was refused or its outcome is unknown.
     public func dropExpectedSplit(_ request: UUID, forSession id: UUID) {
         session(withID: id)?.remotePresentation?.splitRequests[request] = nil
+    }
+
+    /// awaitsSplit is false once `request` was forgotten, as a dropped stream does, even one that is back up.
+    public func awaitsSplit(_ request: UUID, forSession id: UUID) -> Bool {
+        session(withID: id)?.remotePresentation?.splitRequests[request] != nil
     }
 
     /// grantExpectedSplit records that the origin carried the noted `request` out, and returns the layout to apply again when

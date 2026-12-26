@@ -229,6 +229,18 @@ struct AppStoreRemoteLayoutTests {
         #expect(!events.contains(.status))
     }
 
+    // a relaunch restores the mappings without a layout, the replaced pane's included
+    @Test func aRowRestoredWithAReplacedPanesMappingStillMissesItsPane() throws {
+        let (store, session) = try attachedAlone()
+        let origins = [session.paneIdentity: originA, UUID(): originB, UUID(): UUID()]
+        store.bindRemote(RemoteBinding(remoteSessionID: "origin", daemonsByLocalPane: origins.mapValues { ZmxSupport.daemonName(for: $0) },
+                                       presentationVersion: 1, origin: origin), forSession: session.id)
+
+        #expect(store.missesOriginPane(forSession: session.id))
+        store.applyRemoteLayout(PresentationLayout(panes: [originA], primary: originA, shown: false), forSession: session.id, attach: lines)
+        #expect(!store.missesOriginPane(forSession: session.id))
+    }
+
     @Test func aClosedReplicaIsNeverRecreated() throws {
         let (store, session) = try attached()
         store.closeSplit(session.id)
