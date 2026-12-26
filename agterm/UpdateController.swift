@@ -31,12 +31,16 @@ final class UpdateController: NSObject {
     init(feed: String? = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String) {
         super.init()
         guard let feed, !feed.isEmpty else { return }
-        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
+        let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: self)
         self.controller = controller
         canCheckObservation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] _, change in
             let canCheck = change.newValue ?? false
             Task { @MainActor in self?.canCheck = canCheck }
         }
+    }
+
+    func start() {
+        controller?.startUpdater()
     }
 
     var isAvailable: Bool { controller != nil }
@@ -57,7 +61,8 @@ final class UpdateController: NSObject {
     func checkFromControl() async -> ControlResponse {
         let host = UpdateCheck.hostName
         guard let updater = controller?.updater else { return UpdateCheck.refusal(UpdateCheck.noFeed) }
-        switch UpdateCheck.decide(phase: flow.phase, sparkleCanCheck: updater.canCheckForUpdates) {
+        // the permission prompt leaves canCheckForUpdates true, but Sparkle drops silent probes without a callback
+        switch UpdateCheck.decide(phase: flow.phase, sparkleCanCheck: updater.canCheckForUpdates && !updater.sessionInProgress) {
         case .busy:
             return UpdateCheck.refusal(UpdateCheck.busy)
         case .focus:

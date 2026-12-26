@@ -3455,7 +3455,8 @@ Errors:
 
 - `update checks are off: this build has no update feed` — a build from source; only release builds update.
 - `an update check is already running` — any check, scheduled, from the menu or from this command, or a
-  background download.
+  background download, or the question about automatic checks still waiting for an answer: agterm ▸ Check for
+  Updates… brings it forward. Answer it, then retry.
 - `update check failed on HOST: <reason>` — the feed could not be read.
 - `update.check is not available on agterm-server` — what a pane of a Linux server's remote window gets. A pane of
   another Mac's window reaches that Mac, which checks and is the HOST the reply names.
