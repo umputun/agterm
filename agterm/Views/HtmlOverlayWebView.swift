@@ -21,6 +21,19 @@ final class HtmlOverlayWebView: WKWebView {
     var fileDrop: HtmlOverlayFileDrop?
     /// leavesFileDrops hands file drags to WebKit on a page opened with `--file-drops`; file promises stay refused.
     var leavesFileDrops = false
+    /// toolTipsShown lets the page's `title` tooltips open; AppKit keeps them over whatever hides or covers the page.
+    var toolTipsShown = false {
+        didSet {
+            guard toolTipsShown != oldValue else { return }
+            if !toolTipsShown {
+                removeAllToolTips()
+            } else if let toolTipRect {
+                addToolTip(toolTipRect, owner: self, userData: nil)
+            }
+        }
+    }
+    /// toolTipRect is WebKit's last tooltip area: it registers one only when the title under the pointer changes.
+    private var toolTipRect: NSRect?
     private var parkedDragTypes: [NSPasteboard.PasteboardType] = []
     private var menuPaste: HtmlOverlayMenuPaste?
     private var dropsEnabled = true
@@ -50,6 +63,11 @@ final class HtmlOverlayWebView: WKWebView {
         guard dropsEnabled, let method = class_getInstanceMethod(WKWebView.self, selector) else { return nil }
         typealias Lookup = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<NSPoint>, NSSet) -> NSView?
         return unsafeBitCast(method_getImplementation(method), to: Lookup.self)(self, selector, point, types)
+    }
+
+    override func addToolTip(_ rect: NSRect, owner: Any, userData: UnsafeMutableRawPointer?) -> NSView.ToolTipTag {
+        toolTipRect = rect
+        return toolTipsShown ? super.addToolTip(rect, owner: owner, userData: userData) : 0
     }
 
     override func viewDidMoveToWindow() {

@@ -57,7 +57,7 @@ struct NativeTextFind: View {
                           onPrevious: { model.page?.jump(forward: false) },
                           onClose: { model.page?.closeSearch() },
                           chromeText: model.foreground, terminalColor: model.background,
-                          toolTipsShown: model.toolTipsShown, takesFocus: false, focusRequest: model.focusRequest,
+                          toolTipsShown: model.toolTipsShown && model.ready, takesFocus: false, focusRequest: model.focusRequest,
                           closesOnCommandPeriod: true, onFocus: { model.page?.fieldFocused() })
             .disabled(!model.ready)
     }

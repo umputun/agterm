@@ -7,6 +7,7 @@ struct SidebarPanelView: View {
     /// room is what the sidebar has left for the panel, header included, after the footer and the session list's minimum.
     let room: CGFloat
     let tint: Color
+    let toolTipsShown: Bool
 
     @State private var chromeHeight: CGFloat = 0
     /// dragStart is the page height on screen when a drag began, and dragHeight the height it has reached; the store
@@ -102,7 +103,8 @@ struct SidebarPanelView: View {
             let failed = panel.overlay.loadState == .failed
             // a failed reload leaves the old document loaded, so it is hidden rather than covered; kept mounted for
             // the next Reload
-            SidebarPanelWebHost(store: store, overlay: panel.overlay, visible: !panel.collapsed)
+            SidebarPanelWebHost(store: store, overlay: panel.overlay, visible: !panel.collapsed,
+                                toolTipsShown: toolTipsShown && !panel.collapsed && !failed)
                 .id(panel.overlay.id)
                 .opacity(failed ? 0 : 1)
                 .allowsHitTesting(!failed)
@@ -158,6 +160,7 @@ struct SidebarPanelWebHost: NSViewRepresentable {
     let store: AppStore
     let overlay: HtmlOverlay
     let visible: Bool
+    let toolTipsShown: Bool
 
     func makeNSView(context _: Context) -> HtmlOverlayWebView {
         HtmlOverlayRegistry.shared.panelPage(for: overlay, store: store).webView
@@ -168,6 +171,7 @@ struct SidebarPanelWebHost: NSViewRepresentable {
         page?.apply(overlay)
         // a panel takes no text, so a drop never lands in one of its fields
         view.setDropsEnabled(false)
+        view.toolTipsShown = toolTipsShown
         page?.setOnScreen(visible)
     }
 

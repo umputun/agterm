@@ -16,7 +16,8 @@ struct HtmlOverlayView: View {
     let visible: Bool
     /// floatsOverPanes is whether live panes show behind the panel, which must not take a drop aimed at its strip.
     var floatsOverPanes = false
-    /// toolTipsShown is `visible` minus what covers the strip without hiding the page: a window modal or an ask.
+    /// toolTipsShown is `visible` minus what covers the page and its strip without hiding them: a window modal, an ask or
+    /// a floating panel.
     let toolTipsShown: Bool
     /// hideShown follows the title-bar overlays button; without it nothing on screen shows how to get a hidden page back.
     let hideShown: Bool
@@ -46,7 +47,8 @@ struct HtmlOverlayView: View {
                 .background { if visible, floatsOverPanes { HudClickCover() } }
             }
             HtmlWebViewHost(store: store, session: session, overlay: overlay, backgroundColor: backgroundColor,
-                            isActive: isActive, visible: visible)
+                            isActive: isActive, visible: visible,
+                            toolTipsShown: toolTipsShown && overlay.loadState != .failed && !overlay.awaitsFirstContent)
                 .background(backgroundColor.flatMap { NSColor(agtermHex: $0) }.map { Color(nsColor: $0) } ?? background)
                 .overlay {
                     if overlay.loadState == .failed { failure }
@@ -296,6 +298,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
     let backgroundColor: String?
     let isActive: Bool
     let visible: Bool
+    let toolTipsShown: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -308,6 +311,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
         page.apply(overlay)
         page.setDropsEnabled(visible)
         page.setOnScreen(visible)
+        (view as? HtmlOverlayWebView)?.toolTipsShown = toolTipsShown
         guard isActive else {
             context.coordinator.didFocus = false
             if page.holdsFocus { view.window?.makeFirstResponder(nil) }

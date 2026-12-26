@@ -3,6 +3,19 @@ import XCTest
 @testable import agterm
 import agtermCore
 
+private final class KeyHoverWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+
+    func hover(_ view: NSView, at point: NSPoint) throws {
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .mouseMoved, location: view.convert(point, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        for area in view.trackingAreas where area.options.contains(.mouseMoved) {
+            (area.owner as? NSObject)?.perform(#selector(NSResponder.mouseMoved(with:)), with: event)
+        }
+    }
+}
+
 @MainActor
 final class HtmlOverlayWebViewTests: HtmlPageTestCase {
     private static let code = "document.querySelector('pre code')?.textContent ?? ''"
@@ -40,6 +53,37 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         let focused = try await page.webView.evaluateJavaScript(script) as? String
         XCTAssertEqual(focused, "f")
         XCTAssertIdentical(window.firstResponder, terminal)
+    }
+
+    // a page's tooltip stayed on screen over what hid or covered the page
+    func testAPageOutOfSightKeepsNoToolTip() async throws {
+        let url = pages.appendingPathComponent("tip.html")
+        try """
+            <style>body{margin:0}div{height:50vh}</style><div title='one'></div>
+            <div title='two' onmouseover='seen = true'></div><script>seen = false</script>
+            """.write(to: url, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let view = try registry.webPage(for: overlay, store: store).webView
+        let window = KeyHoverWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        _ = try host(view, in: window)
+        defer { window.orderOut(nil) }
+        window.orderFrontRegardless()
+        try await waitForScript("window.seen", in: view) { $0 == "false" }
+        let hasToolTip = { view.trackingAreas.contains { ($0.owner as? NSObject)?.className == "NSToolTipManager" } }
+
+        view.toolTipsShown = true
+        try window.hover(view, at: NSPoint(x: 200, y: 75))
+        try await waitFor("the page set its tooltip") { hasToolTip() }
+        view.toolTipsShown = false
+        XCTAssertFalse(hasToolTip())
+
+        try window.hover(view, at: NSPoint(x: 200, y: 225))
+        try await waitForScript("window.seen", in: view) { $0 == "true" }
+        XCTAssertFalse(hasToolTip())
+
+        view.toolTipsShown = true
+        XCTAssertTrue(hasToolTip())
     }
 
     func testAFailedViewerLeavesMenuChordsToTheMenuAndClosesOnlyOnABareEscape() async throws {

@@ -43,6 +43,9 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   In a borderless `NSWindow` away from the pointer a sidebar cell's `trackingAreas` stayed empty and
   `updateTrackingAreas` never ran; a floating non-activating `NSPanel` placed under the real pointer got both.
   Check that `trackingAreas` is not empty before concluding anything, and move the panel, never the user's pointer.
+- A simulated mouse move opens no tooltip over a web page on macOS 27.3, though the real pointer does: AppKit opens it
+  from its own tracking event.
+  Judge a missing tooltip with the real pointer.
 - A picture of the sidebar comes from the real `WorkspaceSidebar` in an `NSHostingView`.
   A hand-built `SidebarOutlineView` keeps its column at the default 100 points and cuts names the app shows whole.
 - `NSWindow.sendEvent` skips the key-equivalent pass `NSApplication` runs first, and on macOS 26 it turns an

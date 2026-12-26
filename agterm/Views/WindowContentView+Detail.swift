@@ -462,7 +462,7 @@ extension WindowContentView {
                     HtmlOverlayView(store: store, session: session, overlay: page,
                                     backgroundColor: session.paneOverlay(pane)?.backgroundColor, isActive: isActive,
                                     visible: deckVisible,
-                                    toolTipsShown: deckVisible && !chromeCovered && !session.askCovers(pane),
+                                    toolTipsShown: deckVisible && !gates.overlaid && !chromeCovered && !session.askCovers(pane),
                                     hideShown: shows(.overlayToggle), foreground: chromeText, background: terminalColor)
                         .overlay { paneDim(!focused, session: session, color: overlayWashColor(session, pane: pane)) }
                         .id("\(session.id.uuidString)-html-\(page.id.uuidString)")
