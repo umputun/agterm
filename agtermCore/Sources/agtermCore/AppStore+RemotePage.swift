@@ -188,9 +188,11 @@ extension AppStore {
         request.token = token
         request.textSeed = slot.page.flatMap { textSeed($0.overlay, owner: owner) }
         // a picture the presenter sizes goes unsized, its point overrides following as the merge resize they were made by
-        if !slot.presenterSized { request.sizePercent = slot.sizePercent }
-        request.points = slot.presenterSized ? OverlayPointSize() : presentablePoints(slot.points, owner: owner)
-        return slot.presenterSized ? slot.points : OverlayPointSize()
+        // unlike a review once resized, which no screen fits any more
+        let fitted = slot.presenterSized && slot.page?.overlay.source.reviewID.flatMap(ReviewRegistry.shared.entry)?.place.fit != false
+        if !fitted { request.sizePercent = slot.sizePercent }
+        request.points = fitted ? OverlayPointSize() : presentablePoints(slot.points, owner: owner)
+        return fitted ? slot.points : OverlayPointSize()
     }
 
     /// receiveRemotePageFrame applies what viewer `sender` reported about a page of `sessionID`; a report about a page

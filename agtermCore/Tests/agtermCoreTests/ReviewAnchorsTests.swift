@@ -36,7 +36,7 @@ struct ReviewAnchorsTests {
 
     @Test func aShortViewKeepsTheNumbersOfALaterHunk() throws {
         let view = ReviewPatch(patch.view(context: 3))
-        let added = try #require(view.file("a.go")?.lines.last { $0.kind == .added })
+        let added = try #require(view.files.first?.lines.last { $0.kind == .added })
         #expect(view.anchor(atRow: added.row) == ReviewAnchor(path: "a.go", side: .new, lines: ReviewLines(21, 21)))
     }
 
@@ -45,5 +45,32 @@ struct ReviewAnchorsTests {
         #expect(content.problem(with: ReviewAnchor(path: "a.go", side: .new, lines: ReviewLines(20, 22))) == nil)
         #expect(content.problem(with: ReviewAnchor(path: "a.go", side: .new, lines: ReviewLines(4, 20))) != nil)
         #expect(content.problem(with: ReviewAnchor(path: "b.sql", side: .new, lines: ReviewLines(2, 2))) != nil)
+    }
+
+    @Test func aFileThatBecameALinkTakesNotesOnBothSides() {
+        let patch = ReviewPatch("""
+            diff --git a/conf b/conf
+            deleted file mode 100644
+            --- a/conf
+            +++ /dev/null
+            @@ -1,2 +0,0 @@
+            -one
+            -two
+            diff --git a/conf b/conf
+            new file mode 120000
+            --- /dev/null
+            +++ b/conf
+            @@ -0,0 +1 @@
+            +shared/conf
+
+            """)
+        let content = ReviewContent.patch(patch), places = ReviewPlaces(patch: patch)
+        let old = ReviewAnchor(path: "conf", side: .old, lines: ReviewLines(2, 2))
+        let new = ReviewAnchor(path: "conf", side: .new, lines: ReviewLines(1, 1))
+        for (anchor, row) in [(old, 6), (new, 12)] {
+            #expect(content.problem(with: anchor) == nil)
+            #expect(places.lines(of: anchor) == row...row)
+        }
+        #expect(content.order(old, new) && !content.order(new, old))
     }
 }

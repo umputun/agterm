@@ -45,11 +45,11 @@ final class WindowLibraryRecentClosedTests {
         let source = ReviewSource(review: Review(title: "plan", path: "/tmp/plan.txt", kind: .document), text: "one\n",
                                   content: .document("one\n", blocks: false))
         let id = try store.openReview(source, in: row.id, pane: .left).get()
-        #expect(library.keepAttachedReviews(of: row, in: store) == [id])
+        let holds = library.keepAttachedReviews(of: row, in: store)
         #expect(store.closeExactly([row.id]) == [row.id])
         #expect(ReviewRegistry.shared.entry(id) != nil)
 
-        library.noteAttachedUndo(AttachedUndo(host: "box", undoID: "u", sessions: ["origin"], initiated: Date(), reviews: [id]), window: window, grace: 0)
+        library.noteAttachedUndo(AttachedUndo(host: "box", undoID: "u", sessions: ["origin"], initiated: Date(), reviewHolds: holds), window: window, grace: 0)
         for _ in 0..<1000 where ReviewRegistry.shared.entry(id) != nil { try await Task.sleep(for: .milliseconds(1)) }
         #expect(ReviewRegistry.shared.answer(id)?.outcome == .cancelled)
     }

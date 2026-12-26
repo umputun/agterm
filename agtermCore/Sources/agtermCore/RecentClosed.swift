@@ -93,20 +93,20 @@ public struct RecentClosedWorkspace: Codable, Equatable, Sendable {
 
 /// AttachedUndo is an undoable terminate of rows attached from `host`, kept so ⌘Z in their window can undo it there
 /// while the host's grace lasts: the host's undo id, the host sessions it ended (parent first), when it was asked for and
-/// the reviews that were open here on those rows.
+/// the holds of the reviews that were open here on those rows.
 public struct AttachedUndo: Equatable, Sendable {
     public let host: String
     public let undoID: String
     public let sessions: [String]
     public let initiated: Date
-    public let reviews: [UUID]
+    public let reviewHolds: [UUID]
 
-    public init(host: String, undoID: String, sessions: [String], initiated: Date, reviews: [UUID] = []) {
+    public init(host: String, undoID: String, sessions: [String], initiated: Date, reviewHolds: [UUID] = []) {
         self.host = host
         self.undoID = undoID
         self.sessions = sessions
         self.initiated = initiated
-        self.reviews = reviews
+        self.reviewHolds = reviewHolds
     }
 }
 

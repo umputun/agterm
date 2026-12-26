@@ -71,6 +71,7 @@ extension ControlServer: PresentationStreamHost {
             }
             store.onRemoteRowPromoted = { [weak self] session in MainActor.assumeIsolated { self?.remoteRowPromoted(session) } }
             store.onRemotePanesMoved = { [weak self] session in MainActor.assumeIsolated { self?.actions.remotePanesMoved(session) } }
+            store.onReviewRoom = { [weak self] session in MainActor.assumeIsolated { self?.remoteClients[session]?.repeatLeads() } }
             store.onReplicaPageChanged = { [weak self] page in MainActor.assumeIsolated { self?.replicaPageChanged(page) } }
         }
         dropOrphanedPresentationStreams()

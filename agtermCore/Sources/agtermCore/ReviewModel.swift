@@ -289,6 +289,7 @@ public final class ReviewModel {
             let now = saved(target)
             editor?.original.picks = now.picks
             editor?.original.none = now.none
+            editor?.original.seeded = now.seeded
             if editor?.written != nil { editor?.written = now }
         }
         return true

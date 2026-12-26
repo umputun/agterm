@@ -48,11 +48,11 @@ public struct ControlMarkdownViewNode: Codable, Sendable, Equatable {
     }
 }
 
-/// ControlTextOverlayNode is a text page's source: the file (omitted for a reviewed diff), the highlight.js language its name maps to
+/// ControlTextOverlayNode is a text page's source: the file (the title for a reviewed diff, which has none), the highlight.js language its name maps to
 /// (omitted when unmapped, and still reported for a file too large to highlight), and the line it was
 /// opened at, not the line in view.
 public struct ControlTextOverlayNode: Codable, Sendable, Equatable {
-    public let file: String?
+    public let file: String
     public let language: String?
     public let line: Int?
     /// tail is a log page's line limit; the other log fields are its live state, all omitted on a plain text page.
@@ -73,7 +73,7 @@ public struct ControlTextOverlayNode: Codable, Sendable, Equatable {
     /// expand is true while a JSON Lines, CSV or TSV page lays its records out, omitted while it shows them as written.
     public let expand: Bool?
 
-    public init(file: String?, language: String?, line: Int?, tail: Int? = nil, following: Bool? = nil, lines: Int? = nil,
+    public init(file: String, language: String?, line: Int?, tail: Int? = nil, following: Bool? = nil, lines: Int? = nil,
                 clipped: Bool? = nil, waiting: Bool? = nil, unreadable: Bool? = nil, search: ControlTextSearchNode? = nil,
                 changes: ControlTextChangesNode? = nil, files: ControlTextFilesNode? = nil, wrap: Bool? = nil,
                 expand: Bool? = nil) {

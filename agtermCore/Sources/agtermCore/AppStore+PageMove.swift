@@ -62,6 +62,10 @@ extension AppStore {
         page.hidden = local.hidden
         var arriving = RemoteOverlaySlot(job: job, pane: local.pane, owner: owner, sizePercent: local.sizePercent, page: page)
         arriving.points = local.points
+        if let review = local.overlay.source.reviewID, local.pane == nil, ReviewRegistry.shared.entry(review)?.place.fit == true {
+            // fitted here to this screen, and again there to its own
+            (arriving.sizePercent, arriving.points, arriving.presenterSized) = (HudLayout.maxSizePercent, OverlayPointSize(), true)
+        }
         let offer = hub.newOffer(toOwner: owner)
         arriving.page?.offer = offer
         return CandidateOffer(candidate: PageCandidate(owner: owner, token: token, offer: offer, claimDeadline: deadline, arriving: arriving),

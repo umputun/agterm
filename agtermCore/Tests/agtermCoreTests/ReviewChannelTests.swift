@@ -91,6 +91,23 @@ struct ReviewChannelTests {
         registry.discard(review.id)
     }
 
+    // autosave stripped the seeded flag before the editor was cancelled
+    @Test func escLeavesAPrecheckedAnswerAsItCame() throws {
+        let card = ReviewCard(id: "A1", kind: .question, text: "Which?", options: [.init(label: "a", checked: true), .init(label: "b")], multi: true)
+        let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document, cards: [card])
+        try registry.create(ReviewSource(review: review, text: "one\n", content: .document("one\n", blocks: false)),
+                            place: ReviewPlace(session: UUID(), pane: nil))
+        defer { registry.discard(review.id) }
+        let model = ReviewModel(review, in: LocalReview(review.id))
+        #expect(model.open(.card("A1")))
+        model.typed("no")
+        #expect(model.store())
+        model.cancelEditor()
+        #expect(!model.draft.holdsInput)
+        #expect(model.choose(1, of: card) && model.choose(1, of: card))
+        #expect(model.draft.holdsInput)
+    }
+
     @Test func aScreenThatLostThePageWritesNothing() async throws {
         try open()
         let old = try await connect()

@@ -13,6 +13,7 @@ extension AppStore {
         var pane: OverlayPane?
         if page.pane != nil {
             guard let role = localPane(page.pane, in: session), session.rendersPane(role) else {
+                session.refusedReview = session.refusedReview || source.reviewID != nil
                 return PaneOverlayError.paneNotVisible
             }
             pane = role
@@ -24,6 +25,7 @@ extension AppStore {
                                   page.textSeed, markdown: Self.searchesMarkdown)
         if let failure = openHtmlOverlay(id, pane: pane, overlay: overlay, sizePercent: page.sizePercent, points: page.points,
                                          backgroundColor: page.backgroundColor) {
+            session.refusedReview = session.refusedReview || source.reviewID != nil
             return failure.message(pane: pane)
         }
         if page.follow { followSession(id) }

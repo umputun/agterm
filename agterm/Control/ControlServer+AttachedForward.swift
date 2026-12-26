@@ -444,7 +444,7 @@ extension ControlServer {
             }
             if let undoID, let window = plan.window {
                 library.noteAttachedUndo(AttachedUndo(host: group.origin.host, undoID: undoID, sessions: reply.result?.closed ?? group.sessions,
-                                                      initiated: plan.initiated, reviews: rows.reviews), window: window)
+                                                      initiated: plan.initiated, reviewHolds: rows.reviewHolds), window: window)
             }
             if plan.undoable { undoable = (undoable ?? true) && reply.result?.undoable == true }
         }
@@ -457,17 +457,17 @@ extension ControlServer {
     }
 
     /// closeAttachedRows closes every row here showing a session `origin` reports it ended, in any window, and no other.
-    /// With `keepsReviews` their open reviews stay open and are answered, for an undo.
-    private func closeAttachedRows(ended: Set<String>, origin: AttachedOrigin, keepsReviews: Bool) -> (closed: [String], reviews: [UUID]) {
+    /// With `keepsReviews` their open reviews stay open for an undo, and their holds are answered.
+    private func closeAttachedRows(ended: Set<String>, origin: AttachedOrigin, keepsReviews: Bool) -> (closed: [String], reviewHolds: [UUID]) {
         var rows: [ObjectIdentifier: (store: AppStore, ids: Set<UUID>)] = [:]
-        var reviews: [UUID] = []
+        var holds: [UUID] = []
         for row in library.allOpenSessions() {
             guard let shown = AttachedOrigin(row), shown.shares(origin), ended.contains(shown.session),
                   let store = library.store(forSession: row.id) else { continue }
             rows[ObjectIdentifier(store), default: (store, [])].ids.insert(row.id)
-            if keepsReviews { reviews += library.keepAttachedReviews(of: row, in: store) }
+            if keepsReviews { holds += library.keepAttachedReviews(of: row, in: store) }
         }
-        return (rows.values.flatMap { $0.store.closeExactly($0.ids) }.map(\.uuidString), reviews)
+        return (rows.values.flatMap { $0.store.closeExactly($0.ids) }.map(\.uuidString), holds)
     }
 }
 

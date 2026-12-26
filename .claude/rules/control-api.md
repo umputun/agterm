@@ -1781,8 +1781,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - **Gone for good on another host** is never read from a missing row, since the host may still undo the close.
   A server window waits until the session has been missing longer than the undo time, then pings: the `ack` proves nothing
   sent before it brings the session back (`RemoteCatalogMirror.closeQuestion`). A lost connection starts the wait again.
-  A terminated attached row keeps its reviews in `WindowLibrary.attachedReviews` until its undo expires or the host refuses
-  it, and whichever row attaches the origin session again takes them.
+  A terminated attached row keeps its reviews in `WindowLibrary.attachedReviews` until its undo expires, or a minute after an
+  undo made here ended without a row for it, and whichever row attaches the origin session again takes them.
+  A refused undo counts the same: the host answers so too when another screen undid it, or when its save failed.
   An undo made on the host itself is not seen here, so it keeps them only when the session is attached again before that.
 - A command names no revision and applies to the draft as it is; an edit from a screen carries the revision it saw and is
   refused as stale. A submit first flushes the screen that shows the review, and a flush that fails refuses the submit.

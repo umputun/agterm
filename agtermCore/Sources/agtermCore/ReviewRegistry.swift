@@ -57,7 +57,7 @@ public enum ReviewFailure: Error, Codable, Equatable, Sendable {
 }
 
 /// ReviewEvent is one change of a review as the event stream reports it.
-public struct ReviewEvent: Equatable, Sendable {
+struct ReviewEvent: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case opened, changed
         case ended(ReviewOutcome, ReviewRoute)
@@ -94,9 +94,9 @@ public final class ReviewRegistry {
     /// directory is `<state>/reviews`, nil to keep reviews in memory only.
     @ObservationIgnored public private(set) var directory: URL?
     /// onEvent is told every open, change and end.
-    @ObservationIgnored public var onEvent: ((ReviewEvent) -> Void)?
+    @ObservationIgnored var onEvent: ((ReviewEvent) -> Void)?
     /// onReady is told the place of a review that can go to another screen now, or back into its slot.
-    @ObservationIgnored public var onReady: ((ReviewPlace) -> Void)?
+    @ObservationIgnored var onReady: ((ReviewPlace) -> Void)?
     @ObservationIgnored let screens = ReviewScreens()
 
     public init(directory: URL? = nil) { self.directory = directory }

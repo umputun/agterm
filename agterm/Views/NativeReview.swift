@@ -356,8 +356,9 @@ final class NativeReview {
     private func markdown(of card: ReviewCard) -> NativeMarkdown {
         if let laid = parsed[card.id] { return laid }
         // a link to a picture shows it, as an image does
-        let text = card.text.replacing(/(^|[^!])(\[[^\]]*\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\))/) { match in
-            picture(String(match.3)) == nil ? String(match.0) : "\(match.1)!\(match.2)"
+        var text = card.text
+        for link in ReviewCard.links(in: text).reversed() where !link.isImage && picture(link.target) != nil {
+            text.insert("!", at: link.start)
         }
         let laid = NativeMarkdown(NativeMarkdown.parse(text), embedding: Self.embed(source.pictures.cards), links: false, keepsBreaks: true)
         parsed[card.id] = laid
@@ -373,7 +374,7 @@ final class NativeReview {
     }
 
     func pictures(in option: ReviewCard.Option) -> [NSImage] {
-        (option.label + " " + option.description).matches(of: /\]\(<?([^)>\s]+)/).compactMap { picture(String($0.1)).flatMap(NSImage.init(data:)) }
+        [option.label, option.description].flatMap(ReviewCard.links).compactMap { picture($0.target).flatMap(NSImage.init(data:)) }
     }
 
     func follow(_ index: Int, in card: ReviewCard) {

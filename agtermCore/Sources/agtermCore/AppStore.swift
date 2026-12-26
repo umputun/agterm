@@ -259,6 +259,9 @@ public final class AppStore {
     @ObservationIgnored public var onRemotePanesMoved: ((Session) -> Void)?
     /// onOriginFrame sends a frame to an attached session's origin; false when the origin does not take it.
     @ObservationIgnored public var onOriginFrame: ((UUID, PresentationFrame.Body) -> Bool)?
+    /// onReviewRoom is told an attached session has room for a review it refused, which its host offers again only after a
+    /// lead report.
+    @ObservationIgnored public var onReviewRoom: ((UUID) -> Void)?
     /// onReplicaPageChanged is told the local id of a page shown for an origin whose reported state changed.
     @ObservationIgnored public var onReplicaPageChanged: ((UUID) -> Void)?
     @ObservationIgnored var remoteTextWaits: [RemoteTextWait: CheckedContinuation<RemoteTextOutcome, Never>] = [:]

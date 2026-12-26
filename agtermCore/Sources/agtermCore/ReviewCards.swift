@@ -40,7 +40,8 @@ public struct ReviewCard: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// normalized is `reply` as this card takes it: known picks once each in option order, one at most without `multi`,
-    /// a typed answer in place of a single pick, and `none` only alone on a multiple choice. nil refuses the reply.
+    /// a typed answer in place of a single pick, and `none` only alone on a multiple choice. nil refuses the reply. It
+    /// stays seeded only as exactly the options that came checked.
     public func normalized(_ reply: ReviewReply) -> ReviewReply? {
         guard reply.text.utf8.count <= ReviewText.maxBytes else { return nil }
         let chosen = Set(reply.picks)
@@ -48,7 +49,8 @@ public struct ReviewCard: Codable, Equatable, Sendable, Identifiable {
         guard picks.count == chosen.count, multi || picks.count <= 1 else { return nil }
         guard !reply.none || (multi && picks.isEmpty) else { return nil }
         guard multi || picks.isEmpty || ReviewText.isBlank(reply.text) else { return nil }
-        return ReviewReply(picks: picks, text: reply.text, none: reply.none)
+        let seeded = reply.seeded && reply.text.isEmpty && picks == options.filter(\.checked).map(\.label)
+        return ReviewReply(picks: picks, text: reply.text, none: reply.none, seeded: seeded)
     }
 }
 
@@ -188,5 +190,20 @@ enum ReviewCards {
             }
             return options
         }
+    }
+}
+
+extension ReviewCard {
+    /// Link is a link or an image as a card's text writes it.
+    public struct Link {
+        public let start: String.Index
+        public let isImage: Bool
+        public let target: String
+    }
+
+    /// links lists the links and images `text` writes outside code, in order.
+    public static func links(in text: String) -> [Link] {
+        text.matches(of: /(?m)(`+)[\s\S]*?\1(?!`)|^ {0,3}~~~[\s\S]*?^ {0,3}~~~|(!?)\[[^\[\]]*\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\)/)
+            .compactMap { match in match.3.map { Link(start: match.range.lowerBound, isImage: match.2?.isEmpty == false, target: String($0)) } }
     }
 }

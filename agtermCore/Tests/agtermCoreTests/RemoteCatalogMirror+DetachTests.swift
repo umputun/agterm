@@ -114,6 +114,11 @@ final class RemoteCatalogMirrorDetachTests {
         }
         let whole = try review(pane: nil)
         mirror.detach(sessions: [first.id])
+        // a Mac host calls a session ended whenever one read of its programs fails
+        var unread = first
+        unread.fields.lifecycle = .ended
+        _ = mirror.receive(.snapshot(snapshot([unread, other], rev: 1)))
+        _ = mirror.receive(.snapshot(snapshot([first, other], rev: 2)))
         #expect(ReviewRegistry.shared.entry(whole) != nil)
         #expect(mirror.reattach(session: first.id) == nil)
         #expect(store.session(withID: first.id)?.showsReview(whole) == true)
@@ -121,24 +126,24 @@ final class RemoteCatalogMirrorDetachTests {
         let pane = try review(pane: .left)
         mirror.detach(sessions: [first.id])
         var replaced = session(first.id)
-        _ = mirror.receive(.snapshot(snapshot([replaced, other], rev: 1)))
+        _ = mirror.receive(.snapshot(snapshot([replaced, other], rev: 3)))
         #expect(ReviewRegistry.shared.answer(pane)?.outcome == .cancelled)
         replaced.panes = []
-        _ = mirror.receive(.snapshot(snapshot([replaced, other], rev: 2)))
+        _ = mirror.receive(.snapshot(snapshot([replaced, other], rev: 4)))
         #expect(ReviewRegistry.shared.entry(whole) != nil)
         #expect(mirror.reattach(session: first.id) == nil)
 
         // a close that was undone on the host ended the review
-        _ = mirror.receive(.snapshot(snapshot([other], rev: 3)))
+        _ = mirror.receive(.snapshot(snapshot([other], rev: 5)))
         #expect(mirror.closeQuestion() == nil)
-        _ = mirror.receive(.snapshot(snapshot([first, other], rev: 4)))
+        _ = mirror.receive(.snapshot(snapshot([first, other], rev: 6)))
         #expect(store.session(withID: first.id)?.showsReview(whole) == true)
 
-        _ = mirror.receive(.snapshot(snapshot([other], rev: 5)))
+        _ = mirror.receive(.snapshot(snapshot([other], rev: 7)))
         time += RemoteCatalogMirror.closeTime + 1
         #expect(mirror.closeQuestion() == .ping)
-        _ = mirror.receive(.snapshot(snapshot([first, other], rev: 6)))
-        _ = mirror.receive(.snapshot(snapshot([other], rev: 7)))
+        _ = mirror.receive(.snapshot(snapshot([first, other], rev: 8)))
+        _ = mirror.receive(.snapshot(snapshot([other], rev: 9)))
         _ = mirror.receive(.ack)
         #expect(ReviewRegistry.shared.entry(whole) != nil)
 

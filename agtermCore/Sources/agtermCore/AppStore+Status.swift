@@ -105,8 +105,8 @@ extension AppStore {
         writeAgentIndicator(indicator, forSession: id, announce: true)
     }
 
-    /// writeAgentIndicator is `setAgentIndicator` with the status event optional: a viewer applies an origin's restored
-    /// completion without one, since its hooks already ran for that turn.
+    /// writeAgentIndicator is `setAgentIndicator` with the status event optional: a viewer applies a status its origin
+    /// restored without one, since its hooks already ran for it.
     func writeAgentIndicator(_ indicator: AgentIndicator, forSession id: UUID, announce: Bool) {
         guard let session = session(withID: id) else { return }
         changeStatus(of: session, announce: announce) {

@@ -3,6 +3,8 @@ import Foundation
 /// AttachedReview is an open review of a row attached from another host, by where it was on that host.
 struct AttachedReview {
     let id: UUID
+    /// hold names this one wait for a row, since a later close of the same session keeps the same review again.
+    let hold = UUID()
     let origin: AttachedOrigin
     /// pane is the host's pane it covers, nil for the whole session.
     let pane: UUID?
@@ -47,19 +49,19 @@ extension WindowLibrary {
         for entry in ReviewRegistry.shared.reviews(where: matching) { _ = endReview(entry.review.id, .cancelled, by: .control) }
     }
 
-    /// keepAttachedReviews takes the open reviews off `row`, which closes with an undo on its host, and answers them.
+    /// keepAttachedReviews takes the open reviews off `row`, which closes with an undo on its host, and answers their holds.
     public func keepAttachedReviews(of row: Session, in store: AppStore) -> [UUID] {
         guard let origin = AttachedOrigin(row), !row.openReviews.isEmpty else { return [] }
-        var kept: [UUID] = []
+        var kept: [AttachedReview] = []
         for review in row.openReviews {
             let pane = review.pane.map { AttachedOrigin.originPaneID(of: row, local: $0).flatMap(UUID.init(uuidString:)) }
             if case .some(nil) = pane { continue }
-            attachedReviews.append(AttachedReview(id: review.id, origin: origin, pane: pane ?? nil))
-            kept.append(review.id)
+            kept.append(AttachedReview(id: review.id, origin: origin, pane: pane ?? nil))
         }
-        for review in row.openReviews where !kept.contains(review.id) { _ = endReview(review.id, .cancelled, by: .control) }
+        attachedReviews += kept
+        for review in row.openReviews where !kept.contains(where: { $0.id == review.id }) { _ = endReview(review.id, .cancelled, by: .control) }
         store.keepReviews(of: row)
-        return kept
+        return kept.map(\.hold)
     }
 
     /// returnAttachedReviews puts the reviews kept from a host's session on `row`, which shows that session again.
@@ -79,10 +81,23 @@ extension WindowLibrary {
         store.restoreReviews(of: row)
     }
 
-    /// cancelAttachedReviews ends those of `reviews` that no row took back.
-    public func cancelAttachedReviews(_ reviews: [UUID]) {
-        for review in attachedReviews where reviews.contains(review.id) { _ = endReview(review.id, .cancelled, by: .control) }
-        attachedReviews.removeAll { reviews.contains($0.id) }
+    /// cancelAttachedReviews ends the reviews of `holds` that no row took back.
+    public func cancelAttachedReviews(_ holds: [UUID]) {
+        for review in attachedReviews where holds.contains(review.hold) { _ = endReview(review.id, .cancelled, by: .control) }
+        attachedReviews.removeAll { holds.contains($0.hold) }
+    }
+
+    /// cancelAttachedReviews does the same after `wait` seconds.
+    public func cancelAttachedReviews(_ holds: [UUID], after wait: TimeInterval) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            self?.cancelAttachedReviews(holds)
+        }
+    }
+
+    /// holdsAttachedReviews is whether an open review of `holds` still waits for a row.
+    public func holdsAttachedReviews(_ holds: [UUID]) -> Bool {
+        attachedReviews.contains { holds.contains($0.hold) && ReviewRegistry.shared.entry($0.id) != nil }
     }
 
     private func reviewStore(_ id: UUID) -> AppStore? {

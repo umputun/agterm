@@ -28,7 +28,7 @@ public enum ReviewContent: Sendable {
             return nil
         case .patch(let patch):
             guard let path = anchor.path else { return "a diff needs the path of a file in it" }
-            guard let file = patch.file(path) else { return "no file \(path) in the diff" }
+            guard let file = patch.file(of: anchor) else { return "no file \(path) in the diff" }
             guard let range = anchor.lines else { return anchor.side == nil ? nil : "side needs lines" }
             guard let side = anchor.side else { return "lines in a diff need side old or new" }
             guard range.first >= 1, range.first <= range.last, file.lineIndexes(range, side: side) != nil else {
@@ -60,7 +60,7 @@ public enum ReviewContent: Sendable {
     func marker(_ anchor: ReviewAnchor) -> String {
         guard case .patch(let patch) = self, let side = anchor.side, let range = anchor.lines else { return " " }
         if side == .old { return "-" }
-        guard let file = patch.file(anchor.path ?? ""), let found = file.lineIndexes(range, side: side) else { return " " }
+        guard let file = patch.file(of: anchor), let found = file.lineIndexes(range, side: side) else { return " " }
         return found.allSatisfy { file.lines[$0].kind == .added } ? "+" : " "
     }
 
@@ -75,8 +75,9 @@ public enum ReviewContent: Sendable {
     private func position(_ anchor: ReviewAnchor) -> (Int, Int) {
         guard let range = anchor.lines else { return (-1, 0) }
         guard case .patch(let patch) = self, let side = anchor.side,
-              let found = patch.file(anchor.path ?? "")?.lineIndexes(range, side: side) else { return (range.first, range.last) }
-        return (found.first ?? 0, found.last ?? 0)
+              let file = patch.file(of: anchor), let found = file.lineIndexes(range, side: side),
+              let first = found.first, let last = found.last else { return (range.first, range.last) }
+        return (file.lines[first].row, file.lines[last].row)
     }
 }
 
@@ -218,7 +219,12 @@ public struct ReviewPatch: Sendable {
 
     public func index(of path: String) -> Int? { indexes[path] }
 
-    public func file(_ path: String) -> File? { indexes[path].map { files[$0] } }
+    /// file is the part of the patch `anchor` is in: git prints two for a path that changed its type, one per side.
+    func file(of anchor: ReviewAnchor) -> File? {
+        guard let path = anchor.path, let index = indexes[path] else { return nil }
+        guard let lines = anchor.lines, let side = anchor.side, files[index].lineIndexes(lines, side: side) == nil else { return files[index] }
+        return files[(index + 1)...].first { $0.path == path && $0.lineIndexes(lines, side: side) != nil } ?? files[index]
+    }
 
     func header(of file: File) -> String { String(decoding: bytes[file.header], as: UTF8.self) }
 

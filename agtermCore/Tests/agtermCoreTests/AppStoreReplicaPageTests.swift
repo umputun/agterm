@@ -61,6 +61,25 @@ struct AppStoreReplicaPageTests {
         #expect(session.htmlOverlay?.fileDrops == taken)
     }
 
+    @Test func aRefusedReviewIsAskedForOnceItsSlotIsFree() async throws {
+        let (store, session) = try attached()
+        var asked: [UUID] = []
+        store.onReviewRoom = { asked.append($0) }
+        let review = page(.review(id: UUID(), title: "plan", format: .text(path: "/tmp/plan.txt")))
+        #expect(store.openOverlay(session.id, command: "top"))
+
+        #expect(store.presentReplicaPage(review, forSession: session.id) != nil)
+        #expect(asked.isEmpty)
+        store.closeOverlay(session.id)
+        for _ in 0..<100 where asked.isEmpty { await Task.yield() }
+
+        #expect(asked == [session.id])
+        #expect(store.presentReplicaPage(review, forSession: session.id) == nil)
+        store.closeOverlay(session.id)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(asked == [session.id])
+    }
+
     @Test func closingAUrlReplicaHereTellsItsOriginOnce() throws {
         let (store, session) = try attached()
         #expect(store.presentReplicaPage(page(.url("https://example.com/")), forSession: session.id) == nil)

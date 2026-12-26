@@ -47,9 +47,11 @@ public final class Session: Identifiable {
 
     /// reportedIndicator is the status set over the control channel (`session.status`), which every rule that merges,
     /// clears or saves a status works on. A shown completion can persist, while `paneActivity` is live-only.
-    public internal(set) var reportedIndicator = AgentIndicator()
+    var reportedIndicator = AgentIndicator()
     /// openReviews are the session's reviews waiting for the user, oldest first.
-    public internal(set) var openReviews: [SessionReview] = []
+    var openReviews: [SessionReview] = []
+    /// refusedReview is whether an attached session's host offered a review whose slot or pane was not free here.
+    @ObservationIgnored var refusedReview = false
     @ObservationIgnored var paneActivity: [StatusPane: AgentIndicator] = [:]
 
     /// Last time the status was set, idle and repeated values included; persisted for a shown completion.

@@ -442,7 +442,7 @@ extension AppStore {
 
     private static func textNode(_ page: HtmlOverlay, line: Int?) -> ControlTextOverlayNode {
         let log = page.logState, file = page.source.textFile
-        return ControlTextOverlayNode(file: file, language: file.flatMap(TextPage.language(forFile:)), line: line,
+        return ControlTextOverlayNode(file: file ?? page.identity, language: file.flatMap(TextPage.language(forFile:)), line: line,
                                       tail: page.textLog?.tail, following: log?.following, lines: log?.report.lines,
                                       clipped: log?.report.clipped, waiting: log?.report.waiting,
                                       unreadable: log?.report.unreadable,

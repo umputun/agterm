@@ -1,9 +1,9 @@
 import Foundation
 
 /// SessionReview is an open review as its session holds it: on a pane, or on the whole session for a nil `pane`.
-public struct SessionReview: Equatable, Sendable {
-    public let id: UUID
-    public let pane: UUID?
+struct SessionReview: Equatable, Sendable {
+    let id: UUID
+    let pane: UUID?
 }
 
 /// StatusTimes is when a status was last set and when it took its value.
@@ -143,9 +143,9 @@ extension AppStore {
         }
     }
 
-    /// cancelReviews ends the reviews of this window whose pane is gone from `catalog` or whose session ended while
-    /// detached. It answers the sessions the catalog lacks, which an undone close may bring back. A live session listing
-    /// no pane is between two catalog changes.
+    /// cancelReviews ends the reviews of this window whose pane is gone from `catalog` or whose detached session ended. It
+    /// answers the sessions the catalog lacks, which an undone close may bring back. A live session listing no pane is
+    /// between two catalog changes, and a Mac lists the panes of an ended one, which its next inventory may find running.
     func cancelReviews(goneFrom catalog: CatalogSnapshot) -> Set<UUID> {
         guard let windowID else { return [] }
         var gone: Set<UUID> = []
@@ -154,9 +154,10 @@ extension AppStore {
                 gone.insert(entry.place.session)
                 continue
             }
-            let ended = session.fields.lifecycle == .ended
-            let paneGone = entry.place.pane.map { pane in !session.panes.isEmpty && !session.panes.contains { $0.identity == pane } } ?? false
-            if ended ? catalogDetachedSessions.contains(session.id) : paneGone { _ = endReview(entry.review.id, .cancelled, by: .control) }
+            let gone = session.panes.isEmpty
+                ? session.fields.lifecycle == .ended && catalogDetachedSessions.contains(session.id)
+                : entry.place.pane.map { pane in !session.panes.contains { $0.identity == pane } } ?? false
+            if gone { _ = endReview(entry.review.id, .cancelled, by: .control) }
         }
         return gone
     }
@@ -202,8 +203,12 @@ extension AppStore {
     }
 
     /// showWaitingReviews places each open review that no slot shows yet, once its pane is shown and its slot is free. One
-    /// whose slot no viewer took goes to the next placement pass.
+    /// whose slot no viewer took goes to the next placement pass, and another machine's that was refused here is asked for.
     func showWaitingReviews(of session: Session) {
+        if session.refusedReview {
+            session.refusedReview = false
+            onReviewRoom?(session.id)
+        }
         if session.remoteOverlays.slots.contains(where: { slot in
             slot.owner == nil && slot.page?.overlay.source.reviewID != nil && localSlotFree(slot.pane, in: session)
         }) { presentationHub?.scheduleOpenWork(session.id) }
@@ -215,7 +220,7 @@ extension AppStore {
 
     /// placeWaitingReviews places them once the change that freed a slot of `session` is over.
     func placeWaitingReviews(of session: Session) {
-        guard !session.openReviews.isEmpty else { return }
+        guard !session.openReviews.isEmpty || session.refusedReview else { return }
         Task { [weak self, id = session.id] in self?.reviewReady(inSession: id) }
     }
 

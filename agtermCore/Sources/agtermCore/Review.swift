@@ -173,7 +173,7 @@ public struct ReviewDraft: Codable, Equatable, Sendable {
             let old = replies[card] ?? ReviewReply()
             var next = ReviewReply(picks: reply.picks, text: ReviewText.trimmingEnd(reply.text), none: reply.none)
             // an editor closed without a change is not the user answering the card
-            next.seeded = old.seeded && next.picks == old.picks && next.text == old.text && next.none == old.none
+            next.seeded = reply.seeded || (old.seeded && next.picks == old.picks && next.text == old.text && next.none == old.none)
             replies[card] = next.isAnswer ? next : nil
         }
         guard self != before else { return false }

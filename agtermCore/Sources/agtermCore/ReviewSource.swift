@@ -146,8 +146,7 @@ public struct ReviewSource: Sendable {
         for card in cards {
             for text in [card.text] + card.options.flatMap({ [$0.label, $0.description] }) {
                 let images = MarkdownPage.imageSources(in: text).map { (written: $0, isLink: false) }
-                let links = text.matches(of: /(!?)\[[^\]]*\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\)/).filter(\.1.isEmpty)
-                    .map { (written: String($0.2), isLink: true) }
+                let links = ReviewCard.links(in: text).filter { !$0.isImage }.map { (written: $0.target, isLink: true) }
                 for (written, isLink) in images + links {
                     let reference = written.removingPercentEncoding ?? written
                     guard found[reference] == nil else { continue }

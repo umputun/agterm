@@ -20,7 +20,11 @@ extension AppStore {
         var held = RemotePage(overlay: page, token: token, claimDeadline: .distantPast)
         held.request = Self.pageRequest(page, source: source, token: token, pane: place.pane, sizePercent: place.sizePercent, points: place.points)
         held.hidden = place.hidden
-        var slot = RemoteOverlaySlot(job: page.id.uuidString, pane: pane, owner: nil, sizePercent: pane == nil ? place.sizePercent : nil, page: held)
+        // the viewer fits an unsized one itself, as it does a picture
+        let fits = pane == nil && place.fit
+        var slot = RemoteOverlaySlot(job: page.id.uuidString, pane: pane, owner: nil,
+                                     sizePercent: pane == nil ? fits ? HudLayout.maxSizePercent : place.sizePercent : nil, page: held)
+        slot.presenterSized = fits
         slot.points = place.points
         session.remoteOverlays.reserve(slot)
         clearOverlayExitCode(pane, in: session)

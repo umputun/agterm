@@ -142,9 +142,11 @@ extension ReviewRegistry {
     }
 
     /// submit ends review `id` through `end` for a command, with what is being typed on the screen that shows it. Without
-    /// that text the review stays open and the answer says why.
+    /// that text the review stays open and the answer says why, once when the screen that had it is gone.
     public func submit(_ id: UUID, within limit: Duration = .seconds(3), end: () -> ReviewFailure?) async -> ReviewFailure? {
-        guard let screen = screens[id] else { return end() }
+        guard let screen = screens[id] else {
+            return takeLoss(id) ? .refused("not submitted, the last text typed may be missing: submit again to send the review as it is") : end()
+        }
         let flush = await screen.answer(within: limit)
         if let problem = flush.problem {
             screen.resume()

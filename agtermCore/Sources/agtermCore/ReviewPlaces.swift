@@ -82,7 +82,7 @@ public struct ReviewPlaces: Sendable {
             guard let lines = anchor.lines else { return nil }
             return Self.find(lines, in: blocks, source: source)
         case .patch(let patch):
-            guard let file = patch.file(anchor.path ?? "") else { return nil }
+            guard let file = patch.file(of: anchor) else { return nil }
             guard let lines = anchor.lines else { return patch.headerRows(of: file) }
             guard let found = file.lineIndexes(lines, side: anchor.side ?? .new), let first = found.first, let last = found.last else { return nil }
             return file.lines[first].row...file.lines[last].row

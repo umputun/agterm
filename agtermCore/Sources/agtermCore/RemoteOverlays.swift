@@ -20,7 +20,7 @@ public struct RemoteOverlaySlot: Equatable, Sendable {
     public var ended = false
     /// page is what the slot holds instead of a program; `job` is then the page id.
     public var page: RemotePage?
-    /// presenterSized marks a picture the presenter fitted itself, whose points only it knows, until a resize
+    /// presenterSized marks a picture or a review the presenter fitted itself, whose points only it knows, until a resize
     /// replaces its size whole.
     public var presenterSized = false
     /// request is a program's request as first made, sent again at each offer.

@@ -80,7 +80,7 @@ public final class PresentationHub {
             }
         }
 
-        // a viewer that cannot tell a restored completion would announce it as new, running its hooks again
+        // a viewer that cannot tell a restored status would announce it as new, running its hooks again
         private static func decodable(_ status: PresentationStatus, shapes accepted: Set<StatusShape>,
                                       restored: Bool) -> PresentationStatus? {
             if status.restored == true, !restored { return nil }

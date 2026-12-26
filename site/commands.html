@@ -303,7 +303,7 @@
                 canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, fileDrops, chromeless, persistent, browse, esc?, zoom?,
                 id, hidden?, remote?, replica?, clicked?, review?}</code
               >, one of file, url, image, markdown, document, text, pdf and review set, <code>review</code> being the id
-              of the <a href="#review">review</a> the slot shows, with <code>text</code> (no <code>file</code> for a diff)
+              of the <a href="#review">review</a> the slot shows, with <code>text</code> (<code>file</code> is the title for a diff)
               or <code>markdownView</code> beside it, <code>document</code> being a ⌘-clicked
               HTML file shown with its scripts off and no bridge, <code>clicked</code> marking a page a terminal click
               opened (see <code>browser links</code> for when a click replaces it), <code>text</code> being
@@ -3546,7 +3546,8 @@
             <p>
               Submit the review as it is, with the text of a note still open on a screen. It is refused while a question
               has no answer, unless a note on the file says why (in a diff, on that question's file), and while text
-              could not be saved.
+              could not be saved. It is also refused once when the last text typed on a lost screen may be missing;
+              the same command again sends the review without it.
             </p>
           </div>
 

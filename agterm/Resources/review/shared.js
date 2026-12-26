@@ -68,9 +68,9 @@ let cardText = null;
 
 // MARK: cards and notes
 
-// a link to a picture shows it, as an image does
-const showPictures = (text) => text.replace(/(^|[^!])(\[[^\]]*\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\))/g,
-  (all, before, link, url) => (Object.hasOwn(content.pictures, decoded(url)) ? `${before}!${link}` : all));
+// a link to a picture shows it, as an image does; one quoted as code stays, as in ReviewCard.links
+const showPictures = (text) => text.replace(/(`+)[\s\S]*?\1(?!`)|^ {0,3}~~~[\s\S]*?^ {0,3}~~~|!?\[[^\[\]]*\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\)/gm,
+  (all, tick, url) => (url && !all.startsWith('!') && Object.hasOwn(content.pictures, decoded(url)) ? '!' + all : all));
 const optionHTML = (option) => {
   const words = [`<span class="label">${cardText.renderInline(showPictures(option.label))}</span>`];
   if (option.recommended) words.push('<span class="recommended">recommended</span>');

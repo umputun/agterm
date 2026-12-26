@@ -32,7 +32,7 @@ extension WindowLibrary {
             try? await Task.sleep(for: .seconds(grace))
             guard let self, attachedUndos[window]?.contains(undo) == true else { return }
             dropAttachedUndo(undo, window: window)
-            cancelAttachedReviews(undo.reviews)
+            cancelAttachedReviews(undo.reviewHolds)
         }
     }
 
