@@ -353,7 +353,8 @@ struct WindowContentView: View {
             VStack(spacing: 0) {
                 if let panel = store.sidebarPanel, !store.sidebarPanelReleased {
                     SidebarPanelView(store: store, panel: panel,
-                                     room: sidebarColumnHeight - sidebarFooterHeight - SidebarPanel.minListHeight, tint: chromeText)
+                                     room: sidebarColumnHeight - sidebarFooterHeight - SidebarPanel.minListHeight, tint: chromeText,
+                                     toolTipsShown: sidebarToolTipsShown)
                 }
                 bottomBar
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sidebarFooterHeight = $0 }
@@ -762,11 +763,15 @@ struct WindowContentView: View {
         return pick.modalPending || paletteDrawn
     }
 
+    private var sidebarToolTipsShown: Bool {
+        terminalZoom.target == nil && !dashboard.isOpen && !chromeCovered
+    }
+
     /// The sidebar footer, source-list style: two add controls on the left (a workspace; a menu adding a
     /// session at the default cwd or a picked directory) and two view toggles on the right (the workspace
     /// focus filter, the flagged working-set view). Each is hideable via Settings ▸ Interface (`shows(_:)`).
     private var bottomBar: some View {
-        let tipsShown = terminalZoom.target == nil && !dashboard.isOpen && !chromeCovered
+        let tipsShown = sidebarToolTipsShown
         return HStack(spacing: 2) {
             if shows(.newWorkspace) {
                 Button {
