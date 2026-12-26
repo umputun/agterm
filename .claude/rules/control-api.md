@@ -1259,7 +1259,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   emitted). The remote action needs `page.files` beside `page.text`; an older presenter is never sent it.
   No command lists the files: a long list outgrows the 1024-character reply. Read back `htmlOverlays[].text.files`.
 - A text page wraps long lines (`session.overlay.wrap on|off|toggle`, the bar's Wrap button, `w`).
-  `HtmlOverlay.textWrap` lives per page, starts off and is never persisted; a rebuild carries it as `data-wrap`.
+  `HtmlOverlay.textWrap` lives per page, starts off (on for a review of text or a diff) and is never persisted; a rebuild carries it as `data-wrap`.
   The bridge records the page's toggle in the model, and `TextPageBridge.apply` pushes every model change back, so a control
   call crossing a click leaves both on the model's value. Refusals are `textSearchPage`'s.
   Every row is one line box of the same height, so `text.js` places line starts from each line's ending newline

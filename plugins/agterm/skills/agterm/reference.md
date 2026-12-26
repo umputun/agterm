@@ -1555,8 +1555,8 @@ error keeps those names for compatibility.
   open the same list.
 - `session overlay wrap on|off|toggle [--pane left|right] [--target] [--window W]`
   - wrap the long lines of the text, log or diff page in the addressed slot, unwrap them, or toggle; returns
-  `result.text` `wrapped` or `unwrapped`. A page opens unwrapped and keeps its choice until it closes. Refused
-  `no text page` for any other page, and, from a presenting agterm too old for live text pages, `remote page: wrap it
+  `result.text` `wrapped` or `unwrapped`. A page opens unwrapped, a review of text or a diff wrapped, and keeps
+  its choice until it closes. Refused `no text page` for any other page, and, from a presenting agterm too old for live text pages, `remote page: wrap it
   on the Mac that shows it`. Wire `mode`. Read back `htmlOverlays[].text.wrap`, true while wrapped and omitted
   otherwise. The page's Wrap button and `w` toggle the same state.
 - `session overlay expand on|off|toggle [--pane left|right] [--target] [--window W]`
@@ -2237,6 +2237,7 @@ hiding under covers, and cancellation rules.
 [REV [REV]] [-- PATH...]` a diff, and prints the review id. Options of both: `--cards FILE`, `--title T`,
 `--pane left|right`, `--size-percent N` or `--fit`, `--target T`, `--window W`, `--wait`. The target defaults to the
 calling pane's session; with `--window` alone, to that window's active one. `--size-percent` is 1-100; `--pane` takes no size. The review keeps a copy of what it shows, so editing the file moves no note.
+A file in a merge conflict shows no lines in a diff review; `--diff HEAD` compares it with HEAD instead.
 
 - `--wait` prints the id on stderr, waits, prints the answer. Exit 0 submitted, 2 cancelled, 1 error, 64 a wrong
   command line. It waits while agterm restarts if its own shell lives; after 10 minutes without agterm, or without the host that keeps the review, it exits 1.

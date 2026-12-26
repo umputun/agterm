@@ -12,6 +12,7 @@ extension NativeTextPage {
     /// showDiff puts the open file of `document` in the view.
     func showDiff(_ document: NativeTextDocument, _ diff: ReviewDiff, rendered: NSAttributedString, place: NativeTextView.Place) {
         guard let review else { return }
+        let top = textView.topLine, topLine = painted === rendered && textView.lines.lineCount > 0 ? review.full(top, self, textView) : nil
         if painted !== rendered {
             painted = NSMutableAttributedString(attributedString: rendered)
             review.colored = []
@@ -29,14 +30,23 @@ extension NativeTextPage {
         var place = place
         if let kept = review.kept, let line = document.places?.lines(of: kept.anchor).flatMap({ review.shown($0.lowerBound, document.lines) }) {
             place = .line(max(0, line - kept.above))
+        } else if case .keep = place, let topLine, let line = review.shown(review.nearest(topLine), document.lines) {
+            place = .moved(line - top)
         }
         review.kept = nil
         folding = true
-        textView.show(.init(text: visible(range), lines: TextLineIndex(visible(range).string as NSString), records: nil,
-                            bands: document.bands(theme).compactMap { band in
-                                guard own.contains(band.rows.lowerBound), let first = review.shown(band.rows.lowerBound, document.lines) else { return nil }
-                                return (first...first + band.rows.count - 1, band.color)
-                            }, target: nil, isTable: false), place: place)
+        let text = visible(range)
+        // the changes and the gaps are in order, and a gap holds no change
+        var gaps = review.gaps[...], before = own.lowerBound
+        let bands = document.bands(theme).filter { own.contains($0.rows.lowerBound) }.map { rows, color in
+            while let gap = gaps.first, gap.lines.upperBound <= rows.lowerBound {
+                before += gap.lines.count
+                gaps.removeFirst()
+            }
+            return (rows.lowerBound - before...rows.upperBound - before, color)
+        }
+        textView.show(.init(text: text, lines: TextLineIndex(text.string as NSString), records: nil, bands: bands, target: nil, isTable: false),
+                      place: place)
         folding = false
         if !small { colorLater(document, file) }
     }
@@ -107,36 +117,53 @@ extension NativeTextPage {
         reportChanges()
     }
 
-    /// openLine shows the file with line `line` of the whole diff, and the lines left out around it.
-    func openLine(_ line: Int) {
+    /// openLines shows the file with `lines` of the whole diff, and what is left out of them.
+    func openLines(_ lines: ClosedRange<Int>) {
         guard let diff, let review else { return }
-        let index = diff.file(at: line)
+        let index = diff.file(at: lines.lowerBound)
         if index != file { openFile(index, atChange: false) }
-        guard index == file, let gap = review.gaps.first(where: { $0.lines.contains(line) }) else { return }
-        review.open(gap)
+        guard index == file else { return }
+        let gaps = review.gaps.filter { $0.lines.overlaps(lines) }
+        if !gaps.isEmpty { review.open(gaps) }
     }
 
-    /// stepDiffChange goes to the next or previous change from the current line, on into the next file.
+    /// matches are Find's in `document`. One that goes over lines no view shows together is none.
+    func matches(in document: NativeTextDocument) -> TextMatches {
+        let plain = document.plain as NSString, lines = document.lines
+        guard let diff = document.review, query.contains("\n") else { return TextMatches(query: query, in: plain) }
+        return TextMatches(query: query, in: plain) { diff.isRun(lines.line(at: $0.lowerBound)...lines.line(at: $0.upperBound - 1)) }
+    }
+
+    /// stepDiffChange goes to the next or previous change, on into the next file: from the current line while it is in view,
+    /// from the view's top otherwise.
     func stepDiffChange(forward: Bool) {
         guard let diff, let review, !blocks.isEmpty, review.save() else { return }
-        let own = diff.files[file].lines, at = review.currentLine ?? (forward ? own.lowerBound - 1 : own.upperBound)
+        let own = diff.files[file].lines
+        var at = forward ? own.lowerBound - 1 : own.upperBound
+        if !own.isEmpty {
+            let top = review.full(textView.topLine, self, textView)
+            // a change that starts at the view's top is the next one there
+            at = (review.stopIsInView ? review.currentLine : nil) ?? (forward ? top - 1 : top)
+        }
         let next = forward ? blocks.firstIndex { $0.lowerBound > at } ?? 0 : blocks.lastIndex { $0.lowerBound < at } ?? blocks.count - 1
-        openLine(blocks[next].lowerBound)
+        openLines(blocks[next].lowerBound...blocks[next].lowerBound)
         change = next
         review.center(on: blocks[next].lowerBound)
         paintBar()
         reportChanges()
     }
 
-    /// toggleWhole switches a diff between whole files and its changes alone, the current line staying in view.
+    /// toggleWhole switches a diff between whole files and its changes alone, the current line, or the closest one still shown,
+    /// staying in view.
     func toggleWhole() {
         guard let review, bar.wholeFits, bar.whole != nil, !busy, review.save() else { return }
+        review.settleStop()
         let line = review.currentLine
         review.whole.toggle()
         bar.whole = review.whole
         review.opened = IndexSet()
         redrawDiff()
-        if let line { review.center(on: line) }
+        if let line { review.center(on: review.nearest(line)) }
         if review.whole, !review.holdsWhole { rebuildReview(reading: true) }
     }
 
@@ -173,6 +200,14 @@ extension NativeReview {
         fill()
     }
 
+    /// nearest is `line` of the whole diff, or the closest one shown while a gap holds it.
+    func nearest(_ line: Int) -> Int {
+        guard let diff, let page, let gap = gaps.first(where: { $0.lines.contains(line) }) else { return line }
+        let below = gap.lines.upperBound
+        guard let above = gap.after else { return below }
+        return below < diff.files[page.file].lines.upperBound && below - line < line - above ? below : above
+    }
+
     func shown(_ line: Int, _ lines: TextLineIndex) -> Int? {
         page.flatMap { page in page.folds.shown(lines.starts[line]).map { _ in
             // the lines left out are whole ones, so counting them is enough
@@ -192,13 +227,13 @@ extension NativeReview {
     /// openStrip shows the lines left out below shown line `line`.
     func openStrip(_ line: Int) {
         guard save(), let gap = gaps.first(where: { ($0.after.flatMap { shown($0) } ?? -1) == line }) else { return }
-        open(gap)
+        open([gap])
         stop = shown(gap.lines.lowerBound).flatMap { firstLine(from: $0) } ?? stop
         fill()
     }
 
-    func open(_ gap: ReviewDiff.Gap) {
-        opened.insert(integersIn: gap.lines)
+    func open(_ gaps: [ReviewDiff.Gap]) {
+        for gap in gaps { opened.insert(integersIn: gap.lines) }
         page?.redrawDiff()
     }
 

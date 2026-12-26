@@ -57,6 +57,13 @@ struct ReviewAnchorsTests {
         #expect(gaps.map(\.count).reduce(0, +) == 36)
     }
 
+    @Test func aConflictedFileSaysItsChangesAreNotShown() throws {
+        let diff = ReviewDiff(ReviewPatch("diff --cc a b\nindex 1,2..0\n--- a/a b\n+++ b/a b\n@@@ -1,1 -1,1 +1,4 @@@\n++<<<<<<< HEAD\n +Y\n"))
+        let file = try #require(diff.files.first)
+        #expect(file.path == "a b")
+        #expect(file.lines.isEmpty && !file.facts.isEmpty)
+    }
+
     @Test func aShortViewKeepsTheNumbersOfALaterHunk() throws {
         let view = ReviewPatch(patch.view(context: 3))
         let added = try #require(view.files.first?.lines.last { $0.kind == .added })

@@ -211,10 +211,15 @@ public struct ReviewPatch: Sendable {
     }
 
     private static func path(ofHeader header: String) -> String {
-        if let section = TextPage.diffSections(in: header).first { return section.path }
-        // a merge in progress prints `diff --cc path`, whose hunks have no single old side
+        combinedPath(header) ?? TextPage.diffSections(in: header).first?.path ?? ""
+    }
+
+    /// combinedPath is the path of a file git prints against both sides of a merge in progress, whose hunks are not read.
+    static func combinedPath(_ header: String) -> String? {
         let row = header.prefix { $0 != "\n" }
-        return row.split(separator: " ", maxSplits: 2).last.map(String.init) ?? ""
+        guard let mark = ["diff --cc ", "diff --combined "].first(where: row.hasPrefix) else { return nil }
+        let path = String(row.dropFirst(mark.count))
+        return path.hasPrefix("\"") ? TextPage.unquoted(path).value : path
     }
 
     public func index(of path: String) -> Int? { indexes[path] }

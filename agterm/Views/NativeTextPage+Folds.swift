@@ -32,7 +32,9 @@ extension NativeTextPage {
 
     /// open opens every closed section holding any of `full`, a range in the whole text.
     func open(over full: Range<Int>) {
-        if diff != nil { return shown.map { openLine($0.document.lines.line(at: full.lowerBound)) } ?? () }
+        if diff != nil, let lines = shown?.document.lines {
+            return openLines(lines.line(at: full.lowerBound)...lines.line(at: max(full.lowerBound, full.upperBound - 1)))
+        }
         setOpen(folds.open.union(folds.closed(over: full)))
     }
 

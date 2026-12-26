@@ -53,7 +53,7 @@ public struct ReviewDiff: Sendable {
             own.row = first
             numbered.append(own)
             var (status, facts) = Self.facts(header)
-            if open == [.removed] { facts.append("line break added at the end of the file") }
+            if open == [.removed], status != .deleted { facts.append("line break added at the end of the file") }
             if open == [.added] { facts.append(status == .added ? "no line break at the end of the file" : "line break removed at the end of the file") }
             files.append(File(path: file.path, status: status, facts: facts, lines: first..<rows.count))
         }
@@ -70,6 +70,7 @@ public struct ReviewDiff: Sendable {
     }
 
     private static func facts(_ header: String) -> (Status, [String]) {
+        if ReviewPatch.combinedPath(header) != nil { return (.modified, ["unmerged file, its changes are not shown: use --diff HEAD"]) }
         var status = Status.modified, facts: [String] = [], mode: String?
         for row in header.split(separator: "\n").dropFirst() {
             func rest(_ prefix: String) -> String? { row.hasPrefix(prefix) ? String(row.dropFirst(prefix.count)) : nil }
@@ -87,14 +88,17 @@ public struct ReviewDiff: Sendable {
     /// file is the index of the file line `line` is in, the last one before it for a line past the end.
     public func file(at line: Int) -> Int { files.lastIndex { $0.lines.lowerBound <= line && !$0.lines.isEmpty } ?? 0 }
 
+    /// isRun says whether `lines` follow each other in one file, with nothing left out of the patch between them.
+    public func isRun(_ lines: ClosedRange<Int>) -> Bool { layout.rows[lines.lowerBound].hunk == layout.rows[lines.upperBound].hunk }
+
     /// file is the index of the file `anchor` is about, the first for the whole diff.
     public func file(of anchor: ReviewAnchor) -> Int? { anchor.path == nil ? 0 : patch.fileIndex(of: anchor) }
 
     /// numbers are line `line`'s in the old and the new file, 0 on the side it is not on.
     public func numbers(of line: Int) -> (old: Int, new: Int) {
-        let file = files[file(at: line)]
-        guard file.lines.contains(line) else { return (0, 0) }
-        let row = patch.files[self.file(at: line)].lines[line - file.lines.lowerBound]
+        let index = file(at: line), lines = files[index].lines
+        guard lines.contains(line) else { return (0, 0) }
+        let row = patch.files[index].lines[line - lines.lowerBound]
         return (row.old, row.new)
     }
 

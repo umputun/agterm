@@ -126,8 +126,9 @@ final class NativeReviewLayout: NSObject {
                 if next.last?.rows == rows { next[next.count - 1].ids.append(item.id) } else { next.append(Gap(rows: rows, ids: [item.id])) }
             }
         }
+        let places = Dictionary(next.enumerated().map { ($1.rows.upperBound, $0) }, uniquingKeysWith: { first, _ in first })
         for strip in strips where strip.line >= 0 {
-            if let at = next.firstIndex(where: { $0.rows.upperBound == strip.line }) {
+            if let at = places[strip.line] {
                 next[at].strip = strip
             } else {
                 next.append(Gap(rows: strip.line...strip.line, ids: [], strip: strip))
@@ -157,9 +158,10 @@ final class NativeReviewLayout: NSObject {
         place()
     }
 
-    /// height is what all the items take at `width`, their spacing included.
+    /// height is what all the items take at `width`, with their spacing, the heading and the strips.
     func height(at width: CGFloat) -> CGFloat {
-        cards.values.reduce(0) { $0 + Self.height(of: $1, width: width) + above + below }
+        let strips = gaps.count { $0.strip != nil } + (topStrip == nil ? 0 : 1)
+        return cards.values.reduce(headingHeight + CGFloat(strips) * stripHeight) { $0 + Self.height(of: $1, width: width) + above + below }
     }
 
     private var cardWidth: CGFloat { max(200, view.visibleArea.width - 2 * view.body.textContainerInset.width) }
@@ -343,7 +345,7 @@ final class NativeReviewLayout: NSObject {
         return found
     }
 
-    /// headingFrame is where the row of facts is, with its text.
+    /// headingRow is where the row of facts is, with its text.
     var headingRow: (text: String, frame: NSRect)? {
         heading.map { ($0, NSRect(x: view.visibleArea.minX, y: view.body.margin, width: view.visibleArea.width, height: view.theme.lineHeight)) }
     }

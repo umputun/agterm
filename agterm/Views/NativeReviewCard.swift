@@ -296,13 +296,5 @@ extension NativeTextTheme {
         }
     }
 
-    var onAccentColor: NSColor { accentColor.contrasting }
-}
-
-extension NSColor {
-    /// contrasting is black or white, whichever reads better over the color.
-    var contrasting: NSColor {
-        let color = usingColorSpace(.sRGB) ?? self
-        return 0.299 * color.redComponent + 0.587 * color.greenComponent + 0.114 * color.blueComponent > 0.6 ? .black : .white
-    }
+    @MainActor var onAccentColor: NSColor { GhosttyApp.contrastingText(for: accentColor) }
 }

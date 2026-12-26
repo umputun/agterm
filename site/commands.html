@@ -2404,8 +2404,8 @@
             <div class="wire">session.overlay.wrap</div>
             <p>
               Wrap the long lines of the text, log or diff page in the slot, unwrap them, or toggle between the two, as
-              its bar's Wrap button and <code>w</code> do. A page opens unwrapped and keeps its choice until it closes.
-              It is refused <code>no text page</code> for any other page, and
+              its bar's Wrap button and <code>w</code> do. A page opens unwrapped, a review of text or a diff wrapped, and
+              keeps its choice until it closes. It is refused <code>no text page</code> for any other page, and
               <code>remote page: wrap it on the Mac that shows it</code> from a presenting agterm too old for live text
               pages. <strong>Returns</strong> <code>result.text</code>, <code>wrapped</code> or <code>unwrapped</code>;
               read back <code>htmlOverlays[].text.wrap</code>, true while wrapped and omitted otherwise.
@@ -3492,8 +3492,10 @@
             <div class="sig">agtermctl review open --diff [--staged] [REV [REV]] [options] [-- PATH...]</div>
             <div class="wire">review.open</div>
             <p>
-              Review what <code>git diff</code> reports in the current directory, with the same revisions and paths. All
-              files are in one view, with three lines around each change; the user can switch to whole files.
+              Review what <code>git diff</code> reports in the current directory, with the same revisions and paths. It
+              shows one file at a time, whole on a Mac when that fits; the user can leave only the changes with three lines
+              around each, and every line with a note or a card, which is how an iPhone opens it. A file in a merge
+              conflict shows no lines there; <code>--diff HEAD</code> compares it with the last commit instead.
             </p>
             <p class="note">
               An empty diff is refused, and so is one over 32 MB with its whole files, or over 4 MB as shown with its

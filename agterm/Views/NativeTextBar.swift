@@ -59,8 +59,8 @@ final class NativeTextBarModel {
     var keysShown = false
     var accent = Color.accentColor
     var warning = Color.yellow
-    /// listX is each list button's left edge across the panel, where its list opens.
-    var listX: [List: CGFloat] = [:]
+    /// partsX is the left edge of the button for the files or headings across the panel, where their list opens.
+    var partsX: CGFloat = 0
     var list = List.parts
     /// ready is false while the page has nothing to act on: waiting for its content, or failed.
     var ready = true
@@ -188,7 +188,7 @@ struct NativeTextControls: View {
         .focusable(false)
         .toolTip("\(model.parts) (f)", isShown: toolTipsShown)
         .layoutPriority(-1)
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { model.listX[.parts] = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { model.partsX = $0 }
     }
 }
 
@@ -263,7 +263,9 @@ struct NativeTextFileList: View {
 
     // a review's own lists also move on Ctrl-N and Ctrl-P
     private static func reviewStep(_ press: KeyPress) -> Int? {
-        guard press.modifiers == .control, let key = NSApp.currentEvent?.charactersIgnoringModifiers else { return nil }
+        guard press.modifiers.intersection([.control, .command, .option, .shift]) == .control,
+              let event = NSApp.currentEvent, event.type == .keyDown else { return nil }
+        let key = chordKey(forKeyCode: event.keyCode, produced: event.charactersIgnoringModifiers, layoutIsASCIICapable: KeyboardLayout.isASCIICapable)
         return key == "n" ? 1 : key == "p" ? -1 : nil
     }
 

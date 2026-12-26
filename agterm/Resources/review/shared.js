@@ -166,6 +166,8 @@ const fit = (area) => {
 const keeper = make('keeper', '', 'textarea');
 const write = (target) => {
   if (state.pause) return;
+  // an open list would take the keys typed into the note
+  closeList();
   if (touch && !document.activeElement?.closest('.editor')) {
     document.body.append(keeper);
     keeper.focus({preventScroll: true});
@@ -316,7 +318,9 @@ const step = (by) => {
 const turn = (by) => {
   const moved = view.page(by);
   if (moved && Number.isFinite(by)) return firstOnScreen();
-  setStop({el: view.lines().at(by < 0 ? 0 : -1)});
+  const lines = view.lines(), isShown = (el) => view.isShown(el);
+  // the first or last line can be far from the edge of a rendered page
+  setStop({el: by < 0 ? lines.find(isShown) : lines.findLast(isShown)}, false);
 };
 // from is where a step to the next of `all` starts: the current one, or the one before the current place
 const from = (all, by) => {
@@ -565,6 +569,7 @@ document.addEventListener('keydown', (ev) => {
     ev.preventDefault();
     return ev.repeat ? undefined : back();
   }
+  if (['Shift', 'CapsLock', 'Fn'].includes(ev.key)) return;
   // the keys that ask first confirm on their second press, and any other key takes the question back
   if (!['q', 'Q'].includes(ev.key)) send('key'); else if (ev.repeat) return;
   const item = stop?.el && isItem(stop.el) && view.isShown(stop.el) ? drawn.get(stop.el.dataset.key)?.item : null;

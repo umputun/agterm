@@ -496,11 +496,12 @@ final class NativeTextPage: OverlayPage {
         if foundIn != load {
             foundIn = load
             let start = keptFrom.flatMap { from in rebuilding ? currentMatch.map { found.matches[$0].lowerBound - from } : nil }
-            found = TextMatches(query: query, in: document.plain as NSString)
+            found = matches(in: document)
             if let start { currentMatch = found.index(startingAt: start) }
             let kept = currentMatch.map { $0 < found.matches.count } ?? false
             if !kept { currentMatch = pick() }
-            if visiting || !kept, let currentMatch { open(over: found.matches[currentMatch]) }
+            // a reviewed diff would go to another file for it, and close the open editor
+            if visiting || !kept, document.review == nil, let currentMatch { open(over: found.matches[currentMatch]) }
             if !query.isEmpty { reportSearch() }
         }
         paintMatches()
@@ -717,7 +718,7 @@ extension NativeTextPage {
 
     private func run() {
         guard let shown else { return paintBar() }
-        found = TextMatches(query: query, in: shown.document.plain as NSString)
+        found = matches(in: shown.document)
         foundIn = shown.load
         currentMatch = pick()
         paintMatches()

@@ -122,7 +122,7 @@ final class NativeTextGutter: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let line = line(at: event)
-        hot = line.flatMap { isOnSign(event, $0) ? change(around: $0) : nil }
+        hot = line.flatMap { line in isOnSign(event, line) ? page?.bands.first { $0.rows.contains(line) }?.rows : nil }
         if let line { page?.body.onHover?(line) }
     }
 
@@ -133,15 +133,6 @@ final class NativeTextGutter: NSView {
         return convert(event.locationInWindow, from: nil).x > columns.new + 4
     }
 
-    // the shown lines around `line` that were all added or all removed with it
-    private func change(around line: Int) -> ClosedRange<Int>? {
-        guard let page, let sides = page.sides, let kind = sides(line)?.kind else { return nil }
-        var first = line, last = line
-        while first > 0, sides(first - 1)?.kind == kind { first -= 1 }
-        while last + 1 < page.lines.lineCount, sides(last + 1)?.kind == kind { last += 1 }
-        return first...last
-    }
-
     override func mouseDown(with event: NSEvent) {
         guard let page, page.takesNotes else { return super.mouseDown(with: event) }
         page.body.onUserInput?()
@@ -149,14 +140,19 @@ final class NativeTextGutter: NSView {
         page.body.onClick?()
         if let line = line(at: event) {
             if isOnSign(event, line) { page.body.onChange?(line) } else { page.body.onLine?(line) }
-        } else if let strip = page.body.strip(at: NSPoint(x: 0, y: convert(event.locationInWindow, from: nil).y + page.visibleArea.minY)) {
+        } else if let y = height(at: event), let strip = page.body.strip(at: NSPoint(x: 0, y: y)) {
             page.body.onStrip?(strip.line)
         }
     }
 
     private func line(at event: NSEvent) -> Int? {
-        guard let page else { return nil }
-        return page.body.line(at: NSPoint(x: 0, y: convert(event.locationInWindow, from: nil).y + page.visibleArea.minY))
+        height(at: event).flatMap { page?.body.line(at: NSPoint(x: 0, y: $0)) }
+    }
+
+    // where in the text the pointer is, nil on a table's pinned header, which hides the row under it
+    private func height(at event: NSEvent) -> CGFloat? {
+        let y = convert(event.locationInWindow, from: nil).y
+        return page.flatMap { y < $0.headerBand ? nil : y + $0.visibleArea.minY }
     }
 
     // a view no longer clips to its bounds, and the rect AppKit hands it can reach past them

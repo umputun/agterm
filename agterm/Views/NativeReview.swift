@@ -125,7 +125,7 @@ final class NativeReview {
         editorBox = nil
         // a note left empty is gone, and its line is current again
         if case .note(let anchor) = target, stop == .note(anchor), model.saved(target).text.isEmpty {
-            stop = anchor.lines == nil ? firstLine(from: view?.topLine ?? 0) : .line(anchor)
+            stop = firstLine(from: lines(of: anchor).flatMap { shown($0.lowerBound) } ?? view?.topLine ?? 0)
         }
         if held { focusPage() }
         fill()
@@ -267,15 +267,16 @@ final class NativeReview {
         return first...last
     }
 
-    // cells side by side are one line of the source, and its number is beside the first
+    // cells side by side are one line of the source, marked beside the first
     // a note's own color wins over a card's on the same line
     private func drawPencils() {
         guard let page, let view else { return }
         var pencils: [Int: NSColor] = [:]
         func mark(_ anchor: ReviewAnchor, _ tone: NativeReviewItem.Tone) {
             guard anchor.lines != nil, let rows = lines(of: anchor) else { return }
-            if diff != nil {
-                for row in rows where places.anchor(at: row)?.side == anchor.side { shown(row).map { pencils[$0] = page.theme.color(of: tone) } }
+            if let diff {
+                // a run on one side can go over changed lines of the other
+                for row in rows where diff.layout.rows[row].kind != (anchor.side == .old ? .added : .removed) { shown(row).map { pencils[$0] = page.theme.color(of: tone) } }
                 return
             }
             guard let line = shown(places.group(of: rows.upperBound).lowerBound) else { return }
@@ -515,7 +516,10 @@ final class NativeReview {
     /// pass hands a key pressed in a card's text to the page.
     func pass(_ event: NSEvent) {
         guard let body = view?.body else { return }
-        if !submitKey(event) { body.keyDown(with: event) }
+        if submitKey(event) { return }
+        // the page's own Esc acts only while the page has the keyboard, and a selection leaves that with the card
+        if !HtmlOverlayWebView.cancels(event) { return body.keyDown(with: event) }
+        if !event.isARepeat { body.onCancel?() }
     }
 }
 

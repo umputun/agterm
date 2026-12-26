@@ -7,9 +7,10 @@ public struct TextMatches: Equatable, Sendable {
     public private(set) var matches: [Range<Int>] = []
     public var current: Int?
 
-    public init(query: String, in text: NSString) {
+    /// init finds `query` in `text`, without the matches `isShowable` turns down.
+    public init(query: String, in text: NSString, where isShowable: (Range<Int>) -> Bool = { _ in true }) {
         self.query = query
-        matches = find(in: text, from: 0, to: text.length)
+        matches = find(in: text, from: 0, to: text.length, where: isShowable)
     }
 
     /// apply follows the same edit as `TextLineIndex.apply`: the first `cut` units removed and the text from `tail` on
@@ -56,13 +57,17 @@ public struct TextMatches: Equatable, Sendable {
         return low
     }
 
-    private func find(in text: NSString, from start: Int, to end: Int) -> [Range<Int>] {
+    private func find(in text: NSString, from start: Int, to end: Int, where isShowable: (Range<Int>) -> Bool = { _ in true }) -> [Range<Int>] {
         guard !query.isEmpty else { return [] }
         var found: [Range<Int>] = []
         var from = start
         while from < end {
             let hit = text.range(of: query, options: [.literal, .caseInsensitive], range: NSRange(location: from, length: end - from))
             guard hit.location != NSNotFound else { break }
+            guard isShowable(hit.location..<NSMaxRange(hit)) else {
+                from = hit.location + 1
+                continue
+            }
             found.append(hit.location..<NSMaxRange(hit))
             from = NSMaxRange(hit)
         }

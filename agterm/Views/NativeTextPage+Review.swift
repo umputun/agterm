@@ -116,7 +116,9 @@ extension NativeTextPage {
     /// widenDiff lays a diff out again when one of `notes` is about lines it leaves out.
     func widenDiff(to notes: [ReviewAnchor]) {
         guard let review, bar.whole != nil, !busy, shown != nil else { return }
-        let folded = notes.contains { review.file(of: $0) == file && review.lines(of: $0).map { review.shown($0.lowerBound) == nil } == true }
+        let folded = notes.contains { note in
+            review.file(of: note) == file && review.lines(of: note).map { rows in review.gaps.contains { $0.lines.overlaps(rows) } } == true
+        }
         if folded { return redrawDiff() }
         guard notes.contains(where: { $0.lines != nil && !review.around.contains($0) && review.places.lines(of: $0) == nil }) else { return }
         rebuildReview(reading: review.holdsWhole ? nil : false)
@@ -163,12 +165,14 @@ extension NativeTextPage {
     /// fitReviewPanel sizes the panel to `text` and its cards, 60 to 100 columns wide by the longest line.
     func fitReviewPanel(_ text: NSAttributedString) {
         guard let review, review.source.fit, text.length > 0 else { return }
+        // a diff shows its open file alone
+        let text = diff == nil ? text : textView.body.attributedString()
         let font = markdown ? NSFont.systemFont(ofSize: 15 * theme.scale) : theme.font
         let column = ("0" as NSString).size(withAttributes: [.font: font]).width
         // more than a screen of text fills the panel whatever comes after it
         let head = text.attributedSubstring(from: NSRange(location: 0, length: min(text.length, 20_000)))
         let longest = head.string.split(separator: "\n").map(\.count).max() ?? 0
-        let inset = textView.body.textContainerInset, gutter = textView.bounds.width - textView.visibleArea.width
+        let inset = textView.body.textContainerInset
         let width = CGFloat(min(max(longest, 60), 100)) * column
         let storage = NSTextStorage(attributedString: head), layout = NSLayoutManager()
         layout.usesFontLeading = false
@@ -181,7 +185,8 @@ extension NativeTextPage {
         // the least height still shows a line with its open editor
         // a markdown page's side margins grow with the panel, so they count at their least
         let sides = markdown ? 32 * theme.zoom : inset.width
-        fitPanel?(OverlayPointSize(width: Int((width + 2 * sides + gutter).rounded(.up)), height: Int(max(height, 230 * theme.zoom).rounded(.up))))
+        let beside = diff == nil ? textView.bounds.width - textView.visibleArea.width : textView.widthBeside(text: width + 2 * sides)
+        fitPanel?(OverlayPointSize(width: Int((width + 2 * sides + beside).rounded(.up)), height: Int(max(height, 230 * theme.zoom).rounded(.up))))
     }
 }
 

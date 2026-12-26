@@ -30,10 +30,13 @@ button:disabled { opacity: 0.35; cursor: default; }
 .row:is(.added, .removed) { background: color-mix(in srgb, var(--side) 16%, transparent); }
 .row:is(.added, .removed) .word { background: color-mix(in srgb, var(--side) 34%, transparent); }
 .row:is(.added, .removed) :is(.num, .mark) { color: var(--side); }
-.row.added { background: light-dark(color-mix(in srgb, var(--side) 16%, transparent), #022800); }
-.row.added .word { background: light-dark(color-mix(in srgb, var(--side) 34%, transparent), #044701); }
-.row.removed { background: light-dark(color-mix(in srgb, var(--side) 16%, transparent), #3d0101); }
-.row.removed .word { background: light-dark(color-mix(in srgb, var(--side) 34%, transparent), #5c0100); }
+/* iOS before 17.5 has no light-dark() */
+@supports (color: light-dark(#000, #fff)) {
+  .row.added { background: light-dark(color-mix(in srgb, var(--side) 16%, transparent), #022800); }
+  .row.added .word { background: light-dark(color-mix(in srgb, var(--side) 34%, transparent), #044701); }
+  .row.removed { background: light-dark(color-mix(in srgb, var(--side) 16%, transparent), #3d0101); }
+  .row.removed .word { background: light-dark(color-mix(in srgb, var(--side) 34%, transparent), #5c0100); }
+}
 .word { font-weight: inherit; }
 .row.cur, .cl.cur, #sheet [data-ls].cur:not(.row, .cl) { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .chunk > .item { margin: 6px 12px 6px calc(var(--rail) + 8px); }

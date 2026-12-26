@@ -1042,8 +1042,8 @@ Long lines of a text, log or diff page run off its right edge until wrapped:
 agtermctl session overlay wrap on --target "$AGTERM_SESSION_ID"   # off unwraps, toggle flips; prints the state
 ```
 
-The user wraps with the bar's Wrap button or `w`. A page opens unwrapped and keeps its choice until it closes. Read
-back `text.wrap`, true while wrapped and omitted otherwise.
+The user wraps with the bar's Wrap button or `w`. A page opens unwrapped, a review of text or a diff
+wrapped, and keeps its choice until it closes. Read back `text.wrap`, true while wrapped and omitted otherwise.
 
 A `.jsonl` or `.ndjson` file opens as written, one record per line, colored as JSON. To lay every record out over
 indented rows, numbered by its line in the file:

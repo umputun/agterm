@@ -50,7 +50,7 @@ extension NativeTextPage {
         let room = textView.bounds.height - 12
         let height = min(room, 400, 46 + CGFloat(max(bar.rows.count, 1)) * 22)
         // a review's lists open from buttons on the right and cover what they lead to least in the middle
-        let left = list == .parts ? bar.listX[list] ?? 0 : (textView.bounds.width - width) / 2
+        let left = list == .parts ? bar.partsX : (textView.bounds.width - width) / 2
         textView.listFrame = NSRect(x: max(6, min(left, textView.bounds.width - 6 - width)), y: 2, width: width, height: height)
     }
 

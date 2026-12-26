@@ -135,7 +135,7 @@ extension NativeReview {
         return view.rowBottom(rows.upperBound) > view.visibleArea.minY && view.rowTop(rows.lowerBound) < view.visibleArea.maxY
     }
 
-    private var stopIsInView: Bool {
+    var stopIsInView: Bool {
         switch stop {
         case .line: return cursorIsInView
         case .card(let id, _): return isInView(.card(id))
@@ -145,7 +145,7 @@ extension NativeReview {
     }
 
     // a stop scrolled out of sight gives way to the first line on screen
-    private func settleStop() {
+    func settleStop() {
         guard !stopIsInView, let view else { return }
         stop = firstLine(from: view.topLine)
     }

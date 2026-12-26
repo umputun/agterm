@@ -15,8 +15,15 @@ final class NativeTextView: NSView, OverlayPageView {
     private var find: NSView?
     /// panel is the file list a reviewed diff has beside its text while the view is wide enough.
     var panel: NSView? { didSet { oldValue?.removeFromSuperview(); panel.map { addSubview($0, positioned: .above, relativeTo: gutter) }; needsLayout = true } }
-    var panelShown: Bool { panel != nil && bounds.width >= 700 }
+    var panelShown: Bool { panel != nil && bounds.width >= Self.panelRoom }
     private static let panelWidth: CGFloat = 230
+    private static let panelRoom: CGFloat = 700
+
+    /// widthBeside is what the gutter and the panel take beside text of `width`.
+    func widthBeside(text width: CGFloat) -> CGFloat {
+        let gutter = gutter?.thickness ?? 0
+        return width + gutter + Self.panelWidth >= Self.panelRoom ? gutter + Self.panelWidth : gutter
+    }
 
     /// listHoldsFocus is true while the file list or a view inside it is its window's first responder.
     var listHoldsFocus: Bool {
@@ -317,7 +324,8 @@ final class NativeTextView: NSView, OverlayPageView {
     }
 
     /// Place is where a shown text opens: where the page was, at a shown line, or the first show's target or top.
-    enum Place { case keep, line(Int), character(Int), initial }
+    /// Place is where a new text is scrolled to: `moved` keeps the first line in view, which is that many lines further down now.
+    enum Place { case keep, moved(Int), line(Int), character(Int), initial }
 
     /// Content is what one paint shows: the text, its line index, a laid-out page's records, the bands, the target
     /// line, shaded and on an initial place centered, and whether the first row stays in view.
@@ -334,6 +342,7 @@ final class NativeTextView: NSView, OverlayPageView {
     func show(_ content: Content, place: Place) {
         let top: Anchor? = switch place {
         case .keep: anchor
+        case .moved(let lines): moved(anchor, by: lines)
         case .line(let line): Anchor(line: line, underHeader: content.isTable)
         case .character, .initial: nil
         }
@@ -483,7 +492,7 @@ final class NativeTextView: NSView, OverlayPageView {
     // inside a long wrapped line too. New text narrows the view until it is laid out, so x has to be read before the
     // change
     private struct Anchor {
-        let line: Int
+        var line: Int
         var column = 0
         var offset: CGFloat = 0
         var x: CGFloat = 0
@@ -500,6 +509,12 @@ final class NativeTextView: NSView, OverlayPageView {
         let offset = max(cards == nil ? 0 : -.infinity, visibleArea.minY + covered - (row.minY - body.margin))
         return Anchor(line: line, column: top - lines.starts[line], offset: min(offset, row.height + gap(below: line)), x: visibleArea.minX,
                       underHeader: !header.isHidden)
+    }
+
+    private func moved(_ anchor: Anchor, by lines: Int) -> Anchor {
+        var anchor = anchor
+        anchor.line += lines
+        return anchor
     }
 
     private func restore(_ anchor: Anchor) {

@@ -37,9 +37,8 @@ struct NativeTextDocument: Sendable {
         let text: NSAttributedString
     }
 
-    /// init reads `text` as the page shows it; `expand` lays its records out, as the bar's Expand does. `languages` are a
-    /// patch's files to highlight by path, nil for all of them within the size limit of the whole patch.
-    init(text: String, path: String, log: Bool, expand: Bool, languages: [String: String]? = nil, from start: TextStyle = TextStyle()) {
+    /// init reads `text` as the page shows it; `expand` lays its records out, as the bar's Expand does.
+    init(text: String, path: String, log: Bool, expand: Bool, from start: TextStyle = TextStyle()) {
         markdown = nil
         var raw = text
         if !log, expand, let formatted = TextPage.expanded(text, language: TextPage.language(forFile: path)) {
@@ -55,8 +54,7 @@ struct NativeTextDocument: Sendable {
         // measured before escapes go and after a layout, as the web page measures it
         let highlight = raw.utf8.count <= TextPage.maxHighlightBytes
         // a unified patch shows its bands and per-file syntax whatever its escapes said, as the web page does
-        if isDiff,
-           let layout = TextPage.diffLayout(styled.plain, languages: languages ?? (highlight ? TextPage.diffLanguages(in: styled.plain) : [:])) {
+        if isDiff, let layout = TextPage.diffLayout(styled.plain, languages: highlight ? TextPage.diffLanguages(in: styled.plain) : [:]) {
             language = nil
             diff = layout
             return

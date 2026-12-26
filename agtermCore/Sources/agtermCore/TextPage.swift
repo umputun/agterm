@@ -251,7 +251,7 @@ public enum TextPage {
 
     /// unquoted decodes the C-style quoted path git writes for unusual names, whose octal escapes are UTF-8 bytes,
     /// and returns where the closing quote ends.
-    private static func unquoted(_ quoted: String) -> (value: String, end: String.Index) {
+    static func unquoted(_ quoted: String) -> (value: String, end: String.Index) {
         var bytes: [UInt8] = []
         var index = quoted.index(after: quoted.startIndex)
         while index < quoted.endIndex {

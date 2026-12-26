@@ -116,7 +116,7 @@ private struct NativeReviewBarButtonStyle: ButtonStyle {
         var body: some View {
             let lit = isEnabled && (hovered || configuration.isPressed)
             configuration.label
-                .foregroundStyle((isMain && !isHeld ? Color(nsColor: NSColor(accent).contrasting) : tint).opacity(isEnabled ? 1 : 0.4))
+                .foregroundStyle((isMain && !isHeld ? Color(nsColor: GhosttyApp.contrastingText(for: NSColor(accent))) : tint).opacity(isEnabled ? 1 : 0.4))
                 .padding(.horizontal, 9)
                 .frame(height: 22)
                 .background(isMain ? accent.opacity(isHeld ? (lit ? 0.4 : 0.3) : isEnabled ? 1 : 0.4) : isOn ? accent.opacity(0.4) : .clear,
