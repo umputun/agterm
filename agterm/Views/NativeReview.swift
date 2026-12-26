@@ -239,7 +239,7 @@ final class NativeReview {
         let items = items(page)
         order = items.map(\.item.id)
         spots = Dictionary(uniqueKeysWithValues: items.map { ($0.item.id, $0.spot) })
-        let heading = diff.flatMap { diff in diff.files.isEmpty ? "no changes" : heading(diff.files[page.file]) }
+        let heading = diff.flatMap { diff in diff.files.isEmpty ? "no changes" : self.heading(diff.files[page.file]) }
         view.cards?.show(items.filter { $0.spot != .hidden || $0.item.id == editing }, strips: strips, heading: heading, keepingPlace: keepingPlace)
         if diff != nil { page.listDiff() }
         drawStop()
