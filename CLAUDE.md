@@ -286,6 +286,10 @@ function, branch or parameter, or a coverage percentage.
   `com.umputun.agterm.debug.session-host.*` label in Live mode, end its `zmx` daemons, delete its `/tmp` state,
   and confirm with `ps` and `lsappinfo` that nothing of it is left.
   Clean quit triggers the visible quit-confirmation alert; use it only when testing the final cwd/running-command flush.
+- To see a disconnected remote session without a second host, launch the isolated Debug instance once, stop it,
+  add a saved row to its `windows/<id>.json` under `.workspaces[0].attached` with `origin.host` set to an
+  unresolvable name such as `agterm-check.invalid`, and launch it again.
+  The pane then waits to reconnect.
 - A stopped Debug instance can leave its Dock tile; a click on it relaunches the bundle with no
   `AGTERM_STATE_DIR`, which a current build answers from `agterm-debug` and a build predating
   `DebugStateDirectory` answers from the live state and daemons. After SIGTERM, confirm the tile is gone
