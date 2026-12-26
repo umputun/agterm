@@ -47,7 +47,7 @@ public final class RemoteCatalogMirror {
     /// SplitClaim is a split this Mac added, by the revision its reply reached and, once listed, its pane.
     private struct SplitClaim {
         let rev: Int?
-        let focuses: Bool
+        var focuses: Bool
         var split: UUID?
     }
 
@@ -261,17 +261,19 @@ public final class RemoteCatalogMirror {
         guard var claim = pendingSplitClaims[id], let catalog, let entry = catalog.session(id) else { return }
         let split = entry.panes.dropFirst().first
         // closed before it ran: the next split there is someone else's
-        let listed = claim.split != nil || claim.rev.map { catalog.rev >= $0 } == true
-        if split == nil ? listed : claim.split.map({ $0 != split?.identity }) == true {
+        let reached = claim.rev.map { catalog.rev >= $0 } == true
+        if split == nil ? claim.split != nil || reached : claim.split.map({ $0 != split?.identity }) == true {
             pendingSplitClaims[id] = nil
             return
         }
         guard let split else { return }
         claim.split = split.identity
+        // the server lists a new split one change before it shows it; one still hidden at the reply's revision was
+        // hidden again, and showing it later keeps the focus where it is
+        if reached, !entry.fields.shown { claim.focuses = false }
         pendingSplitClaims[id] = claim
-        // the server lists a new split one change before it shows it
-        guard let store, let effects, let row = store.session(withID: id), row.isSplit, !row.ended,
-              split.identity == row.splitPaneIdentity, split.held != true else { return }
+        guard let store, let effects, let row = store.session(withID: id), row.hasSplit, !row.ended,
+              split.identity == row.splitPaneIdentity, split.held != true, row.isSplit || !claim.focuses else { return }
         pendingSplitClaims[id] = nil
         if originIsMac { store.claimCatalogLead(row, panes: [split], host: host, effects: effects) }
         guard claim.focuses else { return }

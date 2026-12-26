@@ -190,6 +190,33 @@ final class AppActionsFocusTests: XCTestCase {
         XCTAssertTrue(pair.hostBack.firstResponder === surface)
     }
 
+    func testFindKeepsTheKeyboardFromARunningRetryAndASearchElsewhereLeavesItRunning() throws {
+        let pair = try makePair()
+        let frontStore = try XCTUnwrap(pair.library.store(for: pair.front))
+        let front = try XCTUnwrap(frontStore.activeSession)
+        let back = try XCTUnwrap(pair.backStore.activeSession)
+        let host = windows[0]
+        let surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        defer { surface.teardown(); surface.removeFromSuperview() }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        host.contentView?.addSubview(surface)
+        host.contentView?.addSubview(field)
+        front.surface = surface
+        let running = pair.actions.activeFocusGeneration
+
+        for (store, session) in [(pair.backStore, back), (frontStore, front)] {
+            let searched = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+            defer { searched.teardown() }
+            agtermApp.wireSearchCallbacks(searched, store: store, sessionID: session.id, actions: pair.actions)
+            XCTAssertTrue(host.makeFirstResponder(field))
+
+            searched.onSearchStart?(nil)
+            pair.actions.focusActiveSession(attempt: 1, generation: running)
+
+            XCTAssertEqual(host.firstResponder === surface, session === back)
+        }
+    }
+
     func testAttentionPickKeepsTheCapturedPaneAfterAnAutoResetClears() throws {
         let pair = try makePair()
         let session = try addSession(to: pair.backStore,

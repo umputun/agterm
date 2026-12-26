@@ -721,6 +721,7 @@ struct agtermApp: App {
             session.searchSurface = view
             if let needle, !needle.isEmpty { session.searchNeedle = needle }
             if store.selectedSessionID == sessionID { actions.supersedePaneFocus(for: session) }
+            if actions.store?.activeSession === session { actions.activeFocusGeneration += 1 }
         }
         view.onSearchEnd = {
             guard let session = store.session(withID: sessionID) else { return }

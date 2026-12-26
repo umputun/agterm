@@ -72,6 +72,14 @@ extension WorkspaceSidebar.Coordinator {
             if !node.children.isEmpty { toggleExpansion(of: node, in: sender) }
             return
         }
+        beginMouseRename(of: node)
+    }
+
+    /// beginMouseRename edits `node`'s name, ending the focus retries that would take the keyboard from the field;
+    /// the first click of a double-click starts one when it selects the row.
+    func beginMouseRename(of node: SidebarNode) {
+        actions.activeFocusGeneration += 1
+        if let session = store.activeSession { actions.supersedePaneFocus(for: session) }
         renameController.beginEditing(node: node)
     }
 
@@ -346,7 +354,7 @@ extension WorkspaceSidebar.Coordinator {
 
     @objc private func menuRename(_ sender: NSMenuItem) {
         guard let node = sender.representedObject as? SidebarNode else { return }
-        renameController.beginEditing(node: node)
+        beginMouseRename(of: node)
     }
 
     /// Copies the clicked row's name — `Session.displayName`, or the workspace's — to the general

@@ -215,7 +215,9 @@ extension AppActions {
     /// re-focuses whatever is actually visible and never a pane hidden under a cover, and re-asserts briefly
     /// since the target view may not be on-window yet. Bails only for the quick terminal: a window-level
     /// cover that owns focus and re-focuses the session on its own hide.
-    func focusActiveSession(attempt: Int = 0) {
+    func focusActiveSession(attempt: Int = 0, generation: Int? = nil) {
+        let gen = generation ?? activeFocusGeneration
+        guard gen == activeFocusGeneration else { return }
         if terminalZoomActive { return }
         if dashboardActive { return }
         if renamePending { return }
@@ -232,7 +234,7 @@ extension AppActions {
         }
         guard attempt < 12 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
-            self?.focusActiveSession(attempt: attempt + 1)
+            self?.focusActiveSession(attempt: attempt + 1, generation: gen)
         }
     }
 
