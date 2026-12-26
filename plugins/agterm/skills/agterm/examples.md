@@ -1307,7 +1307,9 @@ agtermctl keymap list --json \
 Find every chord already in use before picking one for a new binding. All FOUR sources matter: a custom
 command's shortcut and a built-in's `alternates` are delivered by the key monitor rather than a menu item,
 so they can never show up under `menu`. Miss one and a new `map` line on the same chord makes the next
-reload drop that binding. A shortcut holding alternatives is one `|`-joined string, so split it.
+reload drop that binding. The Ctrl-1 and Ctrl-2 fallbacks listed under `focus_left_pane` and
+`focus_right_pane` are the exception: a new line takes the key instead (reference.md, "keymap.conf format").
+A shortcut holding alternatives is one `|`-joined string, so split it.
 
 ```bash
 agtermctl keymap list --json | jq -r '

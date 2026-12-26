@@ -208,9 +208,14 @@ public func namedKey(forKeyEquivalent character: String) -> String? {
     }
 }
 
-/// The session switcher takes Ctrl-Tab even with additional modifiers.
-public func isReservedMonitorChord(_ chord: Chord) -> Bool {
+/// the session switcher takes Ctrl-Tab even with additional modifiers.
+func isSwitcherChord(_ chord: Chord) -> Bool {
     chord.mods.contains(.control) && chord.key == "tab"
+}
+
+/// agterm-linux refuses these chords in its keymap. The parser here reserves only `isSwitcherChord`.
+public func isReservedMonitorChord(_ chord: Chord) -> Bool {
+    isSwitcherChord(chord) || (chord.mods == .control && (chord.key == "1" || chord.key == "2"))
 }
 
 /// A single key press: zero or more modifiers plus a base key (a lowercased single character or one

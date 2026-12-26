@@ -134,7 +134,7 @@ final class KeyboardMonitor {
         if focus != .terminal && repeatsMenuStep(event) { return false }
         if focus == .textEditor {
             if event.isARepeat { return presses.held[code] != nil }
-            return focusPaneIfUnbound(event, in: window, editor: true)
+            return focusPaneIfUnbound(event, in: window)
         }
         if event.isARepeat {
             guard let press = presses.held[code] else {
@@ -173,11 +173,11 @@ final class KeyboardMonitor {
     // Only the fallback uses physical positions. Configured shortcuts follow the active layout.
     private static let paneKeys: [UInt16: Action] = [18: .focusLeftPane, 19: .focusRightPane]
 
-    private func focusPaneIfUnbound(_ event: NSEvent, in window: NSWindow, editor: Bool = false) -> Bool {
+    private func focusPaneIfUnbound(_ event: NSEvent, in window: NSWindow) -> Bool {
         guard let action = Self.paneKeys[event.keyCode],
               event.modifierFlags.intersection([.command, .option, .control, .shift]) == .control else { return false }
         // Editors skip dispatch, so check the first chord without starting a sequence.
-        if editor, let chord = event.menuChord, engine.hasBinding(startingWith: chord) { return false }
+        if let chord = event.menuChord, engine.hasBinding(startingWith: chord) { return false }
         resetSequence()
         presses.held[event.keyCode] = .swallow
         runner.run(action, in: window)

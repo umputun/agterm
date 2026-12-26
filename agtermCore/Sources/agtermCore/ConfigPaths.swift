@@ -102,7 +102,7 @@ public enum ConfigPaths {
         // longer than any current one can never silently truncate.
         let nameColumnWidth = (Action.bindable.map { $0.rawValue.count }.max() ?? 0) + 2
         let actionLines = Action.bindable.map { action -> String in
-            let chord = action.defaultChord.map(starterChordSyntax) ?? "(no default)"
+            let chord = action.defaultChord?.displayString ?? "(no default)"
             return "#   \(action.rawValue.padding(toLength: nameColumnWidth, withPad: " ", startingAt: 0))\(chord)"
         }.joined(separator: "\n")
         let tokenLines = CommandContext.tokenNames.map { "#   {\($0)}" }.joined(separator: "\n")
@@ -206,12 +206,6 @@ public enum ConfigPaths {
         # global-hotkey ctrl+opt+space
 
         """
-    }
-
-    private static func starterChordSyntax(_ chord: Chord) -> String {
-        let rendered = chord.displayString
-        guard parseKeybind(rendered) == [chord] else { return "(not expressible)" }
-        return rendered
     }
 
     /// The agterm-scoped ghostty config file path within a resolved config directory: `<dir>/ghostty.conf`.
