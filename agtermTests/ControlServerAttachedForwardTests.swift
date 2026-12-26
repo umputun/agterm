@@ -169,6 +169,17 @@ final class ControlServerAttachedForwardTests: XCTestCase {
         XCTAssertTrue(row.splitInitialCommand?.contains(ZmxSupport.daemonName(for: originRight)) == true, row.splitInitialCommand ?? "")
     }
 
+    // regression: a split the origin opened while the stream was down was hidden there by a toggle meant to show one here
+    func testABareToggleOnARowShowingNoSplitAsksToShowIt() async throws {
+        let runner = ScriptedRunner([ok()])
+        let (server, store) = try makeServer(runner)
+        let row = try attachedRow(in: store)
+
+        _ = try await run(server, ControlRequest(cmd: .sessionSplit, target: row.id.uuidString))
+
+        XCTAssertTrue(line(runner, 0).contains("split visibility on"), line(runner, 0))
+    }
+
     func testACompanionTheOriginDidNotEndOutlivesItsTerminatedParentHere() async throws {
         let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"]))])
         let (server, store) = try makeServer(runner)

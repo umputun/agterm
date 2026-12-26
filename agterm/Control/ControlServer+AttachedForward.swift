@@ -158,15 +158,12 @@ extension ControlServer {
         case .sessionDuplicate:
             return .success((.duplicate(after: session, cwd: row.focusedCwd), .attachAfter))
         case .sessionSplit:
-            // a toggle that hides the split shown here goes as `off`: one the origin already hid would show it instead
-            let mode = hidesSplit(args, row: row) ? ControlToggleMode.off.rawValue : args?.mode ?? "toggle"
-            guard let asked = ControlToggleMode.parse(mode), asked != .off,
-                  library.store(forSession: row.id)?.missesOriginPane(forSession: row.id) == true else {
-                return .success((.split(session: session, mode: mode, axis: args?.axis), .none))
+            let mode = splitMode(args, row: row)
+            if mode == ControlToggleMode.on.rawValue, library.store(forSession: row.id)?.missesOriginPane(forSession: row.id) == true,
+               let refusal = missingPaneRefusal(row, origin: origin) {
+                return .failure(AttachedRefusal(message: refusal))
             }
-            if let refusal = missingPaneRefusal(row, origin: origin) { return .failure(AttachedRefusal(message: refusal)) }
-            // the origin would toggle its own split, hiding the one that is only missing here
-            return .success((.split(session: session, mode: ControlToggleMode.on.rawValue, axis: args?.axis), .none))
+            return .success((.split(session: session, mode: mode, axis: args?.axis), .none))
         case .sessionSplitClose:
             return originPane(ControlArgs(pane: "right"), of: row, origin: origin, token: .strict).map {
                 (.closeSplit(session: session, paneID: $0.token), .none)
@@ -332,12 +329,12 @@ extension ControlServer {
         return forward.outcome(of: result, host: origin.host)
     }
 
-    private func hidesSplit(_ args: ControlArgs?, row: Session) -> Bool {
-        switch ControlToggleMode.parse(args?.mode) {
-        case .off: true
-        case .toggle: row.isSplit && (args?.axis == nil || args?.axis == row.splitAxis.rawValue)
-        default: false
-        }
+    /// splitMode is the mode sent to the origin. A toggle goes as what it does to the split shown here, since the origin's
+    /// own can differ: one it hid, or one it opened that this Mac has not heard of. An unknown mode is left for it to refuse.
+    private func splitMode(_ args: ControlArgs?, row: Session) -> String {
+        guard ControlToggleMode.parse(args?.mode) == .toggle else { return args?.mode ?? "toggle" }
+        let hides = row.isSplit && (args?.axis == nil || args?.axis == row.splitAxis.rawValue)
+        return (hides ? ControlToggleMode.off : .on).rawValue
     }
 
     /// choiceByHiding is `Session.choiceByHiding` for a `forward` that hides the row's shown split, nil for any other.
