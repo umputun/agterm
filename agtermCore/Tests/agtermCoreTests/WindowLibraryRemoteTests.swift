@@ -15,13 +15,15 @@ final class WindowLibraryRemoteTests {
 
     private final class Binder: RemoteCatalogEffects {
         let bind: (UUID) -> Bool
-        init(bind: @escaping (UUID) -> Bool) { self.bind = bind }
+        let saveView: () -> Void
+        init(bind: @escaping (UUID) -> Bool, saveView: @escaping () -> Void) { (self.bind, self.saveView) = (bind, saveView) }
         func attachCommand(host _: String, pane _: CatalogPane, claim _: Bool) -> String { "attach" }
         func catalogRowAdded(_: Session) {}
         func catalogRowRemoved(_: UUID) {}
         func catalogRowEnded(_: UUID) {}
         func catalogPaneNeedsAttach(_: UUID, session _: UUID) {}
         func catalogBound(_ catalogID: UUID) -> Bool { bind(catalogID) }
+        func catalogViewStateChanged() { saveView() }
         func catalogStateChanged(_: RemoteCatalogMirror.State) {}
     }
 
@@ -32,10 +34,10 @@ final class WindowLibraryRemoteTests {
 
     private func mirror(_ library: WindowLibrary, window id: UUID, host: String,
                         viewState: RemoteWindowViewState = RemoteWindowViewState()) throws -> (RemoteCatalogMirror, Binder) {
-        let binder = Binder { catalogID in
+        let binder = Binder(bind: { catalogID in
             if case .duplicate = library.bindCatalog(catalogID, toWindow: id) { return false }
             return true
-        }
+        }, saveView: { library.saveRemoteViewState(for: id) })
         let store = try #require(library.store(for: id))
         return (RemoteCatalogMirror(host: host, store: store, effects: binder, viewState: viewState), binder)
     }
@@ -285,6 +287,32 @@ final class WindowLibraryRemoteTests {
         withExtendedLifetime(thirdBinder) { library.closeWindow(remote.id) }
         #expect(try #require(library.loadStore(for: remote.id)).sidebarPanel == nil)
         #expect(library.remoteViewState(for: remote.id).sidebarPanel == nil)
+    }
+
+    // forgetting the deleted session saved the window before its filter was back, so a crash lost the filter
+    @Test func aReopenedWindowKeepsItsSavedFilterWhenADetachedSessionWasDeletedMeanwhile() throws {
+        let library = WindowLibrary(directory: directory)
+        let remote = library.newRemoteWindow(host: "buildbox")
+        let detached = UUID()
+        let catalogID = UUID()
+        let (first, firstBinder) = try mirror(library, window: remote.id, host: "buildbox")
+        _ = first.receive(.snapshot(snapshot(catalogID, sessions: [catalogSession(detached)])))
+        first.detach(sessions: [detached])
+        let store = try #require(library.store(for: remote.id))
+        store.restoreFocus(ids: [workspaceID], enabled: true)
+        store.save()
+        withExtendedLifetime(firstBinder) { library.closeWindow(remote.id) }
+        let saved = library.remoteViewState(for: remote.id)
+        try #require(saved.detachedSessions == [detached])
+
+        library.loadStore(for: remote.id)
+        let (second, secondBinder) = try mirror(library, window: remote.id, host: "buildbox", viewState: saved)
+        _ = withExtendedLifetime(secondBinder) { second.receive(.snapshot(snapshot(catalogID, sessions: []))) }
+
+        let reopened = library.remoteViewState(for: remote.id)
+        #expect(reopened.focusedWorkspaces == [workspaceID])
+        #expect(reopened.workspaceFilter)
+        #expect(reopened.detachedSessions.isEmpty)
     }
 
     @Test func aMalformedPanelKeepsTheRestOfTheRemoteViewState() throws {

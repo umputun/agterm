@@ -159,7 +159,7 @@ extension WindowLibrary {
     }
 
     /// saveRemoteViewState writes how `id` shows its rows; a failure is logged and leaves the last state on disk.
-    /// A store that has not received its catalog yet writes only its panel, keeping the rest of the state it will apply.
+    /// A store that has not taken its saved view back yet, after its first catalog, writes only its panel and keeps the rest.
     @discardableResult
     public func saveRemoteViewState(for id: UUID) -> Bool {
         guard let store = stores[id], windows.first(where: { $0.id == id })?.isRemote == true else { return false }
@@ -178,8 +178,7 @@ extension WindowLibrary {
         }
     }
 
-    // before its catalog the store's rows are not the window's yet, so only its panel replaces the saved state; an
-    // unreadable saved state stays for the catalog's first save, and an unchanged panel writes nothing
+    // an unreadable saved state stays for the first full save, and an unchanged panel writes nothing
     private func panelOnlyViewState(for id: UUID, store: AppStore) -> RemoteWindowViewState? {
         var state = RemoteWindowViewState()
         let url = viewStateURL(for: id)
