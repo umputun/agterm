@@ -117,6 +117,10 @@ extension WindowContentView {
             // `handleZoomTargetChange` for why no `.onAppear` here.
             zoomTerminalHost {
                 zoomedSessionTerminal(session: session, surface: surface)
+                    // a swap puts another terminal in the zoomed slot while the zoom target stays the same
+                    .onChange(of: PaneHostIdentity.token(for: surface, in: session)) {
+                        focusZoomedSessionSurface(session: session, surface: surface)
+                    }
             }
         } else {
             Color.clear.onAppear { terminalZoom.clear() }

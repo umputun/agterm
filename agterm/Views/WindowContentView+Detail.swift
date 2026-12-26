@@ -188,8 +188,10 @@ extension WindowContentView {
         // toggling (unless it keeps the session cover out of sight) changes nothing the user types into, and
         // `retryReparentFocus` would yank focus out of an open ⌘F search field or an in-progress sidebar
         // rename for ~0.36s.
-        .onChange(of: session.visibleCover) { _, _ in
+        .onChange(of: session.visibleCover) { _, cover in
             guard deckInteractive, isActive, !quickTerminal.holdsKey else { return }
+            // a covered pane that closes takes its cover along while the user may be typing in the survivor's Find
+            if cover == nil, actions.findHasKeyboard(session) { return }
             HtmlOverlayRegistry.shared.refocus(session)
         }
         // the scratch needs the same retry on SHOW too: its surface is kept alive across hides, so a re-show

@@ -287,13 +287,13 @@ extension AppStore {
         session.splitFocused = false
         session.dropPaneChoice()
         if let token = session.progressToken(of: .split) { clearProgress(token: token, reason: .closed) }
+        // a search bar pinned to the torn-down split surface would stay stuck (the weak `searchSurface`
+        // zeroes but `searchActive` stays true); one on the surviving pane stays.
+        if session.searchSurface == nil || session.searchSurface === session.splitSurface { session.clearSearch() }
         session.splitSurface?.teardown()
         session.splitSurface = nil
         if session.paneOverlay(.right) != nil { scheduleTreeChanged() }
         forgetSplit(of: session)
-        // a search bar pinned to the torn-down split surface would stay stuck (the weak `searchSurface`
-        // zeroes but `searchActive` stays true), so reset search on the surviving session.
-        session.clearSearch()
         // the departing right pane owned any `.right`-tagged block, which no survivor can keystroke-clear.
         clearPaneStatus(.right, of: session)
         if wasShown { emitPaneVisibility(.paneSplit, session: session, shown: false) }

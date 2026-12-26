@@ -183,6 +183,23 @@ struct AppStorePaneTests {
         #expect(session.pendingSplitRestoreCommand == nil)
     }
 
+    @Test(arguments: [true, false]) func closeSplitEndsFindOnlyOnTheClosedPane(findOnClosedPane: Bool) {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        let (left, right) = (SpySurface(), SpySurface())
+        session.surface = left
+        session.splitSurface = right
+        session.isSplit = true
+        session.hasSplit = true
+        session.searchActive = true
+        session.searchSurface = findOnClosedPane ? right : left
+
+        store.closeSplit(session.id)
+
+        #expect(session.searchActive == !findOnClosedPane)
+    }
+
     @Test func closeSplitClearsBothRestoreOverrideHalves() {
         // the right pane is gone, so its override describes nothing — and a payload left armed would fire
         // on the next manual ⌘D instead of the launch it was seeded for.

@@ -232,6 +232,7 @@ extension AppStore {
                 }
             } else {
                 if let token = session.progressToken(of: .primary) { clearProgress(token: token, reason: .replaced) }
+                if session.searchSurface === session.surface { session.clearSearch() }
                 session.surface?.teardown()
                 session.surface = nil
                 session.paneIdentity = primary.identity
