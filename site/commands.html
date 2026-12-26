@@ -2369,11 +2369,12 @@
               Step the <code>.diff</code> or <code>.patch</code> page in the slot to its next or previous change, a
               change being one run of removed and added lines inside a hunk. It wraps, and after the user scrolled away
               it goes on from what is shown. It is refused <code>no diff page</code> for any other page,
-              <code>no changes</code> for a patch without any, <code>page not loaded</code> before the page exists, and
-              <code>remote page: step it on the Mac that shows it</code> from a presenting agterm too old for live text
-              pages. <strong>Returns</strong> <code>result.text</code> as <code>N of M</code>; read back
+              <code>no changes</code> for a patch without any, <code>page not loaded</code> before the page exists,
+              <code>the open note could not be saved</code> in a review whose open note is too long or cannot be saved,
+              and <code>remote page: step it on the Mac that shows it</code> from a presenting agterm too old for live
+              text pages. <strong>Returns</strong> <code>result.text</code> as <code>N of M</code>; read back
               <code>htmlOverlays[].text.changes</code>: <code>count</code> and <code>current</code> (from 1, 0 before
-              any step), omitted on any other page.
+              any step), omitted on any other page. A <a href="#review">review</a> of a diff opens at its first change.
             </p>
           </div>
           <div class="cmd">
@@ -2385,7 +2386,7 @@
               Show one file of the <code>.diff</code> or <code>.patch</code> page in the slot, or one heading of the
               markdown page, named by its number from 1 or by its text as the page's list shows it, as picking it from
               that list does: a file's header goes under the bar and its first change becomes current, a heading goes
-              to the top. A number wins over a name, and of equal names the first. It is refused <code>no file X</code>
+              to the top. A review of a diff shows the file at its first change. A number wins over a name, and of equal names the first. It is refused <code>no file X</code>
               or <code>no heading X</code> for one the page does not list, <code>no diff or markdown page</code> for
               any other page, <code>this viewer lists no markdown headings</code> from an agterm whose viewer cannot,
               and otherwise as <code>changes</code> is. <strong>Returns</strong> <code>result.text</code> as

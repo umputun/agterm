@@ -630,47 +630,64 @@ agtermctl review open --diff HEAD~1</code></pre>
 <h3 id="reviews-show">What a review can show</h3>
 <ul>
 <li>A markdown, source or text file, drawn as in the <a href="#links-files">file viewer</a>, with the same Find, contents, wrap and text size.</li>
-<li>A diff, with all its files in one scroll and three lines around each change. <code>v</code> switches to the whole files.</li>
+<li>A diff, one file at a time beside the list of its files, with the old and new line numbers and the changed words marked. In a narrow pane the list is behind the file button in the bar. The review shows whole files; <code>v</code> leaves only the changes with three lines around each, and every line with a note or a card. A very large diff has only the changes.</li>
 <li>An HTML page as it renders, with <code>--render</code>. Its scripts do not run and it loads nothing over the network, so a page that needs either looks unfinished.</li>
 </ul>
 <p>The review keeps a copy of what it shows. When the file changes later, your notes stay on the text you wrote them about.</p>
 <h3 id="reviews-notes">Notes and questions</h3>
-<p>Click a line to write a note on it; dragging still selects text to copy. On a rendered page, click the paragraph, table or picture. ⌘-click opens a web link.</p>
+<p>Click a line to write a note on it; dragging still selects text to copy. The current line is marked with a plus beside it, and a line with a note or an answered question with a pencil. In a diff, click the <code>+</code> or <code>-</code> of a changed line to write one note on the whole run of added or removed lines it stands in. On a rendered page, click the paragraph, table or picture. ⌘-click opens a web link; a rendered page asks first.</p>
+<p><strong>File note</strong> in the bar writes one on the whole document, or on the file of a diff you are looking at.</p>
 <p>An agent can pin three kinds of cards to the text: a <strong>question</strong>, with choices to pick or a reply in your words, a <strong>remark</strong>, and a <strong>change</strong> note that says what it edited since the last round. You can write a reply under any card; on a question where you pick one, it takes the place of the pick.</p>
-<p>In the bar, <strong>Notes</strong> lists what you wrote and <strong>Questions</strong> every card the agent pinned. Pick an entry to jump to it.</p>
+<p>In the bar, <strong>Inbox</strong> lists the cards the agent pinned and counts the open questions, and <strong>Notes</strong> lists what you wrote. Pick an entry to jump to it. <strong>Hide notes</strong> leaves the text alone, without notes and cards.</p>
 <table>
 <thead>
 <tr><th>Key</th><th>What it does</th></tr>
 </thead>
 <tbody>
-<tr><td><code>j</code> <code>k</code></td><td>next and previous line, and through the choices of a card</td></tr>
-<tr><td><code>a</code></td><td>write a note on the current line</td></tr>
-<tr><td><code>A</code></td><td>write a note on the whole document, or on the current file of a diff</td></tr>
-<tr><td><code>c</code></td><td>write a note on the whole change, in a diff</td></tr>
-<tr><td>Space</td><td>pick the current choice of a card</td></tr>
-<tr><td>Return</td><td>reply to the current card, or edit the current note</td></tr>
+<tr><td>↓ ↑ or <code>j</code> <code>k</code></td><td>next and previous line, and through the choices of a card</td></tr>
+<tr><td>Page Up, Page Down, Home, End</td><td>a page, or to the start or end</td></tr>
+<tr><td>Return</td><td>write a note on the current line, or reply to the current card</td></tr>
+<tr><td>Space</td><td>pick the current choice of a card; elsewhere, a page down, ⇧Space a page up</td></tr>
+<tr><td>Tab</td><td>next card, ⇧Tab for the previous one; in a diff, to the file list and back; → or <code>l</code> also leaves the list</td></tr>
 <tr><td><code>u</code></td><td>next open question</td></tr>
-<tr><td><code>{</code> <code>}</code></td><td>previous and next note</td></tr>
-<tr><td><code>m</code> <code>i</code></td><td>list of notes, list of questions</td></tr>
+<tr><td><code>a</code></td><td>write a note on the current line, also from a card under it</td></tr>
+<tr><td><code>A</code></td><td>write a file note</td></tr>
+<tr><td><code>n</code> <code>p</code></td><td>next and previous note; while a search is shown <code>n</code> goes to its next match, and <code>}</code> <code>{</code> step through the notes</td></tr>
+<tr><td><code>i</code> <code>m</code></td><td>the Inbox, the Notes</td></tr>
+<tr><td><code>f</code> <code>t</code></td><td>the headings, or a diff's files</td></tr>
 <tr><td><code>s</code></td><td>hide or show the notes and cards</td></tr>
-<tr><td><code>v</code></td><td>whole files, in a diff</td></tr>
 <tr><td>⌘Return</td><td>save the open note; with none open, submit</td></tr>
-<tr><td>Esc</td><td>leave the open note without its changes, or close the list or Find; with none open, cancel the review</td></tr>
+<tr><td><code>q</code></td><td>submit</td></tr>
+<tr><td>Esc</td><td>leave the open note without its changes, or close the list or Find, or leave the card; otherwise cancel the review</td></tr>
+<tr><td><code>Q</code></td><td>cancel the review</td></tr>
+</tbody>
+</table>
+<p>A diff has a few more:</p>
+<table>
+<thead>
+<tr><th>Key</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>J</code> <code>K</code></td><td>next and previous file</td></tr>
+<tr><td><code>]</code> <code>[</code></td><td>next and previous change</td></tr>
+<tr><td><code>c</code></td><td>write a note on the run of added or removed lines</td></tr>
+<tr><td><code>v</code></td><td>whole files, or only the changes</td></tr>
+<tr><td><code>h</code></td><td>show or hide these keys under the file list, while the list is beside the text</td></tr>
 </tbody>
 </table>
 <figure>
-<a href="/assets/docs-review-diff.webp" title="Enlarge"><img src="/assets/docs-review-diff.webp" alt="A diff with a note under an added line and an answered question further down" width="1187" height="696" loading="lazy"></a>
-<figcaption>A review of a diff, with its question answered.</figcaption>
+<a href="/assets/docs-review-diff.webp" title="Enlarge"><img src="/assets/docs-review-diff.webp" alt="A diff beside the list of its four files, with changed words marked, a note under an added line and an answered question further down" width="1187" height="696" loading="lazy"></a>
+<figcaption>A review of a diff with only its changes shown and its question answered.</figcaption>
 </figure>
 <h3 id="reviews-end">Submit or cancel</h3>
-<p><strong>Submit</strong> sends everything you wrote. While a question is open it shows how many and jumps to the first. To leave questions open, write a note on the whole file saying why, and submit again. In a diff such a note covers the questions of its own file.</p>
-<p><strong>Cancel</strong>, Esc and ⌘W throw the review away with your notes; while a note, a list or Find is open, Esc and ⌘W close that first. Once you have written a note or answered a card, both ⌘Return and Esc ask for a second press within three seconds.</p>
+<p><strong>Submit</strong> sends everything you wrote. While questions still need an answer it shows how many and jumps to the first. To leave them open, write a file note saying why, and submit again. In a diff such a note covers the questions of its own file.</p>
+<p><strong>Cancel</strong>, Esc, <code>Q</code> and ⌘W throw the review away with your notes; while a note, a list or Find is open, Esc and ⌘W close that first. Once you have written a note or answered a card, cancelling asks for a second press within three seconds, and so does submitting with ⌘Return or <code>q</code>. A click on Submit sends at once.</p>
 <p>Submitting gives the agent your comments. It never publishes, merges or sends anything by itself.</p>
 <h3 id="reviews-keep">What happens to an open review</h3>
 <ul>
 <li>Notes and answers are saved as you type. After an agterm restart the review is back in its session with what was saved. In <a href="#restore-live">Live sessions</a> mode a script that waits for the answer still gets it; otherwise it can ask again by the review's id.</li>
 <li>⇧⌘J hides the review and brings it back, like any overlay. It stays open.</li>
-<li>Closing its window keeps it for the next time you open the window, and detaching its session from a remote window keeps it until you reattach the session. Closing its session cancels it once the time to undo the close has passed. Closing its split pane or deleting its window cancels it at once.</li>
+<li>Closing its window keeps it for the next time you open the window, and detaching its session from a remote window keeps it until you reattach the session. Closing its session cancels it once the time to undo the close has passed. When you close a session of another host that you attached in an ordinary window, undo it here or attach it again in that time: an undo on the host alone does not bring the review back. If the undo here leaves the session unattached, attach it again within a minute. Closing its split pane or deleting its window cancels it at once.</li>
 <li>When the disk is full, the bar says <strong>Not saved, try again</strong>. The text stays on screen, and Submit is refused until it is saved.</li>
 </ul>
 <h3 id="reviews-remote">On another Mac and on the iPhone</h3>
@@ -678,10 +695,10 @@ agtermctl review open --diff HEAD~1</code></pre>
 <p>When a screen loses its connection while you type, what had not reached the session's Mac or server yet may be missing on the next screen. The bar then says <strong>The last text you typed may be missing</strong>.</p>
 <p>The screen needs an agterm that knows reviews. With an older one the review stays where it is, or waits on the server until a current one attaches.</p>
 <figure class="narrow">
-<a href="/assets/docs-review-phone.webp" title="Enlarge"><img src="/assets/docs-review-phone.webp" alt="The same plan on an iPhone, with the question under its line and Submit in the bar" width="300" height="652" loading="lazy"></a>
+<a href="/assets/docs-review-phone.webp" title="Enlarge"><img src="/assets/docs-review-phone.webp" alt="The same plan on an iPhone, with the note, the question under its line and Submit in the bar" width="300" height="652" loading="lazy"></a>
 <figcaption>The same plan on the iPhone.</figcaption>
 </figure>
-<p>On the iPhone, tap a line to write a note. ✕ cancels the review and the terminal button hides it. The text there has no Find, and links in a rendered page do nothing.</p>
+<p>On the iPhone, tap a line to write a note. The buttons in the bar have the same meaning as on the Mac, and a diff opens with only its changes. ✕ cancels the review and the terminal button hides it. The text there has no Find, and links in a rendered page do nothing.</p>
           </section>
 
           <!-- NAVIGATION -->
