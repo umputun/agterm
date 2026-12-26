@@ -2688,7 +2688,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   session the tree lists is alive; one it leaves out closes the row (`closeEndedAttachedRow`, the row alone through
   `closeExactly`, its companions moving up and each checked on its own) only when
   the host's complete `zmx list` has no claim for it, since a session in a window closed there is left out but
-  claimed; anything else is inconclusive. A page owns no daemon and the tree omits a page companion whose parent
+  claimed; anything else is inconclusive. An agterm-server host is not asked for the list and its row stays, since it
+  keeps a lost session with no claim. A page owns no daemon and the tree omits a page companion whose parent
   is not attachable, so a page row, waiting as `connecting`, always asks for its page (`requestRemotePage`) and is
   filled in place (`placeRemotePage` at `.existing`). A refusal shows as `failed` with the host's reason and is
   not asked again; no answer reads `failed` too and the check retries on `RemoteRetryBackoff`.

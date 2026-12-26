@@ -61,6 +61,20 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         XCTAssertNil(server.remoteClients[row.id])
     }
 
+    func testARestoredSessionAServerLostStaysAndReadsEnded() async throws {
+        let runner = ScriptedRunner([tree(sessions: ""), inventory(complete: true, claimedBy: "another")])
+        let (server, store, row) = try makeServer(runner, headless: true)
+        RemoteEndBook.shared.settle(pane: row.paneIdentity, session: row.id, host: "buildbox", name: "c")
+        addTeardownBlock { @MainActor in RemoteEndBook.shared.clear(session: row.id) }
+
+        await server.checkRestoredOrigin("buildbox")
+
+        XCTAssertNotNil(store.session(withID: row.id))
+        XCTAssertFalse(row.awaitsOriginCheck)
+        XCTAssertNotNil(RemoteEndBook.shared.notice(pane: row.paneIdentity))
+        XCTAssertEqual(runner.invocations.count, 1, "the second question is another login")
+    }
+
     func testAnUnreachableHostLeavesATerminalRowAttachingAndTriesAgain() async throws {
         let (server, store, row) = try makeServer(ScriptedRunner([]))
 
