@@ -179,6 +179,9 @@ public final class RemoteEndBook {
     /// notice is the entry a pane draws, nil while it settles or has none.
     public func notice(pane: UUID?) -> Entry? { pane.flatMap { entries[$0] }.flatMap { $0.shown ? $0 : nil } }
 
+    /// ended reports a pane whose attach ended, one still settling included.
+    public func ended(pane: UUID?) -> Bool { pane.flatMap { entries[$0] } != nil }
+
     public func clear(pane: UUID) { entries[pane] = nil }
 
     public func clear(session: UUID) { entries = entries.filter { $0.value.session != session } }

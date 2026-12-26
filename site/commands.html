@@ -1258,6 +1258,10 @@
               another pane's glyph and an <code>active</code> one are left alone, and empty text clears nothing.
             </p>
             <p class="note">
+              A remote pane that waits to reconnect, or whose session ended on its host, types nothing and fails with an
+              error that starts <code>pane is not connected</code>. <code>session paste</code> refuses it the same way.
+            </p>
+            <p class="note">
               <code>--pane-id</code> takes a stable pane token (<code>$AGTERM_PANE_ID</code>, or
               <code>surfaces[].paneID</code> from <code>tree --json</code>) and types into that terminal wherever a swap
               or promotion moved it, overriding <code>--pane</code>. An unknown token falls back to an explicit

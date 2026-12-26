@@ -751,6 +751,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   overlay's output is otherwise unobservable, while its program is the caller's own and needs no second way in.
   Do not add a write twin, and do not make a covered `session.type` fail — a caller would lose the pane it
   still legitimately addresses.
+  A remote pane whose attach stopped is different: nothing is left to read the input, so `session.type`, pastes and
+  drops are refused (`disconnectedRefusal`), ahead of the lead cover's refusal, which taking the lead would not clear.
 - `insert` is not that twin: it never reaches a pty. It types into the editor the user is looking at, a page's
   focused field or an ask's, named by page or ask id with a concrete `--window`, and only while that window is key,
   the named page or ask is on top and its own editor holds first responder; anything else is refused with nothing
@@ -2670,7 +2672,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   saves, since `addSession` saved before the binding existed. A relaunch, or a reopened window, runs the saved attach
   lines WITHOUT the lead claim (`attachedSession(from:)`) but with `ZMX_MANAGED_RECLAIM` set to the pane's saved
   `lead` (`ZmxLeadBook.savedLead` at save, nil while it followed), so it takes back an idle vacancy fill
-  the way a reconnect does (Pane lead), and `ControlServer.checkRestoredOrigin` asks each host once. A terminal
+  the way a reconnect does (Pane lead), and `ControlServer.checkRestoredOrigin` asks each host once, and again for a row that came back while or after it ran. A terminal
   session the tree lists is alive; one it leaves out closes the row (`closeEndedAttachedRow`, the row alone through
   `closeExactly`, its companions moving up and each checked on its own) only when
   the host's complete `zmx list` has no claim for it, since a session in a window closed there is left out but

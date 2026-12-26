@@ -123,6 +123,8 @@ extension ControlServer {
     func remoteRowVisibilityChanged(_ session: Session, shown: Bool) {
         if shown {
             startRemotePresentation(for: session)
+            // a check that ended while the row was closed never settled it
+            if session.awaitsOriginCheck, let host = session.remoteHost { startRestoredOriginCheck(host) }
         } else {
             stopRemotePresentation(session.id)
         }

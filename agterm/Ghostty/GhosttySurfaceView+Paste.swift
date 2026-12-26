@@ -26,11 +26,11 @@ extension GhosttySurfaceView {
         return paste(GhosttyCallbacks.pasteOffer(.general), drop: false)
     }
 
-    /// pasteRefusal is why this pane takes no paste now: another Mac leads it, or an earlier paste is still copying.
-    var pasteRefusal: String? {
-        if leadCovered { return PaneLead.coveredRefusal }
-        return pasteCopying ? PasteTransfer.stillCopying : nil
-    }
+    /// pasteRefusal is why this pane takes no paste now: it is not connected, another Mac leads it, or an earlier
+    /// paste is still copying.
+    var pasteRefusal: String? { insertRefusal ?? (pasteCopying ? PasteTransfer.stillCopying : nil) }
+
+    private var insertRefusal: String? { disconnectedRefusal ?? (leadCovered ? PaneLead.coveredRefusal : nil) }
 
     /// userPaste is the menu item's and ⌘V's paste; a copy reports its own failure, and a refusal is told here.
     func userPaste() {
@@ -54,10 +54,10 @@ extension GhosttySurfaceView {
                 switch await PasteTransfer.shared.text(offer, self) {
                 case .success(let text):
                     guard surface != nil else { return Self.notRealized }
-                    // a lead taken by another Mac during the copy would drop the insert unseen
-                    guard !leadCovered else {
-                        PasteTransfer.shared.refuse(self, PaneLead.coveredRefusal)
-                        return PaneLead.coveredRefusal
+                    // a lead taken by another Mac or a link lost during the copy would drop the insert unseen
+                    if let refusal = insertRefusal {
+                        PasteTransfer.shared.refuse(self, refusal)
+                        return refusal
                     }
                     insertPasted(text: text)
                     return nil

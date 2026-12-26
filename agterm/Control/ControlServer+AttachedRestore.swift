@@ -9,10 +9,14 @@ extension ControlServer {
     func resumeRestoredAttachedRows() {
         let rows = restoredAttachedRows()
         for row in rows where row.content == .terminal { startRemotePresentation(for: row) }
-        for host in Set(rows.compactMap(\.remoteHost)) where restoredOriginChecks[host] == nil {
-            restoredOriginChecks[host] = 0
-            Task { await checkRestoredOrigin(host) }
-        }
+        for host in Set(rows.compactMap(\.remoteHost)) { startRestoredOriginCheck(host) }
+    }
+
+    /// startRestoredOriginCheck checks `host`'s restored rows unless a check of it already runs.
+    func startRestoredOriginCheck(_ host: String) {
+        guard restoredOriginChecks[host] == nil else { return }
+        restoredOriginChecks[host] = 0
+        Task { await checkRestoredOrigin(host) }
     }
 
     /// checkRestoredOrigin asks `host` about its restored rows. A terminal session its tree lists is alive; one it leaves
@@ -39,7 +43,8 @@ extension ControlServer {
             claimed = inventory.inventoryComplete ? Set(inventory.entries.compactMap { $0.sessionID?.lowercased() }) : nil
         }
         var waiting = false
-        for row in restoredAttachedRows(host: host) {
+        let checked = restoredAttachedRows(host: host)
+        for row in checked {
             guard row.content == .terminal else {
                 waiting = await fillRestoredPage(row, host: host, tree: tree, listed: listed[row.originKey]) || waiting
                 continue
@@ -56,11 +61,12 @@ extension ControlServer {
                 RemoteEndBook.shared.resolved(session: row.id)
             }
         }
-        guard waiting else {
-            restoredOriginChecks[host] = nil
-            return
+        if waiting { return retryRestoredOrigin(host) }
+        // rows restored during a page request; a window reopened meanwhile brings its rows back under the same ids
+        if restoredAttachedRows(host: host).contains(where: { row in !checked.contains { $0 === row } }) {
+            return await checkRestoredOrigin(host)
         }
-        retryRestoredOrigin(host)
+        restoredOriginChecks[host] = nil
     }
 
     /// fillRestoredPage asks for page row `row`'s page and shows it there, or shows the host's refusal; true when the
