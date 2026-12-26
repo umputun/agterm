@@ -281,6 +281,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.hud.close`
 - `surface.zoom`, `surface.cursor`, `dashboard`, `pick.open`, `pick.result`, `pick.cancel`,
   `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`, `question.answer`, `question.presence`
+- `review.open`, `.show`, `.note`, `.answer`, `.submit`, `.cancel`, `.result`
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
 - `insert`, `insert.submit`
@@ -1762,6 +1763,36 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   and is omitted for session-wide placement. Top-level `askPending` identifies the window's pending GUI ask.
   Each field is omitted when its slot is empty; forms add no tree field. App shutdown can interrupt polling.
   Ask emits no events; result and tree polling are its explicit event exemption.
+
+## Reviews
+
+- A review is agterm's own data: `ReviewRegistry` is its only writer, in `<state>/reviews/<id>/` (user-readable only), on the
+  host that owns the session. It holds a copy of the document and its pictures, the cards and one `ReviewDraft` whose
+  `revision` counts edits. A write the disk refuses stays in memory and reads `unsaved`; a submit is refused until it is saved.
+- It fills an overlay slot as `HtmlSource.review(id, title:, format:)`. Text, markdown and diffs are `NativeReview` over
+  `NativeTextPage`; `--render`, and every format on the iPhone, is the page in `agterm/Resources/review/`, driven by
+  `ReviewPageBridge`. Both use `ReviewModel`, so a rule about editors, answers or endings belongs there and in no view.
+- An anchor is a line range, or path, side and range in a diff, never a shown row. `ReviewPlaces` finds the row.
+- A review ends in four ways only: a submit, a cancel, its session or pane gone for good, its window deleted. Hidden,
+  moved, unclaimed, a closed window, a quit and a lost viewer keep it open. A viewer's `pageClosed` never ends it.
+  `overlay close` cancels, `overlay submit` is refused.
+- A command names no revision and applies to the draft as it is; an edit from a screen carries the revision it saw and is
+  refused as stale. A submit first flushes the screen that shows the review, and a flush that fails refuses the submit.
+- The session reads `blocked` while a review is open. That is derived in `agentIndicator`; rules that decide or rewrite a
+  status use `reportedIndicator`, so no hook, clear or restore removes it.
+- **On another screen** it needs the viewer capability `page.review` and follows the pane's lead like a page. It then
+  shows on the screen leading its pane, the primary one for a session-wide review; one opened by a command on a viewing Mac over
+  another host's session stays there. The editor queues changes within half a second, for the page's own serve stream
+  (`ReviewChannel`). A move waits until the current screen has saved its open editor, a refused save calls it off, and the next screen's first read waits for the last text of the one before
+  (`ReviewScreen.part`). An edit not yet
+  confirmed may be lost when its screen disconnects; a flush or a last text that failed shows as a warning on the next one.
+- Commands on a viewing Mac that name a review it showed go to the origin (`runRemoteReview`), after its end too.
+- **Security.** A review page has no general page bridge, and that bridge refuses `review.*` and an overlay submit or
+  close aimed at a review. The bundled page's script runs in its own content world with page JavaScript off, and messages count
+  from the main frame only. A rendered page loads once into a sandboxed frame: no script, no nested frame, every
+  network load blocked by rule (embedded data still shows), every later navigation refused; without the rules it is not shown. Card text and markdown are escaped.
+- `by` tells a screen's submit from `review submit`. It is no proof: a program on the socket can imitate a viewer.
+- A size set with `overlay resize` is saved with the review (`keepReviewSize`).
 
 ## Status, notifications, and flags
 

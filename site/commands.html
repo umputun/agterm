@@ -115,6 +115,7 @@
           <a href="#dashboard">dashboard</a>
           <a href="#pick">pick</a>
           <a href="#ask">ask</a>
+          <a href="#review">review</a>
           <a href="#quick">quick</a>
           <a href="#sidebar">sidebar</a>
           <a href="#notify">notify</a>
@@ -316,7 +317,12 @@
               session's pending question as <code>{id, pane?, remote?, replica?}</code>: a terminal question, or one of
               either style handed over for a remote session; omitted when none is pending; <code>pane</code> is omitted
               for session-wide placement, <code>remote</code> is true on an origin while the Mac presenting the session
-              draws it, and <code>replica</code> is true on that Mac for its copy), <code>scratch</code>,
+              draws it, and <code>replica</code> is true on that Mac for its copy), <code>reviews</code> (the session's open
+              <a href="#review">reviews</a>, oldest first, each as
+              <code>{id, title, kind, pane?, open, notes, hidden?, waiting?}</code>: <code>kind</code> is
+              <code>document</code>, <code>diff</code> or <code>html</code>, <code>open</code> counts the questions
+              without an answer, <code>notes</code> the notes, and <code>waiting</code> is true while no screen shows
+              it), <code>scratch</code>,
               <code>flagged</code>, <code>snoozeEffectiveUntil</code> (when a snoozed session returns, epoch seconds:
               the later of its own time and its snoozed parent's), <code>snoozedUntil</code> (its own snooze's time,
               omitted on a companion hidden only by its parent), <code>snoozeWake</code> and
@@ -505,7 +511,7 @@
               <code>opener.run</code> (an <code>open</code> rule ran on a clicked file, carrying <code>path</code>, the
               rule's <code>selector</code> list and <code>pane</code>, plus <code>host</code> for a file copied from
               another host; the human line reads
-              <code>HH:MM:SS opener.run NAME PANE selector=SELECTORS path=PATH [host=HOST]</code>), and
+              <code>HH:MM:SS opener.run NAME PANE selector=SELECTORS path=PATH [host=HOST]</code>),
               <code>progress</code> (a pane's or overlay's OSC 9;4 report or <code>session progress</code> write changed
               state, carrying <code>pane</code>, <code>transition</code>, the resulting <code>state</code>,
               <code>percent</code> when the report carried one and, on a clear, <code>reason</code>. The transition is
@@ -523,7 +529,12 @@
               program overlay), <code>link-lost</code> (a remote pane's connection dropped) or
               <code>disabled</code> (<code>progress-style = false</code>). The human line reads
               <code>HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]</code>; agterm-server
-              emits it only for bars set with <code>session progress</code>, their expiry and restart included).
+              emits it only for bars set with <code>session progress</code>, their expiry and restart included), and
+              <code>review.opened</code>, <code>review.changed</code> and <code>review.ended</code> (a
+              <a href="#review">review</a>: its id as <code>review</code>, its <code>title</code> and
+              <code>revision</code>, which counts the edits, and at the end <code>outcome</code> and <code>by</code>; the
+              human line reads
+              <code>HH:MM:SS review.ended NAME TITLE id=ID revision=N [pane=PANE] outcome=OUTCOME by=WHO</code>).
               <code>--kind</code> may be repeated or comma-separated; an unknown kind errors. Every event carries
               <code>seq</code>, <code>ts</code>, <code>kind</code>, the applicable
               <code>window</code>/<code>workspace</code>/<code>session</code>
@@ -3420,6 +3431,134 @@
             </p>
             <p class="note">
               An unrenewed mark lapses after 30 seconds. A token already cleared fails with <code>viewer closed</code>.
+            </p>
+          </div>
+        </section>
+
+        <!-- REVIEW -->
+        <section id="review">
+          <h2>review</h2>
+          <p>
+            Ask the user to review a document or a diff, and read the notes and answers. The
+            <a href="/docs#reviews">guide</a> shows what the user sees, and
+            <a href="/docs#agtermctl-review">its reference part</a> the format of a cards file. An id may be a unique
+            prefix. On a Mac that shows another host's review, a command naming that review goes to that host, until
+            agterm on this Mac quits.
+          </p>
+
+          <div class="cmd">
+            <div class="sig">
+              agtermctl review open FILE [--render] [--cards FILE] [--title TITLE] [--pane left|right] [--size-percent N
+              | --fit] [--target T] [--window W] [--wait]
+            </div>
+            <div class="wire">review.open</div>
+            <p>
+              Open a review of a document and print its id. A markdown file is drawn rendered, any other text as source;
+              <code>--render</code> takes an <code>.html</code> or <code>.htm</code> file and shows the page, without
+              running its scripts or loading anything over the network. The review keeps a copy, so a later edit to the
+              file moves no note.
+            </p>
+            <p>
+              <code>--cards</code> pins questions, remarks and change notes from a JSON file.
+              <code>--size-percent</code> is 1 to 100. <code>--pane</code> covers one split pane and takes no size.
+              <code>--fit</code> sizes the panel to a short text and does not go with <code>--render</code>. The target
+              defaults to the session the command runs in, else <code>active</code>; with <code>--window</code> alone it
+              is that window's active session.
+            </p>
+            <p>
+              <code>--wait</code> prints the id on stderr, waits, prints the answer and exits like
+              <code>review result</code>. It goes on waiting while agterm restarts, as long as its own shell lives; when
+              agterm stays away for 10 minutes it exits 1. Go on with <code>review result ID --wait</code>.
+            </p>
+            <p class="note">
+              Refused: a file over 4 MB or not UTF-8 text, cards over 256 KB, a card naming a line or file the review
+              does not have or a picture outside the cards file's folder, an occupied overlay slot, and a pane that is
+              not on screen. A note, reply or card text may be 64 KB. A HUD in the slot gives way. While no screen can show it, for example on agterm-server with nothing attached, the open succeeds
+              and <code>reviews[].waiting</code> is <code>true</code>.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review open --diff [--staged] [REV [REV]] [options] [-- PATH...]</div>
+            <div class="wire">review.open</div>
+            <p>
+              Review what <code>git diff</code> reports in the current directory, with the same revisions and paths. All
+              files are in one view, with three lines around each change; the user can switch to whole files.
+            </p>
+            <p class="note">
+              An empty diff is refused, and so is one over 32 MB with its whole files, or over 4 MB as shown with its
+              cards; naming paths makes it smaller. Whole files are offered only while that view fits in 4 MB.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review show ID</div>
+            <div class="wire">review.show</div>
+            <p>
+              Print a review with its cards, notes and answers so far, before the user has submitted anything, or the
+              answer of an ended one. <code>--json</code> returns <code>result.review</code> with
+              <code>state</code> (<code>open</code>, <code>submitted</code>, <code>cancelled</code>),
+              <code>title</code>, <code>path</code> and <code>revision</code>; an open review adds <code>kind</code>,
+              <code>cards</code>, <code>draft</code> and, when the last change is only in memory, <code>unsaved</code>.
+              An ended one adds <code>answer</code>.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review note ID [--path P] (--file | [--side old|new] --lines N[-M]) TEXT</div>
+            <div class="wire">review.note</div>
+            <p>
+              Write a note, replacing the one at that place; an empty text removes it. <code>--file</code> is a note
+              about the whole document, or the whole file <code>--path</code> names in a diff. <code>--side</code> says
+              which side of a diff the lines count on, <code>new</code> by default.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review answer ID CARD ([--pick LABEL ...] [--none] [--text TEXT] | --clear)</div>
+            <div class="wire">review.answer</div>
+            <p>
+              Answer a card, replacing its answer. <code>--pick</code> may be repeated for a question that takes
+              several; <code>--none</code> picks none of those. <code>--clear</code> takes the answer back.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review submit ID</div>
+            <div class="wire">review.submit</div>
+            <p>
+              Submit the review as it is, with the text of a note still open on a screen. It is refused while a question
+              has no answer, unless a note on the file says why (in a diff, on that question's file), and while text
+              could not be saved.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review cancel ID</div>
+            <div class="wire">review.cancel</div>
+            <p>Cancel a review at once, notes and answers included. The screen asks nothing.</p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review result ID [--wait]</div>
+            <div class="wire">review.result</div>
+            <p>
+              Print the answer of an ended review: plain records, or a JSON object for a review with cards or with
+              <code>--json</code>. Exit 0 is submitted, 2 cancelled, 1 an error or, without <code>--wait</code>, a
+              review still open. A wrong command line exits 64, as for every command.
+            </p>
+            <p>
+              The object has <code>id</code>, <code>path</code>, <code>outcome</code>, <code>by</code> (<code
+                >user</code
+              >
+              for the screen, <code>control</code> for a command; the route, no proof of who it was),
+              <code>notes</code> (<code>lines</code>, <code>text</code>, and in a diff <code>path</code> and
+              <code>side</code>) and <code>replies</code> (<code>id</code>, <code>lines</code>, <code>picks</code>,
+              <code>text</code>, and <code>none</code> or <code>deferred</code>).
+            </p>
+            <p class="note">
+              A cancelled review prints nothing, or with <code>--json</code> the object with empty
+              <code>notes</code> and <code>replies</code>. agterm keeps the newest 32 answers.
             </p>
           </div>
         </section>

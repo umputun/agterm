@@ -100,6 +100,9 @@ The event kinds and payloads are:
   way as a successful one. The human line reads
   `HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]`. agterm-server emits it only for
   bars set with `session progress`, their expiry and restart included.
+- `review.opened`, `review.changed`, `review.ended`: a review opened, took an edit, or ended. The payload has its id as
+  `review`, `title` and `revision` (the count of edits), and at the end `outcome` (`submitted` or `cancelled`) and `by`.
+  Human line: `HH:MM:SS review.ended NAME TITLE id=ID revision=N [pane=PANE] outcome=OUTCOME by=WHO`.
 
 Every event has `seq` (app-wide sequence), `ts` (Unix timestamp), `kind`, optional
 `window`/`workspace`/`session` ids, and `payload`. Human mode prints one compact line. `--json` emits
@@ -2224,6 +2227,61 @@ App shutdown can interrupt polling. Ask emits no events.
 
 See the [ask command reference](https://agterm.com/commands#ask) for appearance, input priority,
 hiding under covers, and cancellation rules.
+
+## review
+
+`agtermctl review open FILE [--render]` asks the user to review a document, `agtermctl review open --diff [--staged]
+[REV [REV]] [-- PATH...]` a diff, and prints the review id. Options of both: `--cards FILE`, `--title T`,
+`--pane left|right`, `--size-percent N` or `--fit`, `--target T`, `--window W`, `--wait`. The target defaults to the
+calling pane's session; with `--window` alone, to that window's active one. `--size-percent` is 1-100; `--pane` takes no size. The review keeps a copy of what it shows, so editing the file moves no note.
+
+- `--wait` prints the id on stderr, waits, prints the answer. Exit 0 submitted, 2 cancelled, 1 error, 64 a wrong
+  command line. It waits while agterm restarts if its own shell lives; after 10 minutes without agterm it exits 1.
+  `review result ID --wait` goes on with it.
+- `--render` shows an `.html` or `.htm` file as a page: no scripts, no network. It does not take `--fit`.
+- `review show ID`: cards, notes and answers so far, readable before the user submits. `review result ID [--wait]`: the answer of an ended one. agterm
+  keeps the newest 32.
+- `review note ID [--path P] (--file | [--side old|new] --lines N[-M]) TEXT`: writes a note; empty text removes it.
+- `review answer ID CARD [--pick LABEL]... [--none] [--text T] | --clear`: answers a card.
+- `review submit ID`, `review cancel ID`: end it. The user ends his own review: submit one only when he asked.
+
+Cards file, a JSON array; the cards get the ids `A1`, `A2`...:
+
+```json
+[{"kind": "question", "lines": "12", "text": "Where should the cache live?",
+  "options": [{"label": "sqlite", "description": "one more file to back up", "recommended": true}, {"label": "memory"}]},
+ {"kind": "remark", "lines": "20-24", "text": "Counted from the prototype."},
+ {"kind": "change", "lines": null, "text": "The storage part is new."}]
+```
+
+`kind` is `question`, `remark` or `change`; `text` is markdown; `lines` is a string or `null` for the top. `options` belong to
+questions only, with unique labels and at most one `recommended`. `multi: true` takes several picks; `checked` preselects one of
+those and counts as an answer. A card's picture is a PNG, JPEG, GIF or WebP inside the cards file's folder. In a diff a card also has `path`, and `side` (`old` or `new`) when it
+has lines.
+
+Answer without cards: records `## PATH:N-M ( )` with the note under it, in a diff `(-)` for the old side and `(+)` for added lines,
+`## PATH (file-level)` for a file note. The path of a document is absolute. With cards, or `--json`, one object:
+
+```json
+{"id": "...", "path": "/x/plan.md", "outcome": "submitted", "by": "user",
+ "notes": [{"lines": "3-5", "text": "Say when this runs"}],
+ "replies": [{"id": "A1", "lines": "12", "picks": ["sqlite"], "text": ""}]}
+```
+
+A cancelled review prints nothing; with `--json`, the object with empty lists. A reply has `none: true` when the user picked none of several choices, and `deferred: true` when a file note says why
+the question stayed open (in a diff, a note on that file). `by` is `user` for the screen and `control` for `review submit`; it is
+the route, no proof. A submit is feedback on the
+text; it approves no push, post or merge.
+
+Read-back: `reviews` on the session node, `{id, title, kind, pane?, open, notes, hidden?, waiting?}`; the session reads
+`blocked` while one is open. `waiting` is true while no screen shows it, as on agterm-server with nothing attached.
+The review moves by itself to the Mac or iPhone leading its pane (the main pane for a review over the session), with what
+was saved. One opened from a viewing Mac over another host's session stays on that Mac. `overlay close` cancels it at once,
+`overlay submit` is refused.
+
+Errors: `cannot read the cards file`; a card that names a line, file or picture the review does not have; `no such
+review`; a document over 4 MB; a diff over 4 MB as shown or 32 MB with its whole files (name paths); cards over 256 KB; one text over
+64 KB; an occupied overlay slot, where a HUD gives way.
 
 ## quick
 
