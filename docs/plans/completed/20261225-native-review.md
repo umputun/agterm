@@ -332,7 +332,7 @@ cards, keys and clicks in both.
 - [x] a review open during an agterm restart comes back with its notes, and the waiting `review open` still gets its answer
 - [x] guide and command reference, with pictures; the bundled skill's description names reviews, so agents find them unprompted
 - [x] the review contract in `control-api.md`; the mechanism in `ARCHITECTURE.md`
-- [ ] full gate passes; `Package.resolved` reverted; plan moved to `docs/plans/completed/`
+- [x] full gate passes; `Package.resolved` reverted; plan moved to `docs/plans/completed/`
 
 ## Left out
 - Two screens editing at once, edits made offline and replayed later.
