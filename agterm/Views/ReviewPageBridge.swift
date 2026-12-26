@@ -40,7 +40,7 @@ final class ReviewPageBridge {
     private let host: Host
     private weak var sink: (any HtmlPageSink)?
     private var source: ReviewSource?
-    private var page: ReviewPage?
+    private(set) var page: ReviewPage?
     /// holdsWhole is whether `source` has the whole files of a diff.
     private var holdsWhole = true
     private var loads = 0

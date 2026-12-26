@@ -23,12 +23,14 @@ public struct ReviewPageMessage: Decodable, Sendable {
     var index: Int?
     var asks: Bool?
     var url: String?
-    /// hidden is whether the page leaves the cards and notes out; parts is how many headings or files it can list.
+    /// hidden is whether the page leaves the cards and notes out; parts is how many headings or files it can list; listing is
+    /// whether a list is open.
     var hidden: Bool?
     var parts: Int?
+    var listing: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case action = "do", key, lines, row, change, file, editor, text, leave, card, index, asks, url, hidden, parts
+        case action = "do", key, lines, row, change, file, editor, text, leave, card, index, asks, url, hidden, parts, listing
     }
 
     /// init reads what the page posted, nil when it is nothing the page sends.
@@ -233,6 +235,8 @@ public final class ReviewPage {
     public let wholeFits: Bool
     private var notesHidden = false
     private var hasParts = false
+    /// isListing is true while the page has a list open, whose filter takes the typing.
+    public private(set) var isListing = false
     private var leave: Int?
     private var targets: [String: ReviewModel.Target] = [:]
 
@@ -286,7 +290,7 @@ public final class ReviewPage {
         case .cancel: model.cancel()
         case .again: model.saveAgain(anchor(ofFile: 0) ?? ReviewAnchor())
         case .key: model.disarm()
-        case .shown: (notesHidden, hasParts) = (message.hidden ?? false, message.parts ?? 0 > 1)
+        case .shown: (notesHidden, hasParts, isListing) = (message.hidden ?? false, message.parts ?? 0 > 1, message.listing ?? false)
         case .whole: return wholeFits ? .whole : .none
         case .open:
             if let url = message.url.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil { return .open(url) }

@@ -9,6 +9,7 @@ extension NativeTextPage {
         if bar.listOpen, bar.list == list { return closeFiles(refocus: true) }
         guard list == .parts ? listsParts && sections?.isEmpty != true : !rows(of: list).isEmpty else { return }
         bar.filter = ""
+        resumesField = false
         bar.list = list
         bar.listOpen = true
         fillFiles()
@@ -81,6 +82,27 @@ extension NativeTextPage {
         DispatchQueue.main.async { [weak self] in
             guard let self, !textView.listHoldsFocus else { return }
             closeFiles(refocus: false)
+        }
+    }
+
+    func fieldReturn() -> PageFieldReturn? {
+        if findHoldsFocus {
+            return PageFieldReturn(page: id) { [weak self] in
+                guard let self, textView.findShown else { return }
+                focusSearch()
+                resumesField = true
+            }
+        }
+        guard bar.listOpen, textView.listHoldsFocus else { return nil }
+        let list = bar.list, filter = bar.filter, selected = bar.selected
+        return PageFieldReturn(page: id) { [weak self] in
+            guard let self else { return }
+            if bar.listOpen { bar.listRequest += 1 } else { toggleList(list) }
+            // the list may have nothing left to show
+            guard bar.listOpen else { return _ = textView.window?.makeFirstResponder(focusView) }
+            filterFiles(filter)
+            if bar.rows.indices.contains(selected) { bar.selected = selected }
+            resumesField = true
         }
     }
 

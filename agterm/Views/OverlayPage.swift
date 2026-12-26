@@ -32,7 +32,16 @@ protocol OverlayPage: AnyObject {
     func retryClose(in sink: any HtmlPageSink)
     /// deferFocusToAsk hands the keyboard to a pending ask or picker that owns this page's slot and returns true when it did.
     func deferFocusToAsk(in session: Session) -> Bool
+    /// fieldReturn is the way back to the one-line field that has the keyboard now, nil when none has it.
+    func fieldReturn() -> PageFieldReturn?
     func close()
+}
+
+/// PageFieldReturn puts the keyboard back in a field of `page` after its pane was built again.
+@MainActor
+struct PageFieldReturn {
+    let page: UUID
+    let focus: () -> Void
 }
 
 /// ReviewedPage is a review on a page of either renderer.
@@ -44,6 +53,9 @@ protocol ReviewedPage {
     var status: ReviewStatus { get }
     /// replica is this Mac's copy of a review another machine keeps, nil for one kept here.
     var replica: ReviewReplica? { get }
+    /// isWriting is true while something on the page is open for typing. A native page leaves its lists' filters to the
+    /// first responder, which a web page's never is.
+    var isWriting: Bool { get }
 
     /// stepBack closes the innermost thing open on the page, and at last the review.
     func stepBack()
@@ -61,6 +73,7 @@ protocol ReviewedPage {
 
 extension ReviewPageBridge: ReviewedPage {
     var status: ReviewStatus { strip.status }
+    var isWriting: Bool { model?.editor != nil || page?.isListing == true }
     var diffBar: NativeTextBarModel? { nil }
     var accent: Color { ThemeColor(hex: strip.accent).map { Color(nsColor: $0.nsColor()) } ?? .accentColor }
 
@@ -81,6 +94,7 @@ struct NativeReviewedPage: ReviewedPage {
 
     var status: ReviewStatus { page.bar.review ?? ReviewStatus() }
     var replica: ReviewReplica? { page.replica?.review }
+    var isWriting: Bool { page.review?.editing != nil }
     var accent: Color { page.bar.accent }
     var diffBar: NativeTextBarModel? { page.bar.whole == nil ? nil : page.bar }
 
@@ -104,6 +118,8 @@ extension OverlayPage {
     var holdsFocus: Bool {
         (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true
     }
+
+    func fieldReturn() -> PageFieldReturn? { nil }
 
     func deferFocusToAsk(in session: Session) -> Bool {
         let pane = OverlayPane.allCases.first { session.paneOverlay($0)?.html?.id == id }

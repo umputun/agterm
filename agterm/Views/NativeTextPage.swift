@@ -67,6 +67,8 @@ final class NativeTextPage: OverlayPage {
     /// found holds offsets in the document's full text, as headings, links and history do; `folds` maps them to the view.
     var found = TextMatches(query: "", in: "")
     private var foundIn = -1
+    /// resumesField is true while a field takes the keyboard back with its text half typed.
+    var resumesField = false
     var currentMatch: Int?
     // changes: the current one, and the view top a file pick left, where that change stays a step's origin
     var change: Int?
@@ -568,6 +570,7 @@ final class NativeTextPage: OverlayPage {
         guard bar.ready else { return }
         if bar.listOpen { closeFiles(refocus: false) }
         textView.findShown = true
+        resumesField = false
         bar.focusRequest += 1
     }
 
@@ -599,6 +602,13 @@ final class NativeTextPage: OverlayPage {
     /// fieldFocused selects the page's pane when Find or the file filter takes the keyboard, as a click on the text does.
     func fieldFocused() {
         selectPane?()
+        guard resumesField else { return }
+        resumesField = false
+        // a field selects its text as it takes the keyboard, and the next letter would replace what was typed
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let editor = textView.window?.firstResponder as? NSTextView, editor.isFieldEditor, holdsField(editor) else { return }
+            editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+        }
     }
 
     func navigate(_ navigation: HtmlNavigation) -> String? {

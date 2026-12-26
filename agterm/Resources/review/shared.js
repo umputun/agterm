@@ -376,15 +376,19 @@ const showNotes = (on) => {
   tellShown();
 };
 const toggleNotes = () => showNotes(document.body.classList.contains('notes-off'));
-const tellShown = () => send('shown', {hidden: document.body.classList.contains('notes-off'), parts: view.parts().length});
+const tellShown = () => send('shown', {
+  hidden: document.body.classList.contains('notes-off'), parts: view.parts().length, listing: listKind !== null,
+});
 
 // MARK: lists
 
 const listEl = make('list');
 let listKind = null;
 const closeList = () => {
+  if (!listKind) return;
   listKind = null;
   listEl.remove();
+  tellShown();
 };
 const rowsOf = (kind) => {
   if (kind === 'parts') return view.parts().map((part) => ({...part, key: part.el ?? part.index, go: () => view.goPart(part)}));
@@ -464,6 +468,7 @@ const openList = (kind) => {
   fill();
   // on a touch screen the field would bring the keyboard up over the list
   if (!touch) filter.focus();
+  tellShown();
 };
 document.addEventListener('pointerdown', (ev) => {
   if (listKind && !ev.target.closest('.list, .bar')) closeList();

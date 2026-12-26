@@ -155,14 +155,20 @@ final class HtmlOverlayRegistry {
     }
 
     /// focusCover gives first responder to the page covering `session` and returns true when a page
-    /// covers it, mounted or not: the caller must then leave the hidden terminal beneath alone.
-    @discardableResult func focusCover(of session: Session) -> Bool {
+    /// covers it, mounted or not: the caller must then leave the hidden terminal beneath alone. `field` puts the keyboard
+    /// in a field instead when it is that page's.
+    @discardableResult func focusCover(of session: Session, placing field: PageFieldReturn? = nil) -> Bool {
         guard let overlay = session.topmostHtmlOverlay else { return false }
         if let page = pages[overlay.id], let window = page.view.window, !page.holdsFocus,
            !GhosttySurfaceView.paletteOwnsFocus(in: window), !page.deferFocusToAsk(in: session) {
-            window.makeFirstResponder(page.focusView)
+            if let field, field.page == overlay.id { field.focus() } else { window.makeFirstResponder(page.focusView) }
         }
         return true
+    }
+
+    /// fieldReturn is `OverlayPage.fieldReturn` of the page `holder` is in.
+    func fieldReturn(to holder: NSView) -> PageFieldReturn? {
+        pages.values.first { holder.isDescendant(of: $0.view) }?.fieldReturn()
     }
 
     /// coverHoldsFocus says whether the page covering `session` has the keyboard.

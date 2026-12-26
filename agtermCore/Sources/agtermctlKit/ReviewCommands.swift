@@ -274,8 +274,8 @@ struct GitDiff: CustomStringConvertible {
     /// that looks like an option is refused, since `--output` or `--ext-diff` would undo that.
     func arguments() throws -> [String] {
         if let option = revisions.first(where: { $0.hasPrefix("-") }) { throw ValidationError("not a revision: \(option)") }
-        return ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-U1000000",
-                "--src-prefix=a/", "--dst-prefix=b/"] + (staged ? ["--cached"] : []) + revisions + ["--"] + paths
+        return ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
+                "-U1000000", "--src-prefix=a/", "--dst-prefix=b/"] + (staged ? ["--cached"] : []) + revisions + ["--"] + paths
     }
 
     /// write runs git here and returns the file its patch is in, which the caller removes.
