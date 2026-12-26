@@ -2461,10 +2461,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   while `scratchShown` says so. A replica closed here keeps its mapping, so no layout or reconnect attaches it again.
   Only a split request from here that the origin carried out does (`AppStore.grantExpectedSplit`): it applies the saved
   layout again, since an origin already showing the split publishes nothing, and the new mapping replaces the old.
-  A bare toggle goes out as `on` while the row misses a pane (`missesOriginPane`). The first split to arrive after a
-  user of this Mac asked for one (`AppStore.expectSplit`, set before the forward since the layout can beat the reply)
-  claims the lead and goes through `focusSplitPane`; a relayed request claims neither, and a refusal, an unknown outcome
-  or a dropped stream clears the request. The origin publishes a pane before starting it, and an
+  A toggle goes out as `on` or `off` by what the row shows (`splitMode`), never as `toggle`. The first split to arrive
+  after a user of this Mac asked for one (`AppStore.expectSplit`, set before the forward since the layout can beat the
+  reply) claims the lead and goes through `focusSplitPane`; a relayed request claims neither, and a refusal, an unknown
+  outcome or a dropped stream clears the request. The origin publishes a pane before starting it, and an
   attach that came first would create its daemon with the guard, ending the origin's own client too. So these attaches,
   and every reattach or relaunch of a pane its Mac origin can still start (`RemotePresentationState.originMayStart`) or of
   a scratch that origin's last layout lists, wait on the origin for the daemon's socket (`attachCommand(awaitsDaemon:)`), with no limit. After 2 s the wait reports
