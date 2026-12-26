@@ -439,6 +439,9 @@ struct WindowContentView: View {
             titlebarHairline
             detailPane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // with the title bar hidden the top rows lie in the window server's drag region, where a drag moves
+                // the window instead of selecting text; see `WindowControlArea`
+                .background { Color.clear.contentShape(Rectangle()) }
                 // the overlay renders in-deck inside `sessionDetail` (`overlayPanel`), not at this level.
                 .overlay(alignment: .topTrailing) { searchBarLayer }
                 // over the terminals, not above them: a row would resize every pane on each connection change

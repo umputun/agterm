@@ -20,7 +20,8 @@ extension EnvironmentValues {
 }
 
 /// DeckPaneInset lays a deck pane out below `terminalDeckTop` instead of the native top safe area, which a
-/// hidden deck entry's opacity-0 wrapper reports differently. A zero deck top keeps the native handling.
+/// hidden deck entry's opacity-0 wrapper reports differently, and which a split pane's own host applies even
+/// when the title bar is hidden.
 struct DeckPaneInset<Content: View>: View {
     @Environment(\.terminalDeckTop) private var deckTop
     @ViewBuilder var content: Content
@@ -30,6 +31,6 @@ struct DeckPaneInset<Content: View>: View {
             content
                 .padding(.top, max(0, deckTop - proxy.frame(in: .global).minY))
         }
-        .ignoresSafeArea(.container, edges: deckTop > 0 ? .top : [])
+        .ignoresSafeArea(.container, edges: .top)
     }
 }

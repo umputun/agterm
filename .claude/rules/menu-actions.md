@@ -228,7 +228,7 @@ paths:
   reads as 1pt against 32pt shown: its opacity-0 wrapper sits at the deck top. Every switch therefore
   resized both panes by about 2 rows and showed a stale frame under the titlebar. `DeckPaneInset` lays
   every pane out from `terminalDeckTop` instead, and the probe's top/bottom inset uses the same value.
-  A zero deck top (hidden toolbar) has no offset wrapper, so both keep the native inset there.
+  A split pane's host applies the native inset with the toolbar hidden too, so a zero deck top gets no exception.
   SwiftUI still moves a hidden top/bottom divider when the native inset flips, so that change stays a
   re-arm trigger and leaves a one-frame divider jump on show. Moving the content below the band
   removed every resize but made the compact toolbar look taller, which was rejected.

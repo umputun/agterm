@@ -49,13 +49,19 @@ struct HtmlOverlayView: View {
             HtmlWebViewHost(store: store, session: session, overlay: overlay, backgroundColor: backgroundColor,
                             isActive: isActive, visible: visible,
                             toolTipsShown: toolTipsShown && overlay.loadState != .failed && !overlay.awaitsFirstContent)
-                .background(backgroundColor.flatMap { NSColor(agtermHex: $0) }.map { Color(nsColor: $0) } ?? background)
+                .background(pageBackground, ignoresSafeAreaEdges: [])
                 .overlay {
                     if overlay.loadState == .failed { failure }
                     if overlay.awaitsFirstContent { loading }
                 }
         }
         .onChange(of: toolTipsShown, initial: true) { _, shown in nativePage?.bar.toolTipsShown = shown }
+    }
+
+    // with the title bar hidden the strip lies in the window's top safe area, and a fill below it that ignores the
+    // safe area, as a color background does by default, grows up over the strip
+    private var pageBackground: Color {
+        backgroundColor.flatMap { NSColor(agtermHex: $0) }.map { Color(nsColor: $0) } ?? background
     }
 
     // a native text page's controls sit in the strip; the page is built here if no view asked for it yet
@@ -133,7 +139,7 @@ struct HtmlOverlayView: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { rowWidth = $0 }
         .padding(.horizontal, 10)
         .frame(height: HtmlOverlay.stripHeight)
-        .background(background)
+        .background(background, ignoresSafeAreaEdges: [])
         .coordinateSpace(.named(NativeTextControls.space))
     }
 
@@ -210,7 +216,7 @@ struct HtmlOverlayView: View {
         .foregroundStyle(foreground)
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(backgroundColor.flatMap { NSColor(agtermHex: $0) }.map { Color(nsColor: $0) } ?? background)
+        .background(pageBackground, ignoresSafeAreaEdges: [])
     }
 
     // a slow remote load must not look like an ignored click
@@ -227,7 +233,7 @@ struct HtmlOverlayView: View {
         .foregroundStyle(foreground.opacity(0.7))
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(backgroundColor.flatMap { NSColor(agtermHex: $0) }.map { Color(nsColor: $0) } ?? background)
+        .background(pageBackground, ignoresSafeAreaEdges: [])
     }
 
     private var sourceText: String {
