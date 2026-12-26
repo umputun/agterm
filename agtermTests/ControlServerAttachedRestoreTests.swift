@@ -87,13 +87,45 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         XCTAssertNil(server.restoredOriginChecks["buildbox"])
     }
 
-    func testARowBroughtBackByUndoIsCheckedAgain() throws {
-        let (server, store, row) = try makeServer(ScriptedRunner([]))
+    func testAPageClosedWhileItIsFetchedIsCheckedAgainOnUndo() async throws {
+        let runner = ScriptedRunner([tree(sessions: ""), pageAttach])
+        let (server, store, row) = try makeServer(runner, page: true)
+        let closing = LateRow { store.softCloseSession(row.id) ? row : nil }
+        runner.beforeCall = { call in
+            if call == 1 { await closing.arrive() }
+        }
 
+        await server.checkRestoredOrigin("buildbox")
+        XCTAssertNil(server.restoredOriginChecks["buildbox"])
+        XCTAssertTrue(store.undoPendingClose())
         server.remoteRowVisibilityChanged(row, shown: true)
 
         XCTAssertEqual(server.restoredOriginChecks["buildbox"], 0)
         store.closeSession(row.id)
+    }
+
+    // the reply was credited to the closed window's row, so the reopened one read as failed over a working page
+    func testAPageWhoseWindowIsReopenedWhileItIsFetchedIsNotMarkedFailed() async throws {
+        let runner = ScriptedRunner([tree(sessions: ""), pageAttach, tree(sessions: ""), pageAttach])
+        let (server, store, row) = try makeServer(runner, page: true)
+        let window = try XCTUnwrap(library.windowID(for: store))
+        let reopened = LateRow { [unowned self] in
+            store.save()
+            library.closeWindow(window)
+            return library.loadStore(for: window)?.session(withID: row.id)
+        }
+        runner.beforeCall = { call in
+            if call == 1 { await reopened.arrive() }
+        }
+
+        await server.checkRestoredOrigin("buildbox")
+
+        let shown = try XCTUnwrap(reopened.row)
+        XCTAssertFalse(shown === row)
+        XCTAssertNotNil(shown.htmlOverlay)
+        XCTAssertFalse(shown.awaitsOriginCheck)
+        if case .failed(let reason) = shown.remotePresentation?.connection { XCTFail("a working page reads failed: \(reason)") }
+        library.store(for: window)?.closeSession(shown.id)
     }
 
     private func makeServer(_ runner: ScriptedRunner, page: Bool = false) throws -> (ControlServer, AppStore, Session) {

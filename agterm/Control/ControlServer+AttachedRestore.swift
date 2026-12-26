@@ -43,8 +43,7 @@ extension ControlServer {
             claimed = inventory.inventoryComplete ? Set(inventory.entries.compactMap { $0.sessionID?.lowercased() }) : nil
         }
         var waiting = false
-        let checked = restoredAttachedRows(host: host)
-        for row in checked {
+        for row in restoredAttachedRows(host: host) {
             guard row.content == .terminal else {
                 waiting = await fillRestoredPage(row, host: host, tree: tree, listed: listed[row.originKey]) || waiting
                 continue
@@ -62,21 +61,22 @@ extension ControlServer {
             }
         }
         if waiting { return retryRestoredOrigin(host) }
-        // rows restored during a page request; a window reopened meanwhile brings its rows back under the same ids
-        if restoredAttachedRows(host: host).contains(where: { row in !checked.contains { $0 === row } }) {
-            return await checkRestoredOrigin(host)
-        }
-        restoredOriginChecks[host] = nil
+        // a page request lets rows be restored, closed and undone, so another pass takes any still unchecked
+        await checkRestoredOrigin(host)
     }
 
     /// fillRestoredPage asks for page row `row`'s page and shows it there, or shows the host's refusal; true when the
     /// host did not answer and the row waits for another try.
     private func fillRestoredPage(_ row: Session, host: String, tree: ControlRemoteTree, listed: ControlRemoteSession?) async -> Bool {
         guard let saved = row.remotePresentation?.binding, let sessionName = listed?.name ?? saved.origin?.sessionName else {
+            row.awaitsOriginCheck = false
             return false
         }
+        let answer = await requestRemotePage(saved.remoteSessionID, host: host)
+        // a row closed meanwhile stays unchecked for undo, and a reopened window has another object under this id
+        guard library.store(forSession: row.id)?.session(withID: row.id) === row else { return false }
         let failure: String
-        switch await requestRemotePage(saved.remoteSessionID, host: host) {
+        switch answer {
         case .unanswered(let reason):
             library.store(forSession: row.id)?.setRemoteConnection(.failed(reason), forSession: row.id)
             return true
