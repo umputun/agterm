@@ -18,6 +18,8 @@ public struct ControlDispatcher {
             return ControlResponse(ok: false, error: "operation receipts are not taken by this agterm")
         }
         switch request.cmd {
+        case .actionRun:
+            return dispatchAction(request)
         case .tree:
             return actions.controlTree(window: request.args?.window)
         case .eventsRead:
@@ -849,5 +851,17 @@ public struct ControlDispatcher {
         default:
             preconditionFailure("unexpected window command: \(request.cmd.rawValue)")
         }
+    }
+}
+
+extension ControlDispatcher {
+    private func dispatchAction(_ request: ControlRequest) -> ControlResponse {
+        guard let name = request.args?.name, let action = Action(rawValue: name) else {
+            return ControlResponse(ok: false, error: "unknown action: \(request.args?.name ?? "")")
+        }
+        guard request.target == nil, request.args == ControlArgs(name: name) else {
+            return ControlResponse(ok: false, error: "action.run takes only a name and acts on the current UI")
+        }
+        return actions.runAction(action)
     }
 }

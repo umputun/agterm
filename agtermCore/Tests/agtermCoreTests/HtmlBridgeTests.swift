@@ -45,6 +45,13 @@ struct HtmlBridgeTests {
     }
 
     // a name-only keymap.run from a background page ran against the window's selected session
+    @Test func actionRunsWithoutPageDefaultsAndIsUnavailableToPhonePanels() throws {
+        let json = #"{"cmd":"action.run","args":{"name":"toggle_sidebar"}}"#
+        #expect(try request(json) == ControlRequest(cmd: .actionRun, args: ControlArgs(name: "toggle_sidebar")))
+        let phone = HtmlBridgePanel(window: "W1", session: nil, showsSelection: false)
+        #expect(HtmlBridge.request(from: Data(json.utf8), panel: phone) == .failure(.unnamedWindow))
+    }
+
     @Test func anUntargetedKeymapRunActsOnThePagesSession() throws {
         let built = try request(#"{"cmd":"keymap.run","args":{"name":"Deploy"}}"#)
         #expect(built.target == session.uuidString)

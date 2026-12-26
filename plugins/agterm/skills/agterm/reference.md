@@ -2595,6 +2595,26 @@ isn't realized. A pane under an HTML overlay (the session-wide one covers both s
 instead of the terminal: one page zoom shared by every HTML overlay, kept across launches, read back as
 `htmlOverlays[].zoom` (1 = actual size).
 
+## Invoking by name
+
+`agtermctl act NAME` sends `action.run` with only `args.name`. It runs a built-in action in the Mac app's
+current UI. The same action from a trusted HTML page is `agterm.request('action.run', {args: {name: 'toggle_split'}})`.
+The selected session may differ from the caller's. Unknown and disabled actions fail. Success reports dispatch,
+so an action that opens a prompt can still be cancelled. A headless server and a phone sidebar panel refuse it.
+
+`agtermctl call COMMAND [--target T] [--args JSON]` sends a protocol request. Supply a JSON object with wire
+field names, including `window` when needed. Use absolute paths. The CLI leaves an omitted target unset, prints
+the JSON response even on refusal, and exits nonzero on failure. Streaming commands then exchange protocol
+frames on stdin and stdout until either end closes.
+
+```sh
+agtermctl act toggle_split
+agtermctl call session.page --args '{"html":"/tmp/report.html","follow":true}'
+agtermctl call keymap.run --target active --args '{"name":"my-command"}'
+```
+
+`act --list` and `call --list` print the names known to this CLI without connecting to the app.
+
 ## keymap
 
 `agtermctl keymap reload` — re-read and apply `keymap.conf`; returns `result.count` = the number of

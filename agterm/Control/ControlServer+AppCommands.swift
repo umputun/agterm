@@ -7,6 +7,13 @@ import agtermCore
 /// reload, theme slots, the app-wide quick terminal. Split out of the session-, workspace- and surface-scoped
 /// `ControlServer+SessionActions.swift` for the file size limit.
 extension ControlServer {
+    func runAction(_ action: Action) -> ControlResponse {
+        guard actions.runPaletteCommand(action) else {
+            return ControlResponse(ok: false, error: "action disabled: \(action.rawValue)")
+        }
+        return ControlResponse(ok: true)
+    }
+
     func controlTree(window: String?) -> ControlResponse {
         resolver.resolvePlacementStore(window) { store in
             ControlResponse(ok: true, result: ControlResult(tree: buildTree(in: store)))

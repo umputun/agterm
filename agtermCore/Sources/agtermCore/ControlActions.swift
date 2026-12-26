@@ -5,6 +5,7 @@ import Foundation
 /// platform-specific side effects.
 @MainActor
 public protocol ControlActions {
+    func runAction(_ action: Action) -> ControlResponse
     func controlTree(window: String?) -> ControlResponse
     func readEvents(_ options: ControlEventReadOptions) -> ControlResponse
     func createSession(_ options: ControlSessionCreateOptions) -> ControlResponse

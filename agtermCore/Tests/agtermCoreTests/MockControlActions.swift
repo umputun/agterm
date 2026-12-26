@@ -64,6 +64,7 @@ final class MockControlActions: ControlActions {
         case surfaceCursor(target: String?, window: String?, paneID: String? = nil)
         case dashboard(targets: [String], window: String?, close: Bool, fontMode: DashboardFontMode, mru: Bool)
         case font(target: String?, window: String?, pane: StatusPane?, String)
+        case actionRun(Action)
         case keymapReload
         case keymapList
         case keymapRun(name: String, target: String?, window: String?)
@@ -557,6 +558,11 @@ final class MockControlActions: ControlActions {
     func font(_ target: String?, window: String?, pane: StatusPane?, action: String) -> ControlResponse {
         calls.append(.font(target: target, window: window, pane: pane, action))
         return nextFontResponse
+    }
+
+    func runAction(_ action: Action) -> ControlResponse {
+        calls.append(.actionRun(action))
+        return ControlResponse(ok: true)
     }
 
     func reloadKeymap() -> ControlResponse {

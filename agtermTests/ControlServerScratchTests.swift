@@ -45,6 +45,14 @@ final class ControlServerScratchTests: XCTestCase {
         return (store, background, selected)
     }
 
+    func testActionRunsOnSelectionAndRespectsPaletteEnablement() throws {
+        let (_, background, selected) = try twoSessions()
+        XCTAssertFalse(server.runAction(.closeSplit).ok)
+        XCTAssertTrue(server.runAction(.toggleScratch).ok)
+        XCTAssertTrue(selected.scratchActive)
+        XCTAssertFalse(background.scratchActive)
+    }
+
     func testACommandReplacesARestoredLiveScratchsDaemon() throws {
         let (store, background, _) = try twoSessions()
         let saved = UUID()

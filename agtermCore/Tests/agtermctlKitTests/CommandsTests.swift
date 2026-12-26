@@ -14,6 +14,31 @@ struct CommandsTests {
         return try command.makeRequest()
     }
 
+    @Test func actAcceptsAllBuiltInsIncludingPaletteOnlyActions() throws {
+        for action in Action.allCases {
+            #expect(try request(["act", action.rawValue]) == ControlRequest(cmd: .actionRun, args: ControlArgs(name: action.rawValue)))
+        }
+        #expect(throws: (any Error).self) { try request(["act", "session.page"]) }
+    }
+
+    @Test func callUsesWireNamesAndOnlyExplicitTargets() throws {
+        for cmd in Command.allCases {
+            #expect(try request(["call", cmd.rawValue]) == ControlRequest(cmd: cmd))
+        }
+        let page = #"{"html":"/tmp/test.html","javascript":true,"follow":true}"#
+        #expect(try request(["call", "session.page", "--args", page]) ==
+            ControlRequest(cmd: .sessionPage, args: ControlArgs(follow: true, html: "/tmp/test.html", javascript: true)))
+        #expect(try request(["call", "keymap.run", "--target", "abc", "--args", #"{"name":"my command"}"#]) ==
+            ControlRequest(cmd: .keymapRun, target: "abc", args: ControlArgs(name: "my command")))
+    }
+
+    @Test func callRejectsInvalidInputBeforeConnecting() {
+        for json in ["[1]", "{", #"{"mode":1}"#, #"{"mdoe":"on"}"#] {
+            #expect(throws: (any Error).self) { try request(["call", "session.split", "--args", json]) }
+        }
+        #expect(throws: (any Error).self) { try request(["call", "unknown"]) }
+    }
+
     @Test func sessionTypeWithPane() throws {
         let expected = ControlRequest(cmd: .sessionType, target: "s1",
                                       args: ControlArgs(text: "ls\n", select: false, pane: "right"))

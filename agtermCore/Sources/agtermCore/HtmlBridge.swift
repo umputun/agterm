@@ -105,7 +105,7 @@ public enum HtmlBridge {
                                                      .sidebarPanelExpand, .sidebarPanelHeight, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
                                                      .workspaceNew, .workspaceFilter, .sessionNew, .sessionRemoteNew, .tree]
     // app-global commands that refuse any window
-    private static let windowless: Set<Command> = [.hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks,
+    private static let windowless: Set<Command> = [.actionRun, .hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks,
                                                    .recentList, .recentClear, .updateCheck]
     // they act on the frontmost window unless the page names one, so a page keeps driving the window in front
     private static let frontmost: Set<Command> = [.sidebarMode]
@@ -162,6 +162,7 @@ public enum HtmlBridge {
     private static func phoneRefusal(_ request: ControlRequest) -> HtmlBridgeError? {
         if misplacesWindow(request) { return .unnamedWindow }
         switch request.cmd {
+        case .actionRun: return .unnamedWindow
         // both ignore any target
         case .sessionGo, .workspaceGo: return .relativeStep
         case .recentOpen: return request.target.map(isNamed) == true ? nil : .unnamedClosed
