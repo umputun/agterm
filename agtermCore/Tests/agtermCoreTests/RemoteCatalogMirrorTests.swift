@@ -395,6 +395,28 @@ final class RemoteCatalogMirrorTests {
         #expect(effects.focused.isEmpty)
     }
 
+    @Test func aSplitHiddenBeforeItRanLeavesTheKeyboardWhereItIsWhenShownLater() throws {
+        for hiddenBeforeReply in [false, true] {
+            reopen(claimOnOpen: false)
+            let only = pane(), added = pane()
+            let entry = session(panes: [only])
+            _ = open([entry])
+            let row = try #require(store.session(withID: entry.id))
+            _ = mirror.receive(.snapshot(snapshot([session(row.id, panes: [only, held(added)])], rev: 2)))
+            if !hiddenBeforeReply { mirror.claimSplitWhenShown(row.id, rev: 2) }
+            _ = mirror.receive(.snapshot(snapshot([session(row.id, panes: [only, held(added)], shown: false)], rev: 3)))
+            if hiddenBeforeReply { mirror.claimSplitWhenShown(row.id, rev: 2) }
+
+            _ = mirror.receive(.snapshot(snapshot([session(row.id, panes: [only, added], shown: false)], rev: 4)))
+            #expect(row.splitInitialCommand == attach(added, claim: true))
+            _ = mirror.receive(.snapshot(snapshot([session(row.id, panes: [only, added])], rev: 5)))
+
+            #expect(row.isSplit)
+            #expect(!row.splitFocused)
+            #expect(effects.focused.isEmpty)
+        }
+    }
+
     @Test func aReconnectSnapshotClaimsNothing() {
         reopen(claimOnOpen: true)
         let arrived = session(panes: [pane()])
