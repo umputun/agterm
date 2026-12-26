@@ -250,13 +250,10 @@ struct SplitRatioAccessor: NSViewRepresentable {
         }
 
         /// contentInset is the band above a top/bottom split's primary pane: how far the split rises above the
-        /// deck top, which `DeckPaneInset` lays the pane below, or the native inset the pane host consumes when
-        /// the deck top is zero. A left/right ratio needs none, since a top inset does not touch width.
+        /// deck top, which `DeckPaneInset` lays the pane below. A left/right ratio needs none, since a top inset
+        /// does not touch width.
         private func contentInset(of split: NSSplitView) -> CGFloat {
-            guard !split.isVertical else { return 0 }
-            guard deckTop > 0, let contentH = split.window?.contentView?.bounds.height else {
-                return split.safeAreaInsets.top
-            }
+            guard !split.isVertical, let contentH = split.window?.contentView?.bounds.height else { return 0 }
             let splitTop = contentH - split.convert(split.bounds, to: nil).maxY
             return max(0, deckTop - splitTop)
         }

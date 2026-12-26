@@ -19,6 +19,29 @@ final class TerminalDeckTests: XCTestCase {
         }, "terminal hosts must not receive speculative min/ideal/max size proposals")
         XCTAssertEqual(host.fittingSize, CGSize(width: 640, height: 400))
     }
+
+    // pins the two empty rows above both panes of a split while the title bar is hidden
+    func testSplitPanesReachTheWindowTopWithTheTitleBarHidden() throws {
+        let recorder = DeckRecorder()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+                              styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.orderOut(nil) }
+        let host = NSHostingView(rootView: TerminalDeck {
+            HSplitView {
+                DeckPaneInset { DeckProbe(index: 0, recorder: recorder) }
+                DeckPaneInset { DeckProbe(index: 1, recorder: recorder) }
+            }
+        }.ignoresSafeArea(.container, edges: .top))
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+
+        XCTAssertGreaterThan(host.safeAreaInsets.top, 0)
+        for index in 0...1 {
+            let pane = try XCTUnwrap(recorder.views[index])
+            XCTAssertEqual(pane.convert(pane.bounds, to: nil).maxY, 400, "pane \(index)")
+        }
+    }
 }
 
 @MainActor
