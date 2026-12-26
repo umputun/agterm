@@ -31,6 +31,18 @@ final class NativeReviewTests: HtmlPageTestCase {
         XCTAssertTrue(window.firstResponder === page.textView.body)
     }
 
+    func testKeysWalkFromTheLinesIntoACardAndPick() async throws {
+        let card = ReviewCard(id: "A1", kind: .question, text: "which?", anchor: ReviewAnchor(lines: ReviewLines(1, 1)),
+                              options: [.init(label: "one"), .init(label: "two")])
+        let (page, review, window) = try await openReview("notes.txt", "one\ntwo\n", cards: [card])
+        XCTAssertTrue(window.makeFirstResponder(page.textView.body))
+        for (key, code) in [("\u{F701}", UInt16(125)), ("j", 38), (" ", 49)] { try sendKey(key, keyCode: code, to: window) }
+        XCTAssertEqual(draft(review)?.replies["A1"]?.picks, ["two"])
+        try sendKey("j", keyCode: 38, to: window)
+        try sendKey("\r", keyCode: 36, to: window)
+        XCTAssertEqual(review.model.editor?.target, ReviewModel.Target.note(ReviewAnchor(lines: ReviewLines(2, 2))))
+    }
+
     // an answer typed over a pick was refused with the pick still in it, and closing the editor lost the text
     func testATypedAnswerReplacesThePick() async throws {
         let card = ReviewCard(id: "A1", kind: .question, text: "which?", options: [.init(label: "one"), .init(label: "two")])

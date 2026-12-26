@@ -16,7 +16,7 @@ formats.text = () => {
     lineOf: (item) => (item?.lines ? rows[item.lines[1] - 1] : null) || null,
     isExact: (item) => !!item.lines && item.lines[0] === item.lines[1],
     target: (row) => ({lines: [Number(row.dataset.ls), Number(row.dataset.ls)]}),
-    fileTarget: () => ({file: true}),
+    fileTarget: () => ({file: 0}),
   });
 };
 
@@ -82,7 +82,7 @@ formats.markdown = () => {
       return !!el && range(el)[0] === item.lines[0] && range(el)[1] === item.lines[1];
     },
     target: (el) => ({lines: range(el)}),
-    fileTarget: () => ({file: true}),
+    fileTarget: () => ({file: 0}),
     parts: () => headings.map((el) => ({el, line: el, text: el.textContent, label: ''})),
     currentPart: () => headings.findLastIndex((el) => el.getBoundingClientRect().top < 80),
   });

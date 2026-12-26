@@ -34,12 +34,14 @@ extension NativeTextPage {
 
     func fillFiles() {
         guard bar.listOpen else { return }
-        let filter = bar.filter.lowercased(), list = bar.list
-        bar.rows = rows(of: list).filter { filter.isEmpty || $0.text.lowercased().contains(filter) }
+        let filter = bar.filter.lowercased(), list = bar.list, all = rows(of: list)
+        bar.rows = if filter.isEmpty { all } else if list == .parts { all.filter { $0.text.lowercased().contains(filter) } } else {
+            fuzzyRank(query: filter, items: all) { [$0.text] }
+        }
         let nothing = switch list {
         case .parts: markdown ? "no matching headings" : "no matching files"
         case .notes: "no matching notes"
-        case .questions: "no matching questions"
+        case .questions: "nothing matches"
         }
         bar.listNote = list == .parts && sections == nil ? "indexing files…" : bar.rows.isEmpty ? nothing : nil
         let current = list == .parts ? file : review?.currentRow(of: list)
@@ -47,8 +49,9 @@ extension NativeTextPage {
         let width = min(560, textView.bounds.width - 12)
         let room = textView.bounds.height - 12
         let height = min(room, 400, 46 + CGFloat(max(bar.rows.count, 1)) * 22)
-        textView.listFrame = NSRect(x: max(6, min(bar.listX[list] ?? 0, textView.bounds.width - 6 - width)), y: 2, width: width,
-                                    height: height)
+        // a review's lists open from buttons on the right and cover what they lead to least in the middle
+        let left = list == .parts ? bar.listX[list] ?? 0 : (textView.bounds.width - width) / 2
+        textView.listFrame = NSRect(x: max(6, min(left, textView.bounds.width - 6 - width)), y: 2, width: width, height: height)
     }
 
     func moveFileSelection(by step: Int) {

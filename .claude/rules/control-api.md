@@ -1774,6 +1774,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `ReviewPageBridge`. Both use `ReviewModel`, so a rule about editors, answers or endings belongs there and in no view.
 - Read-back: `htmlOverlays[].review`, with `text` or `markdownView` beside it as a page of that viewer has.
 - An anchor is a line range, or path, side and range in a diff, never a shown row. `ReviewPlaces` finds the row.
+- A review of a diff is laid out by `ReviewDiff` (one file at a time, no git headers), an ordinary diff is not: a change to
+  one never reaches the other by itself. A line a card or note is on is never left out of the shown changes.
+- Going to another file of a diff saves the open note first and stays when that is refused; `session overlay changes` and
+  `files` do so on every review the native viewers draw.
+- A markdown review has no line numbers and an ordinary viewer's numbers stay in text and diffs; Eugene's pick, 2026-12-26.
 - A review ends in four ways only: a submit, a cancel, its session or pane gone for good, its window deleted. Hidden,
   moved, unclaimed, a closed window, a detached row, a quit and a lost viewer keep it open. Its place names its window, by
   which it is restored, cancelled and found. A viewer's `pageClosed` never ends it.

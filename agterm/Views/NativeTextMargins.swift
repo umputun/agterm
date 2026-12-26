@@ -77,18 +77,86 @@ final class NativeTextHeader: NSView {
     }
 }
 
-/// NativeTextGutter numbers the visible file lines at each line's first row, so a wrapped line's other rows stay blank.
+/// NativeTextGutter numbers the visible file lines at each line's first row, so a wrapped line's other rows stay blank. In a
+/// review it also shows a plus beside the current line and a pencil beside one something is written on; a click writes there.
 final class NativeTextGutter: NSView {
     weak var page: NativeTextView?
     private(set) var thickness: CGFloat = 0
+    // where a diff's old and new numbers end
+    private var columns: (old: CGFloat, new: CGFloat) = (0, 0)
+    // the change whose sign is under the pointer
+    private var hot: ClosedRange<Int>? { didSet { if hot != oldValue { needsDisplay = true } } }
 
     override var isFlipped: Bool { true }
 
     /// fit sizes the gutter to the widest line number, with text.css's 16 pt padding on each side.
     func fit(lineCount: Int, theme: NativeTextTheme) {
-        let digits = String(max(lineCount, 1)).count
+        let digits = lineCount == 0 ? 0 : String(lineCount).count
         let width = ("8" as NSString).size(withAttributes: [.font: theme.gutterFont]).width
-        thickness = (CGFloat(digits) * width + 32 * theme.zoom).rounded(.up)
+        if page?.sides != nil {
+            let digits = CGFloat(max(digits, 2)) * width
+            columns = (old: Self.iconRoom * theme.scale + digits, new: Self.iconRoom * theme.scale + 2 * digits + 10 * theme.scale)
+            thickness = (columns.new + 6 * theme.scale + 2.4 * width).rounded(.up)
+            return
+        }
+        let sides = page?.takesNotes == true ? 14 * theme.zoom + Self.iconRoom * theme.scale : 32 * theme.zoom
+        thickness = (CGFloat(digits) * width + sides).rounded(.up)
+    }
+
+    // the icon with the space on both sides of it
+    private static let iconRoom: CGFloat = 26
+
+    // a view beside the scroll view, so the wheel over it has to be passed on
+    override func scrollWheel(with event: NSEvent) { page?.body.enclosingScrollView?.scrollWheel(with: event) }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        guard page?.takesNotes == true else { return }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func resetCursorRects() {
+        if page?.takesNotes == true { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let line = line(at: event)
+        hot = line.flatMap { isOnSign(event, $0) ? change(around: $0) : nil }
+        if let line { page?.body.onHover?(line) }
+    }
+
+    override func mouseExited(with event: NSEvent) { hot = nil }
+
+    private func isOnSign(_ event: NSEvent, _ line: Int) -> Bool {
+        guard let kind = page?.sides?(line)?.kind, kind != .context else { return false }
+        return convert(event.locationInWindow, from: nil).x > columns.new + 4
+    }
+
+    // the shown lines around `line` that were all added or all removed with it
+    private func change(around line: Int) -> ClosedRange<Int>? {
+        guard let page, let sides = page.sides, let kind = sides(line)?.kind else { return nil }
+        var first = line, last = line
+        while first > 0, sides(first - 1)?.kind == kind { first -= 1 }
+        while last + 1 < page.lines.lineCount, sides(last + 1)?.kind == kind { last += 1 }
+        return first...last
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let page, page.takesNotes else { return super.mouseDown(with: event) }
+        page.body.onUserInput?()
+        window?.makeFirstResponder(page.body)
+        page.body.onClick?()
+        if let line = line(at: event) {
+            if isOnSign(event, line) { page.body.onChange?(line) } else { page.body.onLine?(line) }
+        } else if let strip = page.body.strip(at: NSPoint(x: 0, y: convert(event.locationInWindow, from: nil).y + page.visibleArea.minY)) {
+            page.body.onStrip?(strip.line)
+        }
+    }
+
+    private func line(at event: NSEvent) -> Int? {
+        guard let page else { return nil }
+        return page.body.line(at: NSPoint(x: 0, y: convert(event.locationInWindow, from: nil).y + page.visibleArea.minY))
     }
 
     // a view no longer clips to its bounds, and the rect AppKit hands it can reach past them
@@ -98,9 +166,52 @@ final class NativeTextGutter: NSView {
         page.theme.backgroundColor.setFill()
         area.fill()
         page.theme.ruleColor.setFill()
-        NSRect(x: bounds.maxX - 1, y: area.minY, width: 1, height: area.height).fill()
+        NSRect(x: page.sides == nil ? bounds.maxX - 1 : columns.new + 5 * page.theme.scale, y: area.minY, width: 1, height: area.height).fill()
+        if page.sides != nil { drawBands(page, area) }
         drawLabels(page)
         drawHeader(page)
+    }
+
+    // a diff's bands go on under its numbers
+    private func drawBands(_ page: NativeTextView, _ area: NSRect) {
+        let top = page.visibleArea.minY, first = page.edgeLine, last = page.bottomLine
+        var paints = page.bands
+        if let cursor = page.cursor { paints.append((cursor, page.theme.cursorBand)) }
+        func fill(_ rows: ClosedRange<Int>, x: CGFloat) {
+            for piece in page.pieces(max(rows.lowerBound, first)...min(rows.upperBound, last)) {
+                NSRect(x: x, y: piece.lowerBound - top, width: bounds.width - x, height: piece.upperBound - piece.lowerBound).fill()
+            }
+        }
+        for (rows, color) in paints where rows.upperBound >= first && rows.lowerBound <= last {
+            color.setFill()
+            fill(rows, x: 0)
+        }
+        if let hot, hot.upperBound >= first, hot.lowerBound <= last {
+            page.theme.accentColor.withAlphaComponent(0.4).setFill()
+            fill(hot, x: columns.new + 5 * page.theme.scale)
+        }
+        page.theme.tintColor.setFill()
+        for (_, frame) in page.cards?.strips(in: page.visibleArea) ?? [] {
+            NSRect(x: 0, y: frame.minY - top, width: bounds.width, height: frame.height).fill()
+        }
+    }
+
+    private func drawSides(_ line: Int, _ page: NativeTextView, baseline: CGFloat) {
+        guard let row = page.sides?(line) else { return }
+        let theme = page.theme
+        func draw(_ text: String, _ color: NSColor, _ font: NSFont, end: CGFloat) {
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+            (text as NSString).draw(at: NSPoint(x: end - (text as NSString).size(withAttributes: attributes).width, y: baseline - font.ascender),
+                                    withAttributes: attributes)
+        }
+        let plain = page.cursor?.contains(line) == true ? theme.mutedColor : theme.faintColor
+        if row.old > 0 { draw("\(row.old)", row.kind == .removed ? theme.removedColor : plain, theme.gutterFont, end: columns.old) }
+        if row.new > 0 { draw("\(row.new)", row.kind == .added ? theme.addedColor : plain, theme.gutterFont, end: columns.new) }
+        if row.kind != .context {
+            let isAdded = row.kind == .added
+            draw(isAdded ? "+" : "-", isAdded ? theme.addedColor : theme.removedColor, theme.font, end: bounds.width - 2 * theme.scale)
+        }
+        drawIcon(line, page, x: 5 * theme.scale, baseline: baseline)
     }
 
     private func drawHeader(_ page: NativeTextView) {
@@ -135,10 +246,45 @@ final class NativeTextGutter: NSView {
             let start = page.lines.starts[line]
             guard start <= NSMaxRange(chars) else { break }
             defer { line += 1 }
-            guard let number = page.numbers.map({ $0.of(line) }) ?? Self.label(of: line, records: page.records) else { continue }
-            let row = page.body.rowRect(at: min(start, length - 1))
-            draw(number, page, top: row.minY - visible.minY, height: row.height)
+            if page.sides != nil {
+                drawSides(line, page, baseline: page.body.baseline(at: min(start, length - 1)) - visible.minY)
+                continue
+            }
+            let number = page.largestNumber == 0 ? nil : Self.label(of: line, records: page.records)
+            guard page.takesNotes else {
+                guard let number else { continue }
+                let row = page.body.rowRect(at: min(start, length - 1))
+                draw(number, page, top: row.minY - visible.minY, height: row.height)
+                continue
+            }
+            drawNote(number, line, page, baseline: page.body.baseline(at: min(start, length - 1)) - visible.minY)
         }
+    }
+
+    // on the text's own baseline: a heading's row is taller than its text, with the space above it
+    private func drawNote(_ number: Int?, _ line: Int, _ page: NativeTextView, baseline: CGFloat) {
+        let theme = page.theme, scale = theme.scale, isCurrent = page.cursor?.lowerBound == line
+        if let number {
+            let attributes: [NSAttributedString.Key: Any] = [.font: theme.gutterFont, .foregroundColor: isCurrent ? theme.mutedColor : theme.faintColor]
+            let label = "\(number)" as NSString
+            label.draw(at: NSPoint(x: bounds.width - Self.iconRoom * scale - label.size(withAttributes: attributes).width,
+                                   y: baseline - theme.gutterFont.ascender), withAttributes: attributes)
+        }
+        drawIcon(line, page, x: bounds.width - 21 * scale, baseline: baseline)
+    }
+
+    private func drawIcon(_ line: Int, _ page: NativeTextView, x: CGFloat, baseline: CGFloat) {
+        let theme = page.theme, scale = theme.scale
+        guard page.cursor?.lowerBound == line || page.pencils[line] != nil else { return }
+        let side = 16 * scale
+        let box = NSRect(x: x, y: baseline - (theme.gutterFont.capHeight + side) / 2, width: side, height: side)
+        (page.pencils[line] ?? theme.accentColor).setFill()
+        NSBezierPath(roundedRect: box, xRadius: 3 * scale, yRadius: 3 * scale).fill()
+        let look = NSImage.SymbolConfiguration(pointSize: 10 * scale, weight: .bold).applying(.init(paletteColors: [theme.backgroundColor]))
+        guard let icon = NSImage(systemSymbolName: page.pencils[line] == nil ? "plus" : "pencil", accessibilityDescription: nil)?
+            .withSymbolConfiguration(look) else { return }
+        icon.draw(in: NSRect(x: box.midX - icon.size.width / 2, y: box.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height),
+                  from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 
     // a laid-out record is numbered on its first shown line only

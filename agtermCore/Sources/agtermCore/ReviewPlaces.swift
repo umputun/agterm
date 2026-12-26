@@ -6,7 +6,7 @@ public struct ReviewPlaces: Sendable {
     private enum Layout: Sendable {
         case text(count: Int, records: [Int]?)
         case blocks([ReviewLines?], source: [Bool])
-        case patch(ReviewPatch)
+        case diff(ReviewDiff)
     }
 
     private let layout: Layout
@@ -15,8 +15,8 @@ public struct ReviewPlaces: Sendable {
     /// laid out, then the shown line count.
     public init(count: Int, records: [Int]? = nil) { layout = .text(count: count, records: records) }
 
-    /// init reads the patch as it is shown.
-    public init(patch: ReviewPatch) { layout = .patch(patch) }
+    /// init reads the patch as its files' lines alone.
+    public init(diff: ReviewDiff) { layout = .diff(diff) }
 
     /// init reads rendered markdown: the source lines each shown line was drawn from, nil where the parser named none. A rule
     /// or a picture without a text gets no lines from it; one alone between its neighbours takes the lines left there.
@@ -34,7 +34,7 @@ public struct ReviewPlaces: Sendable {
     }
 
     /// anchor is the place a note on shown line `line` is about, nil for a line that is no part of the source or is blank in
-    /// rendered markdown. In a patch's file with no lines, such as a binary one, it is the file.
+    /// rendered markdown.
     public func anchor(at line: Int) -> ReviewAnchor? {
         switch layout {
         case .text(let count, nil): return line < count ? Self.anchor(line + 1) : nil
@@ -46,32 +46,29 @@ public struct ReviewPlaces: Sendable {
             guard blocks.indices.contains(line), let lines = blocks[line],
                   source.dropFirst(lines.first - 1).prefix(lines.last - lines.first + 1).contains(true) else { return nil }
             return ReviewAnchor(lines: lines)
-        case .patch(let patch):
-            if let anchor = patch.anchor(atRow: line) { return anchor }
-            return patch.files.last { $0.row <= line }.flatMap { $0.lines.isEmpty ? ReviewAnchor(path: $0.path) : nil }
+        case .diff(let diff): return diff.patch.anchor(atRow: line)
         }
     }
 
-    /// largestLine is the largest line number a patch shows, 0 for any other text.
+    /// largestLine is the largest line number shown.
     public var largestLine: Int {
-        guard case .patch(let patch) = layout else { return 0 }
-        return patch.files.compactMap(\.lines.last).map { max($0.old, $0.new) }.max() ?? 0
+        switch layout {
+        case .text(let count, let records): records.map { $0.count - 1 } ?? count
+        case .blocks(_, let source): source.count
+        case .diff(let diff): diff.patch.files.flatMap { [$0.lines.last { $0.old > 0 }?.old, $0.lines.last { $0.new > 0 }?.new] }.compactMap(\.self).max() ?? 0
+        }
     }
 
     /// changeAnchor is the whole run of added or removed lines shown line `line` belongs to, nil outside a change.
     public func changeAnchor(at line: Int) -> ReviewAnchor? {
-        guard case .patch(let patch) = layout else { return nil }
-        return patch.changeAnchor(atRow: line)
+        switch layout {
+        case .diff(let diff): diff.patch.changeAnchor(atRow: line)
+        case .text, .blocks: nil
+        }
     }
 
-    /// fileAnchor is the whole document, or in a patch the file shown line `line` belongs to.
-    public func fileAnchor(at line: Int) -> ReviewAnchor? {
-        guard case .patch(let patch) = layout else { return ReviewAnchor() }
-        return (patch.files.last { $0.row <= line } ?? patch.files.first).map { ReviewAnchor(path: $0.path) }
-    }
-
-    /// lines are the shown lines `anchor` is about, a patch file's header for the whole file. nil when none is, as for the
-    /// whole document or a place this layout does not show.
+    /// lines are the shown lines `anchor` is about, nil when none is, as for a whole file or a place this layout does not
+    /// show.
     public func lines(of anchor: ReviewAnchor) -> ClosedRange<Int>? {
         switch layout {
         case .text(let count, let records):
@@ -81,11 +78,7 @@ public struct ReviewPlaces: Sendable {
         case .blocks(let blocks, let source):
             guard let lines = anchor.lines else { return nil }
             return Self.find(lines, in: blocks, source: source)
-        case .patch(let patch):
-            guard let file = patch.file(of: anchor) else { return nil }
-            guard let lines = anchor.lines else { return patch.headerRows(of: file) }
-            guard let found = file.lineIndexes(lines, side: anchor.side ?? .new), let first = found.first, let last = found.last else { return nil }
-            return file.lines[first].row...file.lines[last].row
+        case .diff(let diff): return diff.patch.rows(of: anchor)
         }
     }
 
@@ -115,16 +108,10 @@ public struct ReviewPlaces: Sendable {
 }
 
 extension ReviewPatch {
-    /// headerRows are the rows of `file`'s header, down to the one before its first hunk.
-    func headerRows(of file: File) -> ClosedRange<Int> { file.row...(file.row + header(of: file).count { $0 == "\n" }) }
-
-    /// languages maps each path a file's header names, as it spells it, to the file's language, for the files small enough to
-    /// highlight.
-    public var languages: [String: String] {
-        var found: [String: String] = [:]
-        for (index, file) in files.enumerated() where size(ofFileAt: index) <= TextPage.maxHighlightBytes {
-            found.merge(TextPage.diffLanguages(in: header(of: file))) { first, _ in first }
-        }
-        return found
+    /// rows are those of the lines `anchor` is about, nil for a whole file.
+    func rows(of anchor: ReviewAnchor) -> ClosedRange<Int>? {
+        guard let lines = anchor.lines, let file = file(of: anchor),
+              let found = file.lineIndexes(lines, side: anchor.side ?? .new), let first = found.first, let last = found.last else { return nil }
+        return file.lines[first].row...file.lines[last].row
     }
 }

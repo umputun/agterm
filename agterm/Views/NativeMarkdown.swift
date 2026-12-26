@@ -553,6 +553,8 @@ private struct Builder {
 private struct Styler {
     let theme: NativeTextTheme
     let body: NSFont
+    /// compact is a card's text: its own font for everything, with headings and code close to its size.
+    private let compact: Bool
     private let size: CGFloat
     private var boxes: [Int: NSTextBlock] = [:]
     private var quotes: [Int: NSTextBlock] = [:]
@@ -564,10 +566,15 @@ private struct Styler {
         self.theme = theme
         size = face?.pointSize ?? 15 * theme.scale
         body = face ?? NSFont.systemFont(ofSize: size)
-        leading = face == nil ? 1.6 : 1.3
+        compact = face != nil
+        leading = compact ? 1.4 : 1.6
     }
 
     private func em(_ value: CGFloat) -> CGFloat { value * size }
+
+    private func bold(_ font: NSFont, size: CGFloat) -> NSFont {
+        NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(.bold), size: size) ?? font
+    }
 
     // CSS line-height as spacing between the rows of a paragraph in `font`
     private func spacing(_ font: NSFont, height: CGFloat) -> CGFloat { max(0, font.pointSize * height - (font.ascender - font.descender)) }
@@ -584,7 +591,7 @@ private struct Styler {
         let before: CGFloat = switch block.spacing {
         case .none: 0
         case .item: em(0.3)
-        case .block: em(0.9)
+        case .block: em(compact ? 0.5 : 0.9)
         }
         style.paragraphSpacingBefore = before
         var font = body, color = block.quotes.isEmpty ? theme.textColor : theme.mutedColor
@@ -603,14 +610,15 @@ private struct Styler {
             break
         case .heading(let level):
             let scale: CGFloat = [1.7, 1.35, 1.15][safe: level - 1] ?? 1
-            font = NSFont.boldSystemFont(ofSize: size * scale)
+            font = compact ? bold(body, size: size * 1.08) : NSFont.boldSystemFont(ofSize: size * scale)
             color = theme.headingColor
+            if compact { break }
             style.lineSpacing = spacing(font, height: 1.3)
             style.paragraphSpacingBefore = block.spacing == .none ? 0 : font.pointSize * (level == 1 ? 0.4 : 1.6)
             style.paragraphSpacing = font.pointSize * 0.6
             if level <= 2 { blocks.append(rule(below: font.pointSize * (level == 1 ? 0.25 : 0.2))) }
         case .code(let language):
-            font = theme.mono(13.5)
+            font = compact ? body : theme.mono(13.5)
             style.lineSpacing = spacing(font, height: 1.45)
             if boxes[block.id] == nil, style.paragraphSpacingBefore > 0 { blocks.append(gap(block.id, style.paragraphSpacingBefore)) }
             if boxes[block.id] != nil, let gap = gaps[block.id] { blocks.append(gap) }
@@ -633,7 +641,7 @@ private struct Styler {
             style.headIndent = 0
             style.firstLineHeadIndent = 0
             blocks.append(self.cell(cell, margin: before, indent: indent))
-            if cell.row == 0 { font = NSFont.systemFont(ofSize: size, weight: .semibold) }
+            if cell.row == 0 { font = compact ? bold(body, size: size) : NSFont.systemFont(ofSize: size, weight: .semibold) }
         }
         style.textBlocks = blocks
         let whole = (text.string as NSString).paragraphRange(for: range)
@@ -652,7 +660,7 @@ private struct Styler {
 
     func apply(_ inline: Inline, to range: NSRange, in text: NSMutableAttributedString) {
         let base = text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont ?? body
-        var font = inline.contains(.code) ? theme.mono(15 * 0.87) : base
+        var font = !inline.contains(.code) ? base : compact ? body.withSize(size * 0.93) : theme.mono(15 * 0.87)
         var traits: NSFontDescriptor.SymbolicTraits = []
         if inline.contains(.bold) { traits.insert(.bold) }
         if inline.contains(.italic) || inline.contains(.alt) { traits.insert(.italic) }

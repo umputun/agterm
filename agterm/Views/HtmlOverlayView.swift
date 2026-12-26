@@ -124,7 +124,7 @@ struct HtmlOverlayView: View {
                     }
                 }
                 if let reviewed = reviewedPage {
-                    NativeReviewActions(page: reviewed, foreground: foreground, toolTipsShown: toolTipsShown)
+                    NativeReviewActions(page: reviewed, width: stripWidth, foreground: foreground, toolTipsShown: toolTipsShown)
                 } else {
                     button("xmark", "Close", "htmlOverlay.close", enabled: true) {
                         if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }

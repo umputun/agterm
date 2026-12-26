@@ -18,10 +18,15 @@ extension NativeTextPage {
                 review.model.cancelEditor()
                 return true
             }
+            if bar.filesFocused {
+                bar.filesFocused = false
+                return true
+            }
             if textView.findShown {
                 closeSearch()
                 return true
             }
+            if review?.leaveCard() == true { return true }
         }
         guard isReview else { return false }
         cancelReview()
@@ -53,10 +58,12 @@ extension NativeTextPage {
         textView.cards?.close()
         textView.cards = NativeReviewLayout(view: textView, review: review)
         textView.body.onLine = { [weak review] in review?.clicked($0) }
+        textView.body.onHover = { [weak review] in review?.hovered($0) }
         textView.body.onSubmit = { [weak review] in review?.submitKey($0) ?? false }
         if shown.source.review.kind == .diff {
-            bar.whole = false
-            bar.wholeFits = shown.wholeFits
+            (review.whole, bar.whole, bar.wholeFits) = (shown.wholeFits, shown.wholeFits, shown.wholeFits)
+            textView.body.onChange = { [weak review] in review?.clickedChange($0) }
+            textView.body.onStrip = { [weak review] in review?.openStrip($0) }
         }
         if !shown.isReadable { review.fill() }
         return shown.isReadable
@@ -95,25 +102,30 @@ extension NativeTextPage {
         }.value)
     }
 
-    /// toggleWhole switches a diff between its changes and whole files, the line at the top staying there.
-    func toggleWhole() {
-        guard let review, bar.wholeFits, bar.whole != nil, !busy else { return }
-        review.whole.toggle()
-        bar.whole = review.whole
-        rebuildReview(reading: review.whole && !review.holdsWhole ? true : nil)
+    /// opened follows the first paint of a diff's text: its files are listed, and one kept on another machine is read again
+    /// with its whole files.
+    func opened(_ document: NativeTextDocument) {
+        guard let diff = document.review, let review else { return }
+        let isFirst = sections == nil
+        sections = diff.files.map { DiffSection(path: $0.path, line: $0.lines.lowerBound) }
+        guard !diff.files.isEmpty else { return }
+        if isFirst { openFile(file) } else { showFile() }
+        if review.whole, !review.holdsWhole { rebuildReview(reading: true) }
     }
 
     /// widenDiff lays a diff out again when one of `notes` is about lines it leaves out.
     func widenDiff(to notes: [ReviewAnchor]) {
-        guard let review, bar.whole == false, !busy, shown != nil,
-              notes.contains(where: { !review.around.contains($0) && review.places.lines(of: $0) == nil }) else { return }
+        guard let review, bar.whole != nil, !busy, shown != nil else { return }
+        let folded = notes.contains { review.file(of: $0) == file && review.lines(of: $0).map { review.shown($0.lowerBound) == nil } == true }
+        if folded { return redrawDiff() }
+        guard notes.contains(where: { $0.lines != nil && !review.around.contains($0) && review.places.lines(of: $0) == nil }) else { return }
         rebuildReview(reading: review.holdsWhole ? nil : false)
     }
 
-    // `whole` is what to read again first of a review kept on another machine, nil when all that is needed is here
-    private func rebuildReview(reading whole: Bool?) {
+    /// rebuildReview lays a diff out again. `whole` is what to read again first of a review kept on another machine, nil when all
+    /// that is needed is here.
+    func rebuildReview(reading whole: Bool?) {
         guard let review, shown != nil else { return }
-        let top = textView.topLine, bottom = textView.bottomLine, before = review.places, count = textView.lines.lineCount
         load += 1
         busy = true
         // counted as laid out already, so a failed read is not tried again by every redraw
@@ -125,7 +137,10 @@ extension NativeTextPage {
                 guard let self, load == self.load, !closed else { return }
                 guard read, let source = replica.source else {
                     busy = false
-                    if whole { (review.whole, bar.whole) = (false, false) }
+                    if whole {
+                        (review.whole, bar.whole) = (false, false)
+                        redrawDiff()
+                    }
                     return review.model.report("The diff could not be read again")
                 }
                 review.source = source
@@ -134,16 +149,12 @@ extension NativeTextPage {
             let layOut = review.layOut(expand: false)
             let document = await Task.detached(priority: .userInitiated, operation: layOut).value
             guard let self, load == self.load, !closed else { return }
-            func kept(_ line: Int) -> Int? { before.anchor(at: line).flatMap { document.places?.lines(of: $0)?.lowerBound } }
-            var place = NativeTextView.Place.line(0)
-            // a line on screen goes back to its height; with none left, the nearest one still shown goes to the top
-            if let line = (top...max(top, bottom)).first(where: { kept($0) != nil }), let now = kept(line) {
-                place = .line(max(0, now - (line - top)))
-            } else if let now = (bottom..<max(bottom, count)).lazy.compactMap(kept).first ?? (0..<top).reversed().lazy.compactMap(kept).first {
-                place = .line(now)
-            }
+            // a line on screen goes back to its height
+            let top = textView.topLine, count = textView.lines.lineCount
+            review.kept = (top..<max(top, count)).lazy.compactMap { line in review.anchor(shown: line).map { ($0, line - top) } }.first
+            review.opened = IndexSet()
             currentMatch = nil
-            install(document, load: load, place: place, read: true)
+            install(document, load: load, place: .keep, read: true)
         }
     }
 
@@ -167,9 +178,10 @@ extension NativeTextPage {
         layout.addTextContainer(container)
         layout.ensureLayout(for: container)
         let height = layout.usedRect(for: container).height + (textView.cards?.height(at: width) ?? 0) + 2 * inset.height
+        // the least height still shows a line with its open editor
         // a markdown page's side margins grow with the panel, so they count at their least
         let sides = markdown ? 32 * theme.zoom : inset.width
-        fitPanel?(OverlayPointSize(width: Int((width + 2 * sides + gutter).rounded(.up)), height: Int(height.rounded(.up))))
+        fitPanel?(OverlayPointSize(width: Int((width + 2 * sides + gutter).rounded(.up)), height: Int(max(height, 230 * theme.zoom).rounded(.up))))
     }
 }
 
@@ -193,14 +205,8 @@ extension NativeReview {
             }
         }
         around = anchors
-        let around = around, whole = whole
-        return {
-            let shown = whole ? patch.text : patch.view(around: Array(around))
-            let patch = whole ? patch : ReviewPatch(shown)
-            var document = NativeTextDocument(text: shown, path: "review.diff", log: false, expand: false, languages: patch.languages)
-            document.places = ReviewPlaces(patch: patch)
-            return document
-        }
+        let around = around, fits = source.wholeFits
+        return { NativeTextDocument(review: ReviewDiff(fits ? patch : ReviewPatch(patch.view(around: Array(around))))) }
     }
 
     nonisolated static func embed(_ pictures: [String: Data]) -> MarkdownEmbedding {

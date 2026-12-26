@@ -106,7 +106,7 @@ public struct ReviewPatch: Sendable {
     public struct File: Sendable {
         public let path: String
         /// row is the 0-based row its header starts on.
-        public let row: Int
+        public internal(set) var row: Int
         public internal(set) var lines: [Line] = []
         var header: Range<Int>
 
@@ -224,6 +224,22 @@ public struct ReviewPatch: Sendable {
         guard let path = anchor.path, let index = indexes[path] else { return nil }
         guard let lines = anchor.lines, let side = anchor.side, files[index].lineIndexes(lines, side: side) == nil else { return files[index] }
         return files[(index + 1)...].first { $0.path == path && $0.lineIndexes(lines, side: side) != nil } ?? files[index]
+    }
+
+    /// fileIndex is where that file is in `files`.
+    func fileIndex(of anchor: ReviewAnchor) -> Int? {
+        guard let file = file(of: anchor) else { return nil }
+        return files.firstIndex { $0.header == file.header }
+    }
+
+    /// content is a line's text without its mark.
+    func content(of line: Line) -> ArraySlice<UInt8> { bytes[line.bytes].dropFirst() }
+
+    /// numbered is this patch with `files`, whose rows count something else than the patch's.
+    func numbered(_ files: [File]) -> ReviewPatch {
+        var patch = self
+        patch.files = files
+        return patch
     }
 
     func header(of file: File) -> String { String(decoding: bytes[file.header], as: UTF8.self) }

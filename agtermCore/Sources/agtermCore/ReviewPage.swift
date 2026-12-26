@@ -3,7 +3,7 @@ import Foundation
 /// ReviewPageMessage is one thing the user did on the bundled page of a review.
 public struct ReviewPageMessage: Decodable, Sendable {
     public enum Action: String, Decodable, Sendable {
-        case ready, write, typed, save, cancelEdit, delete, choose, submit, cancel, again, key, whole, open
+        case ready, write, typed, save, cancelEdit, delete, choose, submit, cancel, again, key, whole, open, shown
     }
 
     public let action: Action
@@ -13,16 +13,22 @@ public struct ReviewPageMessage: Decodable, Sendable {
     var row: Int?
     /// change asks for the whole run of changed lines around `row`.
     var change: Bool?
-    var file: Bool?
+    /// file is the whole file with that number, 0 in anything but a diff.
+    var file: Int?
     var editor: Int?
     var text: String?
+    /// leave numbers a save the page waits for before it shows another place.
+    var leave: Int?
     var card: String?
     var index: Int?
     var asks: Bool?
     var url: String?
+    /// hidden is whether the page leaves the cards and notes out; parts is how many headings or files it can list.
+    var hidden: Bool?
+    var parts: Int?
 
     enum CodingKeys: String, CodingKey {
-        case action = "do", key, lines, row, change, file, editor, text, card, index, asks, url
+        case action = "do", key, lines, row, change, file, editor, text, leave, card, index, asks, url, hidden, parts
     }
 
     /// init reads what the page posted, nil when it is nothing the page sends.
@@ -50,10 +56,16 @@ public struct ReviewPageDocument: Sendable {
 
         struct File: Encodable {
             let path: String
-            let row: Int
+            let status: String
+            let facts: [String]
             let language: String?
-            /// lines are the row, the old and the new number of each line, one after the other; git's own remarks have none.
-            let lines: [Int]
+            /// row is the file's first line in the text; numbers are the old and the new number of each of its lines, 0 for none.
+            let row: Int
+            let numbers: [Int]
+            /// gaps are the line above each run of lines left out, -1 at the top, and how many they are.
+            let gaps: [Int]
+            /// words are the line, the start and the end of each changed part of a line.
+            let words: [Int]
         }
 
         let format: String
@@ -72,7 +84,8 @@ public struct ReviewPageDocument: Sendable {
 
     /// json is what the page lays out.
     public let json: String
-    /// places are a patch's rows, nil for any other text, whose lines the page numbers itself.
+    /// diff is a patch as the page shows it, and places its lines, nil for any other text, whose lines the page numbers itself.
+    let diff: ReviewDiff?
     let places: ReviewPlaces?
     /// anchors are the places the patch was read around.
     let anchors: Set<ReviewAnchor>
@@ -94,25 +107,35 @@ public struct ReviewPageDocument: Sendable {
         case .html: "html"
         case .document: isMarkdown ? "markdown" : "text"
         }
-        var load = Load(format: format, text: page?.text ?? text, strip: strip, cards: Dictionary(uniqueKeysWithValues: cards),
+        let diff: ReviewDiff? = if case .patch(let patch) = source.content { ReviewDiff(patch) } else { nil }
+        var load = Load(format: format, text: diff?.text ?? page?.text ?? text, strip: strip, cards: Dictionary(uniqueKeysWithValues: cards),
                         pictures: Self.embed(source.pictures.cards), images: Self.embed(source.pictures.document))
         self.anchors = anchors
-        var places: ReviewPlaces?
-        if case .patch(let patch) = source.content {
-            places = ReviewPlaces(patch: patch)
-            let languages = patch.languages
-            load.files = patch.files.map { file in
-                Load.File(path: file.path, row: file.row, language: languages[file.path],
-                          lines: file.lines.filter { $0.kind != .noNewline }.flatMap { [$0.row, $0.old, $0.new] })
-            }
+        self.diff = diff
+        places = diff.map(ReviewPlaces.init(diff:))
+        if let diff {
+            load.files = Self.files(of: diff)
         } else if let page {
             load.nonce = nonce
             load.anchors = page.anchors.flatMap { [$0.first, $0.tagEnd, $0.last ?? 0, $0.next] }
         } else if !isMarkdown, text.utf8.count <= TextPage.maxHighlightBytes {
             load.language = TextPage.grammar(forFile: source.review.path)
         }
-        self.places = places
         json = (try? JSONEncoder().encode(load)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
+    private static func files(of diff: ReviewDiff) -> [Load.File] {
+        let index = TextLineIndex(diff.text as NSString)
+        return diff.files.enumerated().map { number, file in
+            Load.File(path: file.path, status: file.status.rawValue, facts: file.facts,
+                      language: file.lines.first.flatMap { diff.layout.rows[$0].language }, row: file.lines.lowerBound,
+                      numbers: diff.patch.files[number].lines.flatMap { [$0.old, $0.new] },
+                      gaps: diff.gaps(in: number, whole: true).flatMap { [$0.after ?? -1, $0.count] },
+                      words: diff.words(in: number, starts: index.starts).flatMap { word in
+                          let line = index.line(at: word.lowerBound), start = index.starts[line]
+                          return [line, word.lowerBound - start, word.upperBound - start]
+                      })
+        }
     }
 
     private static func embed(_ pictures: [String: Data]) -> [String: String] {
@@ -154,6 +177,7 @@ public final class ReviewPage {
         struct Editing: Encodable {
             let id: Int
             let text: String
+            let isNew: Bool
         }
 
         struct Item: Encodable {
@@ -166,7 +190,9 @@ public final class ReviewPage {
             let short: String
             let path: String?
             let lines: [Int]?
-            /// row is where a patch shows the item, nil when it does not.
+            /// file is the file of a patch the item is about, and row the line it is under, nil for the whole file or a line
+            /// the page leaves out.
+            let file: Int?
             let row: Int?
             let exact: Bool
             let text: String
@@ -181,6 +207,7 @@ public final class ReviewPage {
         struct Bar: Encodable {
             let notes: Int
             let cards: Int
+            let unanswered: Int
             let open: Int
             let alert: String?
             let problem: String?
@@ -196,6 +223,7 @@ public final class ReviewPage {
         let bar: Bar
         let pause: String?
         let flushes: Int
+        let leave: Int?
     }
 
     public let model: ReviewModel
@@ -203,6 +231,9 @@ public final class ReviewPage {
     /// whole is whether a patch shows whole files; wholeFits is whether it can.
     public var whole = false
     public let wholeFits: Bool
+    private var notesHidden = false
+    private var hasParts = false
+    private var leave: Int?
     private var targets: [String: ReviewModel.Target] = [:]
 
     public init(_ model: ReviewModel, document: ReviewPageDocument, wholeFits: Bool = false) {
@@ -226,7 +257,14 @@ public final class ReviewPage {
     /// isNarrow is whether a note is about lines the patch on the page leaves out.
     public var isNarrow: Bool {
         guard let places = document.places, !whole else { return false }
-        return anchors.contains { !document.anchors.contains($0) && places.lines(of: $0) == nil }
+        return anchors.contains { $0.lines != nil && !document.anchors.contains($0) && places.lines(of: $0) == nil }
+    }
+
+    /// status is what the app's own strip shows over the page.
+    public var status: ReviewStatus {
+        var status = model.status
+        (status.notesHidden, status.hasParts) = (notesHidden, hasParts)
+        return status
     }
 
     // MARK: From the page
@@ -237,15 +275,18 @@ public final class ReviewPage {
         case .ready: break
         case .write: target(of: message).map { _ = model.open($0) }
         case .typed: hear(message)
-        case .save: if hear(message) { model.save() }
+        case .save:
+            leave = message.leave ?? leave
+            if hear(message) { model.save() }
         case .cancelEdit: if isOpen(message.editor) { model.cancelEditor() }
         case .delete: if isOpen(message.editor) { model.deleteText() }
         case .choose:
             if let index = message.index, index >= 0, let card = message.card.flatMap(model.review.card) { _ = model.choose(index, of: card) }
         case .submit: return submit(asks: message.asks ?? false)
         case .cancel: model.cancel()
-        case .again: model.saveAgain(fileAnchor(row: 0))
+        case .again: model.saveAgain(anchor(ofFile: 0) ?? ReviewAnchor())
         case .key: model.disarm()
+        case .shown: (notesHidden, hasParts) = (message.hidden ?? false, message.parts ?? 0 > 1)
         case .whole: return wholeFits ? .whole : .none
         case .open:
             if let url = message.url.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil { return .open(url) }
@@ -272,11 +313,14 @@ public final class ReviewPage {
 
     private func isOpen(_ editor: Int?) -> Bool { editor != nil && model.editor?.id == editor }
 
-    private func fileAnchor(row: Int) -> ReviewAnchor { document.places?.fileAnchor(at: row) ?? ReviewAnchor() }
+    private func anchor(ofFile file: Int) -> ReviewAnchor? {
+        guard let diff = document.diff else { return ReviewAnchor() }
+        return diff.files.indices.contains(file) ? ReviewAnchor(path: diff.files[file].path) : nil
+    }
 
     private func target(of message: ReviewPageMessage) -> ReviewModel.Target? {
         if let key = message.key { return targets[key] }
-        if message.file == true { return .note(fileAnchor(row: message.row ?? 0)) }
+        if let file = message.file { return anchor(ofFile: file).map { .note($0) } }
         if let lines = message.lines, lines.count == 2 { return .note(ReviewAnchor(lines: ReviewLines(lines[0], lines[1]))) }
         guard let row = message.row, let places = document.places else { return nil }
         return (message.change == true ? places.changeAnchor(at: row) : places.anchor(at: row)).map { .note($0) }
@@ -298,17 +342,17 @@ public final class ReviewPage {
         items += model.draft.notes.map { item(.note($0.anchor), at: $0.anchor) }
         if case .note(let anchor) = model.editor?.target, model.draft.note(at: anchor) == nil { items.append(item(.note(anchor), at: anchor)) }
         let status = model.status
-        let bar = State.Bar(notes: status.notes, cards: status.cards, open: status.open, alert: status.alert.map { $0.button == .cancel ? "cancel" : "submit" },
+        let bar = State.Bar(notes: status.notes, cards: status.cards, unanswered: status.unanswered, open: status.open, alert: status.alert.map { $0.button == .cancel ? "cancel" : "submit" },
                             problem: status.problem, unsaved: status.unsaved, saving: model.isSaving, submit: status.submitLabel, cancel: status.cancelLabel,
                             whole: whole, wholeFits: wholeFits)
         let sorted = items.enumerated().sorted { position($0.element, $0.offset).lexicographicallyPrecedes(position($1.element, $1.offset)) }
-        let state = State(items: sorted.map(\.element), bar: bar, pause: model.pause, flushes: flushes)
+        let state = State(items: sorted.map(\.element), bar: bar, pause: model.pause, flushes: flushes, leave: leave)
         return (try? JSONEncoder().encode(state)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
     // where an item follows: the row it is under in a patch, the last of its lines in a text, its element in rendered HTML
     private func position(_ item: State.Item, _ offset: Int) -> [Int] {
-        if document.places != nil { return [item.row ?? -1, offset] }
+        if let file = item.file { return [file, item.row ?? -1, offset] }
         guard let lines = item.lines else { return [-1, -1, offset] }
         return model.review.kind == .html ? [lines[0], lines[1], offset] : [lines[1], 0, offset]
     }
@@ -324,15 +368,16 @@ public final class ReviewPage {
         case .change: "change"
         case nil: "note"
         }
-        let place = anchor.label(isNote: card == nil)
-        let editing = model.editor.flatMap { $0.target == target ? State.Editing(id: $0.id, text: $0.text) : nil }
+        let place = anchor.label
+        let editing = model.editor.flatMap { $0.target == target ? State.Editing(id: $0.id, text: $0.text, isNew: $0.isNew) : nil }
         let hint = card.map { $0.kind == .question ? "your answer" : "reply" }
-            ?? (model.review.kind == .html && anchor.lines != nil ? "note for this element" : "note for \(exact ? "this line" : place ?? "")")
+            ?? (anchor.lines == nil ? "note for the whole \(model.review.kind == .html ? "page" : "file")"
+                : model.review.kind == .html ? "note for this element" : "note for \(exact ? "this line" : place ?? "")")
         let short = anchor.lines.map { (anchor.side == .old ? "old " : "") + $0.label } ?? "file"
         // the place alone does not say which file of a patch it is in
-        let missing = row == nil && document.places != nil ? [anchor.path, place].compactMap(\.self).joined(separator: ", ") : place
+        let missing = row == nil && anchor.lines != nil && document.diff != nil ? [anchor.path, place].compactMap(\.self).joined(separator: ", ") : place
         return State.Item(key: key, kind: kind, card: card?.id, place: missing, short: short, path: anchor.path, lines: anchor.lines.map { [$0.first, $0.last] },
-                          row: row, exact: exact, text: reply.text,
+                          file: document.diff.map { $0.file(of: anchor) ?? 0 }, row: row, exact: exact, text: reply.text,
                           picks: card.map { card in card.options.indices.filter { reply.picks.contains(card.options[$0].label) } } ?? [],
                           none: reply.none, open: card.map { !model.draft.isAnswered($0) } ?? false,
                           missing: card.map { model.missing.contains($0.id) } ?? false, hint: hint, editing: editing)

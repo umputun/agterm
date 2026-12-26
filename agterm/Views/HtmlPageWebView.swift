@@ -139,6 +139,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
                                              openLink: { [weak self] in self?.askToOpen($0) })
             return ReviewPageBridge(review, on: overlay.id, replica: replica?.review, webView: webView, sink: sink, host: host)
         }
+        reviewPage?.strip.accent = ReviewPageBridge.accent(theme)
         prepare(self)
         installScripts()
         applyPdfAppearance()

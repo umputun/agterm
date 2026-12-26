@@ -10,6 +10,7 @@ extension NativeTextPage {
     /// show puts `rendered`, a document's whole text, in the view without its closed sections. A `.character` place is
     /// an offset in the whole text, and the sections around it open first.
     func show(_ document: NativeTextDocument, rendered: NSAttributedString, place: NativeTextView.Place) {
+        if let diff = document.review { return showDiff(document, diff, rendered: rendered, place: place) }
         painted = folds.sections.isEmpty ? nil : rendered
         var place = place
         if case .character(let full) = place {
@@ -31,6 +32,7 @@ extension NativeTextPage {
 
     /// open opens every closed section holding any of `full`, a range in the whole text.
     func open(over full: Range<Int>) {
+        if diff != nil { return shown.map { openLine($0.document.lines.line(at: full.lowerBound)) } ?? () }
         setOpen(folds.open.union(folds.closed(over: full)))
     }
 

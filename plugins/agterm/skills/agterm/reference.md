@@ -1537,15 +1537,15 @@ error keeps those names for compatibility.
   - step the `.diff` or `.patch` page in the addressed slot to its next or previous change, a change being one run of
   removed and added lines inside a hunk; it wraps, and after the user scrolled away it goes on from the view. Returns
   `result.text` as `N of M`. Refused `no diff page` for any other page, `no changes` for a patch without any,
-  `page not loaded` before the page exists, and, from a presenting agterm too old for live text pages,
-  `remote page: step it on the Mac that shows it`. Wire `to` (`next`, `prev`). Read back
-  `htmlOverlays[].text.changes`: `{count, current}`, current 0 before any step, omitted on any other page and until
+  `page not loaded` before the page exists, `the open note could not be saved` in a review whose note does not fit or save,
+  and, from a presenting agterm too old for live text pages, `remote page: step it on the Mac that shows it`. Wire `to` (`next`, `prev`). Read back
+  `htmlOverlays[].text.changes`: `{count, current}`, current 0 before any step (a review of a diff opens at its first change), omitted on any other page and until
   the page reports. The page's own buttons and the
   `]`/`[` keys step the same way.
 - `session overlay files --go N|PATH [--pane left|right] [--target] [--window W]`
   - show one file of the `.diff` or `.patch` page in the addressed slot, or one heading of the markdown page, named by
   its number from 1 or by its text as the page's list shows it (a number wins; of equal names the first); a file's
-  header goes under the bar and its first change becomes current, a heading goes to the top. Returns `result.text` as
+  header goes under the bar and its first change becomes current (a review shows the file at that change), a heading goes to the top. Returns `result.text` as
   `N of M: name`. Refused `no file X` or `no heading X` for one the page does not list, `no diff or markdown page` for
   any other page, `this viewer lists no markdown headings` from an agterm whose viewer cannot, plus the `changes`
   refusals; a presenting agterm without file jumps answers `remote page: step it on the Mac that shows it`.

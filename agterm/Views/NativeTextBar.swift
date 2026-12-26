@@ -24,6 +24,9 @@ final class NativeTextBarModel {
         let label: String
         let text: String
         var item: NativeReviewItem.Key?
+        /// edge is the color of the card or note along the row, and isDone dims an answered one.
+        var edge: NSColor?
+        var isDone = false
     }
 
     /// parts names what the file button lists: a patch's files or a markdown page's headings.
@@ -49,6 +52,13 @@ final class NativeTextBarModel {
     /// whole says whether a diff review shows whole files, nil on any other page; wholeFits is false for a change too large to.
     var whole: Bool?
     var wholeFits = true
+    /// files are a reviewed diff's, openFile the one shown; filesFocused is true while the keys move through them.
+    var files: [NativeReviewFiles.Row] = []
+    var openFile = 0
+    var filesFocused = false
+    var keysShown = false
+    var accent = Color.accentColor
+    var warning = Color.yellow
     /// listX is each list button's left edge across the panel, where its list opens.
     var listX: [List: CGFloat] = [:]
     var list = List.parts
@@ -96,7 +106,7 @@ struct NativeTextControls: View {
 
     /// shown is whether the page has any control to show.
     static func shown(_ model: NativeTextBarModel) -> Bool {
-        model.wraps || model.expanded != nil || model.changes != nil || model.file != nil || model.whole != nil
+        model.wraps || model.expanded != nil || model.changes != nil || model.file != nil
     }
 
     var body: some View {
@@ -115,15 +125,9 @@ struct NativeTextControls: View {
                     model.page?.toggleExpand()
                 }
             }
-            if let whole = model.whole {
-                toggle("Whole files", symbol: "doc.text", isOn: whole,
-                       help: !model.wholeFits ? "The change is too large to show whole files"
-                           : whole ? "Show only the changed parts (v)" : "Show whole files (v)") { model.page?.toggleWhole() }
-                    .disabled(!model.wholeFits)
-            }
             if let changes = model.changes { stepper(changes) }
             if let file = model.file {
-                if model.wraps || model.expanded != nil || model.changes != nil || model.whole != nil { separator }
+                if model.wraps || model.expanded != nil || model.changes != nil { separator }
                 fileButton(file)
                 separator
             }
@@ -198,7 +202,7 @@ struct NativeTextFileList: View {
         switch model.list {
         case .parts: model.parts.lowercased()
         case .notes: "notes"
-        case .questions: "questions"
+        case .questions: "the inbox"
         }
     }
 
@@ -217,7 +221,7 @@ struct NativeTextFileList: View {
                         if model.rows.indices.contains(model.selected) { model.page?.pick(model.rows[model.selected]) }
                         return .handled
                     }
-                    guard let step = Self.step(press) else { return .ignored }
+                    guard let step = Self.step(press) ?? (model.list == .parts ? nil : Self.reviewStep(press)) else { return .ignored }
                     model.page?.moveFileSelection(by: step)
                     return .handled
                 }
@@ -257,14 +261,21 @@ struct NativeTextFileList: View {
                                             layoutIsASCIICapable: KeyboardLayout.isASCIICapable)
     }
 
+    // a review's own lists also move on Ctrl-N and Ctrl-P
+    private static func reviewStep(_ press: KeyPress) -> Int? {
+        guard press.modifiers == .control, let key = NSApp.currentEvent?.charactersIgnoringModifiers else { return nil }
+        return key == "n" ? 1 : key == "p" ? -1 : nil
+    }
+
     private func line(_ row: Int) -> some View {
-        let picked = row == model.selected
+        let picked = row == model.selected, entry = model.rows[row]
         return HStack(spacing: 8) {
-            Text(model.rows[row].label).lineLimit(1)
-                .frame(width: model.list == .parts ? 34 : 70, alignment: .trailing)
+            if let edge = entry.edge { Capsule().fill(Color(nsColor: edge)).frame(width: 3).padding(.vertical, 3) }
+            Text(entry.label).lineLimit(1)
+                .frame(minWidth: 34, alignment: .trailing)
                 .foregroundStyle(picked ? Color.white.opacity(0.85) : model.foreground.opacity(0.55))
-            Text(model.rows[row].text).lineLimit(1).truncationMode(model.list == .parts ? .head : .tail)
-                .foregroundStyle(picked ? Color.white : model.foreground)
+            Text(entry.text).lineLimit(1).truncationMode(model.list == .parts ? .head : .tail)
+                .foregroundStyle(picked ? Color.white : model.foreground.opacity(entry.isDone ? 0.55 : 1))
         }
         .padding(.horizontal, 8)
         .frame(height: 22)

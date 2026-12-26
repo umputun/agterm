@@ -101,11 +101,14 @@ public enum TextChangesFailure: Error, Equatable, Sendable {
     /// unsupported refuses a markdown page on a viewer whose markdown renderer lists no headings.
     case unsupported
     case noHeading(String)
+    /// unsaved refuses a move that would close a note whose text could not be saved.
+    case unsaved
 
     /// message is the control error for this refusal.
     public var message: String {
         switch self {
         case .page(let failure): return failure.message
+        case .unsaved: return "the open note could not be saved"
         case .notDiff: return "no diff page"
         case .remote: return "remote page: step it on the Mac that shows it"
         case .notLoaded: return "page not loaded"

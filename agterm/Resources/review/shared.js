@@ -51,6 +51,18 @@ const highlightLines = (text, language) => {
   return lines;
 };
 
+// ranges are offsets in the line's text, which its html wraps in tags and writes some characters of as an entity
+const markWords = (html, ranges) => {
+  if (!ranges) return html;
+  let at = 0;
+  return html.replace(/<[^>]*>|&[a-z#0-9]+;|[^<&]/gi, (piece) => {
+    if (piece[0] === '<') return piece;
+    const inside = ranges.some(([from, to]) => at >= from && at < to);
+    at++;
+    return inside ? `<b class="word">${piece}</b>` : piece;
+  }).replaceAll('</b><b class="word">', '');
+};
+
 const decoded = (text) => { try { return decodeURIComponent(text); } catch (_) { return text; } };
 // raw html shows as text, a picture only when the app sent it with the review, and a link only when it leaves for the web
 const markdown = (options, pictures) => {
@@ -102,7 +114,7 @@ const buildItem = (item) => {
     for (const option of card.options) choice(optionHTML(option), card.multi ? 'many' : 'one');
     if (card.multi && card.options.length) {
       choice('<span class="description">none of these</span>', 'many');
-      d.all = el.appendChild(make('choice all', 'Select all', 'button'));
+      d.all = el.appendChild(make('choice all', 'select all', 'button'));
       d.choices.push(d.all);
     }
   }
@@ -132,7 +144,7 @@ const updateItem = (d, item) => {
       d.choices[i].classList.toggle('on', on);
       d.choices[i].setAttribute('aria-checked', on);
     });
-    if (d.all) d.all.textContent = item.picks.length === card.options.length ? 'Unselect all' : 'Select all';
+    if (d.all) d.all.textContent = item.picks.length === card.options.length ? 'unselect all' : 'select all';
   }
   d.mine.textContent = item.editing ? '' : item.text;
   if (d.editor && d.editor.id !== item.editing?.id) {
@@ -140,7 +152,7 @@ const updateItem = (d, item) => {
     d.editor = null;
   }
   if (item.editing && !d.editor) openEditor(d, item);
-  if (d.editor) d.editor.remove.hidden = !item.text;
+  if (d.editor) d.editor.remove.hidden = item.editing.isNew;
 };
 
 // MARK: the editor
@@ -169,17 +181,17 @@ const openEditor = (d, item) => {
   kept = null;
   area.placeholder = item.hint;
   const row = el.appendChild(make('buttons'));
-  const button = (title, act) => {
-    const b = row.appendChild(make('', title, 'button'));
+  const button = (title, act, cls = '') => {
+    const b = row.appendChild(make(cls, title, 'button'));
     b.addEventListener('click', act);
     return b;
   };
   const save = () => send('save', {editor: id, text: area.value});
   const cancel = () => send('cancelEdit', {editor: id});
-  button('Save', save);
+  button('Save', save, 'primary');
   button('Cancel', cancel);
-  const remove = button('Delete', () => send('delete', {editor: id}));
-  row.append(make('hint', '⌘↵ save   esc cancel', 'span'));
+  const remove = button('Delete', () => send('delete', {editor: id}), 'danger');
+  row.append(make('hint', '⌘↵ save · esc cancel', 'span'));
   area.addEventListener('input', () => {
     send('typed', {editor: id, text: area.value});
     fit(area);
@@ -197,12 +209,29 @@ const openEditor = (d, item) => {
   d.editor = {id, el, area, remove, isNew: true};
 };
 const editor = () => Array.from(drawn.values()).find((d) => d.editor);
+// leaving is what waits for the app to save and close the open editor; other states can still come before that answer
+let leaving = null;
+let leaves = 0;
+const leaveEditor = (next) => {
+  const open = editor();
+  if (!open) return next();
+  leaving = next;
+  send('save', {editor: open.editor.id, text: open.editor.area.value, leave: ++leaves});
+};
+const finishLeaving = () => {
+  if (!leaving || state.leave !== leaves) return;
+  const next = leaving, open = editor();
+  leaving = null;
+  // text the app could not save stays in view
+  if (open) open.editor.area.focus(); else next();
+};
 
 const focusNewEditor = () => {
   const d = editor();
   if (!d?.editor.isNew) return;
   const {area, el} = d.editor;
   d.editor.isNew = false;
+  view.uncover(d.el);
   fit(area);
   area.focus({preventScroll: true});
   area.setSelectionRange(area.value.length, area.value.length);
@@ -240,6 +269,8 @@ const draw = () => {
   focusNewEditor();
   if (document.activeElement === keeper) editor()?.editor.area.focus({preventScroll: true});
   keeper.remove();
+  finishLeaving();
+  if (listKind) listEl.refresh();
 };
 
 // MARK: the keys' place
@@ -253,6 +284,7 @@ const drawStop = () => {
 };
 const setStop = (next, scroll = true) => {
   stop = next?.el ? next : null;
+  if (stop && scroll) view.uncover(stop.el);
   drawStop();
   if (!stop || !scroll) return;
   const choice = stop.choice === undefined ? null : stop.el.querySelectorAll('.choice')[stop.choice];
@@ -263,10 +295,11 @@ const enter = (el, last) => {
   const count = choicesIn(el);
   return count ? {el, choice: last ? count - 1 : 0} : {el};
 };
+const firstOnScreen = () => setStop({el: view.lines().find((el) => view.isShown(el))}, false);
 // a place scrolled out of sight gives way to the first line on screen
 const settleStop = () => {
   if (stop?.el && view.isShown(stop.el)) return true;
-  setStop({el: view.lines().find((el) => view.isShown(el))}, false);
+  firstOnScreen();
   return false;
 };
 const step = (by) => {
@@ -279,36 +312,62 @@ const step = (by) => {
   const next = stops[at + by];
   if (next) setStop(enter(next, by < 0));
 };
+// the current line follows the page, and goes to its end once there is nothing left to turn
+const turn = (by) => {
+  const moved = view.page(by);
+  if (moved && Number.isFinite(by)) return firstOnScreen();
+  setStop({el: view.lines().at(by < 0 ? 0 : -1)});
+};
+// from is where a step to the next of `all` starts: the current one, or the one before the current place
+const from = (all, by) => {
+  const at = all.indexOf(stop?.el);
+  if (at >= 0) return at;
+  const stops = view.order();
+  const here = stops.indexOf(stop?.el);
+  const after = all.findIndex((el) => stops.indexOf(el) > here);
+  return (after < 0 ? all.length : after) - (by > 0 ? 1 : 0);
+};
 const items = () => Array.from(document.querySelectorAll('.item'));
-const go = (el) => {
-  showNotes(true);
-  setStop(enter(el));
+const go = (el, then = () => {}) => {
+  const {key} = el.dataset;
+  const act = () => {
+    const d = drawn.get(key);
+    if (!d) return;
+    showNotes(true);
+    setStop(enter(d.el));
+    then();
+  };
+  if (view.holds(el)) act(); else leaveEditor(act);
+};
+const stepCard = (by) => {
+  const cards = items().filter((el) => !el.classList.contains('k-note'));
+  if (cards.length) go(cards[(from(cards, by) + by + cards.length) % cards.length]);
 };
 const nextOpen = () => {
   const open = new Set(state.items.filter((item) => item.kind === 'question' && item.open).map((item) => item.key));
   const all = items();
-  const from = all.indexOf(stop?.el) + 1;
-  const next = [...all.slice(from), ...all.slice(0, from)].find((el) => open.has(el.dataset.key));
+  const start = all.indexOf(stop?.el) + 1;
+  const next = [...all.slice(start), ...all.slice(0, start)].find((el) => open.has(el.dataset.key));
   if (next) go(next);
 };
 const stepNote = (by) => {
   const notes = items().filter((el) => el.classList.contains('k-note'));
-  if (!notes.length) return;
-  let at = notes.indexOf(stop?.el);
-  if (at < 0) {
-    const stops = view.stops();
-    let here = stops.indexOf(stop?.el);
-    if (here < 0 && stop?.el) here = view.near(stops, stop.el, 1);
-    const after = notes.findIndex((el) => stops.indexOf(el) > here);
-    at = (after < 0 ? notes.length : after) - (by > 0 ? 1 : 0);
-  }
-  go(notes[(at + by + notes.length) % notes.length]);
+  if (notes.length) go(notes[(from(notes, by) + by + notes.length) % notes.length]);
 };
 const showNotes = (on) => {
   if (document.body.classList.contains('notes-off') !== on) return;
+  const held = view.lines().find((el) => view.isShown(el)), top = held?.getBoundingClientRect().top;
   document.body.classList.toggle('notes-off', !on);
+  // the line at the top stays there as the cards above it come and go; in a rendered page they float and move nothing
+  if (held?.ownerDocument === document) scrollBy({top: held.getBoundingClientRect().top - top, behavior: 'instant'});
+  // a stop on a card would leave the keys on something out of sight
+  if (!on && stop && isItem(stop.el)) setStop({el: view.lineOf(drawn.get(stop.el.dataset.key).item)}, false);
   view.relayout();
+  drawBar();
+  tellShown();
 };
+const toggleNotes = () => showNotes(document.body.classList.contains('notes-off'));
+const tellShown = () => send('shown', {hidden: document.body.classList.contains('notes-off'), parts: view.parts().length});
 
 // MARK: lists
 
@@ -319,21 +378,25 @@ const closeList = () => {
   listEl.remove();
 };
 const rowsOf = (kind) => {
-  if (kind === 'parts') return view.parts().map((part) => ({...part, go: () => view.goPart(part)}));
+  if (kind === 'parts') return view.parts().map((part) => ({...part, key: part.el ?? part.index, go: () => view.goPart(part)}));
   const rank = (item) => (item.kind === 'question' ? (item.open ? 0 : 1) : item.kind === 'remark' ? 2 : 3);
   const found = items().map((el) => drawn.get(el.dataset.key)).filter((d) => (d.item.kind === 'note') === (kind === 'notes'));
   if (kind === 'questions') found.sort((a, b) => rank(a.item) - rank(b.item));
   return found.map((d) => ({
     el: d.el,
+    key: d.item.key,
     kind: d.item.kind,
-    label: kind === 'notes' ? d.item.short : d.item.kind === 'question' ? (d.item.open ? 'open' : 'answered') : d.item.kind,
-    text: kind === 'notes' ? [d.item.path, d.item.text.replaceAll('\n', ' ')].filter(Boolean).join('  ') : (d.el.querySelector('.text').textContent.trim().split('\n')[0] || content.cards[d.item.card].text),
-    go: () => go(d.el),
+    done: d.item.kind !== 'note' && !d.item.open,
+    label: d.item.short,
+    text: [d.item.path, kind === 'notes' ? d.item.text.replaceAll('\n', ' ')
+      : d.el.querySelector('.text').textContent.trim().split('\n')[0] || content.cards[d.item.card].text].filter(Boolean).join('  '),
+    // a touch screen would raise its keyboard over the choices
+    go: () => go(d.el, () => { if (kind === 'questions' && !touch) write({key: d.item.key}); }),
   }));
 };
 const openList = (kind) => {
   if (listKind === kind) return closeList();
-  const rows = rowsOf(kind);
+  let rows = rowsOf(kind);
   if (!rows.length) return;
   closeList();
   listKind = kind;
@@ -343,14 +406,28 @@ const openList = (kind) => {
   let shown = [];
   const fill = () => {
     const want = filter.value.toLowerCase();
-    shown = rows.filter((row) => row.text.toLowerCase().includes(want));
+    const holds = (row) => `${row.label} ${row.text}`.toLowerCase().includes(want);
+    const letters = (row) => {
+      let from = 0;
+      return Array.from(want.replace(/\s/g, '')).every((letter) => (from = row.text.toLowerCase().indexOf(letter, from) + 1) > 0);
+    };
+    shown = rows.filter(holds).concat(kind === 'parts' ? [] : rows.filter((row) => !holds(row) && letters(row)));
     body.replaceChildren(...shown.map((row, i) => {
-      const el = make('entry' + (row.kind ? ' k-' + row.kind : '') + (i === at ? ' at' : ''));
-      el.append(make('where', row.label || '', 'span'), make('what', row.text, 'span'));
+      const el = make('entry' + (row.kind ? ' k-' + row.kind : '') + (row.done ? ' done' : '') + (i === at ? ' at' : ''));
+      el.append(make('where', row.label || '', 'span'), make('what', row.text, 'span'), make('count', row.count ? String(row.count) : '', 'span'));
       el.addEventListener('click', () => pick(row));
       return el;
     }));
     body.children[at]?.scrollIntoView({block: 'nearest'});
+  };
+  listEl.refresh = () => {
+    const held = shown[at]?.key;
+    rows = rowsOf(kind);
+    if (!rows.length) return closeList();
+    fill();
+    const now = shown.findIndex((row) => row.key === held);
+    at = now < 0 ? Math.max(0, Math.min(at, shown.length - 1)) : now;
+    fill();
   };
   const pick = (row) => {
     closeList();
@@ -360,13 +437,14 @@ const openList = (kind) => {
     at = Math.max(0, Math.min(shown.length - 1, at + by));
     fill();
   };
-  listEl.replaceChildren(...(kind === 'parts' ? [filter] : []), body);
-  filter.placeholder = 'Filter';
+  listEl.dataset.kind = kind;
+  listEl.replaceChildren(filter, body);
+  filter.placeholder = kind === 'questions' ? 'Filter the inbox' : kind === 'notes' ? 'Filter the notes' : 'Filter';
   filter.addEventListener('input', () => { at = 0; fill(); });
   listEl.keys = (ev) => {
     const typing = ev.target === filter;
-    if (ev.key === 'ArrowDown' || (!typing && ev.key === 'j')) move(1);
-    else if (ev.key === 'ArrowUp' || (!typing && ev.key === 'k')) move(-1);
+    if (ev.key === 'ArrowDown' || (ev.ctrlKey && ev.key === 'n') || (!typing && ev.key === 'j')) move(1);
+    else if (ev.key === 'ArrowUp' || (ev.ctrlKey && ev.key === 'p') || (!typing && ev.key === 'k')) move(-1);
     else if (ev.key === 'Enter') pick(shown[at]);
     else if (ev.key === 'Escape') closeList();
     else return typing;
@@ -376,7 +454,7 @@ const openList = (kind) => {
   document.body.append(listEl);
   fill();
   // on a touch screen the field would bring the keyboard up over the list
-  if (kind === 'parts' && !touch) filter.focus();
+  if (!touch) filter.focus();
 };
 document.addEventListener('pointerdown', (ev) => {
   if (listKind && !ev.target.closest('.list, .bar')) closeList();
@@ -397,9 +475,10 @@ const buildBar = () => {
     b.append(make('icon', '', 'span'), make('count', '', 'span'));
   };
   add('parts', content.format === 'diff' ? 'Files' : 'Contents', () => openList('parts'));
+  add('questions', 'Inbox', () => openList('questions'));
   add('notes', 'Notes', () => openList('notes'));
-  add('questions', 'Questions', () => openList('questions'));
-  add('file', 'Note on the whole file', () => write(view.fileTarget()));
+  add('hide', '', toggleNotes);
+  add('file', 'File note', () => write(view.fileTarget()));
   add('whole', 'Whole files', () => send('whole'));
   controls.append(make('saving', '', 'span'));
   add('cancel', 'Cancel', () => send('cancel'));
@@ -413,19 +492,26 @@ let savingTimer = 0;
 const drawBar = () => {
   if (content.strip) return;
   if (!bar.isConnected) buildBar();
-  const {notes, cards, open, alert, problem, unsaved, saving, submit, cancel, whole, wholeFits} = state.bar;
+  const {notes, cards, unanswered, open, alert, problem, unsaved, saving, submit, cancel, whole, wholeFits} = state.bar;
   const {parts, file} = barButtons;
   parts.hidden = view.parts().length < 2;
   file.disabled = !!state.pause;
-  barButtons.notes.lastChild.textContent = notes;
+  barButtons.notes.lastChild.textContent = notes || '';
   barButtons.notes.disabled = !notes;
   barButtons.questions.hidden = !cards;
-  barButtons.questions.lastChild.textContent = cards;
+  barButtons.questions.lastChild.textContent = unanswered || '';
+  const isHiding = document.body.classList.contains('notes-off');
+  barButtons.hide.classList.toggle('on', isHiding);
+  barButtons.hide.setAttribute('aria-label', isHiding ? 'Show notes' : 'Hide notes');
+  barButtons.hide.disabled = !notes && !cards;
   barButtons.whole.hidden = !wholeFits;
   barButtons.whole.classList.toggle('on', !!whole);
   barButtons.again.textContent = 'Not saved, try again';
+  // the app's own ✕ is above it until there is something to confirm
+  barButtons.cancel.hidden = alert !== 'cancel';
   barButtons.cancel.textContent = cancel;
   barButtons.submit.textContent = submit;
+  if (open && !alert) barButtons.submit.append(make('open', String(open), 'span'));
   barButtons.submit.classList.toggle('held', open > 0);
   const before = bar.offsetHeight, at = scrollY;
   // the question takes the bar over, so a second tap meets the button that asked and never another one
@@ -447,7 +533,17 @@ const back = () => {
   if (listKind) return closeList();
   const open = editor();
   if (open) return send('cancelEdit', {editor: open.editor.id});
+  // out of the card first, back to its line
+  const card = stop && isItem(stop.el) && !stop.el.classList.contains('k-note') && view.isShown(stop.el);
+  if (card) {
+    const line = view.lineOf(drawn.get(stop.el.dataset.key).item) || view.lines()[0];
+    if (line) return setStop({el: line}, false);
+  }
   send('cancel');
+};
+const writeFileNote = () => {
+  if (!stop?.el || !view.isShown(stop.el)) firstOnScreen();
+  write(view.fileTarget());
 };
 const noteAtStop = (more = {}) => {
   settleStop();
@@ -469,24 +565,26 @@ document.addEventListener('keydown', (ev) => {
     ev.preventDefault();
     return ev.repeat ? undefined : back();
   }
-  send('key');
+  // the keys that ask first confirm on their second press, and any other key takes the question back
+  if (!['q', 'Q'].includes(ev.key)) send('key'); else if (ev.repeat) return;
   const item = stop?.el && isItem(stop.el) && view.isShown(stop.el) ? drawn.get(stop.el.dataset.key)?.item : null;
   const act = {
     j: () => step(1), k: () => step(-1), ArrowDown: () => step(1), ArrowUp: () => step(-1),
-    a: () => noteAtStop(), A: () => { settleStop(); write(view.fileTarget()); },
-    u: nextOpen, '}': () => stepNote(1), '{': () => stepNote(-1),
+    a: () => noteAtStop(), A: writeFileNote,
+    u: nextOpen, n: () => stepNote(1), p: () => stepNote(-1), '}': () => stepNote(1), '{': () => stepNote(-1),
+    q: () => send('submit', {asks: true}), Q: () => send('cancel'), t: () => openList('parts'),
     m: () => openList('notes'), i: () => openList('questions'), f: () => openList('parts'),
-    s: () => showNotes(document.body.classList.contains('notes-off')),
-    PageDown: () => view.page(1), PageUp: () => view.page(-1), Home: () => view.page(-Infinity), End: () => view.page(Infinity),
+    s: toggleNotes, Tab: () => stepCard(ev.shiftKey ? -1 : 1),
+    PageDown: () => turn(1), PageUp: () => turn(-1), Home: () => turn(-Infinity), End: () => turn(Infinity),
   }[ev.key];
   if (ev.key === ' ') {
     ev.preventDefault();
     if (item && stop.choice !== undefined) return send('choose', {card: item.card, index: stop.choice});
-    return view.page(ev.shiftKey ? -1 : 1);
+    return turn(ev.shiftKey ? -1 : 1);
   }
-  if (ev.key === 'Enter' && item) {
+  if (ev.key === 'Enter') {
     ev.preventDefault();
-    return write({key: item.key});
+    return item ? write({key: item.key}) : noteAtStop();
   }
   if (content.format === 'diff' && ev.key === 'c') return noteAtStop({change: true});
   if (content.format === 'diff' && ev.key === 'v') return send('whole');
@@ -503,9 +601,13 @@ document.addEventListener('click', (ev) => {
 
 // MARK: a text laid out in the page itself, with the cards between its lines
 
-const flow = (sheet, lineSelector) => {
-  const top = make('top');
-  sheet.before(top);
+// topOf is where a card with no line on the page goes, and part the one open part of a text shown in parts
+const flow = (sheet, lineSelector, {topOf, part = () => document} = {}) => {
+  if (!topOf) {
+    const top = make('top');
+    sheet.before(top);
+    topOf = () => top;
+  }
   const visibleTop = () => bar.getBoundingClientRect().bottom;
   const host = (d, line) => {
     if (line?.tagName !== 'TR') return d.el;
@@ -520,20 +622,29 @@ const flow = (sheet, lineSelector) => {
   };
   return {
     unmark: () => document.querySelectorAll('.cur').forEach((el) => el.classList.remove('cur')),
-    near: () => -1,
+    near: (all, el, by) => {
+      const at = all.findLastIndex((other) => other.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return by > 0 ? at : at + 1;
+    },
+    holds: () => true,
+    uncover() {},
     mark: (el) => el.classList.add('cur'),
-    lines: () => Array.from(sheet.querySelectorAll(lineSelector)),
-    stops: () => Array.from(document.querySelectorAll(document.body.classList.contains('notes-off') ? lineSelector : `${lineSelector}, .item`)),
+    lines: () => Array.from(part().querySelectorAll(lineSelector)),
+    // a note of the user's own is no stop, as on a Mac
+    stops: () => Array.from(part().querySelectorAll(document.body.classList.contains('notes-off') ? lineSelector : `${lineSelector}, .item:not(.k-note)`)),
+    order: () => Array.from(document.querySelectorAll(`${lineSelector}, .item`)),
     put(all) {
       const last = new Map();
-      let before = null;
+      for (const el of sheet.querySelectorAll('[data-noted]')) delete el.dataset.noted;
       for (const d of all) {
         const line = this.lineOf(d.item);
         if (!line) {
+          const top = topOf(d.item), before = last.get(top);
           if (before ? before.nextElementSibling !== d.el : top.firstElementChild !== d.el) before ? before.after(d.el) : top.prepend(d.el);
-          before = d.el;
+          last.set(top, d.el);
           continue;
         }
+        if (!d.item.open && line.dataset.noted !== 'note') line.dataset.noted = d.item.kind;
         const el = host(d, line), after = last.get(line) || line;
         if (after.nextElementSibling !== el) after.after(el);
         last.set(line, el);
@@ -564,7 +675,11 @@ const flow = (sheet, lineSelector) => {
       if (over > 0) scrollBy({top: over, behavior: 'instant'});
       else if (under < 0 && !isTyping) scrollBy({top: Math.max(under, over), behavior: 'instant'});
     },
-    page: (by) => scrollBy({top: Number.isFinite(by) ? by * (innerHeight - visibleTop()) * 0.9 : Math.sign(by) * document.documentElement.scrollHeight, behavior: 'instant'}),
+    page(by) {
+      const before = scrollY;
+      scrollBy({top: Number.isFinite(by) ? by * (innerHeight - visibleTop()) * 0.9 : Math.sign(by) * document.documentElement.scrollHeight, behavior: 'instant'});
+      return scrollY !== before;
+    },
     parts: () => [],
     currentPart: () => 0,
     goPart: (part) => {
@@ -580,7 +695,7 @@ const writeOnClick = (sheet, selector) => sheet.addEventListener('click', (ev) =
   const line = ev.target.closest(selector);
   if (!line) return;
   if (!editor()) setStop({el: line}, false);
-  write(view.target(line));
+  write(view.target(line, ev));
 });
 
 // MARK: what the app calls
@@ -599,6 +714,7 @@ globalThis.agtermReview = {
     return Promise.resolve(formats[content.format]()).then((made) => {
       view = made;
       if (place) view.restore?.(place);
+      tellShown();
     });
   },
   state(next) {
@@ -614,12 +730,13 @@ globalThis.agtermReview = {
     return {editor: open.editor.id, text: open.editor.area.value};
   },
   list: (kind) => openList(kind),
+  toggleNotes,
+  fileNote: writeFileNote,
   unanswered(keys) {
     showNotes(true);
     const first = items().find((el) => keys.includes(el.dataset.key));
     if (!first) return;
-    go(first);
-    if (!first.querySelector('.choice')) write({key: first.dataset.key});
+    go(first, () => { if (!first.querySelector('.choice')) write({key: first.dataset.key}); });
   },
   back,
   theme: () => view?.theme?.(),

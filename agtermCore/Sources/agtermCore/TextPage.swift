@@ -429,10 +429,15 @@ public struct DiffLayout: Equatable, Sendable {
         var order: [Int] = []
         for (index, row) in rows.enumerated() {
             let changed = row.kind == .removed || row.kind == .added
+            // two files laid out with nothing between them are two changes
+            if let open = change, rows[index - 1].hunk != row.hunk {
+                changes.append(open)
+                change = nil
+            }
             if changed {
                 change = change.map { $0.lowerBound...index } ?? index...index
                 if band == nil { band = index }
-                if index + 1 == rows.count || rows[index + 1].kind != row.kind {
+                if index + 1 == rows.count || rows[index + 1].kind != row.kind || rows[index + 1].hunk != row.hunk {
                     bands.append(((band ?? index)...index, row.kind == .added))
                     band = nil
                 }

@@ -14,6 +14,9 @@ final class NativeReviewLayout: NSObject {
         let host: NSHostingController<NativeReviewItemView>
         var item: NativeReviewItem
         var height: CGFloat = 0
+        /// left and right are how far the card stands in from the text's edges.
+        var left: CGFloat = 0
+        var right: CGFloat = 0
 
         init(_ item: NativeReviewItem, review: NativeReview) {
             self.item = item
@@ -23,9 +26,18 @@ final class NativeReviewLayout: NSObject {
         }
     }
 
+    /// Strip is a row in place of the lines a diff leaves out below shown line `line`, -1 above the first; a click shows them.
+    struct Strip: Equatable {
+        let line: Int
+        let title: String
+        let opens: Bool
+    }
+
     private struct Gap: Equatable {
         let rows: ClosedRange<Int>
         var ids: [NativeReviewItem.Key]
+        /// strip goes under the cards.
+        var strip: Strip?
         var height: CGFloat = 0
         /// lead is what the boxes ending at the line draw below it, which the cards go under.
         var lead: CGFloat = 0
@@ -39,6 +51,9 @@ final class NativeReviewLayout: NSObject {
     private weak var review: NativeReview?
     private var cards: [NativeReviewItem.Key: Card] = [:]
     private var top: [NativeReviewItem.Key] = []
+    private var topStrip: Strip?
+    /// heading is the row of facts about a diff's file, above everything else.
+    private var heading: String?
     /// gaps are the ones under a line, in line order, and index finds one by its last line.
     private var gaps: [Gap] = []
     private var index: [Int: Int] = [:]
@@ -46,7 +61,8 @@ final class NativeReviewLayout: NSObject {
     private var cellPadding: [ObjectIdentifier: CGFloat] = [:]
     private var width: CGFloat = 0
     private var placing = false
-    private var spacing: CGFloat { 6 * view.theme.zoom }
+    private var above: CGFloat { 4 * view.theme.zoom }
+    private var below: CGFloat { 12 * view.theme.zoom }
 
     init(view: NativeTextView, review: NativeReview) {
         self.view = view
@@ -80,19 +96,22 @@ final class NativeReviewLayout: NSObject {
 
     /// show puts `items` at their spots, in order. An item that did not change keeps its view and its measured height.
     /// `keepingPlace` holds the text still on screen, which a caller setting a new text does itself.
-    func show(_ items: [(item: NativeReviewItem, spot: Spot)], keepingPlace: Bool) {
+    func show(_ items: [(item: NativeReviewItem, spot: Spot)], strips: [Strip] = [], heading: String? = nil, keepingPlace: Bool) {
         guard let review else { return }
         width = cardWidth
         let ids = Set(items.map(\.item.id))
         for id in cards.keys where !ids.contains(id) { cards.removeValue(forKey: id)?.host.view.removeFromSuperview() }
-        for (item, _) in items {
+        for (item, spot) in items {
+            let (left, right) = insets(at: spot)
             if let card = cards[item.id] {
-                guard card.item != item else { continue }
+                guard card.item != item || (card.left, card.right) != (left, right) else { continue }
                 card.item = item
+                (card.left, card.right) = (left, right)
                 card.host.rootView = NativeReviewItemView(item: item, review: review)
                 measure(card)
             } else {
                 let card = Card(item, review: review)
+                (card.left, card.right) = (left, right)
                 cards[item.id] = card
                 view.body.addSubview(card.host.view)
                 measure(card)
@@ -107,18 +126,31 @@ final class NativeReviewLayout: NSObject {
                 if next.last?.rows == rows { next[next.count - 1].ids.append(item.id) } else { next.append(Gap(rows: rows, ids: [item.id])) }
             }
         }
+        for strip in strips where strip.line >= 0 {
+            if let at = next.firstIndex(where: { $0.rows.upperBound == strip.line }) {
+                next[at].strip = strip
+            } else {
+                next.append(Gap(rows: strip.line...strip.line, ids: [], strip: strip))
+            }
+        }
+        if !strips.isEmpty { next.sort { $0.rows.upperBound < $1.rows.upperBound } }
         for at in next.indices { fitBox(&next[at]) }
-        if keepingPlace, top != self.top || size(next) != gaps || roomAbove(top) != view.body.topRoom {
-            view.keepingPlace { apply(top, next) }
-        } else {
+        let strip = strips.first { $0.line < 0 }
+        let change = { [self] in
+            (topStrip, self.heading) = (strip, heading)
             apply(top, next)
+        }
+        if keepingPlace, top != self.top || strip != topStrip || heading != self.heading || size(next) != gaps || roomAbove(top) != view.body.topRoom {
+            view.keepingPlace(change)
+        } else {
+            change()
         }
         place()
     }
 
     /// fit measures every card again once the view's width changed.
     func fit() {
-        guard cardWidth != width, !cards.isEmpty else { return }
+        guard cardWidth != width, !cards.isEmpty || !gaps.isEmpty else { return }
         width = cardWidth
         for card in cards.values { measure(card) }
         view.keepingPlace { apply(top, gaps) }
@@ -127,27 +159,32 @@ final class NativeReviewLayout: NSObject {
 
     /// height is what all the items take at `width`, their spacing included.
     func height(at width: CGFloat) -> CGFloat {
-        cards.values.reduce(0) { $0 + Self.height(of: $1, width: width) + 2 * spacing }
+        cards.values.reduce(0) { $0 + Self.height(of: $1, width: width) + above + below }
     }
 
     private var cardWidth: CGFloat { max(200, view.visibleArea.width - 2 * view.body.textContainerInset.width) }
 
     private static func height(of card: Card, width: CGFloat) -> CGFloat {
-        ceil(card.host.sizeThatFits(in: NSSize(width: width, height: 100_000)).height)
+        ceil(card.host.sizeThatFits(in: NSSize(width: max(200, width - card.left - card.right), height: 100_000)).height)
     }
 
     private func measure(_ card: Card) { card.height = Self.height(of: card, width: width) }
 
     private func height(of ids: [NativeReviewItem.Key]) -> CGFloat {
-        ids.reduce(spacing) { $0 + (cards[$1]?.height ?? 0) + spacing }
+        ids.isEmpty ? 0 : ids.reduce(above) { $0 + (cards[$1]?.height ?? 0) + below }
     }
 
-    private func roomAbove(_ ids: [NativeReviewItem.Key]) -> CGFloat { ids.isEmpty ? 0 : height(of: ids) + spacing }
+    private func roomAbove(_ ids: [NativeReviewItem.Key]) -> CGFloat {
+        max(0, height(of: ids) - above) + headingHeight + (topStrip == nil ? 0 : stripHeight)
+    }
+
+    private var stripHeight: CGFloat { view.theme.lineHeight }
+    private var headingHeight: CGFloat { heading == nil ? 0 : view.theme.lineHeight + 4 * view.theme.zoom }
 
     private func size(_ gaps: [Gap]) -> [Gap] {
         gaps.map { gap in
             var gap = gap
-            gap.height = height(of: gap.ids)
+            gap.height = height(of: gap.ids) + (gap.strip == nil ? 0 : stripHeight)
             return gap
         }
     }
@@ -215,7 +252,7 @@ final class NativeReviewLayout: NSObject {
         placing = true
         defer { placing = false }
         let area = view.visibleArea
-        var y = view.body.margin
+        var y = view.body.margin + headingHeight
         for id in top { y = put(id, at: y, in: area) }
         guard !gaps.isEmpty else { return }
         let first = view.edgeLine, last = view.bottomLine
@@ -233,42 +270,82 @@ final class NativeReviewLayout: NSObject {
 
     private func put(_ id: NativeReviewItem.Key, at y: CGFloat, in area: NSRect) -> CGFloat {
         guard let card = cards[id] else { return y }
-        let frame = NSRect(x: area.minX + view.body.textContainerInset.width, y: y, width: width, height: card.height)
+        let frame = frame(of: card, at: y)
         if card.host.view.frame != frame { card.host.view.frame = frame }
         let hidden = !frame.intersects(area) && review?.editing != id
         if card.host.view.isHidden != hidden { card.host.view.isHidden = hidden }
-        return y + card.height + spacing
+        return y + card.height + below
+    }
+
+    private func frame(of card: Card, at y: CGFloat) -> NSRect {
+        NSRect(x: view.visibleArea.minX + view.body.textContainerInset.width + card.left, y: y,
+               width: max(200, width - card.left - card.right), height: card.height)
+    }
+
+    // a card under an item of a list starts where the item's text does, and one inside a box stands in from its edges
+    private func insets(at spot: Spot) -> (CGFloat, CGFloat) {
+        guard case .below(let rows) = spot, let storage = view.body.textStorage else { return (0, 0) }
+        let starts = view.lines.starts, line = rows.upperBound
+        func style(_ line: Int) -> NSParagraphStyle? {
+            guard line < starts.count, starts[line] < storage.length else { return nil }
+            return storage.attribute(.paragraphStyle, at: starts[line], effectiveRange: nil) as? NSParagraphStyle
+        }
+        guard let own = style(line) else { return (0, 0) }
+        guard let box = own.textBlocks.last, !(box is NSTextTableBlock) else { return (own.headIndent, 0) }
+        guard style(line + 1)?.textBlocks.contains(where: { $0 === box }) == true else { return (0, 0) }
+        return (12 * view.theme.zoom, 12 * view.theme.zoom)
     }
 
     private func start(of gap: Gap) -> CGFloat {
         let line = gap.rows.upperBound
         guard let cell = gap.cells.last, let layout = view.body.layoutManager else {
-            return view.rowBottom(line) + (gap.ends ? gap.lead : 0) + spacing
+            return view.rowBottom(line) + (gap.ends ? gap.lead : 0) + above
         }
         let glyph = layout.glyphIndexForCharacter(at: view.lines.starts[line])
         // the row's text asked for first, or the box comes from before the gap opened
         _ = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         let box = layout.boundsRect(for: cell, at: glyph, effectiveRange: nil)
-        return box.maxY + view.body.textContainerOrigin.y - cell.width(for: .border, edge: .maxY) - gap.height + spacing
+        return box.maxY + view.body.textContainerOrigin.y - cell.width(for: .border, edge: .maxY) - gap.height + above
     }
 
     /// frame is where item `id` sits in the text view, placed there or not; nil while a closed section hides it.
     func frame(of id: NativeReviewItem.Key) -> NSRect? {
         var y: CGFloat, ids: [NativeReviewItem.Key]
         if top.contains(id) {
-            (y, ids) = (view.body.margin, top)
+            (y, ids) = (view.body.margin + headingHeight, top)
         } else if let gap = gaps.first(where: { $0.ids.contains(id) }) {
             (y, ids) = (start(of: gap), gap.ids)
         } else {
             return nil
         }
-        for other in ids.prefix(while: { $0 != id }) { y += (cards[other]?.height ?? 0) + spacing }
-        return NSRect(x: view.visibleArea.minX + view.body.textContainerInset.width, y: y, width: width, height: cards[id]?.height ?? 0)
+        for other in ids.prefix(while: { $0 != id }) { y += (cards[other]?.height ?? 0) + below }
+        return cards[id].map { frame(of: $0, at: y) }
     }
 
     /// frames are the cards on screen in `rect` of the text view.
     func frames(in rect: NSRect) -> [NSRect] {
         cards.values.filter { !$0.host.view.isHidden }.map(\.host.view.frame).filter { $0.intersects(rect) }
+    }
+
+    /// strips are the ones in `rect` of the text view and where each is, across the whole view.
+    func strips(in rect: NSRect) -> [(strip: Strip, frame: NSRect)] {
+        var found: [(strip: Strip, frame: NSRect)] = []
+        func add(_ strip: Strip, _ y: CGFloat) {
+            let frame = NSRect(x: view.visibleArea.minX, y: y, width: view.visibleArea.width, height: stripHeight)
+            if frame.intersects(rect) { found.append((strip, frame)) }
+        }
+        if let topStrip { add(topStrip, view.body.margin + view.body.topRoom - stripHeight) }
+        guard gaps.contains(where: { $0.strip != nil }) else { return found }
+        let first = view.edgeLine - 1, last = view.bottomLine
+        for gap in gaps where gap.rows.upperBound >= first && gap.rows.lowerBound <= last {
+            if let strip = gap.strip { add(strip, view.rowBottom(gap.rows.upperBound) + height(of: gap.ids)) }
+        }
+        return found
+    }
+
+    /// headingFrame is where the row of facts is, with its text.
+    var headingRow: (text: String, frame: NSRect)? {
+        heading.map { ($0, NSRect(x: view.visibleArea.minX, y: view.body.margin, width: view.visibleArea.width, height: view.theme.lineHeight)) }
     }
 
     func covers(_ point: NSPoint) -> Bool { cards.values.contains { !$0.host.view.isHidden && $0.host.view.frame.contains(point) } }

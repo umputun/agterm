@@ -17,6 +17,9 @@ public final class ReviewModel {
         var original: ReviewReply
         var written: ReviewReply?
         public fileprivate(set) var text: String
+
+        /// isNew is an editor opened on nothing, whose Cancel leaves nothing behind.
+        public var isNew: Bool { original.text.isEmpty }
     }
 
     /// Alert is a question or a refusal shown on a button for a moment.
@@ -369,6 +372,7 @@ public final class ReviewModel {
         status.ready = true
         status.notes = draft.notes.count
         status.cards = review.cards.count
+        status.unanswered = draft.unanswered(in: review).count
         status.open = draft.blocking(in: review).count
         (status.alert, status.problem, status.unsaved) = (alert, problem, unsaved)
         return status
@@ -381,8 +385,14 @@ public struct ReviewStatus: Equatable, Sendable {
     public var ready = false
     public var notes = 0
     public var cards = 0
-    /// open is how many questions hold a submit back.
+    /// unanswered is how many questions have no answer; open is how many of them hold a submit back, none once there is a
+    /// note on the whole file.
+    public var unanswered = 0
     public var open = 0
+    /// notesHidden is true while the screen leaves the cards and notes out of the text.
+    public var notesHidden = false
+    /// hasParts is whether a page of its own has headings to list; the app's viewers list theirs beside the review's buttons.
+    public var hasParts = false
     public var alert: ReviewModel.Alert?
     public var problem: String?
     /// unsaved is true while the last change is only in memory.
@@ -390,7 +400,7 @@ public struct ReviewStatus: Equatable, Sendable {
 
     public init() {}
 
-    public var submitLabel: String { label(.submit) ?? (open > 0 ? "Submit, \(open) open" : "Submit") }
+    public var submitLabel: String { label(.submit) ?? "Submit" }
     public var cancelLabel: String { label(.cancel) ?? "Cancel" }
 
     private func label(_ button: ReviewModel.Alert.Button) -> String? { alert.flatMap { $0.button == button ? $0.label : nil } }
@@ -402,9 +412,9 @@ extension ReviewCard {
 }
 
 extension ReviewAnchor {
-    /// label names the place in words, nil for a card on the whole file, which needs none.
-    public func label(isNote: Bool) -> String? {
-        guard let lines else { return isNote ? "whole file" : nil }
+    /// label names the place in words, nil for the whole file, which needs none.
+    public var label: String? {
+        guard let lines else { return nil }
         return "\(side == .old ? "old " : "")\(lines.first == lines.last ? "line" : "lines") \(lines.label)"
     }
 }

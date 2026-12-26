@@ -410,6 +410,7 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.browse = browse
         self.esc = esc
         textExpand = isTable
+        textWrap = source.reviewID != nil
     }
 
     /// escapeAction is what an unhandled Esc does to this page, nil for a page that keeps Esc to itself.

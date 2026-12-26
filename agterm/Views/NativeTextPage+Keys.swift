@@ -4,9 +4,11 @@ extension NativeTextPage {
     // the keys text.js takes outside its fields; a key the page has no use for goes on to the text view
     func key(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), let key = event.characters else { return false }
-        // the cancel key confirms on its second press, and any other key takes the question back
-        if !HtmlOverlayWebView.cancels(event) { review?.model.disarm() }
-        if review?.key(key) == true { return true }
+        // the keys that ask first confirm on their second press, and any other key takes the question back
+        let asks = review != nil && ["q", "Q"].contains(key)
+        if asks, event.isARepeat { return true }
+        if !asks, !HtmlOverlayWebView.cancels(event) { review?.model.disarm() }
+        if review?.key(event) == true { return true }
         switch key {
         case "/": focusSearch()
         case "n" where !query.isEmpty: jump(forward: true)

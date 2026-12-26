@@ -1,59 +1,131 @@
 import SwiftUI
 import agtermCore
 
-/// NativeReviewLists are the strip's Notes and Questions buttons.
-private struct NativeReviewLists: View {
-    let page: any ReviewedPage
-    let status: ReviewStatus
-    let foreground: Color
-    let toolTipsShown: Bool
-
-    var body: some View {
-        list("Notes \(status.notes)", symbol: "text.bubble", kind: .notes, help: "Notes (m)")
-            .disabled(status.notes == 0)
-        if status.cards > 0 { list("Questions \(status.cards)", symbol: "questionmark.bubble", kind: .questions, help: "Questions (i)") }
-    }
-
-    private func list(_ title: String, symbol: String, kind: NativeTextBarModel.List, help: String) -> some View {
-        Button { page.toggleList(kind) } label: {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 13))
-                Text(title)
-            }
-        }
-        .buttonStyle(HtmlToolbarButtonStyle(tint: foreground, width: nil))
-        .focusable(false)
-        .toolTip(help, isShown: toolTipsShown)
-        .fixedSize()
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(NativeTextControls.space)).minX } action: { page.place(kind, at: $0) }
-    }
-}
-
-/// NativeReviewActions are the strip's Notes, Questions, Cancel and Submit, in place of the close button of a page.
+/// NativeReviewActions are the strip's review buttons, in place of the close button of a page: the lists, the note on the
+/// whole file, Cancel and Submit, each with its key while the strip is wide enough.
 struct NativeReviewActions: View {
     let page: any ReviewedPage
+    /// width is the strip's.
+    let width: CGFloat
     let foreground: Color
     let toolTipsShown: Bool
+
+    private var hasKeys: Bool { width > 900 }
+    private var hasTitles: Bool { width > 700 }
 
     var body: some View {
         let status = page.status
         HStack(spacing: 6) {
-            NativeReviewLists(page: page, status: status, foreground: foreground, toolTipsShown: toolTipsShown)
-            Rectangle().fill(foreground.opacity(0.25)).frame(width: 1, height: 16)
-            Button(status.cancelLabel) { page.cancel() }
-                .buttonStyle(HtmlToolbarButtonStyle(tint: foreground, width: nil))
+            if let bar = page.diffBar {
+                if !bar.files.isEmpty, width > 700 {
+                    button("Keys", symbol: "keyboard", key: "h", isOn: bar.keysShown, help: "The keys of a diff (h)") { bar.keysShown.toggle() }
+                }
+                button("Changes only", symbol: "plusminus", key: "v", isOn: bar.whole == false,
+                       help: !bar.wholeFits ? "The change is too large to show whole files"
+                           : bar.whole == true ? "Show only the changed parts (v)" : "Show whole files (v)") { bar.page?.toggleWhole() }
+                    .disabled(!bar.wholeFits)
+            }
+            if status.hasParts {
+                button("Contents", symbol: "list.bullet", key: "t", help: "The headings (t)") { page.toggleList(.parts) }
+            }
+            if status.cards > 0 {
+                button("Inbox", symbol: "tray", count: status.unanswered, key: "i", help: "Questions and remarks (i)") { page.toggleList(.questions) }
+            }
+            button("Notes", symbol: "text.bubble", count: status.notes, key: "m", help: "Your notes (m)") { page.toggleList(.notes) }
+                .disabled(status.notes == 0)
+            button(status.notesHidden ? "Show notes" : "Hide notes", symbol: status.notesHidden ? "eye.slash" : "eye", key: "s",
+                   help: status.notesHidden ? "Show cards and notes (s)" : "Hide cards and notes (s)") { page.toggleNotes() }
+                .disabled(status.notes + status.cards == 0)
+            button("File note", symbol: "doc.badge.plus", key: "A", help: "Note on the whole file (A)") { page.writeFileNote() }
+                .disabled(!status.ready)
+            Button { page.cancel() } label: { label(status.cancelLabel, key: status.alert == nil ? "esc" : nil) }
+                .buttonStyle(NativeReviewBarButtonStyle(tint: foreground))
                 .toolTip("Cancel the review (esc)", isShown: toolTipsShown)
                 .accessibilityIdentifier("review.cancel")
-            Button(status.submitLabel) { page.submit() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .opacity(status.open > 0 ? 0.5 : 1)
+            Button { page.submit() } label: { submitLabel(status) }
+                .buttonStyle(NativeReviewBarButtonStyle(tint: foreground, isMain: true, isHeld: status.open > 0, accent: page.accent))
                 .disabled(!status.ready)
                 .toolTip(status.open > 0 ? "Show the questions still open (⌘↵)" : "Submit the review (⌘↵)", isShown: toolTipsShown)
                 .accessibilityIdentifier("review.submit")
         }
         .focusable(false)
         .fixedSize()
+    }
+
+    private func button(_ title: String, symbol: String, count: Int? = nil, key: String, isOn: Bool = false, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if !hasTitles { Image(systemName: symbol).font(.system(size: 12)) }
+                if hasTitles { Text(title) }
+                if let count { Text("\(count)").monospacedDigit() }
+                if hasKeys { hint(key) }
+            }
+        }
+        .buttonStyle(NativeReviewBarButtonStyle(tint: foreground, isOn: isOn, accent: page.accent))
+        .toolTip(help, isShown: toolTipsShown)
+        .accessibilityLabel([title, count.map(String.init)].compactMap(\.self).joined(separator: " "))
+    }
+
+    private func label(_ title: String, key: String?) -> some View {
+        HStack(spacing: 5) {
+            Text(title)
+            if hasKeys, let key { hint(key) }
+        }
+    }
+
+    private func submitLabel(_ status: ReviewStatus) -> some View {
+        HStack(spacing: 5) {
+            Text(status.submitLabel)
+            if status.open > 0, status.alert == nil {
+                Text("\(status.open)").font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                    .frame(minWidth: 16, minHeight: 16)
+                    .padding(.horizontal, status.open > 9 ? 3 : 0)
+                    .background(.red, in: Capsule())
+                    .accessibilityLabel("\(status.open) open")
+            } else if hasKeys, status.alert == nil {
+                hint("⌘↵")
+            }
+        }
+    }
+
+    private func hint(_ key: String) -> some View { Text(key).opacity(0.55).accessibilityHidden(true) }
+}
+
+/// NativeReviewBarButtonStyle draws a filled button of the strip; the main one takes the accent color, muted while it is held.
+private struct NativeReviewBarButtonStyle: ButtonStyle {
+    let tint: Color
+    var isMain = false
+    var isHeld = false
+    var isOn = false
+    var accent = Color.accentColor
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(configuration: configuration, tint: tint, isMain: isMain, isHeld: isHeld, isOn: isOn, accent: accent)
+    }
+
+    private struct Face: View {
+        let configuration: ButtonStyleConfiguration
+        let tint: Color
+        let isMain: Bool
+        let isHeld: Bool
+        let isOn: Bool
+        let accent: Color
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovered = false
+
+        var body: some View {
+            let lit = isEnabled && (hovered || configuration.isPressed)
+            configuration.label
+                .foregroundStyle((isMain && !isHeld ? Color(nsColor: NSColor(accent).contrasting) : tint).opacity(isEnabled ? 1 : 0.4))
+                .padding(.horizontal, 9)
+                .frame(height: 22)
+                .background(isMain ? accent.opacity(isHeld ? (lit ? 0.4 : 0.3) : isEnabled ? 1 : 0.4) : isOn ? accent.opacity(0.4) : .clear,
+                            in: RoundedRectangle(cornerRadius: 5))
+                .background(tint.opacity(isMain ? 0 : lit ? 0.16 : isEnabled ? 0.09 : 0.05), in: RoundedRectangle(cornerRadius: 5))
+                .brightness(isMain && !isHeld && lit ? 0.06 : 0)
+                .contentShape(Rectangle())
+                .onHover { hovered = $0 }
+        }
     }
 }
 

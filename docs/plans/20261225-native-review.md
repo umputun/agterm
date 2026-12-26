@@ -31,8 +31,10 @@ Source: the design page `/tmp/agterm-review-idea/reviews-in-agterm.md`, Eugene's
 | A review moves by itself to the iPhone or another Mac when that screen takes the session, as webrev's page and every web overlay do today; ordinary overlays keep doing it unchanged | added | Eugene, 2026-12-25 |
 | A review opened by command on a viewing Mac over another host's session stays on that Mac | added | same as page overlays today; webrev has no such case, since it always opens on the session it runs in |
 | Cookbook recipe becomes a pointer, the webrev skill keeps only its rules | kept, after the release | Post-Completion |
-| Look: tinted cards in theme colors, buttons in the viewer's strip | kept | approved as shown |
-| Keys: the viewers' meaning wins, notes get `{` and `}` | kept | Eugene's pick |
+| Look: tinted cards in theme colors, buttons in the viewer's strip | changed | Eugene rejected the first build, 2026-12-26: webrev's look, colors, buttons and names are taken over |
+| Keys: the viewers' meaning wins, notes get `{` and `}` | changed | webrev's keys work in a review, as listed under Solution Overview; `N`, `f`, `[` and `]` keep the viewers' meaning, and `n` while a search is shown |
+| A review is a full replacement of webrev | added | Eugene, 2026-12-26: "do the actual compare with webrev" |
+| The diff layout of a review (file list, two number columns, changed words, no git headers) stays out of ordinary diffs | added | no behavior change nobody asked for; proposed separately |
 | Esc cancels, a second press confirms when there are notes | kept | Eugene's pick over hiding |
 
 ## Context (from discovery)
@@ -161,10 +163,14 @@ imitates a viewer over the control socket. Exit codes stay: 0 submitted, 2 cance
   Events: `review.opened`, `review.changed`, `review.ended`, each with id, title, revision and outcome where there is
   one, in the human output too.
 
-**Diff.** The stored patch has whole files, as in webrev. The viewer opens it with three lines around each change, like
-every diff in agterm, and around each card and note, and `v` switches to whole files; `v` is dimmed when that view would pass the
-viewer's 4 MB limit. A screen is sent only the view it shows, so the iPhone never loads a 32 MB patch.
-In a review the highlighting limit counts per file, not for the whole patch.
+**Diff.** The stored patch has whole files, as in webrev. A review shows one file at a time, `+` and `-` signs, the changed
+words of a pair of lines lit, and no git headers; what they say (rename, mode, binary, missing last line break) stands beside
+the file's name. On a Mac a list of the files with status and note count stands beside the text, or behind the bar's
+file button in a narrow pane, with old and new line numbers; the iPhone has the list behind its Files button and one column
+of numbers. A Mac, a viewing one too, opens
+with whole files, and `v` switches to the changes with three lines around each, and the lines cards and notes are on. A diff
+whose whole view would pass the viewer's 4 MB limit has only the changes, with `v` dimmed on the Mac and its button left out on the iPhone. The iPhone opens with the changes
+and is sent only the view it shows. In a review the highlighting limit counts per file, not for the whole patch.
 
 **Session status.** The status the hooks report is stored on its own. `agentIndicator`, which readers that show or publish a
 status keep using, becomes the effective value: blocked on the review's pane while a review is open, else the reported one.
@@ -176,11 +182,19 @@ blocked is one transition: it drives the event, times, auto-follow, sound, viewe
 when the session was not blocked already. A hook write meanwhile neither ends the alert nor repeats it, and a review restored
 after a restart alerts nobody.
 
-**Keys in a review.** `a` or a click on a line writes a note, `A` a file note, `c` a note on the whole change, `j`/`k` move
-by line and through a card's choices, Space picks, Enter opens a reply, `u` next open question, `{` and `}` previous and
-next note, `m` and `i` the Notes and Questions lists, `s` hides or shows notes, `v` whole files, `⌘↵` saves an open editor
-and otherwise submits, Esc closes an open editor, list or Find first and otherwise cancels. A drag still selects and copies, and starts no note. `n`, `N`, `f`, `w`, `e`, `/`,
-`[` and `]` keep their meaning. With notes, `⌘↵` and Esc need a second press within 3 seconds; ⌘W acts as Esc.
+**Keys in a review.** The current line is lit and has a `+` in the gutter; a line with a note or an answered card has a
+pencil. A markdown review's gutter holds only these icons, no line numbers (Eugene, 2026-12-26); text and diff keep their
+numbers, and a rendered page has a rail of marks. The arrows, `j`/`k`, the page keys, Home and End move the line, also through
+a card's choices, and so does the mouse. Return, `a` or a click on a line writes a note, `A` a file note, `c` a note on the
+whole change. Space picks, Return opens a reply, Tab and Shift-Tab step through the cards. In a diff on the Mac Tab goes
+between the file list and the text instead, `J`/`K` go through the files, and `h` shows the keys under a list that is shown. `u` next open
+question, `n` or `}` next and `p` or `{` previous note, `i` the Inbox (cards), `m` the Notes, `t` and `f` the headings or
+files, `s` hides or shows notes, `v` whole files or changes. `⌘↵` saves an open editor and otherwise submits, as `q` does
+outside an editor: a blocking question refuses it and is jumped to, and with notes or answers of the user's
+it asks for a second press within 3 seconds. Esc closes an open
+editor, list or Find first, then leaves a card or the file list, and otherwise cancels, as `Q` and ⌘W do, with the same second
+press. A drag still selects and copies, and starts no note. `N`, `w`, `e`, `/`, `[` and `]` keep their meaning, and `n` too
+while a search is shown. The buttons show their keys where there is room.
 
 **Handover.** The app sends edits to the origin within half a second of typing. Before a move or take-back the origin flushes the
 current screen, which stops its input. The terminal pane moves at once as today; the review follows when the flush is
@@ -286,7 +300,25 @@ origin alike: `reviews[]` says it is waiting for a viewer, and it shows once a c
 - [x] `page.review` in the phone's hello; the phone sends its last edit before it leaves a pane, and shows "saved" only once the origin confirms
 - [x] tests: a reviewed page's script, meta refresh, nested frame and remote image do nothing, while an element of that page still shows and takes a note; a second pick made while the first is being saved, and an iPhone answer still in flight at a leave, arrive in the draft
 
-### Task 5: Acceptance, documentation and the gate
+### Task 5: Everything webrev does
+
+The first build was compared with webrev through its answers only. Here each step is compared on screen, with the same file,
+cards, keys and clicks in both.
+
+**Files:**
+- Create: `agterm/Views/{NativeReviewText,NativeTextPage+Diff}.swift`, `agtermCore/Sources/agtermCore/ReviewDiff.swift`
+- Modify: `agterm/Views/Native*.swift`, `agterm/Views/{ReviewPageBridge,HtmlOverlayView,HtmlPageWebView,OverlayPage}.swift`,
+  `agterm/Resources/review/*`, `agtermCore/Sources/agtermCore/{ReviewModel,ReviewPage,ReviewPlaces,ReviewAnchors,MarkdownFolds,TextPage}.swift`,
+  `agtermCore/Sources/agtermCore/{HtmlOverlay,AppStore+HtmlOverlay}.swift`
+
+- [x] keys and mouse: a current line, the way through cards and their choices, `+` and pencil beside the line
+- [x] cards, notes and the editor drawn as in webrev; bar with Inbox, Notes, Hide notes, File note, Cancel and Submit, counts, key names and the red badge
+- [x] diff of a review: file list, both numbers, changed words, facts instead of git headers, whole files first
+- [x] the same look and actions on the iPhone and in rendered HTML, with the layout each has room for
+- [x] Eugene looked at it running, beside webrev, and picked: finish it, code and diffs keep their line numbers with no option to hide them, `f` lists headings or files
+- [x] tests: only for failures a user would suffer, as the project rules say
+
+### Task 6: Acceptance, documentation and the gate
 
 **Files:**
 - Modify: `site/docs.html`, `site/commands.html`, `site/index.html`, `site/llms.txt`, `README.md`, `ARCHITECTURE.md`, `.claude/rules/control-api.md`,
@@ -305,9 +337,8 @@ origin alike: `reviews[]` says it is waiting for a viewer, and it shows once a c
 ## Left out
 - Two screens editing at once, edits made offline and replayed later.
 - Notes on a file the user opened himself, and sending them to an agent. This is the next feature.
-- webrev's `t` and `h` keys: `f` already lists headings, and tooltips name the keys.
 - `WEBREV_STYLE`, the alternative look of the script.
-- One file at a time in a diff: the viewer keeps all files in one scroll with its file list.
+- The review's diff layout in an ordinary diff.
 
 ## Post-Completion
 *Informational, outside this repository or after a release.*

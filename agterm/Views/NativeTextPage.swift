@@ -69,12 +69,12 @@ final class NativeTextPage: OverlayPage {
     private var foundIn = -1
     var currentMatch: Int?
     // changes: the current one, and the view top a file pick left, where that change stays a step's origin
-    private var change: Int?
+    var change: Int?
     private var entered: CGFloat?
     // files: nil while the index builds; a pick or step pins the file shown while the view stays where it left it
     var sections: [DiffSection]?
     private var indexing: Task<Void, Never>?
-    private(set) var file = 0
+    var file = 0
     var pin: CGFloat?
     private var followRow: Int?
 
@@ -115,7 +115,8 @@ final class NativeTextPage: OverlayPage {
         default: .local(Self.path(of: overlay.source))
         }
         let markdown = overlay.source.viewer == .markdown
-        textView = NativeTextView(theme: self.theme, gutter: overlay.textLog == nil && !markdown)
+        textView = NativeTextView(theme: self.theme, gutter: overlay.textLog == nil && (!markdown || overlay.source.reviewID != nil))
+        textView.takesNotes = overlay.source.reviewID != nil
         textView.readable = markdown
         textView.setWrap(markdown || overlay.textWrap)
         findHost = NativeFindHost(rootView: NativeTextFind(model: bar))
@@ -194,6 +195,7 @@ final class NativeTextPage: OverlayPage {
         // mirrors deferMouseToAsk: a click on a session-wide page beside a pane ask selects the uncovered pane
         textView.body.onClick = { [weak self, weak store] in
             self?.closeFiles(refocus: false)
+            self?.bar.filesFocused = false
             guard let slot = store?.htmlOverlaySlot(id), slot.pane == nil, let target = slot.session.askTargetPane else { return }
             slot.session.splitFocused = target == .left
         }
@@ -215,6 +217,7 @@ final class NativeTextPage: OverlayPage {
         textView.onResize = { [weak self] in
             guard let self else { return }
             closeFiles(refocus: textView.listHoldsFocus)
+            if !textView.panelShown { bar.filesFocused = false }
         }
         textView.body.pageHidden = { [weak store] in store?.htmlOverlay(withID: id).map { $0.loadState == .failed || $0.awaitsFirstContent } == true }
     }
@@ -451,10 +454,10 @@ final class NativeTextPage: OverlayPage {
             // a fresh read's navigation goes before its text replaces the old: showing scrolls, and tracking then
             // must not measure the outgoing headings or files against the incoming text
             let fresh = pending.map { $0.load == load && $0.read } ?? false
-            if fresh { resetNavigation() }
+            if fresh, document.review == nil { resetNavigation() }
             // a reload of the shown file keeps the open sections, a visit opens its own
             let open = arriving?.commit == .replace ? folds.open : opening
-            if shown?.load != load { folds = MarkdownFolds(sections: document.markdown?.sections ?? [], open: open) }
+            if shown?.load != load, document.review == nil { folds = MarkdownFolds(sections: document.markdown?.sections ?? [], open: open) }
             // a match's number means nothing in another file or in a log's replaced text
             let visiting = arriving.map { $0.commit != .replace } ?? (rebuilding && documentLoad != shown?.load && keptFrom == nil)
             if visiting, shown != nil { currentMatch = nil }
@@ -481,6 +484,7 @@ final class NativeTextPage: OverlayPage {
             }
             if expandable, overlay.textExpand != builtExpand { rebuild() }
             if pending.read { fitReviewPanel(rendered.text) }
+            if document.review != nil { opened(document) }
             // a note that came while the text was being built can lie outside what it shows
             review?.fill()
         }
@@ -500,7 +504,8 @@ final class NativeTextPage: OverlayPage {
             if !query.isEmpty { reportSearch() }
         }
         paintMatches()
-        textView.setChange(change.flatMap { blocks.indices.contains($0) ? blocks[$0] : nil })
+        // a reviewed diff's current line shows where a step went
+        if document.review == nil { textView.setChange(change.flatMap { blocks.indices.contains($0) ? blocks[$0] : nil }) }
         bar.expanded = expandable ? builtExpand : nil
         paintBar()
         if document.isDiff, pending?.read == true { reportChanges() }
@@ -538,6 +543,8 @@ final class NativeTextPage: OverlayPage {
         bar.foreground = Color(nsColor: theme.textColor)
         bar.background = Color(nsColor: theme.backgroundColor)
         bar.rule = Color(nsColor: theme.ruleColor)
+        bar.accent = Color(nsColor: theme.accentColor)
+        bar.warning = Color(nsColor: theme.color(of: .note))
         bar.counter = query.isEmpty ? "" : found.matches.isEmpty ? "no matches"
             : "\((currentMatch ?? 0) + 1) of \(found.matches.count)"
         bar.changes = blocks.isEmpty ? nil : change.map { "change \($0 + 1) of \(blocks.count)" }
@@ -760,6 +767,7 @@ extension NativeTextPage: TextPageSteps {
     func stepChange(forward: Bool) async -> Result<TextChanges, TextChangesFailure> {
         guard !busy, document != nil else { return .failure(.notLoaded) }
         guard !blocks.isEmpty else { return .failure(.noChanges) }
+        guard review?.save() != false else { return .failure(.unsaved) }
         moveChange(forward: forward)
         return .success(TextChanges(count: blocks.count, current: (change ?? 0) + 1))
     }
@@ -775,6 +783,7 @@ extension NativeTextPage: TextPageSteps {
         guard let sections, let index, sections.indices.contains(index) else {
             return .failure(markdown ? .noHeading(target) : .noFile(target))
         }
+        guard review?.save() != false else { return .failure(.unsaved) }
         closeFiles(refocus: textView.listHoldsFocus)
         go(to: index)
         return .success(TextFiles(count: sections.count, current: index + 1, path: sections[index].path))
@@ -789,6 +798,7 @@ extension NativeTextPage {
     /// moveChange moves to the next or previous change: on from the current one while it is in view or the view stays
     /// where a file pick left it, from the view's top otherwise, so a step never jumps back above what is shown.
     func moveChange(forward: Bool) {
+        if diff != nil { return stepDiffChange(forward: forward) }
         let count = blocks.count
         guard count > 0 else { return }
         let area = textView.visibleArea
@@ -820,7 +830,7 @@ extension NativeTextPage {
         textView.pieces(rows).contains { $0.upperBound > area.minY && $0.lowerBound < area.maxY }
     }
 
-    private func reportChanges() {
+    func reportChanges() {
         guard reportsCurrent else { return }
         sink?.setTextChangesReport(id, changes: TextChanges(count: blocks.count, current: (change ?? -1) + 1))
     }
@@ -859,7 +869,7 @@ extension NativeTextPage {
 
     // a patch's files are indexed after the first paint, so a long patch shows before its file list exists
     private func startIndexing(_ document: NativeTextDocument) {
-        guard document.isDiff, sections == nil else { return }
+        guard document.isDiff, document.review == nil, sections == nil else { return }
         bar.file = (path: "indexing files…", place: "")
         let load = load
         indexing = Task { [weak self] in
@@ -899,7 +909,7 @@ extension NativeTextPage {
 
     // the file shown follows the view, unless a pick or step pinned it and the view has not moved since
     func trackFile() {
-        guard !folding, let sections, !sections.isEmpty else { return }
+        guard !folding, diff == nil, let sections, !sections.isEmpty else { return }
         let area = textView.visibleArea
         if let pin, pin == area.minY { return }
         pin = nil
@@ -918,7 +928,7 @@ extension NativeTextPage {
     private var reportsCurrent: Bool { markdown ? shown != nil : shown?.load == load }
 
     // with every heading in a closed section none is in view, and the button only opens the list
-    private func showFile() {
+    func showFile() {
         guard let sections, sections.indices.contains(file) else { return }
         if inClosedSection(file) {
             bar.file = (path: "Headings", place: "")
@@ -949,6 +959,7 @@ extension NativeTextPage {
 
     // a pick puts the file's header at the top and makes its first change current, the origin of the next step
     func go(to index: Int) {
+        if diff != nil { return openFile(index) }
         guard let sections else { return }
         if let start = headingStart(index) { open(over: start..<(start + 1)) }
         let start = headerLine(index)

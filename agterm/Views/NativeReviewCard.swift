@@ -5,189 +5,284 @@ import agtermCore
 /// NativeReviewItem is one card or note as it is drawn. A view is rebuilt and measured only when its item changes.
 struct NativeReviewItem: Equatable, Identifiable {
     typealias Key = ReviewModel.Target
-    enum Tone { case question, remark, change, note }
+    enum Tone {
+        case question, remark, change, note
+
+        init(_ kind: ReviewCard.Kind) {
+            self = switch kind {
+            case .question: .question
+            case .remark: .remark
+            case .change: .change
+            }
+        }
+    }
 
     let id: Key
     let tone: Tone
-    /// place names what the item is about when where it sits does not: the whole file, several lines, a line not shown.
+    /// place names what the item is about when where it sits does not: several lines, a line not shown.
     let place: String?
     var card: ReviewCard?
     var reply = ReviewReply()
     /// editing is the text in the open editor, nil while it is closed.
     var editing: String?
-    /// saved is whether there is a text to delete.
-    var saved = false
+    /// isNew is an open editor with no text from before to delete.
+    var isNew = true
     var isCurrent = false
     /// choice is the choice the keys act on.
     var choice: Int?
     /// isMissing marks a question that held back a submit.
     var isMissing = false
     let theme: NativeTextTheme
-    /// prose sets the text in the system font, as rendered markdown has it, instead of the terminal's.
+    /// prose is a rendered markdown page, whose text is larger than the terminal's.
     let prose: Bool
+
+    /// size is the text's: a question's is the page's own, anything else stands back a little.
+    var size: Double { (prose ? 14 : 13) - (tone == .question || tone == .note ? 0 : 1) }
+    var font: NSFont { theme.mono(size) }
 }
 
 /// NativeReviewItemView draws a card with its choices and reply, or the user's own note, with the editor while it is open.
 struct NativeReviewItemView: View {
     let item: NativeReviewItem
     let review: NativeReview
+    @State private var hovered = false
+    @State private var hoveredChoice: Int?
 
     private static let space = "review.item"
 
-    private var size: CGFloat { 13 * item.theme.scale }
-    private var font: NSFont { item.prose ? .systemFont(ofSize: 14 * item.theme.scale) : item.theme.font }
-    private var smallFont: NSFont { item.prose ? .systemFont(ofSize: 11 * item.theme.scale) : item.theme.mono(11) }
+    private var scale: CGFloat { item.theme.scale }
+    private var font: Font { Font(item.font) }
+    private var smallFont: Font { Font(item.theme.mono(12)) }
     private var foreground: Color { Color(nsColor: item.theme.textColor) }
+    private var muted: Color { Color(nsColor: item.theme.mutedColor) }
+    private var page: Color { Color(nsColor: item.theme.backgroundColor) }
     private var tone: Color { Color(nsColor: item.theme.color(of: item.tone)) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: size * 0.4) {
-            if let place = item.place {
-                Text(place).font(Font(smallFont)).foregroundStyle(foreground.opacity(0.55)).allowsHitTesting(false)
-            }
-            if let card = item.card {
-                NativeReviewText(text: review.text(of: card), onLink: { review.follow($0, in: card) }, onClick: { review.write(item.id) },
-                                 onKey: { review.pass($0) })
-                if !card.options.isEmpty { choices(card) }
-            }
-            if let text = item.editing {
-                editor(text)
-            } else if !item.reply.text.isEmpty {
-                written.allowsHitTesting(false)
-            }
-        }
-        .padding(.vertical, size * 0.6)
-        .padding(.horizontal, size)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            Button { review.write(item.id) } label: { Color.clear.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
-                .focusable(false)
-                .accessibilityLabel(item.card == nil ? "Edit note" : "Answer")
-        }
-        .background(tone.opacity(item.isCurrent ? 0.2 : 0.1))
-        .background(Color(nsColor: item.theme.backgroundColor))
-        .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: item.isCurrent ? 6 : 3) }
-        .overlay { if item.isMissing { Rectangle().strokeBorder(tone, lineWidth: 1) } }
-        .coordinateSpace(.named(Self.space))
-        .environment(\.openURL, OpenURLAction { url in
-            review.open(url)
-            return .handled
-        })
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("review.item")
+        content
+            .coordinateSpace(.named(Self.space))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("review.item")
     }
 
-    // the user's own words: the whole of a note, a block of its own under a card
-    @ViewBuilder private var written: some View {
-        let text = Text(verbatim: item.reply.text).font(Font(font)).foregroundStyle(foreground)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        if item.card == nil {
-            text
+    @ViewBuilder private var content: some View {
+        if let card = item.card {
+            box(card)
+        } else if let text = item.editing {
+            editor(text)
         } else {
-            text.padding(.vertical, 4).padding(.horizontal, 10)
-                .background(foreground.opacity(0.07))
-                .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 2) }
+            note.background(tone.opacity(hovered || item.isCurrent ? 0.2 : 0.11)).background(page)
+                .clipShape(RoundedRectangle(cornerRadius: 4 * scale))
+                .overlay { if item.isCurrent { RoundedRectangle(cornerRadius: 4 * scale).strokeBorder(tone.opacity(0.6), lineWidth: 1) } }
+                .onHover { hovered = $0 }
         }
+    }
+
+    private var note: some View {
+        VStack(alignment: .leading, spacing: 2 * scale) {
+            if let place = item.place { Text(place).font(smallFont).foregroundStyle(muted) }
+            Text(verbatim: item.reply.text).font(font).foregroundStyle(foreground)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(EdgeInsets(top: 6 * scale, leading: 12 * scale, bottom: 8 * scale, trailing: 12 * scale))
+        .allowsHitTesting(false)
+        .background { writeButton("Edit note") }
+    }
+
+    private func writeButton(_ label: String) -> some View {
+        Button { review.write(item.id) } label: { Color.clear.contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .accessibilityLabel(label)
+    }
+
+    private func box(_ card: ReviewCard) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let place = item.place {
+                Text(place).font(smallFont).foregroundStyle(muted).padding(.bottom, 2 * scale).allowsHitTesting(false)
+            }
+            NativeReviewText(text: review.text(of: card, font: item.font), onLink: { review.open($0) }, onClick: { review.write(item.id) },
+                             onKey: { review.pass($0) })
+            if !card.options.isEmpty { choices(card).padding(.top, 5 * scale) }
+            if let text = item.editing {
+                editor(text).padding(.top, 8 * scale)
+            } else if !item.reply.text.isEmpty {
+                note.background(foreground.opacity(0.07))
+                    .overlay(alignment: .leading) { Color(nsColor: item.theme.color(of: .note)).frame(width: 3 * scale) }
+                    .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 4 * scale, topTrailingRadius: 4 * scale))
+                    .padding(.top, 8 * scale)
+            }
+        }
+        .padding(.vertical, 8 * scale)
+        .padding(.leading, 15 * scale)
+        .padding(.trailing, 12 * scale)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { writeButton("Answer") }
+        .background(tone.opacity(item.isCurrent ? 0.2 : hovered ? 0.15 : 0.09))
+        .background(page)
+        .overlay(alignment: .leading) { tone.frame(width: (item.isCurrent ? 6 : 3) * scale) }
+        .clipShape(RoundedRectangle(cornerRadius: 4 * scale))
+        .overlay { if item.isMissing { RoundedRectangle(cornerRadius: 4 * scale).strokeBorder(tone, lineWidth: 2) } }
+        .onHover { hovered = $0 }
     }
 
     // MARK: Choices
 
     private func choices(_ card: ReviewCard) -> some View {
-        VStack(alignment: .leading, spacing: size * 0.3) {
+        VStack(alignment: .leading, spacing: 2 * scale) {
             ForEach(card.options.indices, id: \.self) { index in
                 let option = card.options[index]
-                choice(index, card, checked: item.reply.picks.contains(option.label)) {
-                    label(option)
+                choice(index, card, checked: item.reply.picks.contains(option.label), text: review.text(of: option, item)) {
                     ForEach(review.pictures(in: option), id: \.self) { Image(nsImage: $0).resizable().scaledToFit().frame(maxWidth: $0.size.width) }
                 }
             }
             if card.multi {
-                choice(card.options.count, card, checked: item.reply.none) { Text("none of these").foregroundStyle(foreground.opacity(0.55)) }
-                let all = item.reply.picks.count == card.options.count
-                Button(all ? "Unselect all" : "Select all") { review.choose(card.options.count + 1, of: card) }
-                    .buttonStyle(HtmlToolbarButtonStyle(tint: foreground.opacity(0.7), width: nil))
-                    .focusable(false)
-                    .background(highlight(card.options.count + 1))
+                choice(card.options.count, card, checked: item.reply.none,
+                       text: NSAttributedString(string: "none of these", attributes: [.font: item.theme.mono(item.size - 1),
+                                                                                       .foregroundColor: item.theme.mutedColor])) {}
+                selectAll(card)
             }
         }
-        .font(Font(font))
     }
 
-    private func highlight(_ index: Int) -> some View {
-        RoundedRectangle(cornerRadius: 4).fill(item.choice == index ? tone.opacity(0.28) : .clear)
-    }
-
-    private func choice(_ index: Int, _ card: ReviewCard, checked: Bool, @ViewBuilder label: () -> some View) -> some View {
-        Button { review.choose(index, of: card) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: size * 0.6) {
-                AskChoiceMarker(multiple: card.multi, checked: checked, checkedColor: tone, color: foreground.opacity(0.5))
-                    .font(.system(size: size))
-                VStack(alignment: .leading, spacing: 4, content: label)
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(highlight(index))
-            .contentShape(Rectangle())
+    private func selectAll(_ card: ReviewCard) -> some View {
+        let index = card.options.count + 1
+        return Button { review.choose(index, of: card) } label: {
+            Text(item.reply.picks.count == card.options.count ? "unselect all" : "select all")
+                .font(smallFont)
+                .foregroundStyle(Color(nsColor: item.theme.linkColor))
+                .underline(hoveredChoice == index)
+                .padding(.horizontal, 6 * scale)
+                .background(highlight(index))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .padding(.horizontal, -4)
+        .padding(.leading, -6 * scale)
+        .onHover { hover(index, $0) }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { review.choices[card.id, default: [:]][index] = $0 }
-        .accessibilityValue(checked ? "checked" : "")
-        .accessibilityIdentifier("review.choice")
     }
 
-    private func label(_ option: ReviewCard.Option) -> some View {
-        var text = review.inline(option.label)
-        if option.recommended {
-            var mark = AttributedString("  recommended")
-            mark.font = Font(smallFont)
-            mark.foregroundColor = tone.opacity(0.9)
-            text += mark
+    private func hover(_ index: Int, _ inside: Bool) {
+        if inside { hoveredChoice = index } else if hoveredChoice == index { hoveredChoice = nil }
+    }
+
+    private func highlight(_ index: Int) -> some View {
+        RoundedRectangle(cornerRadius: 3 * scale)
+            .fill(tone.opacity(item.choice == index ? 0.28 : hoveredChoice == index && index <= (item.card?.options.count ?? 0) ? 0.16 : 0))
+    }
+
+    private func choice(_ index: Int, _ card: ReviewCard, checked: Bool, text: NSAttributedString,
+                        @ViewBuilder pictures: () -> some View) -> some View {
+        let ascent = item.font.ascender
+        return HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
+            AskChoiceMarker(multiple: card.multi, checked: checked, checkedColor: tone, color: foreground.opacity(0.5))
+                .font(.system(size: item.size * scale))
+                .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 4 * scale) {
+                NativeReviewText(text: text, onLink: { review.open($0) }, onClick: { review.choose(index, of: card) }, onKey: { review.pass($0) })
+                    .alignmentGuide(.firstTextBaseline) { _ in ascent }
+                pictures()
+            }
         }
-        if !option.description.isEmpty {
-            var description = AttributedString("  ") + review.inline(option.description)
-            description.foregroundColor = foreground.opacity(0.55)
-            text += description
+        .padding(.horizontal, 6 * scale)
+        .padding(.vertical, 1 * scale)
+        .background {
+            Button { review.choose(index, of: card) } label: { highlight(index).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .accessibilityLabel(text.string)
+                .accessibilityValue(checked ? "checked" : "")
+                .accessibilityIdentifier("review.choice")
         }
-        return Text(text).foregroundStyle(foreground).tint(Color(nsColor: item.theme.linkColor)).fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, -6 * scale)
+        .onHover { hover(index, $0) }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { review.choices[card.id, default: [:]][index] = $0 }
     }
 
     // MARK: Editor
 
     private func editor(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10 * scale) {
             if let box = review.editorBox {
-                AskTextEditor(mode: .multiline, text: text, placeholder: nil, placeholderColor: .clear, style: .terminal, font: font,
+                AskTextEditor(mode: .multiline, text: text, placeholder: nil, placeholderColor: .clear, style: .terminal, font: item.font,
                               foreground: item.theme.textColor, box: box, onText: { review.typed($0) }, onKey: { review.editorKey($0) })
                     .id(ObjectIdentifier(box))
                     .overlay(alignment: .topLeading) {
-                        if text.isEmpty {
-                            Text(hint).font(Font(font)).foregroundStyle(foreground.opacity(0.4)).padding(.leading, 5).allowsHitTesting(false)
-                        }
+                        if text.isEmpty { Text(hint).font(font).foregroundStyle(muted).padding(.leading, 5).allowsHitTesting(false) }
                     }
-                    .padding(6)
-                    .background(Color(nsColor: item.theme.backgroundColor))
-                    .overlay { Rectangle().strokeBorder(tone.opacity(0.7), lineWidth: 1) }
+                    .padding(.vertical, 8 * scale)
+                    .padding(.horizontal, 6 * scale)
+                    .background(page, in: RoundedRectangle(cornerRadius: 3 * scale))
+                    .overlay { RoundedRectangle(cornerRadius: 3 * scale).strokeBorder(Color(nsColor: item.theme.ruleColor), lineWidth: 1) }
             }
-            HStack(spacing: 6) {
-                Button("Save") { review.save() }
-                Button("Cancel") { review.model.cancelEditor() }
-                if item.saved { Button("Delete") { review.model.deleteText() } }
+            HStack(spacing: 6 * scale) {
+                button("Save", .primary) { review.save() }
+                button("Cancel", .plain) { review.model.cancelEditor() }
+                if !item.isNew { button("Delete", .danger) { review.model.deleteText() } }
                 Spacer()
-                Text("⌘↵ save   esc cancel").font(Font(smallFont)).foregroundStyle(foreground.opacity(0.5))
+                Text("⌘↵ save · esc cancel").font(smallFont).foregroundStyle(muted).lineLimit(1)
             }
-            .font(.system(size: 12 * item.theme.scale))
-            .buttonStyle(HtmlToolbarButtonStyle(tint: foreground, width: nil))
-            .focusable(false)
+        }
+        .padding(10 * scale)
+        .background(foreground.opacity(0.05), in: RoundedRectangle(cornerRadius: 10 * scale))
+        .background(page, in: RoundedRectangle(cornerRadius: 10 * scale))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10 * scale)
+                .strokeBorder(item.card == nil ? Color(nsColor: item.theme.accentColor) : tone, lineWidth: 1)
         }
     }
 
+    private func button(_ title: String, _ role: NativeReviewButtonStyle.Role, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(NativeReviewButtonStyle(role: role, theme: item.theme))
+            .focusable(false)
+    }
+
     private var hint: String {
-        guard let card = item.card else { return item.place == nil ? "note for this line" : "note for \(item.place ?? "")" }
+        guard let card = item.card else {
+            guard case .note(let anchor) = item.id, anchor.lines == nil else { return "note for \(item.place ?? "this line")" }
+            return "note for the whole file"
+        }
         return card.kind == .question ? "your answer" : "reply"
+    }
+}
+
+/// NativeReviewButtonStyle draws an editor's buttons: the main one filled, the others outlined.
+struct NativeReviewButtonStyle: ButtonStyle {
+    enum Role { case primary, plain, danger }
+
+    let role: Role
+    let theme: NativeTextTheme
+
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, role: role, theme: theme) }
+
+    private struct Face: View {
+        let configuration: ButtonStyleConfiguration
+        let role: Role
+        let theme: NativeTextTheme
+        @State private var hovered = false
+
+        var body: some View {
+            let scale = theme.scale, shape = RoundedRectangle(cornerRadius: 4 * scale), foreground = Color(nsColor: theme.textColor)
+            let color: Color = switch role {
+            case .primary: Color(nsColor: theme.onAccentColor)
+            case .plain: foreground
+            case .danger: Color(nsColor: theme.color(of: .question))
+            }
+            configuration.label
+                .font(Font(theme.mono(13)))
+                .foregroundStyle(color)
+                .padding(.horizontal, 10 * scale)
+                .frame(height: 25 * scale)
+                .background { if role == .primary { shape.fill(Color(nsColor: theme.accentColor)) } }
+                .background { shape.fill(foreground.opacity(configuration.isPressed ? 0.2 : hovered ? 0.08 : 0)) }
+                .overlay { if role != .primary { shape.strokeBorder(Color(nsColor: theme.ruleColor), lineWidth: 1) } }
+                .opacity(role == .primary && (hovered || configuration.isPressed) ? 0.88 : 1)
+                .contentShape(Rectangle())
+                .onHover { hovered = $0 }
+        }
     }
 }
 
@@ -200,92 +295,14 @@ extension NativeTextTheme {
         case .note: color(.indexed(3)) ?? textColor
         }
     }
+
+    var onAccentColor: NSColor { accentColor.contrasting }
 }
 
-/// NativeReviewText is a card's rendered text: it selects and copies like the page's own, a click on a link follows it
-/// and any other click goes to the card.
-struct NativeReviewText: NSViewRepresentable {
-    let text: NSAttributedString
-    let onLink: (Int) -> Void
-    let onClick: () -> Void
-    let onKey: (NSEvent) -> Void
-
-    func makeNSView(context _: Context) -> NativeReviewTextView { NativeReviewTextView() }
-
-    func updateNSView(_ view: NativeReviewTextView, context _: Context) {
-        view.onLink = onLink
-        view.onClick = onClick
-        view.onKey = onKey
-        view.show(text)
+extension NSColor {
+    /// contrasting is black or white, whichever reads better over the color.
+    var contrasting: NSColor {
+        let color = usingColorSpace(.sRGB) ?? self
+        return 0.299 * color.redComponent + 0.587 * color.greenComponent + 0.114 * color.blueComponent > 0.6 ? .black : .white
     }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NativeReviewTextView, context _: Context) -> CGSize? {
-        guard let width = proposal.width, width > 0, width.isFinite else { return nil }
-        return CGSize(width: width, height: nsView.height(at: width))
-    }
-}
-
-/// NativeReviewTextView hands every key to the page, so a click into a card's text leaves the page's keys working.
-final class NativeReviewTextView: NSTextView {
-    var onLink: ((Int) -> Void)?
-    var onClick: (() -> Void)?
-    var onKey: ((NSEvent) -> Void)?
-
-    init() {
-        let storage = NSTextStorage(), layout = NSLayoutManager()
-        layout.usesFontLeading = false
-        storage.addLayoutManager(layout)
-        let container = NSTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
-        container.widthTracksTextView = true
-        layout.addTextContainer(container)
-        super.init(frame: .zero, textContainer: container)
-        isEditable = false
-        isSelectable = true
-        drawsBackground = false
-        textContainerInset = .zero
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    func show(_ text: NSAttributedString) {
-        guard let textStorage, !textStorage.isEqual(to: text) else { return }
-        textStorage.setAttributedString(text)
-    }
-
-    func height(at width: CGFloat) -> CGFloat {
-        guard let layoutManager, let textContainer else { return 0 }
-        if frame.width != width { setFrameSize(NSSize(width: width, height: frame.height)) }
-        layoutManager.ensureLayout(for: textContainer)
-        return ceil(layoutManager.usedRect(for: textContainer).height)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        let link = event.clickCount == 1 ? link(at: event.locationInWindow) : nil
-        super.mouseDown(with: event)
-        guard selectedRange().length == 0 else {
-            if GhosttyApp.shared.copiesSelection { copy(nil) }
-            return
-        }
-        if let link { onLink?(link) } else if event.clickCount == 1 { onClick?() }
-    }
-
-    private func link(at point: NSPoint) -> Int? {
-        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return nil }
-        let local = convert(point, from: nil)
-        let glyph = layoutManager.glyphIndex(for: local, in: textContainer)
-        guard layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer).contains(local) else { return nil }
-        return textStorage.attribute(.markdownLink, at: layoutManager.characterIndexForGlyph(at: glyph), effectiveRange: nil) as? Int
-    }
-
-    override func keyDown(with event: NSEvent) { onKey?(event) }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard window?.firstResponder === self, NativeReview.isSubmit(event) else { return super.performKeyEquivalent(with: event) }
-        onKey?(event)
-        return true
-    }
-
-    // the page takes drops for everything on it
-    override func updateDragTypeRegistration() { unregisterDraggedTypes() }
 }

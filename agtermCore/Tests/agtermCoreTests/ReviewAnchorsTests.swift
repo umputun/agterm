@@ -34,6 +34,29 @@ struct ReviewAnchorsTests {
         #expect(patch.anchor(atRow: 9) == nil)
     }
 
+    @Test func aLineOfAReviewedDiffNamesTheLineOfItsFile() throws {
+        let diff = ReviewDiff(patch), places = ReviewPlaces(diff: diff)
+        let shown = diff.text.components(separatedBy: "\n")
+        for (text, path, side, line) in [("two", "a.go", ReviewSide.old, 2), ("TWO", "a.go", .new, 2), ("last", "a.go", .new, 22),
+                                         ("-- a comment", "b.sql", .old, 1), ("select 1", "b.sql", .new, 1)] {
+            let row = try #require(shown.firstIndex(of: text))
+            let anchor = ReviewAnchor(path: path, side: side, lines: ReviewLines(line, line))
+            #expect(places.anchor(at: row) == anchor)
+            #expect(places.lines(of: anchor) == row...row)
+        }
+    }
+
+    @Test func aLineANoteIsOnIsNeverLeftOut() throws {
+        let lines = (1...40).map { " line \($0)" }
+        let diff = ReviewDiff(ReviewPatch("diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,40 +1,41 @@\n+new\n" + lines.joined(separator: "\n") + "\n"))
+        let note = ReviewAnchor(path: "a", side: .new, lines: ReviewLines(30, 30))
+        let row = try #require(ReviewPlaces(diff: diff).lines(of: note)).lowerBound
+        #expect(diff.gaps(in: 0, whole: false).contains { $0.lines.contains(row) })
+        let gaps = diff.gaps(in: 0, whole: false, around: [note])
+        #expect(!gaps.contains { $0.lines.contains(row) })
+        #expect(gaps.map(\.count).reduce(0, +) == 36)
+    }
+
     @Test func aShortViewKeepsTheNumbersOfALaterHunk() throws {
         let view = ReviewPatch(patch.view(context: 3))
         let added = try #require(view.files.first?.lines.last { $0.kind == .added })
@@ -64,10 +87,10 @@ struct ReviewAnchorsTests {
             +shared/conf
 
             """)
-        let content = ReviewContent.patch(patch), places = ReviewPlaces(patch: patch)
+        let content = ReviewContent.patch(patch), places = ReviewPlaces(diff: ReviewDiff(patch))
         let old = ReviewAnchor(path: "conf", side: .old, lines: ReviewLines(2, 2))
         let new = ReviewAnchor(path: "conf", side: .new, lines: ReviewLines(1, 1))
-        for (anchor, row) in [(old, 6), (new, 12)] {
+        for (anchor, row) in [(old, 1), (new, 2)] {
             #expect(content.problem(with: anchor) == nil)
             #expect(places.lines(of: anchor) == row...row)
         }

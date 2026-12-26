@@ -13,11 +13,15 @@ final class NativeReview {
     let model: ReviewModel
     weak var page: NativeTextPage?
     private(set) var editorBox: AskEditorBox?
-    var stop: Stop?
+    var stop: Stop? { didSet { pointed = nil } }
+    /// pointed is the line under the pointer while the keys are in a card.
+    var pointed: ReviewAnchor?
     /// notesHidden leaves the cards and notes out of the text.
     var notesHidden = false
     private var closed = false
-    private(set) var places = ReviewPlaces(count: 0)
+    private(set) var places = ReviewPlaces(count: 0) { didSet { found = [:] } }
+    // looked up for every card at every key
+    private var found: [ReviewAnchor: ClosedRange<Int>?] = [:]
     private var lines = TextLineIndex("")
     /// whole shows a diff's whole files.
     var whole = false
@@ -25,13 +29,21 @@ final class NativeReview {
     var holdsWhole = true
     /// around is the places whose lines the diff on the page was built to hold.
     var around: Set<ReviewAnchor> = []
+    /// diff is a diff on the page, gaps what its open file leaves out, and opened the lines shown again by a click.
+    private(set) var diff: ReviewDiff?
+    var gaps: [ReviewDiff.Gap] = []
+    var opened = IndexSet()
+    /// colored are the files whose highlighted text the page keeps.
+    var colored: Set<Int> = []
+    /// kept is a line to put back where it was, `above` lines below the top, once the text is laid out again.
+    var kept: (anchor: ReviewAnchor, above: Int)?
     /// readable is false when the reviewed text is gone from the disk.
     var readable = true
     /// ready is true once a document is on the page.
     private var ready = false
     /// choices are where each card's choices sit in it.
     var choices: [String: [Int: CGRect]] = [:]
-    private var texts: [String: (theme: NativeTextTheme, prose: Bool, text: NSAttributedString)] = [:]
+    private var texts: [String: (theme: NativeTextTheme, text: NSAttributedString)] = [:]
     private var parsed: [String: NativeMarkdown] = [:]
 
     var review: Review { source.review }
@@ -62,7 +74,7 @@ final class NativeReview {
     }
 
     /// saveAgain retries what the disk refused.
-    func saveAgain() { model.saveAgain(places.fileAnchor(at: 0) ?? ReviewAnchor()) }
+    func saveAgain() { model.saveAgain(diff.map { ReviewAnchor(path: $0.files.first?.path) } ?? ReviewAnchor()) }
 
     // MARK: Editor
 
@@ -72,6 +84,7 @@ final class NativeReview {
             fill()
             return focusEditor()
         }
+        page?.bar.filesFocused = false
         let box = AskEditorBox(askID: "review")
         var wantsFocus = true
         box.onAttach = { [weak self, weak box] in
@@ -121,10 +134,15 @@ final class NativeReview {
     /// save keeps what is typed and closes the editor, if one is open. Text the draft refused stays in the open editor.
     @discardableResult
     func save() -> Bool {
+        let saved = editing
         guard model.save() else {
             fill()
             focusEditor()
             return false
+        }
+        if let saved {
+            fill()
+            reveal(saved)
         }
         return true
     }
@@ -191,7 +209,19 @@ final class NativeReview {
         places = document.places ?? ReviewPlaces(count: document.lines.lineCount)
         lines = document.lines
         ready = true
-        view?.numbers = document.isDiff ? ({ [places] in places.anchor(at: $0)?.lines?.first }, places.largestLine) : nil
+        if let diff = document.review {
+            self.diff = diff
+            view?.largestNumber = places.largestLine
+            view?.sides = { [weak self] line in
+                guard let self, let page, let view, let diff = self.diff, view.lines.starts.indices.contains(line) else { return nil }
+                let line = full(line, page, view)
+                guard diff.layout.rows.indices.contains(line) else { return nil }
+                let numbers = diff.numbers(of: line)
+                return (numbers.old, numbers.new, diff.layout.rows[line].kind)
+            }
+            return
+        }
+        view?.largestNumber = page?.markdown == true ? 0 : nil
     }
 
     /// fill draws the draft as it stands. `keepingPlace` is false while the page sets a new text, which it places itself.
@@ -204,23 +234,56 @@ final class NativeReview {
         let items = items(page)
         order = items.map(\.item.id)
         spots = Dictionary(uniqueKeysWithValues: items.map { ($0.item.id, $0.spot) })
-        view.cards?.show(items, keepingPlace: keepingPlace)
+        let heading = diff.flatMap { diff in diff.files.isEmpty ? "no changes" : heading(diff.files[page.file]) }
+        view.cards?.show(items.filter { $0.spot != .hidden || $0.item.id == editing }, strips: strips, heading: heading, keepingPlace: keepingPlace)
+        if diff != nil { page.listDiff() }
         drawStop()
+        drawPencils()
         fillBar()
         if keepingPlace { page.widenDiff(to: draft.notes.map(\.anchor)) }
+    }
+
+    private func heading(_ file: ReviewDiff.File) -> String? {
+        if !file.facts.isEmpty { return file.facts.joined(separator: " · ") }
+        return file.lines.isEmpty ? "no content changes" : nil
     }
 
     /// order is the items as they follow each other in the text; spots is where each is.
     private(set) var order: [NativeReviewItem.Key] = []
     private(set) var spots: [NativeReviewItem.Key: NativeReviewLayout.Spot] = [:]
 
+    // the line a card or a note is under is current with it
     func drawStop() {
-        guard case .line(let anchor) = stop, let rows = places.lines(of: anchor), let first = shown(rows.lowerBound),
-              let last = shown(rows.upperBound) else {
+        let line: Int? = if let pointed { rows(of: pointed)?.lowerBound } else { stopLine }
+        guard let line, let view, let anchor = anchor(shown: line) else {
             view?.cursor = nil
             return
         }
-        view?.cursor = first...last
+        view.cursor = rows(of: anchor)
+    }
+
+    private func rows(of anchor: ReviewAnchor) -> ClosedRange<Int>? {
+        guard let rows = lines(of: anchor), let first = shown(rows.lowerBound), let last = shown(rows.upperBound) else { return nil }
+        return first...last
+    }
+
+    // cells side by side are one line of the source, and its number is beside the first
+    // a note's own color wins over a card's on the same line
+    private func drawPencils() {
+        guard let page, let view else { return }
+        var pencils: [Int: NSColor] = [:]
+        func mark(_ anchor: ReviewAnchor, _ tone: NativeReviewItem.Tone) {
+            guard anchor.lines != nil, let rows = lines(of: anchor) else { return }
+            if diff != nil {
+                for row in rows where places.anchor(at: row)?.side == anchor.side { shown(row).map { pencils[$0] = page.theme.color(of: tone) } }
+                return
+            }
+            guard let line = shown(places.group(of: rows.upperBound).lowerBound) else { return }
+            pencils[line] = page.theme.color(of: tone)
+        }
+        for card in review.cards.reversed() where draft.isAnswered(card) { mark(card.anchor, NativeReviewItem.Tone(card.kind)) }
+        for note in draft.notes { mark(note.anchor, .note) }
+        view.pencils = pencils
     }
 
     private func items(_ page: NativeTextPage) -> [(item: NativeReviewItem, spot: NativeReviewLayout.Spot)] {
@@ -228,11 +291,11 @@ final class NativeReview {
         func add(_ id: NativeReviewItem.Key, _ anchor: ReviewAnchor, tone: NativeReviewItem.Tone, card: ReviewCard?) {
             let editing = model.editor.flatMap { $0.target == id ? $0.text : nil }
             guard !notesHidden || editing != nil else { return }
-            var item = NativeReviewItem(id: id, tone: tone, place: label(of: anchor, isNote: card == nil), theme: page.theme, prose: page.markdown)
+            var item = NativeReviewItem(id: id, tone: tone, place: label(of: anchor), theme: page.theme, prose: page.markdown)
             item.card = card
             item.reply = model.shown(id)
             item.editing = editing
-            item.saved = !item.reply.text.isEmpty
+            item.isNew = model.editor?.isNew ?? true
             item.isMissing = card.map { model.missing.contains($0.id) } ?? false
             switch (stop, id) {
             case (.card(let current, let choice), .card(let own)) where current == own: (item.isCurrent, item.choice) = (true, choice)
@@ -242,34 +305,58 @@ final class NativeReview {
             found.append((item, spot(of: anchor)))
         }
         for card in review.cards {
-            let tone: NativeReviewItem.Tone = switch card.kind {
-            case .question: .question
-            case .remark: .remark
-            case .change: .change
-            }
-            add(.card(card.id), card.anchor, tone: tone, card: card)
+            add(.card(card.id), card.anchor, tone: NativeReviewItem.Tone(card.kind), card: card)
         }
         for note in draft.notes { add(.note(note.anchor), note.anchor, tone: .note, card: nil) }
         if case .note(let anchor) = editing, draft.note(at: anchor) == nil { add(.note(anchor), anchor, tone: .note, card: nil) }
-        return found.enumerated().sorted { ($0.element.spot.position, $0.offset) < ($1.element.spot.position, $1.offset) }.map(\.element)
+        return found.map { ($0, position(of: anchor(of: $0.item.id))) }.enumerated()
+            .sorted { ($0.element.1, $0.offset) < ($1.element.1, $1.offset) }.map(\.element.0)
+    }
+
+    /// position orders places as they follow each other in the text, a whole file before its first line.
+    func position(of anchor: ReviewAnchor) -> Double {
+        if let rows = lines(of: anchor) { return Double(rows.upperBound) }
+        guard let diff, let file = diff.file(of: anchor), anchor.path != nil else { return -1 }
+        return Double(diff.files[file].lines.lowerBound) - 0.5
+    }
+
+    /// file is the file of a diff `anchor` is in. git prints a path that changed its type twice, and a note on the whole of it
+    /// goes with the one that is open.
+    func file(of anchor: ReviewAnchor) -> Int? {
+        guard let diff, let page else { return nil }
+        if anchor.lines == nil, diff.files.indices.contains(page.file), diff.files[page.file].path == anchor.path { return page.file }
+        return diff.file(of: anchor)
     }
 
     private func spot(of anchor: ReviewAnchor) -> NativeReviewLayout.Spot {
-        guard let found = places.lines(of: anchor) else { return .top }
+        if diff != nil, file(of: anchor) != page?.file { return .hidden }
+        guard let found = lines(of: anchor) else { return .top }
         let rows = places.group(of: found.upperBound)
         guard let first = shown(rows.lowerBound), let last = shown(rows.upperBound) else { return .hidden }
         return .below(first...last)
     }
 
     // nil when sitting under its line says it all
-    private func label(of anchor: ReviewAnchor, isNote: Bool) -> String? {
-        if let found = places.lines(of: anchor), places.anchor(at: found.upperBound) == anchor { return nil }
-        return anchor.label(isNote: isNote)
+    private func label(of anchor: ReviewAnchor) -> String? {
+        if let found = lines(of: anchor), places.anchor(at: found.upperBound) == anchor { return nil }
+        return anchor.label
     }
 
-    private func fillBar() { page?.bar.review = model.status }
+    private func fillBar() {
+        var status = model.status
+        status.notesHidden = notesHidden
+        page?.bar.review = status
+    }
 
     // MARK: Lines
+
+    /// lines are the lines of the whole text `anchor` is about.
+    func lines(of anchor: ReviewAnchor) -> ClosedRange<Int>? {
+        if let known = found[anchor] { return known }
+        let lines = places.lines(of: anchor)
+        found[anchor] = .some(lines)
+        return lines
+    }
 
     /// shown is where whole-text line `line` is on screen, nil in a closed section.
     func shown(_ line: Int) -> Int? {
@@ -297,6 +384,13 @@ final class NativeReview {
         return nil
     }
 
+    /// clickedChange is a click on the sign of a changed line, which writes about the whole run.
+    func clickedChange(_ line: Int) {
+        guard editing == nil else { return focusEditor() }
+        guard let page, let view, let anchor = places.changeAnchor(at: full(line, page, view)) else { return }
+        write(.note(anchor))
+    }
+
     /// clicked is a click on line `line` of the text.
     func clicked(_ line: Int) {
         guard editing == nil else { return focusEditor() }
@@ -307,7 +401,7 @@ final class NativeReview {
     /// reveal scrolls an item into view, opening the closed section around it.
     func reveal(_ id: NativeReviewItem.Key) {
         guard let page, let view, let cards = view.cards else { return }
-        if spots[id] == .hidden, let rows = places.lines(of: anchor(of: id)) {
+        if diff == nil, spots[id] == .hidden, let rows = lines(of: anchor(of: id)) {
             let start = lines.starts[rows.upperBound]
             page.open(over: start..<(start + 1))
         }
@@ -339,21 +433,43 @@ final class NativeReview {
     // MARK: Card texts
 
     /// text is a card's markdown drawn in the page's theme.
-    func text(of card: ReviewCard) -> NSAttributedString {
+    func text(of card: ReviewCard, font: NSFont) -> NSAttributedString {
         guard let page else { return NSAttributedString() }
-        let theme = page.theme, prose = page.markdown
-        if let cached = texts[card.id], cached.theme == theme, cached.prose == prose { return cached.text }
-        let face = prose ? NSFont.systemFont(ofSize: 14 * theme.scale) : theme.font
-        var text = markdown(of: card).render(theme, face: face)
+        let theme = page.theme
+        if let cached = texts[card.id], cached.theme == theme { return cached.text }
+        let laid = markdown(of: card)
+        var text = laid.render(theme, face: font)
         // a text markdown draws nothing for is shown as written
         if text.string.allSatisfy(\.isWhitespace) {
-            text = NSAttributedString(string: card.text, attributes: [.font: face, .foregroundColor: theme.textColor])
+            text = NSAttributedString(string: card.text, attributes: [.font: font, .foregroundColor: theme.textColor])
         }
-        texts[card.id] = (theme, prose, text)
+        let linked = NSMutableAttributedString(attributedString: text)
+        text.enumerateAttribute(.markdownLink, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            if let index = value as? Int, case .web(let url) = laid.link(index) { linked.addAttribute(.reviewLink, value: url, range: range) }
+        }
+        texts[card.id] = (theme, linked)
+        return linked
+    }
+
+    /// text is a choice with its tag and its description, which goes on in the same lines.
+    func text(of option: ReviewCard.Option, _ item: NativeReviewItem) -> NSAttributedString {
+        let theme = item.theme
+        let text = inline(option.label, item.font, theme.textColor, theme)
+        func add(_ part: String, _ attributes: [NSAttributedString.Key: Any]) { text.append(NSAttributedString(string: part, attributes: attributes)) }
+        if option.recommended {
+            let small = theme.mono(11)
+            add("  ", [.font: small])
+            // the frame stands off the word by a space on each side that never breaks from it
+            add("\u{2009}\u{2060}recommended\u{2060}\u{2009}", [.font: small, .foregroundColor: theme.mutedColor, .reviewFrame: theme.mutedColor])
+        }
+        if !option.description.isEmpty {
+            add("  ", [.font: item.font])
+            text.append(inline(option.description, theme.mono(item.size - 1), theme.mutedColor, theme))
+        }
         return text
     }
 
-    private func markdown(of card: ReviewCard) -> NativeMarkdown {
+    func markdown(of card: ReviewCard) -> NativeMarkdown {
         if let laid = parsed[card.id] { return laid }
         // a link to a picture shows it, as an image does
         var text = card.text
@@ -367,23 +483,34 @@ final class NativeReview {
 
     private func picture(_ reference: String) -> Data? { source.pictures.cards[reference.removingPercentEncoding ?? reference] }
 
-    /// inline is a choice's label or description with its inline markdown.
-    func inline(_ text: String) -> AttributedString {
+    private func inline(_ text: String, _ font: NSFont, _ color: NSColor, _ theme: NativeTextTheme) -> NSMutableAttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        guard let parsed = try? AttributedString(markdown: text, options: options) else {
+            return NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        }
+        let drawn = NSMutableAttributedString()
+        for run in parsed.runs {
+            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+            let intent = run.inlinePresentationIntent ?? []
+            var traits: NSFontDescriptor.SymbolicTraits = []
+            if intent.contains(.stronglyEmphasized) { traits.insert(.bold) }
+            if intent.contains(.emphasized) { traits.insert(.italic) }
+            if !traits.isEmpty { attributes[.font] = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: font.pointSize) ?? font }
+            if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            if intent.contains(.code) { (attributes[.foregroundColor], attributes[.backgroundColor]) = (theme.codeColor, theme.tintColor) }
+            if let link = run.link, case .web(let url) = MarkdownLink(link.relativeString, links: false) {
+                (attributes[.foregroundColor], attributes[.reviewLink]) = (theme.linkColor, url)
+            }
+            drawn.append(NSAttributedString(string: String(parsed[run.range].characters), attributes: attributes))
+        }
+        return drawn
     }
 
     func pictures(in option: ReviewCard.Option) -> [NSImage] {
         [option.label, option.description].flatMap(ReviewCard.links).compactMap { picture($0.target).flatMap(NSImage.init(data:)) }
     }
 
-    func follow(_ index: Int, in card: ReviewCard) {
-        if case .web(let url) = markdown(of: card).link(index) { page?.openWeb(url) }
-    }
-
-    func open(_ url: URL) {
-        if case .web(let url) = MarkdownLink(url.relativeString, links: false) { page?.openWeb(url) }
-    }
+    func open(_ url: URL) { page?.openWeb(url) }
 
     /// pass hands a key pressed in a card's text to the page.
     func pass(_ event: NSEvent) {
@@ -394,16 +521,6 @@ final class NativeReview {
 
 private extension NativeReviewItem.Key {
     var cardID: String? { if case .card(let id) = self { id } else { nil } }
-}
-
-private extension NativeReviewLayout.Spot {
-    var position: Int {
-        switch self {
-        case .top: -1
-        case .below(let rows): rows.upperBound
-        case .hidden: .max
-        }
-    }
 }
 
 extension NativeReview: ReviewScreen {

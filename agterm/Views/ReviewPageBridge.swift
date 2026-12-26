@@ -19,7 +19,11 @@ final class ReviewPageBridge {
     /// Strip is what the app draws over the page.
     @MainActor
     @Observable
-    final class Strip { var status = ReviewStatus() }
+    final class Strip {
+        var status = ReviewStatus()
+        /// accent is the theme's color of its main button, as `#rrggbb`.
+        var accent = ""
+    }
 
     static let world = WKContentWorld.world(name: "agterm-review")
     private static let handlerName = "agtermReview"
@@ -100,7 +104,7 @@ final class ReviewPageBridge {
         }
         model.onLeave = { [weak self] in self?.leave() }
         if replica == nil { ReviewRegistry.shared.setScreen(self, of: review) }
-        strip.status = model.status
+        showStatus()
         sink?.setHtmlPage(pageID, HtmlPageInfo(page: shown.source.review.path, title: nil, canGoBack: false, canGoForward: false))
         guard shown.isReadable else { return false }
         (source, holdsWhole) = (shown.source, replica == nil)
@@ -131,19 +135,31 @@ final class ReviewPageBridge {
         widened = page.anchors
         let whole = page.whole, around = widened
         Task {
-            defer { isLayingOut = false }
-            if let replica, !holdsWhole {
-                guard (try? await replica.loadText(whole: whole)) != nil, let read = replica.source else {
-                    page.whole = false
-                    return model.report("The diff could not be read again")
-                }
-                (source, holdsWhole) = (read, whole)
-            }
-            guard let source else { return }
-            let document = await Self.document(source, whole: whole, around: around)
-            guard !closed, self.page === page else { return }
-            if isFilled { await fill(document) } else { page.show(document) }
+            let isLaid = await layOut(page, model, whole: whole, around: around)
+            isLayingOut = false
+            // a note may have come meanwhile, on lines this layout leaves out too
+            if isLaid { widen() }
         }
+    }
+
+    private func layOut(_ page: ReviewPage, _ model: ReviewModel, whole: Bool, around: Set<ReviewAnchor>) async -> Bool {
+        if let replica, !holdsWhole {
+            guard (try? await replica.loadText(whole: whole)) != nil, let read = replica.source else {
+                page.whole = false
+                model.report("The diff could not be read again")
+                return false
+            }
+            (source, holdsWhole) = (read, whole)
+        }
+        guard let source else { return false }
+        let document = await Self.document(source, whole: whole, around: around)
+        guard !closed, self.page === page else { return false }
+        if isFilled { await fill(document) } else { page.show(document) }
+        return true
+    }
+
+    private func widen() {
+        if let page, page.isNarrow, page.anchors != widened { layOut() }
     }
 
     // a tap still on its way names a row of the old layout, so `next` takes over only once the page has drawn it
@@ -192,10 +208,14 @@ final class ReviewPageBridge {
         Task { _ = try? await run(script, arguments) }
     }
 
+    private func showStatus() {
+        guard let status = page?.status ?? model?.status, strip.status != status else { return }
+        strip.status = status
+    }
+
     private func changed() {
-        guard let model else { return }
-        if strip.status != model.status { strip.status = model.status }
-        if let page, page.isNarrow, page.anchors != widened { layOut() }
+        showStatus()
+        widen()
         push()
     }
 
@@ -210,8 +230,11 @@ final class ReviewPageBridge {
         }
     }
 
+    static func accent(_ theme: HtmlOverlayTheme) -> String { theme.palette.count > 4 ? theme.palette[4] : "" }
+
     /// wear gives the page the colors of `theme`. Script is safe here, since no document of others shares the page's own.
     func wear(_ theme: HtmlOverlayTheme) {
+        strip.accent = Self.accent(theme)
         tell("document.getElementById('agterm-theme').textContent = style; agtermReview.theme()", ["style": theme.stylesheet(themed: true)])
     }
 
@@ -224,6 +247,7 @@ final class ReviewPageBridge {
         }
         guard let page, parting == nil else { return }
         perform(page.take(message))
+        if message.action == .shown { return showStatus() }
         // what is typed reaches the draft on its own, and the page shows it already
         if message.action != .typed { push() }
     }
@@ -266,6 +290,10 @@ final class ReviewPageBridge {
     private func leave() { _ = sink?.closePageOnRequest(pageID) }
 
     func saveAgain() { model?.saveAgain(ReviewAnchor()) }
+
+    func toggleNotes() { tell("agtermReview.toggleNotes()") }
+
+    func writeFileNote() { tell("agtermReview.fileNote()") }
 
     func showList(_ kind: String) { tell("agtermReview.list(kind)", ["kind": kind]) }
 

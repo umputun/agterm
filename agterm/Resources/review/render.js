@@ -12,7 +12,7 @@ formats.html = async () => {
   const topEl = make('');
   const fileSlot = make('slot file');
   const slots = make('');
-  fileSlot.append(make('slot-head', 'whole page'));
+  fileSlot.append(make('slot-head', 'file note'));
   fileSlot.hidden = true;
   topEl.id = 'top';
   slots.id = 'slots';
@@ -559,11 +559,11 @@ formats.html = async () => {
   const elementOfStop = (el) => (isItem(el) ? elementOf(drawn.get(el.dataset.key)?.item) : el);
   // the block a card follows: its own element, the last block inside that, or the one before it
   const before = (els, el) => els.findLast((e) => dom.contains(el, e) || rangeOf.get(e).i < rangeOf.get(el).i) || null;
-  const stops = () => {
+  const order = (cards = items()) => {
     const els = navEls();
     const after = new Map([null, ...els].map((el) => [el, []]));
     if (!document.body.classList.contains('notes-off')) {
-      for (const el of items()) {
+      for (const el of cards) {
         const own = elementOfStop(el);
         after.get(own ? before(els, own) : null).push(el);
       }
@@ -598,17 +598,20 @@ formats.html = async () => {
     lineOf: elementOf,
     isExact: (item) => !!elementOf(item),
     lines: navEls,
-    stops,
+    stops: () => order(items().filter((el) => !el.classList.contains('k-note'))),
+    order,
+    holds: () => true,
+    uncover() {},
     // an inline element is no stop of its own, so the keys go on from the block that holds it
     near: (all, el, by) => {
-      for (let e = elementOfStop(el); e; e = dom.parentElement(e)) if (all.includes(e)) return all.indexOf(e);
+      for (let e = elementOfStop(el); e; e = dom.parentElement(e)) if (all.includes(e)) return all.indexOf(e) + (isItem(el) && by < 0 ? 1 : 0);
       const own = elementOfStop(el);
       const at = own ? all.indexOf(before(navEls(), own)) : -1;
       return by > 0 ? at : at + 1;
     },
     isShown: (el) => (isItem(el) ? !isOff(el.closest('.slot')) && inView(el.getBoundingClientRect(), innerHeight) : visible(el) && isElementShown(el)),
     target,
-    fileTarget: () => ({file: true}),
+    fileTarget: () => ({file: 0}),
     unmark() {
       if (marked) setAttr(marked, 'data-agterm-cur', false);
       marked = null;
@@ -671,8 +674,10 @@ formats.html = async () => {
       if (el && (r.top < v.top || r.bottom > v.bottom)) lift(ed, el);
     },
     page(by) {
+      const before = win.scrollY;
       win.scrollBy({top: Number.isFinite(by) ? by * frame.clientHeight * 0.9 : Math.sign(by) * dom.scrollHeight(dom.documentElement(doc)), behavior: 'instant'});
       schedule();
+      return win.scrollY !== before;
     },
     parts: () => headings().map((el) => ({el, text: dom.textContent(el).replace(/\s+/g, ' ').trim(), label: ''})),
     currentPart: () => headings().findLastIndex((el) => dom.getBoundingClientRect(el).top < 40),

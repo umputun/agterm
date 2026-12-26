@@ -13,6 +13,10 @@ final class NativeTextView: NSView, OverlayPageView {
     private let header = NativeTextHeader()
     private var list: NSView?
     private var find: NSView?
+    /// panel is the file list a reviewed diff has beside its text while the view is wide enough.
+    var panel: NSView? { didSet { oldValue?.removeFromSuperview(); panel.map { addSubview($0, positioned: .above, relativeTo: gutter) }; needsLayout = true } }
+    var panelShown: Bool { panel != nil && bounds.width >= 700 }
+    private static let panelWidth: CGFloat = 230
 
     /// listHoldsFocus is true while the file list or a view inside it is its window's first responder.
     var listHoldsFocus: Bool {
@@ -40,9 +44,12 @@ final class NativeTextView: NSView, OverlayPageView {
     /// records are a laid-out JSON Lines, CSV or TSV page's first shown line of each source line, then the shown line count, so
     /// the gutter numbers source lines; nil on any other page.
     private(set) var records: [Int]?
-    /// numbers is a review's file line of each shown line and the largest, for a gutter of a diff that leaves lines out;
-    /// nil numbers the lines as shown.
-    var numbers: (of: (Int) -> Int?, largest: Int)?
+    /// largestNumber is the largest line number of a reviewed diff's gutter, and 0 for a gutter with no numbers; nil numbers
+    /// the lines as shown.
+    var largestNumber: Int?
+    /// sides are a reviewed diff's old and new number of each shown line, 0 on the side it is not on, and its kind: the gutter
+    /// shows both and the sign between them and the text. nil on any other page.
+    var sides: ((Int) -> (old: Int, new: Int, kind: DiffRow.Kind)?)? { didSet { if (sides == nil) != (oldValue == nil) { fitInset() } } }
     /// isTable keeps the first row in view, as a CSV or TSV page's column names.
     private var isTable = false
     private(set) var theme: NativeTextTheme
@@ -62,7 +69,11 @@ final class NativeTextView: NSView, OverlayPageView {
     /// cards keeps a review's cards and notes in the text, nil on any other page.
     var cards: NativeReviewLayout?
     /// cursor is the shown lines the review's keys act on, shaded.
-    var cursor: ClosedRange<Int>? { didSet { if cursor != oldValue { body.needsDisplay = true; fitEdges() } } }
+    var cursor: ClosedRange<Int>? { didSet { if cursor != oldValue { redrawCards() } } }
+    /// takesNotes keeps the gutter of a review: a gutter in every format, with room for the icon beside a line.
+    var takesNotes = false { didSet { fitGutter(); fitInset() } }
+    /// pencils are the shown lines something is written on, with the icon's color.
+    var pencils: [Int: NSColor] = [:] { didSet { if pencils != oldValue { gutter?.needsDisplay = true } } }
 
     // the terminal's own drag types: a page on screen claims every drop the terminal beneath would take
     private static let dropTypes: [NSPasteboard.PasteboardType] = [.fileURL, .string, .URL, .png, .tiff]
@@ -142,8 +153,10 @@ final class NativeTextView: NSView, OverlayPageView {
         if let laidWidth, laidWidth != bounds.width { onResize?() }
         laidWidth = bounds.width
         let height = bounds.height
-        let width = gutter?.thickness ?? 0
-        gutter?.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        let left = panelShown ? Self.panelWidth : 0, width = left + (gutter?.thickness ?? 0)
+        panel?.isHidden = !panelShown
+        panel?.frame = NSRect(x: 0, y: 0, width: Self.panelWidth, height: height)
+        gutter?.frame = NSRect(x: left, y: 0, width: width - left, height: height)
         scrollView.frame = NSRect(x: width, y: 0, width: max(0, bounds.width - width), height: height)
         fitInset()
         if let find {
@@ -298,7 +311,7 @@ final class NativeTextView: NSView, OverlayPageView {
     private func fitGutter() {
         guard let gutter else { return }
         let thickness = gutter.thickness
-        gutter.fit(lineCount: numbers?.largest ?? records.map { $0.count - 1 } ?? lines.lineCount, theme: theme)
+        gutter.fit(lineCount: largestNumber ?? records.map { $0.count - 1 } ?? lines.lineCount, theme: theme)
         if gutter.thickness != thickness { needsLayout = true }
         gutter.needsDisplay = true
     }
@@ -390,8 +403,8 @@ final class NativeTextView: NSView, OverlayPageView {
     private func fitInset() {
         let zoom = theme.zoom
         let room = findShown ? (find?.fittingSize.height ?? 0) + 8 : 0
-        let inset = readable ? NSSize(width: max(32 * zoom, (scrollView.contentSize.width - 980 * zoom) / 2), height: 20 * zoom + room)
-            : NSSize(width: 16 * zoom, height: 12 * zoom + room)
+        let inset = readable && !takesNotes ? NSSize(width: max(32 * zoom, (scrollView.contentSize.width - 980 * zoom) / 2), height: 20 * zoom + room)
+            : NSSize(width: (sides == nil ? 16 : 8) * zoom, height: 12 * zoom + room)
         if body.textContainerInset != inset { body.textContainerInset = inset }
     }
 
@@ -682,6 +695,14 @@ final class NativeTextBody: NSTextView {
     private var droppedKeys = Set<UInt16>()
     /// onLine hears a click on a line's text that selected nothing and followed nothing, with the shown line.
     var onLine: ((Int) -> Void)?
+    /// onHover hears the pointer move over a line, or beside it in the gutter, with the shown line.
+    var onHover: ((Int) -> Void)?
+    /// onChange hears a click on a changed line's sign, with the shown line.
+    var onChange: ((Int) -> Void)?
+    /// onStrip hears a click on the row in place of the lines left out below a shown line.
+    var onStrip: ((Int) -> Void)?
+    /// hotStrip is the one under the pointer.
+    private(set) var hotStrip: NativeReviewLayout.Strip? { didSet { if hotStrip != oldValue { needsDisplay = true } } }
     /// onSubmit is ⌘↵; true when the page took it.
     var onSubmit: ((NSEvent) -> Bool)?
     /// topRoom is room above the first line and bottomRoom below the last, where spacing in the text itself cannot make it.
@@ -713,8 +734,12 @@ final class NativeTextBody: NSTextView {
 
     // the text view would keep its text cursor over a card
     override func mouseMoved(with event: NSEvent) {
-        guard page?.cards?.covers(convert(event.locationInWindow, from: nil)) != true else { return NSCursor.arrow.set() }
+        let point = convert(event.locationInWindow, from: nil)
+        guard page?.cards?.covers(point) != true else { return NSCursor.arrow.set() }
+        hotStrip = strip(at: point)
+        if hotStrip != nil { return NSCursor.pointingHand.set() }
         super.mouseMoved(with: event)
+        if onHover != nil, let line = line(at: convert(event.locationInWindow, from: nil)) { onHover?(line) }
     }
 
     // the page view claims drops for the whole page, gutter and margins included
@@ -732,6 +757,7 @@ final class NativeTextBody: NSTextView {
         onUserInput?()
         onFocus?()
         onClick?()
+        if let strip = strip(at: convert(event.locationInWindow, from: nil)) { return onStrip?(strip.line) ?? () }
         let link = event.clickCount == 1 ? index(.markdownLink, at: event.locationInWindow) : nil
         let section = index(.markdownSection, at: event.locationInWindow)
         dragging = true
@@ -745,13 +771,12 @@ final class NativeTextBody: NSTextView {
             return onSection?(section) ?? ()
         }
         if selectedRange().length > 0, GhosttyApp.shared.copiesSelection { copy(nil) }
-        if link == nil, event.clickCount == 1, selectedRange().length == 0, let line = line(at: event.locationInWindow) { onLine?(line) }
+        if link == nil, event.clickCount == 1, selectedRange().length == 0, let line = line(at: convert(event.locationInWindow, from: nil)) { onLine?(line) }
     }
 
-    // nil beside every line, in the room for cards and below the text
-    private func line(at point: NSPoint) -> Int? {
+    /// line is the shown line at `local`, nil in the room for cards and below the text.
+    func line(at local: NSPoint) -> Int? {
         guard let page, onLine != nil, let layout = layoutManager, let container = textContainer, page.lines.lineCount > 0 else { return nil }
-        let local = convert(point, from: nil)
         let glyph = layout.glyphIndex(for: NSPoint(x: local.x - textContainerOrigin.x, y: local.y - textContainerOrigin.y), in: container)
         let line = page.lines.line(at: layout.characterIndexForGlyph(at: glyph))
         return page.rowTop(line) <= local.y && local.y < page.rowBottom(line) ? line : nil
@@ -816,6 +841,7 @@ final class NativeTextBody: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
+        drawStrips(in: rect)
         guard let page, let layout = layoutManager, let container = textContainer, !string.isEmpty else { return }
         paintBands(in: rect)
         if let change = page.change {
@@ -825,7 +851,9 @@ final class NativeTextBody: NSTextView {
             }
         }
         let glyphs = layout.glyphRange(forBoundingRect: rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y), in: container)
-        paintMatches(in: layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil), layout: layout, container: container)
+        let chars = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        paintWords(in: chars, layout: layout, container: container)
+        paintMatches(in: chars, layout: layout, container: container)
     }
 
     /// paintBands shades the rows of `rect` that a band, the target or the current change covers.
@@ -900,6 +928,24 @@ final class NativeTextBody: NSTextView {
             if NSLocationInRange(layout.glyphIndexForCharacter(at: min(max(last, 0), length - 1)), glyphs) { rect.size.height -= cards.spacing(below: line) }
         }
         return rect
+    }
+
+    /// baseline is where the text of the row holding `character` stands, in view coordinates.
+    func baseline(at character: Int) -> CGFloat {
+        guard let layout = layoutManager, layout.numberOfGlyphs > 0 else { return textContainerOrigin.y }
+        let glyph = min(layout.glyphIndexForCharacter(at: character), layout.numberOfGlyphs - 1)
+        let top = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + textContainerOrigin.y
+        // TextKit gives the glyph of an empty line another place than text there gets
+        if let storage = textStorage, character < storage.length, (storage.string as NSString).character(at: character) == 0x0A,
+           let font = storage.attribute(.font, at: character, effectiveRange: nil) as? NSFont,
+           let style = storage.attribute(.paragraphStyle, at: character, effectiveRange: nil) as? NSParagraphStyle, style.minimumLineHeight > 0 {
+            return top + style.minimumLineHeight + font.descender
+        }
+        let baseline = layout.location(forGlyphAt: glyph).y
+        // a picture stands on the baseline, so its line's number would be at its foot
+        if let storage = textStorage, character < storage.length, let page,
+           storage.attribute(.attachment, at: character, effectiveRange: nil) != nil { return top + min(baseline, page.theme.lineHeight) }
+        return top + baseline
     }
 
     /// trimmed is `rect`, drawn around text of `range`, without the room for cards that TextKit counts as part of the last row.
