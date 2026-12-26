@@ -359,7 +359,6 @@ public final class RemoteCatalogMirror {
         }
         catalog = snapshot
         needsSnapshot = false
-        store?.catalogMirrored = true
         claimingAll = openClaim && originIsMac
         openClaim = false
         // the first snapshot only: a resnapshot or a reattached row never takes back a lead saved before the open
@@ -373,6 +372,12 @@ public final class RemoteCatalogMirror {
         if !windowViewApplied, let store {
             windowViewApplied = true
             viewState.applyWindow(to: store, parked: parkedFlags)
+            store.catalogMirrored = true
+            // the prune requested a save while only the panel could be written
+            if store.catalogDetachedSessions != Set(viewState.detachedSessions)
+                || store.catalogDetachedWorkspaces != Set(viewState.detachedWorkspaces) {
+                effects?.catalogViewStateChanged()
+            }
         }
         setState(.connected)
         onCatalogMoved?(true)
