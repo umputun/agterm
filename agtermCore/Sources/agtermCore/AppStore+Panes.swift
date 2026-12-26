@@ -190,7 +190,7 @@ extension AppStore {
             (session.paneBackgrounds.right, session.paneBackgrounds.left)
 
         (session.paneActivity[.left], session.paneActivity[.right]) = (session.paneActivity[.right], session.paneActivity[.left])
-        var indicator = session.agentIndicator
+        var indicator = session.reportedIndicator
         if indicator.status == .idle {
             indicator.statusPane = nil
         } else if session.remotePresentation?.statusOwnerUnknown != true {
@@ -200,7 +200,7 @@ extension AppStore {
             case .scratch: break
             }
         }
-        session.agentIndicator = indicator
+        session.reportedIndicator = indicator
         // PaneHostIdentity observes this because surface slots are ignored; keep the swap toggle unconditional
         // so a zoom host re-evaluates and sees its new occupant token.
         session.splitFocused.toggle()
@@ -237,9 +237,9 @@ extension AppStore {
         if let identity, session.askPaneIdentity == identity { session.cancelPendingAsk() }
         if let identity { heldQuestions?.handBack(pane: identity) }
         let slot: OverlayPane = pane == .left ? .left : .right
-        closePaneOverlay(sessionID, pane: slot)
+        if session.paneOverlay(slot)?.html?.source.reviewID == nil { closePaneOverlay(sessionID, pane: slot) }
         // one handed to another Mac lives in the remote slot only, and the pane's kill does not end its job
-        closeRemoteOverlay(sessionID, pane: slot)
+        if !session.holdsReview(slot) { closeRemoteOverlay(sessionID, pane: slot) }
         clearPaneStatus(pane, of: session)
         if let token = session.progressToken(of: pane == .left ? .primary : .split) {
             clearProgress(token: token, reason: .replaced)
@@ -265,6 +265,7 @@ extension AppStore {
         if let splitIdentity = session.splitPaneIdentity,
            session.askPaneIdentity == splitIdentity { session.cancelPendingAsk() }
         if let splitIdentity = session.splitPaneIdentity { heldQuestions?.handBack(pane: splitIdentity) }
+        if let splitIdentity = session.splitPaneIdentity { cancelReviews(ofPanes: [splitIdentity], in: session) }
         // through the ownership projection, not the raw identity: a remote split's daemon is on another
         // machine and this finalizer only ever kills local ones
         let splitHeldElsewhere = session.splitPaneIdentity.map { heldElsewhere?().panes.contains($0) ?? false } ?? false
@@ -335,6 +336,7 @@ extension AppStore {
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
         heldQuestions?.handBack(pane: session.paneIdentity)
+        cancelReviews(ofPanes: [session.paneIdentity], in: session)
         let priorPrimary = session.surface // the exiting pane, torn down below; scopes the search reset
         if let token = session.progressToken(of: .primary) { clearProgress(token: token, reason: .closed) }
         priorPrimary?.teardown()
@@ -407,15 +409,15 @@ extension AppStore {
         // survivor and FOLLOWS it, re-tagged `.left` so `tree` (now `split:false`) and the survivor's
         // `.left`-role keystroke-clear agree instead of contradicting. `.scratch` is untouched.
         session.paneActivity[.left] = session.paneActivity.removeValue(forKey: .right)
-        if session.agentIndicator.status != .idle, session.remotePresentation?.statusOwnerUnknown != true {
-            switch session.agentIndicator.statusPane ?? .left {
+        if session.reportedIndicator.status != .idle, session.remotePresentation?.statusOwnerUnknown != true {
+            switch session.reportedIndicator.statusPane ?? .left {
             case .left: showRemainingActivity(of: session)
             case .right:
-                var promoted = session.agentIndicator
+                var promoted = session.reportedIndicator
                 promoted.statusPane = .left
                 if promoted.status == .completed {
                     // the same turn in the same daemon: a write would restamp it, rebind it and run its hooks again
-                    session.agentIndicator = promoted
+                    session.reportedIndicator = promoted
                     publishStatus(of: session)
                 } else {
                     // a re-tag, not a write: the setter would take a mirrored glyph away from the bridge
@@ -590,6 +592,8 @@ extension AppStore {
         guard let spec = session.hudSpec, session.hudActive else {
             session.overlaySizePercent = sizePercent.map { min(100, max(1, $0)) }
             session.overlayPoints = sizePercent == nil ? OverlayPointSize() : points
+            session.htmlOverlay?.isResized = true
+            keepReviewSize(of: session)
             return true
         }
         session.overlaySizePercent = sizePercent.map { HudLayout.clampSizePercent($0, for: spec) }
@@ -635,6 +639,12 @@ extension AppStore {
             closeSession(sessionID)
             return true
         }
+        releaseOverlay(of: session)
+        return true
+    }
+
+    /// releaseOverlay empties the session-wide slot of `session`, which a session inside its undo time still has.
+    func releaseOverlay(of session: Session) {
         if let page = session.htmlOverlay { dropPageCandidate(page.id.uuidString, in: session) }
         let replica = session.overlayReplica
         session.overlayReplica = nil
@@ -644,7 +654,8 @@ extension AppStore {
         clearProgress(of: session.overlaySurface, reason: .closed)
         session.overlaySurface?.teardown()
         session.overlaySurface = nil
-        HtmlOverlayReleases.shared.release(session.htmlOverlay)
+        let page = session.htmlOverlay
+        HtmlOverlayReleases.shared.release(page)
         session.htmlOverlay = nil
         session.overlayCommand = nil
         session.overlayCwd = nil
@@ -654,8 +665,9 @@ extension AppStore {
         session.overlayBackgroundColor = nil
         session.discardHudBody()
         if let replica { session.onReplicaOverlayClosed?(replica.job) }
+        if let review = page?.source.reviewID { forgetReview(review, in: session) }
+        placeWaitingReviews(of: session)
         scheduleTreeChanged()
-        return true
     }
 
     /// Reserve the same passive slot as the headless presenter, with local sizing and font metrics.
@@ -698,6 +710,7 @@ extension AppStore {
     /// `Session.dropUnrealizedPaneOverlays` plus the tree invalidation a dropped slot owes.
     public func dropUnrealizedPaneOverlays(of session: Session) {
         if session.dropUnrealizedPaneOverlays() { scheduleTreeChanged() }
+        showWaitingReviews(of: session)
     }
 
     /// Opens a pane-scoped overlay covering `pane` only, leaving the sibling pane live and interactive.
@@ -732,7 +745,14 @@ extension AppStore {
     /// overlay, never kept alive. The exit code SURVIVES, cleared only by the next open on that pane. Used
     /// on explicit close and when the program exits. No-op (false) with no overlay on that pane.
     @discardableResult public func closePaneOverlay(_ sessionID: UUID, pane: OverlayPane) -> Bool {
-        guard let session = session(withID: sessionID), let overlay = session.paneOverlay(pane) else { return false }
+        guard let session = session(withID: sessionID), session.paneOverlay(pane) != nil else { return false }
+        releasePaneOverlay(pane, of: session)
+        return true
+    }
+
+    /// releasePaneOverlay is `releaseOverlay` for one pane's slot.
+    func releasePaneOverlay(_ pane: OverlayPane, of session: Session) {
+        guard let overlay = session.paneOverlay(pane) else { return }
         if let page = overlay.html { dropPageCandidate(page.id.uuidString, in: session) }
         HtmlOverlayReleases.shared.release(overlay.html)
         session.setPaneOverlay(nil, pane: pane)
@@ -740,8 +760,9 @@ extension AppStore {
         session.paneOverlaySurface(pane)?.teardown()
         session.setPaneOverlaySurface(nil, pane: pane)
         if let replica = overlay.replica { session.onReplicaOverlayClosed?(replica.job) }
+        if let review = overlay.html?.source.reviewID { forgetReview(review, in: session) }
+        placeWaitingReviews(of: session)
         scheduleTreeChanged()
-        return true
     }
 
     /// Toggles the scratch terminal — a third, full-overlay login shell. Its surface is created lazily by the

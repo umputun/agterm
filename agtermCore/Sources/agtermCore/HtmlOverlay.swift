@@ -30,6 +30,14 @@ public enum HtmlSource: Equatable, Sendable {
     /// unreadable is a saved page row whose descriptor this build cannot use: it loads nothing and shows `reason`
     /// as its failed state, so the row stays a page instead of restoring as a terminal.
     case unreadable(reason: String)
+    /// review is an open review in `ReviewRegistry`, which alone holds its text: no file grant or bridge.
+    case review(UUID, title: String, format: ReviewFormat)
+
+    /// reviewID is the review a `.review` page shows, nil for every other source.
+    public var reviewID: UUID? {
+        if case .review(let id, _, _) = self { return id }
+        return nil
+    }
 
     /// kind is what the page shows, a replica counted as the kind its origin opened.
     public var kind: HtmlPageKind {
@@ -42,6 +50,7 @@ public enum HtmlSource: Equatable, Sendable {
         case .document: return .document
         case .pdf: return .pdf
         case .unreadable: return .unreadable
+        case .review: return .review
         case .replica(_, let content):
             switch content {
             case .html: return .file
@@ -52,6 +61,30 @@ public enum HtmlSource: Equatable, Sendable {
             case .pdf: return .pdf
             }
         }
+    }
+
+    /// viewer is `kind`, with a review counted as the viewer that draws it.
+    public var viewer: HtmlPageKind {
+        guard case .review(_, _, let format) = self else { return kind }
+        switch format {
+        case .text, .diff: return .text
+        case .markdown: return .markdown
+        case .html: return .review
+        }
+    }
+
+    /// textFile is the path a text viewer takes its language and layout from, nil for any other page.
+    public var textFile: String? {
+        switch self {
+        case .text(let path, _), .replica(let path, .text), .review(_, _, .text(let path)): return path
+        default: return nil
+        }
+    }
+
+    /// isDiff says whether the page is a patch in the text viewer.
+    public var isDiff: Bool {
+        if case .review(_, _, .diff) = self { return true }
+        return textFile.map(TextPage.isDiff) ?? false
     }
 
     /// imagePath is the picture an `.image` page shows, nil for every other source.
@@ -131,7 +164,7 @@ public enum ReplicaContent: Equatable, Sendable {
 
 /// HtmlPageKind is what a page shows, independent of which Mac read its file.
 public enum HtmlPageKind: Equatable, Sendable {
-    case file, url, image, markdown, text, document, pdf, unreadable
+    case file, url, image, markdown, text, document, pdf, unreadable, review
 
     /// isViewer says whether the page is a file agterm draws itself.
     public var isViewer: Bool { [.text, .markdown, .image, .pdf].contains(self) }
@@ -312,9 +345,11 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// page report naming another revision is dropped.
     public internal(set) var textSearch: TextSearch?
     public internal(set) var searchRevision = 0
-    /// presenterSearches is false on an origin's record of a markdown page whose presenter neither searches it nor lists
-    /// its headings, as a phone or an older Mac; read-back then leaves both out, while the query stays for a re-offer.
+    /// presenterSearches is false on an origin's record of a markdown page or a review whose presenter neither searches it
+    /// nor lists its places, as a phone or an older Mac; read-back then leaves both out, while the query stays for a re-offer.
     public internal(set) var presenterSearches = true
+    /// isResized is set once the page's panel was given a size, which ends the fitting of another machine's review here.
+    var isResized = false
     /// textChanges is a diff page's last report on its changes, nil until it reports and on any other page.
     public internal(set) var textChanges: TextChanges?
     /// textFiles is a diff page's last report on the file in view or a markdown page's on its heading, nil until it
@@ -375,11 +410,12 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.browse = browse
         self.esc = esc
         textExpand = isTable
+        textWrap = source.reviewID != nil
     }
 
     /// escapeAction is what an unhandled Esc does to this page, nil for a page that keeps Esc to itself.
     public var escapeAction: PageEscape? {
-        if source.kind.isViewer { return .close }
+        if source.viewer.isViewer { return .close }
         return source.kind == .url ? esc : nil
     }
 
@@ -401,10 +437,10 @@ public struct HtmlOverlay: Equatable, Sendable {
         return before != (logState?.following, textSearch?.query, textWrap, textExpand)
     }
 
-    /// dropMarkdownReports marks a markdown page whose presenter reports no text state, so read-back never keeps what
-    /// the previous presenter found. Never a transition, like counts in `mirror`.
-    mutating func dropMarkdownReports() -> Bool {
-        guard source.kind == .markdown else { return false }
+    /// dropViewerReports marks a markdown page or a review whose presenter reports no text state, so read-back never keeps
+    /// what the previous presenter found. Never a transition, like counts in `mirror`.
+    mutating func dropViewerReports() -> Bool {
+        guard source.kind == .markdown || source.reviewID != nil else { return false }
         presenterSearches = false
         textFiles = nil
         return false
@@ -462,6 +498,7 @@ extension HtmlOverlay {
         case .image(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path).lastPathComponent
         case .unreadable: return "unreadable page"
+        case .review(_, let title, _): return title
         case .url(let url):
             let shown = browse ? current.map { URL(string: $0.page).flatMap(HtmlOrigin.init)?.display ?? $0.page } : nil
             return shown ?? HtmlOrigin(url)?.display ?? url.absoluteString
@@ -524,7 +561,7 @@ public struct HtmlOverlayTheme: Equatable, Sendable {
         self.palette = palette.count == 16 ? palette.map { WatermarkConfig.isValidColorHex($0) ? $0 : "" } : []
     }
 
-    func stylesheet(themed: Bool) -> String {
+    public func stylesheet(themed: Bool) -> String {
         let look = themed ? "color-scheme: \(dark ? "dark" : "light"); color: \(foreground); " : ""
         let slots = palette.enumerated().compactMap { $1.isEmpty ? nil : "--agterm-color-\($0): \($1); " }.joined()
         return ":where(html) { \(look)--agterm-background: \(background); --agterm-foreground: \(foreground); \(slots)}"
@@ -576,9 +613,9 @@ public enum HtmlNavigationDecision: Sendable {
 /// openExternal requires app confirmation because WebKit reports synthetic clicks as link activations.
 public enum HtmlNavigationPolicy {
     public static func decide(_ action: HtmlNavigationAction, overlay: HtmlOverlay) -> HtmlNavigationDecision {
-        // ahead of the shared exits: a text page shows only the document the app built, so not even a
+        // ahead of the shared exits: a text or review page shows only the document the app built, so not even a
         // user-activated web link or another about: address leaves it
-        if overlay.source.kind == .text {
+        if [.text, .review].contains(overlay.source.kind) {
             return action.target == .mainFrame && action.url.absoluteString == "about:blank" ? .allow : .cancel
         }
         let scheme = action.url.scheme?.lowercased()
@@ -609,7 +646,7 @@ public enum HtmlNavigationPolicy {
             let own = action.url.host?.lowercased() == overlay.id.uuidString.lowercased()
             let load = scheme == HtmlSource.replicaScheme && own && action.url.path.hasPrefix("/pdf/")
             return load && action.target == .mainFrame && !action.userActivated ? .allow : .cancel
-        case .replica(_, .text), .text, .unreadable:
+        case .replica(_, .text), .text, .unreadable, .review:
             return .cancel
         case .url(let original):
             guard web else { return .cancel }
@@ -645,6 +682,8 @@ public final class HtmlOverlayReleases {
 
     func release(_ overlay: HtmlOverlay?) {
         guard let overlay else { return }
+        // a replica's review lives on, and ends, on the machine that holds it
+        if overlay.replicaOf == nil, let review = overlay.source.reviewID { ReviewRegistry.shared.end(review, .cancelled, by: .control) }
         HtmlPageOutcomes.shared.dismiss(overlay.id)
         moved(overlay)
     }

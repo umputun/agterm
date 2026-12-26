@@ -21,7 +21,8 @@ extension WindowLibrary {
         refreshRecentClosedItems()
     }
 
-    /// noteAttachedUndo keeps `undo` for ⌘Z in window `window` until its host's grace ends, when it leaves by itself.
+    /// noteAttachedUndo keeps `undo` for ⌘Z in window `window` until its host's grace ends, when it leaves by itself
+    /// and its reviews are cancelled.
     /// Replies can arrive out of order, so the list is kept ordered by when each terminate was asked for.
     public func noteAttachedUndo(_ undo: AttachedUndo, window: UUID, grace: TimeInterval = AppStore.pendingCloseGraceInterval) {
         var undos = attachedUndos[window] ?? []
@@ -29,7 +30,9 @@ extension WindowLibrary {
         attachedUndos[window] = undos
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(grace))
-            self?.dropAttachedUndo(undo, window: window)
+            guard let self, attachedUndos[window]?.contains(undo) == true else { return }
+            dropAttachedUndo(undo, window: window)
+            cancelAttachedReviews(undo.reviewHolds)
         }
     }
 

@@ -9,6 +9,8 @@ private let replicaLogger = Logger(subsystem: "com.umputun.agterm", category: "R
 struct ReplicaPageRecord {
     var page: ReplicaPage
     let channel: PageServeClient?
+    /// review is the review the page shows, which has text to send after the page is gone.
+    var review: ReviewReplica?
     /// poolUser is the ssh channel a catalog row's page holds in `pool` for as long as it is shown; the pool is kept
     /// here because a closed row is gone from its store before its page is released.
     var poolUser: String?
@@ -68,8 +70,11 @@ extension ControlServer {
         let channel = argv.map { _ in PageServeClient() }
         replicaPages[local] = ReplicaPageRecord(session: id, origin: origin, channel: channel, poolUser: poolUser, pool: pool,
                                                 offer: page.offer)
+        let review = slot.page.source.reviewID == nil ? nil : channel.map { ReviewReplica($0) }
+        replicaPages[local]?.review = review
+        if let id = slot.page.source.reviewID { reviewHosts[id] = session.remoteHost }
         _ = HtmlOverlayRegistry.shared.page(for: slot.page, store: store, backgroundColor: page.backgroundColor,
-                                            replica: channel.map { HtmlReplicaLink.over($0) })
+                                            replica: channel.map { HtmlReplicaLink.over($0, review: review) })
         if let channel, let argv {
             channel.onClose = { [weak self, weak store] in
                 self?.replicaPages[local]?.page.channelLost = true
@@ -79,7 +84,8 @@ extension ControlServer {
                 let launcher = pageLauncher
                 Task { @MainActor [weak self] in
                     let ready = await pool.ready(path)
-                    guard self?.replicaPages[local]?.channel === channel else { return }
+                    // a review released before this waits for its channel to start or close
+                    guard self?.replicaPages[local] != nil else { return channel.close("page closed") }
                     guard ready else { return channel.close("no connection to \(pool.host)") }
                     channel.start(argv, launcher: launcher)
                 }
@@ -136,11 +142,17 @@ extension ControlServer {
     func replicaPageReleased(_ local: UUID) {
         guard let record = replicaPages.removeValue(forKey: local) else { return }
         record.forward?.stop()
-        record.poolUser.map { record.pool?.release($0) }
         pendingReplicaStates.remove(local)
         remoteClients[record.page.session]?.answer(.pageClosed(record.page.closed))
+        let release: @MainActor () -> Void = { record.poolUser.map { record.pool?.release($0) } }
+        if let review = record.review, record.channel?.closed == false {
+            record.channel?.onClose = release
+            Task { await review.finish() }
+            return
+        }
         record.channel?.onClose = nil
         record.channel?.close("page closed")
+        release()
     }
 
     /// closeOriginPage takes down the page the origin closed; one it withdrew after a lost channel is reported back as

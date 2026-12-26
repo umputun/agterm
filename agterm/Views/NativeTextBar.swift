@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import agtermCore
 
 /// NativeTextBarModel is what a native text page's bar and file list show; the page writes it, and the controls call
 /// back into the page.
@@ -14,6 +15,20 @@ final class NativeTextBarModel {
     var notes = ""
     /// wraps shows the Wrap toggle; a markdown page always wraps.
     var wraps = true
+    /// List is what the page's list holds: a patch's files or a markdown page's headings, or a review's notes or cards.
+    enum List { case parts, notes, questions }
+
+    /// Row is one line of the list, with its index in the whole list and, in a review's lists, the note or card it names.
+    struct Row: Equatable {
+        let index: Int
+        let label: String
+        let text: String
+        var item: NativeReviewItem.Key?
+        /// edge is the color of the card or note along the row, and isDone dims an answered one.
+        var edge: NSColor?
+        var isDone = false
+    }
+
     /// parts names what the file button lists: a patch's files or a markdown page's headings.
     var parts = "Files"
     /// expanded is the Expand button's state, nil on a page that cannot lay records out.
@@ -32,15 +47,28 @@ final class NativeTextBarModel {
     var foreground = Color.primary
     var background = Color.clear
     var rule = Color.gray
-    /// fileButtonX is the file button's left edge across the panel, where the list opens.
-    var fileButtonX: CGFloat = 0
+    /// review is a review's own state, nil on any other page.
+    var review: ReviewStatus?
+    /// whole says whether a diff review shows whole files, nil on any other page; wholeFits is false for a change too large to.
+    var whole: Bool?
+    var wholeFits = true
+    /// files are a reviewed diff's, openFile the one shown; filesFocused is true while the keys move through them.
+    var files: [NativeReviewFiles.Row] = []
+    var openFile = 0
+    var filesFocused = false
+    var keysShown = false
+    var accent = Color.accentColor
+    var warning = Color.yellow
+    /// partsX is the left edge of the button for the files or headings across the panel, where their list opens.
+    var partsX: CGFloat = 0
+    var list = List.parts
     /// ready is false while the page has nothing to act on: waiting for its content, or failed.
     var ready = true
     var listOpen = false
     var listRequest = 0
     var filter = ""
-    /// rows are the files the filter keeps, each with its number from 1.
-    var rows: [(number: Int, path: String)] = []
+    /// rows are the ones the filter keeps.
+    var rows: [Row] = []
     var selected = 0
     /// listNote stands in for the rows while there are none to show.
     var listNote: String?
@@ -147,7 +175,7 @@ struct NativeTextControls: View {
     }
 
     private func fileButton(_ file: (path: String, place: String)) -> some View {
-        Button { model.page?.toggleFiles() } label: {
+        Button { model.page?.toggleList(.parts) } label: {
             HStack(spacing: 6) {
                 CappedTextLayout {
                     Text(file.path).lineLimit(1).truncationMode(model.parts == "Headings" ? .tail : .head)
@@ -160,19 +188,27 @@ struct NativeTextControls: View {
         .focusable(false)
         .toolTip("\(model.parts) (f)", isShown: toolTipsShown)
         .layoutPriority(-1)
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { model.fileButtonX = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { model.partsX = $0 }
     }
 }
 
-/// NativeTextFileList is a diff page's file menu: a filter field over the numbered files it keeps.
+/// NativeTextFileList is a page's list: a filter field over the rows it keeps.
 struct NativeTextFileList: View {
     let model: NativeTextBarModel
     @FocusState private var focused: Bool
     @State private var hovered: Int?
 
+    private var kind: String {
+        switch model.list {
+        case .parts: model.parts.lowercased()
+        case .notes: "notes"
+        case .questions: "the inbox"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("Filter \(model.parts.lowercased())", text: Binding(get: { model.filter }, set: { model.page?.filterFiles($0) }))
+            TextField("Filter \(kind)", text: Binding(get: { model.filter }, set: { model.page?.filterFiles($0) }))
                 .textFieldStyle(.plain)
                 .foregroundStyle(model.foreground)
                 .padding(.horizontal, 8)
@@ -182,10 +218,10 @@ struct NativeTextFileList: View {
                 .focused($focused)
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     if press.key == .return, press.phase == .down {
-                        if model.rows.indices.contains(model.selected) { model.page?.pickFile(index: model.rows[model.selected].number - 1) }
+                        if model.rows.indices.contains(model.selected) { model.page?.pick(model.rows[model.selected]) }
                         return .handled
                     }
-                    guard let step = Self.step(press) else { return .ignored }
+                    guard let step = Self.step(press) ?? (model.list == .parts ? nil : Self.reviewStep(press)) else { return .ignored }
                     model.page?.moveFileSelection(by: step)
                     return .handled
                 }
@@ -225,14 +261,23 @@ struct NativeTextFileList: View {
                                             layoutIsASCIICapable: KeyboardLayout.isASCIICapable)
     }
 
+    // a review's own lists also move on Ctrl-N and Ctrl-P
+    private static func reviewStep(_ press: KeyPress) -> Int? {
+        guard press.modifiers.intersection([.control, .command, .option, .shift]) == .control,
+              let event = NSApp.currentEvent, event.type == .keyDown else { return nil }
+        let key = chordKey(forKeyCode: event.keyCode, produced: event.charactersIgnoringModifiers, layoutIsASCIICapable: KeyboardLayout.isASCIICapable)
+        return key == "n" ? 1 : key == "p" ? -1 : nil
+    }
+
     private func line(_ row: Int) -> some View {
-        let picked = row == model.selected
+        let picked = row == model.selected, entry = model.rows[row]
         return HStack(spacing: 8) {
-            Text("\(model.rows[row].number)")
-                .frame(width: 34, alignment: .trailing)
+            if let edge = entry.edge { Capsule().fill(Color(nsColor: edge)).frame(width: 3).padding(.vertical, 3) }
+            Text(entry.label).lineLimit(1)
+                .frame(minWidth: 34, alignment: .trailing)
                 .foregroundStyle(picked ? Color.white.opacity(0.85) : model.foreground.opacity(0.55))
-            Text(model.rows[row].path).lineLimit(1).truncationMode(.head)
-                .foregroundStyle(picked ? Color.white : model.foreground)
+            Text(entry.text).lineLimit(1).truncationMode(model.list == .parts ? .head : .tail)
+                .foregroundStyle(picked ? Color.white : model.foreground.opacity(entry.isDone ? 0.55 : 1))
         }
         .padding(.horizontal, 8)
         .frame(height: 22)
@@ -247,8 +292,8 @@ struct NativeTextFileList: View {
             .onChanged { _ in model.selected = row }
             .onEnded { press in
                 guard abs(press.translation.height) < 11, model.rows.indices.contains(row) else { return }
-                let index = model.rows[row].number - 1
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { model.page?.pickFile(index: index) }
+                let picked = model.rows[row]
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { model.page?.pick(picked) }
             })
     }
 }

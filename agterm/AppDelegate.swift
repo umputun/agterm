@@ -46,6 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// AppKit's target lifetime; replaced whenever the Dock asks for a fresh menu.
     var dockMenuActionTargets: [DockMenuActionTarget] = []
 
+    private var reviewSave = ReviewSave.idle
+
     /// Directories from `open -a agterm /path` not yet turned into sessions — queued until the frontmost
     /// store resolves, so the new session lands in the last-active window.
     private var pendingOpenDirectories: [String] = []
@@ -451,12 +453,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private enum ReviewSave { case idle, saving, done }
+
     /// Confirm a user-initiated quit (menu Quit / ⌘Q) when windows are open. Skip system shutdown,
     /// restart, logout, XCUITest, auto-quit after the last window closes, an unwired library, or
     /// `AppSettings.confirmQuit` off.
-    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         guard !ContentView.isUITestLaunch, let library else { return .terminateNow }
-        if QuitReason.isSystemQuit(NSAppleEventManager.shared().currentAppleEvent) { return .terminateNow }
+        if QuitReason.isSystemQuit(NSAppleEventManager.shared().currentAppleEvent) || reviewSave == .done { return .terminateNow }
+        guard reviewSave == .idle else { return .terminateCancel }
+        let reply = quitReply(library: library)
+        let reviews = ReviewClosing(library.openIDs().compactMap(library.store(for:)))
+        guard reply == .terminateNow, reviews.isNeeded else { return reply }
+        // terminateLater waits in a nested run loop, where a quit started from the main queue (a Live reset by command)
+        // would never let this task run
+        reviewSave = .saving
+        Task {
+            let quits = await reviews.save(orAsk: "Quit Anyway", in: app.keyWindow)
+            if quits { await reviews.leave() }
+            reviewSave = quits ? .done : .idle
+            if quits { app.terminate(nil) } else { liveReset?.callOff() }
+        }
+        return .terminateCancel
+    }
+
+    private func quitReply(library: WindowLibrary) -> NSApplication.TerminateReply {
         if liveReset?.armablePending != nil { return .terminateNow }
         let counts = library.openCounts()
         let flow = updates?.flow ?? UpdateFlow()
@@ -497,6 +518,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_: Notification) {
+        // a system shutdown asks nothing, so what is typed here is saved now
+        if let library { ReviewClosing(library.openIDs().compactMap(library.store(for:))).saveNow() }
         // resolve in-memory pickers and asks before closing the socket: a client already polling may observe
         // cancellation, but a later poll can still race socket teardown at process exit.
         actions?.cancelAllPendingModals()

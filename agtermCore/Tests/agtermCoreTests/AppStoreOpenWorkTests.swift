@@ -458,4 +458,167 @@ struct AppStoreOpenWorkTests {
         #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
         #expect(headless ? session.remoteOverlays.slot(nil)?.owner == nil : session.htmlOverlay?.id == page.id)
     }
+
+    // MARK: reviews
+
+    private func openReview(_ store: AppStore, _ session: Session) throws -> UUID {
+        let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document)
+        return try store.openReview(ReviewSource(review: review, text: "one\n", content: .document("one\n", blocks: false)), in: session.id, pane: nil).get()
+    }
+
+    @Test func aReviewOfAPaneThatIsNotThereNeverCoversTheSession() throws {
+        let (store, session) = try session(headless: true)
+        let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document)
+        let source = ReviewSource(review: review, text: "one\n", content: .document("one\n", blocks: false))
+        #expect(throws: ReviewOpenError.self) { try store.openReview(source, in: session.id, pane: .right).get() }
+        #expect(session.remoteOverlays.slots.isEmpty)
+    }
+
+    @Test(arguments: [false, true]) func aReviewWaitsOutViewersThatCannotShowIt(_ headless: Bool) throws {
+        let (store, session) = try session(headless: headless)
+        let old = try viewer(session, leads: true, acquire: true,
+                             kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageReviewKind })
+        let id = try openReview(store, session)
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(old.sink.pages.isEmpty)
+        #expect(session.agentIndicator.status == .blocked)
+
+        let viewer = try viewer(session, leads: true)
+        let page = try #require(session.remoteOverlays.slots.first?.page?.overlay.id)
+        #expect(store.reconcileOpenWork(forSession: session.id).offered)
+        store.expireRemotePageClaims(now: Date().addingTimeInterval(AppStore.pageClaimWindow + 1))
+        #expect(viewer.sink.closed(HtmlOverlay(source: .review(id, title: "", format: .markdown), id: page)))
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == 1)
+
+        lead(viewer, [])
+        lead(viewer, [session.paneIdentity])
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == 2)
+        let offer = try #require(viewer.sink.pages.last?.offer)
+        store.receiveRemotePageFrame(.pageRejected(PresentationPageChange(page: page.uuidString, reason: "no", offer: offer)),
+                                     forSession: session.id, from: viewer.gen)
+        #expect(ReviewRegistry.shared.entry(id) != nil)
+        #expect(session.remoteOverlays.slots.map(\.owner) == [nil])
+        if !headless {
+            setLead(.leader, pane: session.paneIdentity)
+            store.reconcileOpenWork(forSession: session.id)
+            #expect(session.htmlOverlay?.source.reviewID == id)
+        }
+        #expect(store.endReview(id, .cancelled, by: .control) == nil)
+        #expect(session.remoteOverlays.slots.isEmpty && session.htmlOverlay == nil)
+    }
+
+    @Test func aReviewComesHomeAfterItsViewersConnectionBreaksTwice() throws {
+        let (store, session) = try session()
+        let viewer = try viewer(session, leads: true, acquire: true)
+        let id = try openReview(store, session)
+        store.reconcileOpenWork(forSession: session.id)
+        let page = try #require(session.remoteOverlays.slots.first?.page?.overlay.id)
+        let state = PresentationPageState(page: page.uuidString, title: nil, address: "/a", load: .loaded, error: nil, canGoBack: false,
+                                          canGoForward: false, hidden: false, appliedSeq: 0, offer: viewer.sink.pages.last?.offer)
+        store.receiveRemotePageFrame(.pageState(state), forSession: session.id, from: viewer.gen)
+        #expect(store.remotePageLost(page))
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == 2)
+        #expect(store.remotePageLost(page))
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == 2)
+        #expect(session.showsReview(id) == false)
+        #expect(session.agentIndicator.status == .blocked)
+
+        hub.unsubscribe(viewer.id)
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(session.htmlOverlay?.source.reviewID == id)
+        #expect(store.endReview(id, .cancelled, by: .control) == nil)
+    }
+
+    @Test func aReviewLeftOnAHiddenPaneByItsViewerShowsWithThePane() async throws {
+        let (store, session) = try session()
+        session.hasSplit = true
+        session.isSplit = true
+        let right = UUID()
+        session.splitPaneIdentity = right
+        setLead(.follower, pane: right)
+        let viewer = try viewer(session, acquire: true)
+        lead(viewer, [session.paneIdentity, right])
+        let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document)
+        let source = ReviewSource(review: review, text: "one\n", content: .document("one\n", blocks: false))
+        let id = try store.openReview(source, in: session.id, pane: .right).get()
+        defer { _ = store.endReview(id, .cancelled, by: .control) }
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == 1)
+        session.isSplit = false
+        var passes = 0
+        hub.onOpenWork = { [store] in
+            store.reconcileOpenWork(forSession: $0)
+            passes += 1
+        }
+        hub.unsubscribe(viewer.id)
+        for _ in 0..<100 where passes == 0 { await Task.yield() }
+        #expect(session.paneOverlay(.right) == nil && session.placesReview(id))
+
+        session.isSplit = true
+        store.dropUnrealizedPaneOverlays(of: session)
+        for _ in 0..<100 where session.paneOverlay(.right) == nil { await Task.yield() }
+        #expect(session.paneOverlay(.right)?.html?.source.reviewID == id)
+    }
+
+    @Test(arguments: [false, true]) func anUndoneCloseBringsBackAReviewAViewerShowed(_ headless: Bool) throws {
+        let (store, session) = try session(headless: headless)
+        let viewer = try viewer(session, leads: true, acquire: true)
+        let id = try openReview(store, session)
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(store.softCloseSession(session.id, grace: 60))
+        #expect(ReviewRegistry.shared.entry(id) != nil)
+        #expect(store.undoPendingClose())
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == 2)
+        #expect(session.agentIndicator.status == .blocked)
+        #expect(store.closeRemoteOverlay(session.id, pane: nil))
+        #expect(ReviewRegistry.shared.answer(id)?.outcome == .cancelled)
+    }
+
+    @Test func aReviewTakenBackWaitsForTheTextTypedOnItsScreen() throws {
+        final class Screen: ReviewScreen {
+            let name = "test"
+            var done: (@MainActor (ReviewFlush) -> Void)?
+            var resumed = false
+            func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void) { self.done = done }
+            func resume() { resumed = true }
+        }
+        let (store, session) = try session()
+        let viewer = try viewer(session, leads: true, acquire: true), screen = Screen()
+        let id = try openReview(store, session)
+        store.reconcileOpenWork(forSession: session.id)
+        ReviewRegistry.shared.setScreen(screen, of: id)
+        setLead(.leader, pane: session.paneIdentity)
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(session.htmlOverlay == nil)
+
+        setLead(.follower, pane: session.paneIdentity)
+        lead(viewer, [session.paneIdentity])
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(screen.resumed)
+
+        setLead(.leader, pane: session.paneIdentity)
+        store.reconcileOpenWork(forSession: session.id)
+        screen.done?(.saved)
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(session.htmlOverlay?.source.reviewID == id)
+
+        // an offer made before the text was saved had its claim refused, and the review reached no screen
+        ReviewRegistry.shared.setScreen(screen, of: id)
+        let offers = viewer.sink.pages.count
+        setLead(.follower, pane: session.paneIdentity)
+        lead(viewer, [session.paneIdentity])
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == offers)
+        screen.done?(.saved)
+        store.reconcileOpenWork(forSession: session.id)
+        let offer = try #require(viewer.sink.pages.dropFirst(offers).last), page = try #require(UUID(uuidString: offer.page))
+        #expect(store.claimRemotePage(token: offer.token) != nil)
+        #expect(store.commitPageCandidate(page, token: offer.token) != nil)
+        #expect(store.endReview(id, .cancelled, by: .control) == nil)
+    }
 }

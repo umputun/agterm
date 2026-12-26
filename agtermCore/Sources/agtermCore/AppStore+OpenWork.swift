@@ -182,6 +182,9 @@ extension AppStore {
                 if offerPendingPage(slot, in: session, now: now) {
                     session.remoteOverlays.updatePage(slot.job) { $0.recovered = true }
                     offered = true
+                } else if let review = page.overlay.source.reviewID,
+                          ReviewRegistry.shared.isDraining(review) || waitsForViewer(session, pane: page.request?.pane?.identity) {
+                    continue
                 } else if !mountRemotePageHere(id, forSession: session.id) {
                     endRemotePage(slot.job, in: session)
                 }
@@ -190,22 +193,39 @@ extension AppStore {
             guard connected(owner) else { continue }
             let wanted = place(session, pane: page.request?.pane?.identity, for: .page(page.request?.needs ?? RemotePageNeeds()))
             keepCandidate(id, in: session, onlyFor: wanted, holder: owner)
-            switch wanted {
-            case .viewer(let next)? where next != owner:
-                offered = offerPageCandidate(id, forSession: session.id, to: next, now: now) || offered
-            case .origin?:
-                mountRemotePageHere(id, forSession: session.id)
-            default:
-                break
+            let leaves = switch wanted {
+            case .viewer(let next)?: next != owner
+            case .origin?: true
+            case nil: false
             }
+            // the screen a review leaves first saves what is being typed there
+            guard leaves, page.overlay.source.reviewID.map(ReviewRegistry.shared.readyToMove) ?? true else {
+                if !leaves { page.overlay.source.reviewID.map(ReviewRegistry.shared.stay) }
+                continue
+            }
+            if case .viewer(let next)? = wanted {
+                offered = offerPageCandidate(id, forSession: session.id, to: next, now: now) || offered
+            } else {
+                mountRemotePageHere(id, forSession: session.id)
+            }
+            if session.remoteOverlays.candidate(job: slot.job) == nil { page.overlay.source.reviewID.map(ReviewRegistry.shared.stay) }
         }
         guard !headless, session.content != .page else { return offered }
         for (pane, overlay) in localPages(session) {
+            // text the disk refused is only in this screen's review, which stays until a retry saves it
+            let review = overlay.source.reviewID
+            if let review, ReviewRegistry.shared.entry(review)?.unsaved == true { continue }
             let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.paneIdentity } ?? session.paneIdentity
             let wanted = place(session, pane: identity, for: .page(RemotePageNeeds()))
             keepCandidate(overlay.id, in: session, onlyFor: wanted, holder: nil)
-            guard case .viewer(let next)? = wanted else { continue }
+            guard case .viewer(let next)? = wanted else {
+                review.map(ReviewRegistry.shared.stay)
+                continue
+            }
+            // a web page answers later, and a claim made before that would be refused
+            guard review.map(ReviewRegistry.shared.readyToMove) ?? true else { continue }
             offered = offerPageCandidate(overlay.id, forSession: session.id, to: next, now: now) || offered
+            if session.remoteOverlays.candidate(job: overlay.id.uuidString) == nil { review.map(ReviewRegistry.shared.stay) }
         }
         return offered
     }
@@ -218,7 +238,7 @@ extension AppStore {
         discardPageCandidate(page)
     }
 
-    private func localPages(_ session: Session) -> [(OverlayPane?, HtmlOverlay)] {
+    func localPages(_ session: Session) -> [(OverlayPane?, HtmlOverlay)] {
         var pages: [(OverlayPane?, HtmlOverlay)] = []
         if session.htmlOverlayActive, let overlay = session.htmlOverlay, overlay.replicaOf == nil { pages.append((nil, overlay)) }
         for pane in OverlayPane.allCases {

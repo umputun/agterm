@@ -3,11 +3,14 @@ public struct ControlResponse: Codable, Sendable, Equatable {
     public let ok: Bool
     public var result: ControlResult?
     public var error: String?
+    /// unanswered marks an error of a host that did not answer in time, where the same request may work later.
+    public var unanswered: Bool?
 
-    public init(ok: Bool, result: ControlResult? = nil, error: String? = nil) {
+    public init(ok: Bool, result: ControlResult? = nil, error: String? = nil, unanswered: Bool? = nil) {
         self.ok = ok
         self.result = result
         self.error = error
+        self.unanswered = unanswered
     }
 
     /// refusesUnknown names the reply an app predating `command` gives: it cannot decode the command, so it

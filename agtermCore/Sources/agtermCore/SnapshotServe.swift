@@ -155,7 +155,7 @@ public final class SnapshotServeStream: Sendable {
             queue.async { [self] in transfer(id) }
         case .bridge(let id, _), .logTail(let id, _):
             refuse(id)
-        case .head, .chunk, .end, .failure, .reply, .logHead, .logUnchanged:
+        case .head, .chunk, .end, .failure, .reply, .logHead, .logUnchanged, .review, .reviewPush:
             owner.shutdown()
         }
     }

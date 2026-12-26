@@ -60,7 +60,7 @@ struct PageBar {
 
     var close: some View {
         Button { if let page = covering { pages.close(page) } } label: { Image(systemName: "xmark") }
-            .accessibilityLabel("Close page")
+            .accessibilityLabel(covering?.overlay.source.reviewID == nil ? "Close page" : "Cancel review")
             .disabled(!interactive)
             .accessibilityIdentifier("page-close")
     }
@@ -184,6 +184,10 @@ private struct PageContent: View {
             .allowsHitTesting(false)
             if let error = overlay.loadError {
                 Text(error).font(.footnote).multilineTextAlignment(.center).textSelection(.enabled)
+            }
+            // the bar that asks and answers is part of the page, which is not there
+            if let review = page.view?.reviewPage?.strip.status, let said = review.alert?.label ?? review.problem {
+                Text(said).font(.footnote.bold()).multilineTextAlignment(.center)
             }
             if !overlay.loadFailurePinned {
                 Button("Reload") { if let reload { reload() } else { pages.reload(page) } }.disabled(!interactive || !loads)

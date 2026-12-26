@@ -134,6 +134,18 @@ public struct MarkdownFolds: Equatable, Sendable {
         set(open: open ?? Set(sections.indices.filter { sections[$0].expanded }))
     }
 
+    /// init leaves out `hidden`, ascending parts of a text that has no sections.
+    public init(hiding hidden: [Range<Int>]) {
+        sections = []
+        open = []
+        self.hidden = hidden.filter { !$0.isEmpty }
+        var total = 0
+        removed = self.hidden.map { part in
+            defer { total += part.count }
+            return total
+        }
+    }
+
     public mutating func set(open: Set<Int>) {
         self.open = open.filter(sections.indices.contains)
         hidden = []

@@ -116,6 +116,14 @@ public final class AgtermServer {
         return server
     }
 
+    /// adoptReviews reads the reviews an earlier run left open and puts them back on their sessions. The process has one
+    /// review registry, so this belongs to its one server, before the first request.
+    public func adoptReviews() {
+        ReviewRegistry.shared.load(from: URL(fileURLWithPath: configuration.stateDirectory, isDirectory: true)
+            .appendingPathComponent("reviews", isDirectory: true))
+        store.adoptReviews()
+    }
+
     /// adopt applies one listing before the socket serves anything: a restarted server takes its surviving
     /// daemons back and settles the ones gone meanwhile. A listing that fails is retried; the observer keeps
     /// trying after that, and nothing is settled from a failed one.

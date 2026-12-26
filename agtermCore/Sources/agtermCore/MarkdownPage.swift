@@ -34,6 +34,11 @@ public enum MarkdownPage {
         /// since the two parsers encode a reference differently.
         public let reference: String
         public let path: String
+
+        public init(reference: String, path: String) {
+            self.reference = reference
+            self.path = path
+        }
     }
 
     /// Embedded is the pictures a page carries: each file's data URI once in `uris`, and every reference that
@@ -116,7 +121,7 @@ public enum MarkdownPage {
         return isMarkdown(file) && file != grant.root && HtmlOverlay.contains(grant.root, file) ? lexical : nil
     }
 
-    private static func isMarkdown(_ path: String) -> Bool {
+    static func isMarkdown(_ path: String) -> Bool {
         LinkPolicy.markdownExtensions.contains(URL(fileURLWithPath: path).pathExtension.lowercased())
     }
 
@@ -132,7 +137,7 @@ public enum MarkdownPage {
 
     /// imageSources lists every picture reference in document order, as the parser hands it over. Off Darwin it
     /// needs swift-markdown, and without it a page embeds no pictures.
-    private static func imageSources(in markdown: String) -> [String] {
+    static func imageSources(in markdown: String) -> [String] {
         #if canImport(Darwin)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)
         guard let parsed = try? AttributedString(markdown: markdown, options: options) else { return [] }

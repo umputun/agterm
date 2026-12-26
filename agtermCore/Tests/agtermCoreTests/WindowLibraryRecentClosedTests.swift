@@ -35,6 +35,25 @@ final class WindowLibraryRecentClosedTests {
         #expect(library.attachedUndos[window] == nil)
     }
 
+    @Test func theReviewOfAnAttachedRowEndsWithTheTimeToUndoItsClose() async throws {
+        let library = WindowLibrary(directory: directory)
+        let store = try #require(library.activeStore), window = try #require(library.activeWindowID)
+        let row = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "w").id, cwd: "/w", remoteHost: "box"))
+        let origin = RemoteBinding.Origin(host: "box", endpoint: ControlZmxEndpoint(executable: "/zmx", socketDirectory: "/run"), sessionName: "s")
+        store.bindRemote(RemoteBinding(remoteSessionID: "origin", daemonsByLocalPane: [row.paneIdentity: ZmxSupport.daemonName(for: UUID())],
+                                       presentationVersion: 1, origin: origin), forSession: row.id)
+        let source = ReviewSource(review: Review(title: "plan", path: "/tmp/plan.txt", kind: .document), text: "one\n",
+                                  content: .document("one\n", blocks: false))
+        let id = try store.openReview(source, in: row.id, pane: .left).get()
+        let holds = library.keepAttachedReviews(of: row, in: store)
+        #expect(store.closeExactly([row.id]) == [row.id])
+        #expect(ReviewRegistry.shared.entry(id) != nil)
+
+        library.noteAttachedUndo(AttachedUndo(host: "box", undoID: "u", sessions: ["origin"], initiated: Date(), reviewHolds: holds), window: window, grace: 0)
+        for _ in 0..<1000 where ReviewRegistry.shared.entry(id) != nil { try await Task.sleep(for: .milliseconds(1)) }
+        #expect(ReviewRegistry.shared.answer(id)?.outcome == .cancelled)
+    }
+
     @Test func aLoneCompanionOfAClosedParentReopensTheParentFirst() throws {
         let library = WindowLibrary(directory: directory)
         let store = try #require(library.activeStore)

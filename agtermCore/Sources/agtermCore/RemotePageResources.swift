@@ -50,13 +50,13 @@ public enum RemotePageResources {
             let folder = URL(fileURLWithPath: path).deletingLastPathComponent().path
             return MarkdownPage.localPath(requested, folder: folder)
                 .map { ContentResource(path: $0, maxBytes: MarkdownPage.maxImageBytes, check: .picture) }
-        case .file, .url, .replica, .unreadable:
+        case .file, .url, .replica, .unreadable, .review:
             return nil
         }
     }
 
     private static func linkContent(_ requested: String, grant: MarkdownLinkGrant) -> ContentResource? {
-        guard !LinkPolicy.markdownExtensions.contains(URL(fileURLWithPath: requested).pathExtension.lowercased()) else {
+        guard !MarkdownPage.isMarkdown(requested) else {
             return MarkdownPage.linkedDocument(requested, grant: grant).map { ContentResource(path: $0, maxBytes: MarkdownPage.maxBytes, check: .text) }
         }
         return MarkdownPage.localPath(requested, folder: grant.root).map { ContentResource(path: $0, maxBytes: MarkdownPage.maxImageBytes, check: .picture) }

@@ -155,14 +155,30 @@ final class HtmlOverlayRegistry {
     }
 
     /// focusCover gives first responder to the page covering `session` and returns true when a page
-    /// covers it, mounted or not: the caller must then leave the hidden terminal beneath alone.
-    @discardableResult func focusCover(of session: Session) -> Bool {
+    /// covers it, mounted or not: the caller must then leave the hidden terminal beneath alone. `field` puts the keyboard
+    /// in a field instead when it is that page's.
+    @discardableResult func focusCover(of session: Session, placing field: PageFieldReturn? = nil) -> Bool {
         guard let overlay = session.topmostHtmlOverlay else { return false }
         if let page = pages[overlay.id], let window = page.view.window, !page.holdsFocus,
            !GhosttySurfaceView.paletteOwnsFocus(in: window), !page.deferFocusToAsk(in: session) {
-            window.makeFirstResponder(page.focusView)
+            if let field, field.page == overlay.id { field.focus() } else { window.makeFirstResponder(page.focusView) }
         }
         return true
+    }
+
+    /// fieldReturn is `OverlayPage.fieldReturn` of the page `holder` is in.
+    func fieldReturn(to holder: NSView) -> PageFieldReturn? {
+        pages.values.first { holder.isDescendant(of: $0.view) }?.fieldReturn()
+    }
+
+    /// typedPage is the page `holder` is in, when text is being typed there.
+    func typedPage(_ holder: NSView) -> UUID? {
+        pages.first { holder.isDescendant(of: $1.view) && (KeyboardMonitor.editsText(holder) || $1.reviewed?.isWriting == true) }?.key
+    }
+
+    /// coverHoldsFocus says whether the page covering `session` has the keyboard.
+    func coverHoldsFocus(of session: Session) -> Bool {
+        session.topmostHtmlOverlay.flatMap { pages[$0.id] }?.holdsFocus == true
     }
 
     /// refocus returns the keyboard to whatever covers `session` after a cover closed or changed.
@@ -235,10 +251,13 @@ extension HtmlOverlayPage {
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }
         // an unhandled Esc returns only after the web process replies, so the page must still hold the keyboard then
-        webView.onCancel = overlay.escapeAction == nil ? nil : { [weak store, weak webView] in
+        webView.onCancel = overlay.escapeAction == nil && reviewPage == nil ? nil : { [weak store, weak webView, weak reviewPage] in
             guard let webView, webView.window?.firstResponder === webView,
                   !GhosttySurfaceView.paletteOwnsFocus(in: webView.window) else { return }
-            store?.escapeHtmlOverlay(id)
+            if let reviewPage { reviewPage.stepBack() } else { store?.escapeHtmlOverlay(id) }
+        }
+        if let reviewPage, let review = overlay.source.reviewID {
+            reviewPage.end = { [weak store] outcome, done in done(store?.endReview(review, outcome, by: .user)) }
         }
         webView.onUserInput = { [weak self, weak store] in
             self?.promptsSilenced = false

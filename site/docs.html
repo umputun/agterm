@@ -73,6 +73,7 @@
             <strong class="doc-group">Concepts</strong>
             <a href="#workspaces">Workspaces &amp; sessions</a>
             <a href="#terminals">Terminals</a>
+            <a href="#reviews">Reviews</a>
             <a href="#navigation">Navigation</a>
             <a href="#windows">Windows</a>
             <a href="#remote-sessions">Remote sessions</a>
@@ -615,6 +616,91 @@ agtermctl dashboard --mru --font-size 11     # a fixed cell font size; --auto-si
 <p>The <code>:left</code>/<code>:right</code> form is what <code>tree --json</code> reports in <code>dashboardMembers</code>.</p>
 </section>
 
+          <!-- REVIEWS -->
+          <section id="reviews">
+<h2>Reviews</h2>
+<p>A review shows you a document or a diff to read and comment on. You write notes on its lines, answer the questions pinned to them, and press Submit; your notes and answers go back to the agent or script that opened it. While it waits, the session is marked blocked, as for any question.</p>
+<p>An agent opens one with <code>agtermctl review open</code> (<a href="#agtermctl-review">agtermctl reference</a>). You can open one yourself the same way:</p>
+<pre class="bash"><code>agtermctl review open plan.md
+agtermctl review open --diff HEAD~1</code></pre>
+<figure>
+<a href="/assets/docs-review.webp" title="Enlarge"><img src="/assets/docs-review.webp" alt="A markdown plan with a note under one line and a question with two choices under another" width="1187" height="696" loading="lazy"></a>
+<figcaption>A note of yours is yellow, a question of the agent red.</figcaption>
+</figure>
+<h3 id="reviews-show">What a review can show</h3>
+<ul>
+<li>A markdown, source or text file, drawn as in the <a href="#links-files">file viewer</a>, with the same Find, contents, wrap and text size.</li>
+<li>A diff, one file at a time beside the list of its files, with the old and new line numbers and the changed words marked. In a narrow pane the list is behind the file button in the bar. The review shows whole files; <code>v</code> leaves only the changes with three lines around each, and every line with a note or a card. A very large diff has only the changes.</li>
+<li>An HTML page as it renders, with <code>--render</code>. Its scripts do not run and it loads nothing over the network, so a page that needs either looks unfinished.</li>
+</ul>
+<p>The review keeps a copy of what it shows. When the file changes later, your notes stay on the text you wrote them about.</p>
+<h3 id="reviews-notes">Notes and questions</h3>
+<p>Click a line to write a note on it; dragging still selects text to copy. The current line is marked with a plus beside it, and a line with a note or an answered question with a pencil. In a diff, click the <code>+</code> or <code>-</code> of a changed line to write one note on the whole run of added or removed lines it stands in. On a rendered page, click the paragraph, table or picture. ⌘-click opens a web link; a rendered page asks first.</p>
+<p><strong>File note</strong> in the bar writes one on the whole document, or on the file of a diff you are looking at.</p>
+<p>An agent can pin three kinds of cards to the text: a <strong>question</strong>, with choices to pick or a reply in your words, a <strong>remark</strong>, and a <strong>change</strong> note that says what it edited since the last round. You can write a reply under any card; on a question where you pick one, it takes the place of the pick.</p>
+<p>In the bar, <strong>Inbox</strong> lists the cards the agent pinned and counts the open questions, and <strong>Notes</strong> lists what you wrote. Pick an entry to jump to it. <strong>Hide notes</strong> leaves the text alone, without notes and cards.</p>
+<table>
+<thead>
+<tr><th>Key</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td>↓ ↑ or <code>j</code> <code>k</code></td><td>next and previous line, and through the choices of a card</td></tr>
+<tr><td>Page Up, Page Down, Home, End</td><td>a page, or to the start or end</td></tr>
+<tr><td>Return</td><td>write a note on the current line, or reply to the current card</td></tr>
+<tr><td>Space</td><td>pick the current choice of a card; elsewhere, a page down, ⇧Space a page up</td></tr>
+<tr><td>Tab</td><td>next card, ⇧Tab for the previous one; in a diff, to the file list and back; → or <code>l</code> also leaves the list</td></tr>
+<tr><td><code>u</code></td><td>next open question</td></tr>
+<tr><td><code>a</code></td><td>write a note on the current line, also from a card under it</td></tr>
+<tr><td><code>A</code></td><td>write a file note</td></tr>
+<tr><td><code>n</code> <code>p</code></td><td>next and previous note; while a search is shown <code>n</code> goes to its next match, and <code>}</code> <code>{</code> step through the notes</td></tr>
+<tr><td><code>i</code> <code>m</code></td><td>the Inbox, the Notes</td></tr>
+<tr><td><code>f</code> <code>t</code></td><td>the headings, or a diff's files</td></tr>
+<tr><td><code>s</code></td><td>hide or show the notes and cards</td></tr>
+<tr><td>⌘Return</td><td>save the open note; with none open, submit</td></tr>
+<tr><td><code>q</code></td><td>submit</td></tr>
+<tr><td>Esc</td><td>leave the open note without its changes, or close the list or Find, or leave the card; otherwise cancel the review</td></tr>
+<tr><td><code>Q</code></td><td>cancel the review</td></tr>
+</tbody>
+</table>
+<p>A diff has a few more:</p>
+<table>
+<thead>
+<tr><th>Key</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>J</code> <code>K</code></td><td>next and previous file</td></tr>
+<tr><td><code>]</code> <code>[</code></td><td>next and previous change</td></tr>
+<tr><td><code>c</code></td><td>write a note on the run of added or removed lines</td></tr>
+<tr><td><code>v</code></td><td>whole files, or only the changes</td></tr>
+<tr><td><code>h</code></td><td>show or hide these keys under the file list, while the list is beside the text</td></tr>
+</tbody>
+</table>
+<figure>
+<a href="/assets/docs-review-diff.webp" title="Enlarge"><img src="/assets/docs-review-diff.webp" alt="A diff beside the list of its four files, with changed words marked, a note under an added line and an answered question further down" width="1187" height="696" loading="lazy"></a>
+<figcaption>A review of a diff with only its changes shown and its question answered.</figcaption>
+</figure>
+<h3 id="reviews-end">Submit or cancel</h3>
+<p><strong>Submit</strong> sends everything you wrote. While questions still need an answer it shows how many and jumps to the first. To leave them open, write a file note saying why, and submit again. In a diff such a note covers the questions of its own file.</p>
+<p><strong>Cancel</strong>, Esc, <code>Q</code> and ⌘W throw the review away with your notes; while a note, a list or Find is open, Esc and ⌘W close that first. Once you have written a note or answered a card, cancelling asks for a second press within three seconds, and so does submitting with ⌘Return or <code>q</code>. A click on Submit sends at once.</p>
+<p>Submitting gives the agent your comments. It never publishes, merges or sends anything by itself.</p>
+<h3 id="reviews-keep">What happens to an open review</h3>
+<ul>
+<li>Notes and answers are saved as you type. After an agterm restart the review is back in its session with what was saved. In <a href="#restore-live">Live sessions</a> mode a script that waits for the answer still gets it; otherwise it can ask again by the review's id.</li>
+<li>⇧⌘J hides the review and brings it back, like any overlay. It stays open.</li>
+<li>Closing its window keeps it for the next time you open the window, and detaching its session from a remote window keeps it until you reattach the session. Closing its session cancels it once the time to undo the close has passed. When you close a session of another host that you attached in an ordinary window, undo it here or attach it again in that time: an undo on the host alone does not bring the review back. If the undo here leaves the session unattached, attach it again within a minute. Closing its split pane or deleting its window cancels it at once.</li>
+<li>When the disk is full, the bar says <strong>Not saved, try again</strong>. The text stays on screen, and Submit is refused until it is saved.</li>
+</ul>
+<h3 id="reviews-remote">On another Mac and on the iPhone</h3>
+<p>A review shows on the screen you work on, by the same rule as a page: the <a href="#remote-sessions-present">attached Mac</a> or the <a href="#phone-pages">iPhone</a> that leads its pane, or the session's main pane for a review over the whole session. Take the pane on another screen, and the review moves there with your notes and with the note you were writing. This includes sessions on an <a href="#remote-server">agterm-server</a> host. One you open yourself from this Mac over another host's session stays on this Mac.</p>
+<p>When a screen loses its connection while you type, what had not reached the session's Mac or server yet may be missing on the next screen. The bar then says <strong>The last text you typed may be missing</strong>.</p>
+<p>The screen needs an agterm that knows reviews. With an older one the review stays where it is, or waits on the server until a current one attaches.</p>
+<figure class="narrow">
+<a href="/assets/docs-review-phone.webp" title="Enlarge"><img src="/assets/docs-review-phone.webp" alt="The same plan on an iPhone, with the note, the question under its line and Submit in the bar" width="300" height="652" loading="lazy"></a>
+<figcaption>The same plan on the iPhone.</figcaption>
+</figure>
+<p>On the iPhone, tap a line to write a note. The buttons in the bar have the same meaning as on the Mac, and a diff opens with only its changes. ✕ cancels the review and the terminal button hides it. The text there has no Find, and links in a rendered page do nothing.</p>
+          </section>
+
           <!-- NAVIGATION -->
           <section id="navigation">
 <h2>Navigation</h2>
@@ -808,7 +894,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <tbody>
 <tr>
 <td>layout</td>
-<td>two remote panes follow the other Mac's split direction, hide and show, and swaps; a split opened there later attaches here into an empty split slot; a split shown or hidden from here leaves the focused pane on the other Mac as it was; a replica closed here stays closed until you ask for the split here again, with ⌘D or <code>agtermctl session split</code></td>
+<td>two remote panes follow the other Mac's split direction, hide and show, and swaps; a split opened there later attaches here into an empty split slot; a split shown or hidden from here leaves the focused pane on the other Mac as it was; a replica closed here stays closed until you ask for the split here again, with ⌘D or <code>agtermctl session split</code>; that split takes the keyboard, unless you are typing a note in a review, in a viewer's list filter or in Find</td>
 </tr>
 <tr>
 <td>status</td>
@@ -1569,6 +1655,10 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
 <td>a pane's <a href="#notifications-progress">progress report</a> starts, pauses, shows an error, resumes or clears; a change of percent alone fires nothing</td>
 </tr>
 <tr>
+<td><code>review.opened</code>, <code>review.changed</code>, <code>review.ended</code></td>
+<td>a <a href="#reviews">review</a> opens, gets an edit or ends; carries its id as <code>review</code>, its <code>title</code> and <code>revision</code>, and at the end <code>outcome</code> (<code>submitted</code> or <code>cancelled</code>) and <code>by</code></td>
+</tr>
+<tr>
 <td><code>tree.changed</code></td>
 <td>the sidebar tree changes, including an overlay, page or HUD opening or closing. Changes within 100 ms in one window fire once, so it says the tree moved, not what happened</td>
 </tr>
@@ -1703,7 +1793,7 @@ addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
 <pre class="html"><code>&lt;!-- branches.html --&gt;
 &lt;button type=&quot;button&quot; data-agterm=&quot;session.overlay.submit&quot; data-agterm-args=&#39;{&quot;value&quot;:&quot;main&quot;}&#39;&gt;main&lt;/button&gt;
 &lt;form data-agterm=&quot;session.overlay.submit&quot;&gt;&lt;input name=&quot;value&quot; placeholder=&quot;other&quot;&gt;&lt;/form&gt;</code></pre>
-<p><strong>Refused from a page:</strong> commands that stream or finish after their reply (<code>zmx.present</code>, <code>zmx.reset</code>, <code>catalog.subscribe</code>, <code>session.overlay.job.run</code>, <code>session.overlay.page.serve</code>, <code>session.companion.page.attach</code> and <code>sidebar.panel.attach</code>), <code>session.overlay.page</code>, since a page shown on another Mac could otherwise read a page this Mac renders with its logins, <code>insert</code> and <code>insert.submit</code>, so a page cannot type into another field, and any request from a frame inside the page. See the <a href="/commands">command reference</a> for <code>submit</code> and <code>result --page</code>.</p>
+<p><strong>Refused from a page:</strong> commands that stream or finish after their reply (<code>zmx.present</code>, <code>zmx.reset</code>, <code>catalog.subscribe</code>, <code>session.overlay.job.run</code>, <code>session.overlay.page.serve</code>, <code>session.companion.page.attach</code> and <code>sidebar.panel.attach</code>), <code>session.overlay.page</code>, since a page shown on another Mac could otherwise read a page this Mac renders with its logins, <code>insert</code> and <code>insert.submit</code>, so a page cannot type into another field, every <code>review</code> command and a close or submit of an overlay that holds a review, so a page cannot answer one for you, and any request from a frame inside the page. See the <a href="/commands">command reference</a> for <code>submit</code> and <code>result --page</code>.</p>
 </section>
           <section id="agtermctl">
 <h2>agtermctl</h2>
@@ -1984,8 +2074,57 @@ The same question in the default terminal style and with <code>--style gui</code
 <li><code>--other "Something else"</code> adds a free-form line after the items. Typing selects it, clearing deselects it, and while selected its text comes back as <code>text</code> beside <code>selected</code>. A radio list returns one id or that text, never both.</li>
 </ul>
 <p>Placement, sizing, input priority, result polling and cancellation are in the <a href="/commands#ask">ask reference</a>.</p>
+<h3 id="agtermctl-review">Reviews</h3>
+<p><code>review open</code> asks the user to <a href="#reviews">review</a> a file or a diff. It prints the review's id at once; with <code>--wait</code> it waits and prints the answer.</p>
+<pre class="bash"><code>agtermctl review open plan.md --cards cards.json --wait
+agtermctl review open --diff HEAD~1 -- src    # what git diff would report
+agtermctl review open --diff --staged
+agtermctl review open report.html --render    # the page as it renders
+agtermctl review open notes.txt --fit         # a panel to fit a short text
+agtermctl review show 9f3c                    # what it holds so far
+agtermctl review show 9f3c --content          # the text under review
+agtermctl review note 9f3c --lines 12-15 "why twice?"
+agtermctl review answer 9f3c A1 --pick sqlite
+agtermctl review submit 9f3c
+agtermctl review result 9f3c --wait           # also after a restart</code></pre>
+<p>With <code>--wait</code>, and from <code>result</code>, the exit code is 0 for a submitted review, 2 for a cancelled one and 1 on an error.</p>
+<p>Without <code>--target</code> and <code>--window</code> the review opens over the session the command runs in. <code>--pane left|right</code> covers one split pane; over the whole session, <code>--size-percent</code> makes it a floating panel. A diff takes revisions and paths as <code>git diff</code> does and reads the repository of the current directory.</p>
+<p>A script that answers for you can do it in one step. It reads the review with <code>review show ID --json</code> and sends its answers with the revision it read, so it cannot send over something you changed or are typing meanwhile:</p>
+<pre class="bash"><code>agtermctl review submit 9f3c --revision 7 --answers '{"A1": {"picks": ["sqlite"]}}'</code></pre>
+<p>When the review has changed since, or an answer does not fit its card, the command is refused and none of its answers stay. <code>review answer</code> takes the same two options and leaves the review open; it compares with what is saved, and a note saves itself within half a second of typing.</p>
+<p><code>--tag TEXT</code> on <code>review open</code> marks a review with a word of your own, which <code>review show</code> and <code>tree</code> give back.</p>
+<p><strong>Cards.</strong> <code>--cards FILE</code> pins questions and comments to the text. The file is a JSON array, and the cards get the ids <code>A1</code>, <code>A2</code> and so on:</p>
+<pre><code>[
+  {"kind": "question", "lines": "12", "text": "Where should the cache live?",
+   "options": [
+     {"label": "sqlite", "description": "one more file", "recommended": true},
+     {"label": "memory"}]},
+  {"kind": "remark", "lines": "20-24", "text": "Counted from the prototype."},
+  {"kind": "change", "lines": null, "text": "The storage part is new."}
+]</code></pre>
+<table>
+<thead>
+<tr><th>Field</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>kind</code></td><td><code>question</code>, <code>remark</code> or <code>change</code></td></tr>
+<tr><td><code>text</code></td><td>the card's text, in markdown</td></tr>
+<tr><td><code>lines</code></td><td>the lines it is about, as a string such as <code>"12"</code> or <code>"12-15"</code>; <code>null</code> puts it at the top</td></tr>
+<tr><td><code>path</code>, <code>side</code></td><td>in a diff: the file, and <code>old</code> or <code>new</code>; with <code>lines</code> <code>null</code> the card is about the whole file</td></tr>
+<tr><td><code>options</code></td><td>a question's choices: <code>label</code>, and optionally <code>description</code>, <code>recommended</code>, and with <code>multi</code> <code>checked</code></td></tr>
+<tr><td><code>multi</code></td><td><code>true</code> lets the user pick several choices; those marked <code>checked</code> start picked and count as the answer</td></tr>
+</tbody>
+</table>
+<p><strong>The answer</strong> of a review without cards is plain text, one record for each note:</p>
+<pre><code>## /Users/me/project/plan.md (file-level)
+Good, ship it
+
+## /Users/me/project/plan.md:3-5 ( )
+Say when this runs</code></pre>
+<p>In a diff the path is the file's, and the mark in brackets is <code>+</code> for added lines, <code>-</code> for the old side and a space for the rest. A review with cards, or <code>--json</code>, gives one JSON object with <code>outcome</code>, <code>by</code>, <code>notes</code> and <code>replies</code>. A reply has the card's <code>id</code>, its <code>picks</code> and <code>text</code>, with <code>none</code> when the user picked none of several choices and <code>deferred</code> when a file note explains why the question stayed open; the <code>text</code> of a deferred reply is agterm's own sentence, not yours. <code>by</code> is <code>user</code> when the answer came from the screen and <code>control</code> when a script sent it or the review ended with its session, pane or window; it names the route and proves nothing. A cancelled review prints nothing, or with <code>--json</code> an object without notes.</p>
+<p>The <a href="/commands#review">command reference</a> has every option, the size limits and what is refused.</p>
 <h3 id="agtermctl-insert">Typing into a page or question field</h3>
-<p><code>agtermctl insert</code> types text into the field you are looking at on an HTML page or in a question dialog, as if you typed it: the text replaces the selection, and the page sees ordinary input events, so a page that keeps a draft keeps this text too. A dictation tool uses it to put a transcript where your cursor is.</p>
+<p><code>agtermctl insert</code> types text into the field you are looking at on an HTML page, in a review's open note or in a question dialog, as if you typed it: the text replaces the selection, and the page sees ordinary input events, so a page that keeps a draft keeps this text too. A dictation tool uses it to put a transcript where your cursor is.</p>
 <pre class="bash"><code>agtermctl insert --window W --page PAGE_ID &quot;dictated text&quot;
 pbpaste | agtermctl insert --window W --ask ASK_ID --stdin</code></pre>
 <p>On the Mac showing the field, get <code>W</code> from <code>agtermctl window list</code>, then the page or question id from <code>agtermctl tree --window W --json</code>. The text goes in only while that window is in front, the page or question is on top of it, and its own text field has the keyboard; otherwise nothing is typed and the command exits 1. Exit 2 means agterm could not confirm the text arrived: the field may hold it, so look before trying again. In neither case send the text to the terminal instead: the page or question you meant may no longer be the one in front. The checks, exit codes and messages are in the <a href="/commands#insert">insert reference</a>.</p>
@@ -2506,6 +2645,7 @@ agtermctl session status idle --target &quot;$AGTERM_SESSION_ID&quot;       # cl
 <li>Typing into a blocked or completed session clears its status, on the first key by default. <strong>Settings ▸ Agent Status ▸ Status reset</strong> can move that to <strong>On Enter</strong>, so a reply you started and walked away from keeps the glyph until you send it; Esc or Ctrl-C still clears a blocked one, since cancelling the prompt answers it. <strong>Disabled</strong> leaves the status to the agent's next hook or Clear Status.</li>
 <li>Esc or Ctrl-C interrupts an active session and clears its status, whatever the setting. In a split it ends that pane's work only, so the row shows what the other pane still runs.</li>
 <li>To come back to a session later, <strong>Mark for Attention</strong> in its row menu gives an idle session a completed status that stays when you visit it, so attention navigation stops on it again. It never replaces a live status; typing in the session's main pane, Clear Status or the agent's next update clears it as usual.</li>
+<li>An open <a href="#reviews">review</a> keeps its session blocked: typing, Clear Status and an agent's update change nothing you see until the review ends; <code>tree --json</code> has the status under it as <code>reportedStatus</code>. The session then shows the status it would have without the review.</li>
 </ul>
 <h3 id="status-attention">Finding the sessions that need you</h3>
 <p><strong>Attention navigation</strong> (⌃⌥↑/↓) steps through blocked and completed sessions. Two settings under <strong>Settings ▸ Agent Status</strong>, both off by default, widen it:</p>

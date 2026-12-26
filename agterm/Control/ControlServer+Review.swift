@@ -1,0 +1,74 @@
+import agtermCore
+import Foundation
+
+extension ControlServer {
+    func openReview(_ target: String?, window: String?, options: ControlReviewOpenOptions) async -> ControlResponse {
+        // `active` names the session selected when the command arrived, not after its files are read
+        let store: AppStore, id: UUID
+        switch resolver.resolveSessionTarget(target, window: window) {
+        case .failure(let response): return response
+        case .success(let resolved): (store, id) = resolved
+        }
+        let request = options.request
+        let source: ReviewSource
+        switch await Task.detached(priority: .userInitiated, operation: { Result { try ReviewSource.read(request) } }).value {
+        case .success(let read): source = read
+        case .failure(let error):
+            return ControlResponse(ok: false, error: "review.open: \((error as? ReviewOpenError)?.message ?? error.localizedDescription)")
+        }
+        guard library.windowID(for: store) != nil, let session = store.session(withID: id) else {
+            return ControlResponse(ok: false, error: "no such session: \(target ?? "active")")
+        }
+        let wasBlocked = session.agentIndicator.status == .blocked
+        switch store.openReview(source, in: id, pane: options.pane, sizePercent: options.sizePercent) {
+        case .failure(let error): return ControlResponse(ok: false, error: "review.open: \(error.message)")
+        case .success(let review):
+            if !wasBlocked { soundBlocked(session, in: store) }
+            return ControlDispatcher.reviewReply(review)
+        }
+    }
+
+    func endReview(_ id: UUID, outcome: ReviewOutcome, with answers: ReviewAnswers?) async -> ReviewFailure? {
+        guard outcome == .submitted else { return library.endReview(id, outcome, by: .control) }
+        return await ReviewRegistry.shared.submit(id, revision: answers?.revision) { library.endReview(id, outcome, by: .control, with: answers) }
+    }
+
+    var remoteReviews: Set<UUID> { Set(reviewHosts.keys) }
+
+    func runRemoteReview(_ request: ControlRequest, id: UUID) async -> ControlResponse {
+        guard let host = reviewHosts[id], let command = request.remoteReview(id),
+              let argv = try? RemoteSession.controlCommand(host: host, arguments: command.arguments, operands: command.operands) else {
+            return ControlResponse(ok: false, error: "\(request.cmd.rawValue): the host that keeps the review cannot be addressed")
+        }
+        let result = await remoteRunner.run(argv, deadline: Self.remoteTreeDeadline)
+        return (try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)))
+            ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue): \(host) did not answer", unanswered: true)
+    }
+
+    /// cancelReviewKeptElsewhere ends the review a session here shows for another host, where closing its page here would
+    /// leave it open there. nil when the slot holds none.
+    func cancelReviewKeptElsewhere(_ target: String?, window: String?, pane: OverlayPane?) async -> ControlResponse? {
+        guard case .success(let (store, id)) = resolver.resolveSessionTarget(target, window: window), let session = store.session(withID: id),
+              let page = pane.map({ session.paneOverlay($0)?.html }) ?? session.htmlOverlay, page.replicaOf != nil,
+              let review = page.source.reviewID else { return nil }
+        let ended = await runRemoteReview(ControlRequest(cmd: .reviewCancel), id: review)
+        return ended.ok ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString)) : ended
+    }
+
+    /// soundBlocked plays the default blocked sound where the user looks at `session`, as a hook's block does.
+    private func soundBlocked(_ session: Session, in store: AppStore) {
+        if store.presentStatusSoundRemotely(PresentationSound(name: nil), in: session, pane: session.agentIndicator.statusPane) { return }
+        guard !store.snoozeHoldsDelivery(session), let name = settingsModel.settings.blockedStatusSoundName else { return }
+        Task { await statusSoundPlayer.play(name) }
+    }
+
+    /// dispatchPage runs a request a page sent through its bridge, which may not close a review.
+    func dispatchPage(_ request: ControlRequest) async -> ControlResponse {
+        let refusal = HtmlBridge.reviewRefusal(request) { target, window, pane in
+            guard case .success(let (store, id)) = resolver.resolveSessionTarget(target, window: window) else { return false }
+            return store.session(withID: id)?.holdsReview(pane) == true
+        }
+        if let refusal { return refusal }
+        return await dispatch(request)
+    }
+}

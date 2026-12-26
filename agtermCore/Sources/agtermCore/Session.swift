@@ -38,20 +38,40 @@ public final class Session: Identifiable {
     /// Unseen notifications fired by this session's panes while unfocused; the sidebar badge reacts. Ephemeral.
     public var unseenCount: Int = 0
 
-    /// Per-session agent status, driven over the control channel (`session.status`); the sidebar row's
-    /// status glyph reacts. The shown completion can persist, while `paneActivity` is live-only.
-    public var agentIndicator = AgentIndicator()
+    /// agentIndicator is the status the session shows and publishes: blocked on the oldest open review's pane while it
+    /// has one, otherwise `reportedIndicator`, which setting it writes.
+    public var agentIndicator: AgentIndicator {
+        get { reviewIndicator ?? reportedIndicator }
+        set { reportedIndicator = newValue }
+    }
+
+    /// reportedIndicator is the status set over the control channel (`session.status`), which every rule that merges,
+    /// clears or saves a status works on. A shown completion can persist, while `paneActivity` is live-only.
+    var reportedIndicator = AgentIndicator()
+    /// openReviews are the session's reviews waiting for the user, oldest first.
+    var openReviews: [SessionReview] = []
+    /// refusedReview is whether an attached session's host offered a review whose slot or pane was not free here.
+    @ObservationIgnored var refusedReview = false
     @ObservationIgnored var paneActivity: [StatusPane: AgentIndicator] = [:]
 
     /// Last time the status was set, idle and repeated values included; persisted for a shown completion.
     /// Wall-clock: `controlTree` ships it as epoch seconds against `ControlEvent.ts`, where a monotonic instant means nothing.
-    @ObservationIgnored public var statusChangedAt: Date?
+    public var statusChangedAt: Date? {
+        get { openReviews.isEmpty ? reportedTimes.changedAt : reviewTimes.changedAt }
+        set { reportedTimes.changedAt = newValue }
+    }
     /// When the status took its current value, idle included; persisted for a shown completion.
-    @ObservationIgnored public var statusSince: Date?
+    public var statusSince: Date? {
+        get { openReviews.isEmpty ? reportedTimes.since : reviewTimes.since }
+        set { reportedTimes.since = newValue }
+    }
+    @ObservationIgnored var reportedTimes = StatusTimes()
+    /// reviewTimes are the times of the block open reviews put on the session, which no write beneath it moves.
+    @ObservationIgnored var reviewTimes = StatusTimes()
     /// The completion a restore read from disk, held until `AppStore.settleRestoredCompletions` learns whether its pane's daemon survived.
     @ObservationIgnored var unsettledCompletion: CompletionSnapshot?
-    /// Whether the shown status is a settled restored completion no write has replaced: it announces nothing again,
-    /// here or on a Mac showing this session.
+    /// Whether the shown status is a settled restored completion no write has replaced, or the block of reviews an earlier
+    /// run left open: it announces nothing again, here or on a Mac showing this session.
     @ObservationIgnored var statusRestored = false
     /// The shell of the daemon the shown completion's pane ran in when it was written or restored; nil when the
     /// pane ran in no daemon of its own then, and a snapshot keeps no such completion.

@@ -63,7 +63,7 @@ enum RemoteCompanionRequest {
             if let grantRoot { arguments += ["--cwd", grantRoot] }
         case .url(let url): arguments += ["--url", url.absoluteString]
         case .markdown(let path): arguments += ["--markdown", path]
-        case .replica, .image, .text, .document, .pdf, .unreadable, nil: break
+        case .replica, .image, .text, .document, .pdf, .unreadable, .review, nil: break
         }
         let flags: [(Bool, String)] = [(options.navigation, "--navigation"), (options.javascript, "--js"),
                                        (options.acceptFiles, "--accept-files"), (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),

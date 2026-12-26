@@ -21,6 +21,8 @@ struct NativeMarkdown: @unchecked Sendable {
     /// sections are the `<details>` sections, laid out open: every offset here counts their whole text.
     let sections: [MarkdownFolds.Section]
     private let summaries: [(range: NSRange, section: Int)]
+    /// sources are the source lines each line of `plain` was drawn from, empty unless the parse asked for them.
+    let sources: [ReviewLines?]
 
     /// shownPictures bounds the attachments a page draws, as `render.js` bounds its pictures.
     static let shownPictures = MarkdownPage.maxImages
@@ -32,21 +34,28 @@ struct NativeMarkdown: @unchecked Sendable {
         let body: String
         let parsed: AttributedString?
         let sources: [String]
+        /// bodyLine is the source line `body` starts on, nil when no positions were asked for.
+        let bodyLine: Int?
     }
 
-    static func parse(_ markdown: String) -> Parsed {
+    /// parse reads `markdown`; `positions` keeps the source lines of every block, for notes pinned to them.
+    static func parse(_ markdown: String, positions: Bool = false) -> Parsed {
         let split = MarkdownPage.frontmatter(markdown)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full,
-                                                              failurePolicy: .returnPartiallyParsedIfPossible)
+                                                              failurePolicy: .returnPartiallyParsedIfPossible,
+                                                              appliesSourcePositionAttributes: positions)
         let parsed = try? AttributedString(markdown: split.body, options: options)
-        return Parsed(yaml: split.yaml, body: split.body, parsed: parsed, sources: parsed?.runs.compactMap { $0.imageURL?.relativeString } ?? [])
+        return Parsed(yaml: split.yaml, body: split.body, parsed: parsed, sources: parsed?.runs.compactMap { $0.imageURL?.relativeString } ?? [],
+                      bodyLine: positions ? markdown.utf8.count { $0 == 0x0A } - split.body.utf8.count { $0 == 0x0A } + 1 : nil)
     }
 
     /// init lays out `parsed` with the pictures `embedding` holds; `links` is whether the page may open neighbouring
     /// files, without which their links stay text.
-    init(_ parsed: Parsed, embedding: MarkdownEmbedding, links: Bool) {
+    /// `keepsBreaks` starts a new line at each line break inside a paragraph, as a review's cards do.
+    init(_ parsed: Parsed, embedding: MarkdownEmbedding, links: Bool, keepsBreaks: Bool = false) {
         let images = embedding.pictures.map(Self.decode)
-        var builder = Builder(references: embedding.references.filter { images[$0.value] != nil }, links: links)
+        var builder = Builder(references: embedding.references.filter { images[$0.value] != nil }, links: links, keepsBreaks: keepsBreaks,
+                              bodyLine: parsed.bodyLine)
         if let yaml = parsed.yaml { builder.frontmatter(yaml) }
         if let tree = parsed.parsed {
             builder.walk(tree)
@@ -68,6 +77,7 @@ struct NativeMarkdown: @unchecked Sendable {
         headings = builder.headings
         sections = builder.sections
         summaries = builder.summaries
+        sources = parsed.bodyLine == nil ? [] : builder.sources
     }
 
     /// link is the target of the followable link numbered `index`, as the shown text's `markdownLink` attribute names it.
@@ -88,8 +98,9 @@ struct NativeMarkdown: @unchecked Sendable {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    func render(_ theme: NativeTextTheme) -> NSAttributedString {
-        var style = Styler(theme: theme)
+    /// render draws the file in `theme`, or a review's card in `face`: the document's own font with its lines set closer.
+    func render(_ theme: NativeTextTheme, face: NSFont? = nil) -> NSAttributedString {
+        var style = Styler(theme: theme, face: face)
         let text = NSMutableAttributedString(string: plain, attributes: [.font: style.body, .foregroundColor: theme.textColor])
         for (range, block) in blocks { style.apply(block, to: range, in: text) }
         for (range, inline) in spans { style.apply(inline, to: range, in: text) }
@@ -193,10 +204,32 @@ private struct Piece {
     var section: Int?
 }
 
+/// SourceLines says which source lines a block's drawn lines came from: all of them alike, or one each from `first` on.
+private enum SourceLines {
+    case all(ReviewLines)
+    case each(first: Int, last: Int)
+
+    func line(_ index: Int) -> ReviewLines {
+        switch self {
+        case .all(let lines): lines
+        case .each(let first, let last): ReviewLines(min(first + index, last), min(first + index, last))
+        }
+    }
+
+    /// joined covers both blocks, the parts of one paragraph or the cells of one row.
+    static func joined(_ lhs: ReviewLines?, _ rhs: ReviewLines?) -> ReviewLines? {
+        guard let lhs, let rhs else { return lhs ?? rhs }
+        return ReviewLines(min(lhs.first, rhs.first), max(lhs.last, rhs.last))
+    }
+}
+
 private struct Builder {
     /// references maps each picture reference to the decoded image it shows.
     let references: [String: Int]
     let links: Bool
+    let keepsBreaks: Bool
+    /// bodyLine is the source line the parsed text starts on, nil when the parse kept no positions.
+    let bodyLine: Int?
     let text = NSMutableString()
     var targets: [MarkdownLink] = []
     var linked: [(range: NSRange, link: Int)] = []
@@ -206,6 +239,10 @@ private struct Builder {
     var pictures: [(location: Int, image: Int)] = []
     var sections: [MarkdownFolds.Section] = []
     var summaries: [(range: NSRange, section: Int)] = []
+    /// sources are the source lines of each line of `text`.
+    var sources: [ReviewLines?] = []
+    // the source lines of the block being placed
+    private var origin: ReviewLines?
     // the sections still open around the walk, and whether the innermost has shown nothing yet
     private var around: [Int] = []
     private var awaiting = false
@@ -229,28 +266,44 @@ private struct Builder {
         let quotes: [Int]
         let depth: Int
         var cells: [Int: [Int: [Piece]]] = [:]
+        var origins: [Int: ReviewLines] = [:]
     }
 
-    init(references: [String: Int], links: Bool) {
+    init(references: [String: Int], links: Bool, keepsBreaks: Bool, bodyLine: Int?) {
         self.references = references
         self.links = links
+        self.keepsBreaks = keepsBreaks
+        self.bodyLine = bodyLine
     }
 
     mutating func frontmatter(_ yaml: String) {
-        emit([Piece(text: yaml)], Block(kind: .code("yaml"), id: freshID()))
+        emit([Piece(text: yaml)], Block(kind: .code("yaml"), id: freshID()), from: .each(first: 2, last: .max))
     }
 
     mutating func literal(_ markdown: String) {
-        emit([Piece(text: markdown)], Block(kind: .paragraph, id: freshID()))
+        emit([Piece(text: markdown)], Block(kind: .paragraph, id: freshID()), from: .each(first: bodyLine ?? 1, last: .max))
+    }
+
+    // the runs of one block, gathered until the next block starts
+    private struct Group {
+        let key: Int
+        let components: [PresentationIntent.IntentType]
+        var pieces: [Piece] = []
+        var origin: ReviewLines?
     }
 
     mutating func walk(_ parsed: AttributedString) {
-        var group: (key: Int, components: [PresentationIntent.IntentType], pieces: [Piece])?
+        var group: Group?
         for run in parsed.runs {
             let components = run.presentationIntent?.components ?? []
+            let lines = lines(of: run)
             if run.inlinePresentationIntent?.contains(.blockHTML) == true {
-                if let open = group { place(open.pieces, components: open.components) }
+                if let open = group {
+                    origin = open.origin
+                    place(open.pieces, components: open.components)
+                }
                 group = nil
+                origin = lines
                 html(String(parsed[run.range].characters), components: components)
                 continue
             }
@@ -262,15 +315,21 @@ private struct Builder {
             // a run with no block intent stands alone
             let key = components.first?.identity ?? freshID()
             if let open = group, open.key != key {
+                origin = open.origin
                 place(open.pieces, components: open.components)
                 group = nil
             }
             let piece = piece(text, inline: run.inlinePresentationIntent ?? [],
                               link: run.link, image: run.imageURL)
-            if group == nil { group = (key, components, []) }
+            if group == nil { group = Group(key: key, components: components) }
             group?.pieces.append(piece)
+            let whole = SourceLines.joined(group?.origin, lines)
+            group?.origin = whole
         }
-        if let group { place(group.pieces, components: group.components) }
+        if let group {
+            origin = group.origin
+            place(group.pieces, components: group.components)
+        }
         while !around.isEmpty { closeSection([]) }
         flushTable()
         // a body goes with the line ends of its own paragraphs, except at the end of the text, where none follows
@@ -278,6 +337,11 @@ private struct Builder {
             let body = sections[index].body
             sections[index].body = body.upperBound < text.length ? (body.lowerBound + 1)..<(body.upperBound + 1) : body
         }
+    }
+
+    private func lines(of run: AttributedString.Runs.Run) -> ReviewLines? {
+        guard let bodyLine, let position = run.markdownSourcePosition else { return nil }
+        return ReviewLines(position.startLine + bodyLine - 1, position.endLine + bodyLine - 1)
     }
 
     private mutating func html(_ html: String, components: [PresentationIntent.IntentType]) {
@@ -343,7 +407,7 @@ private struct Builder {
             let label = alt.isEmpty ? reference : alt
             return Piece(text: "[image: \(label)]", inline: .alt, plain: label)
         }
-        if inline.contains(.lineBreak) { return Piece(text: "\u{2028}", inline: flags, link: target) }
+        if inline.contains(.lineBreak) || (keepsBreaks && inline.contains(.softBreak)) { return Piece(text: "\u{2028}", inline: flags, link: target) }
         return Piece(text: text, inline: flags, link: target)
     }
 
@@ -376,7 +440,8 @@ private struct Builder {
                 if last.text.hasSuffix("\n") { last.text.removeLast() }
                 pieces.append(last)
             }
-        case .thematicBreak: return emit([Piece(text: "\u{00A0}")], Block(kind: .rule, id: block.id, quotes: quotes, depth: depth))
+        case .thematicBreak:
+            return emit([Piece(text: "\u{00A0}")], Block(kind: .rule, id: block.id, quotes: quotes, depth: depth), from: origin.map(SourceLines.all))
         case nil:
             for index in pieces.indices where pieces[index].text.hasSuffix("\n") { pieces[index].text.removeLast() }
         default: break
@@ -390,7 +455,11 @@ private struct Builder {
         } else if item != nil {
             block.spacing = .item
         }
-        emit(pieces, block)
+        guard case .code = block.kind, let origin else { return emit(pieces, block, from: origin.map(SourceLines.all)) }
+        // a fenced block's lines include its fences, an indented one's only the code
+        let count = pieces.reduce(1) { $0 + $1.text.utf8.count { $0 == 0x0A } }
+        let fenced = origin.last - origin.first + 1 > count
+        emit(pieces, block, from: .each(first: origin.first + (fenced ? 1 : 0), last: origin.last))
     }
 
     // a task box replaces the marker only when the item opens with a paragraph whose first piece is plain text
@@ -432,6 +501,8 @@ private struct Builder {
             table = Table(id: id, columns: columns, quotes: Array(quotes), depth: depth)
         }
         table?.cells[row, default: [:]][column, default: []] += pieces
+        let whole = SourceLines.joined(table?.origins[row], origin)
+        table?.origins[row] = whole
     }
 
     // rows the parser left empty send no runs, so the table is laid out from the rows that arrived
@@ -442,12 +513,13 @@ private struct Builder {
             for column in table.columns.indices {
                 let cell = Block.Cell(table: table.id, row: shownRow, column: column, columns: table.columns.count,
                                       alignment: table.columns[column])
-                emit(table.cells[row]?[column] ?? [], Block(kind: .cell(cell), id: table.id, quotes: table.quotes, depth: table.depth))
+                emit(table.cells[row]?[column] ?? [], Block(kind: .cell(cell), id: table.id, quotes: table.quotes, depth: table.depth),
+                     from: table.origins[row].map(SourceLines.all))
             }
         }
     }
 
-    private mutating func emit(_ pieces: [Piece], _ block: Block) {
+    private mutating func emit(_ pieces: [Piece], _ block: Block, from lines: SourceLines?) {
         var block = block
         if text.length == 0 { block.spacing = .none } else { text.append("\n") }
         let start = text.length
@@ -471,6 +543,8 @@ private struct Builder {
         // an empty paragraph at the end of the text has no character to carry its style, so its cell or box is lost
         if text.length == start { text.append("\u{200B}") }
         blocks.append((NSRange(location: start, length: text.length - start), block))
+        let drawn = (text.substring(from: start) as String).utf16.count { $0 == 0x0A } + 1
+        sources += (0..<drawn).map { lines?.line($0) }
     }
 }
 
@@ -479,19 +553,28 @@ private struct Builder {
 private struct Styler {
     let theme: NativeTextTheme
     let body: NSFont
+    /// compact is a card's text: its own font for everything, with headings and code close to its size.
+    private let compact: Bool
     private let size: CGFloat
     private var boxes: [Int: NSTextBlock] = [:]
     private var quotes: [Int: NSTextBlock] = [:]
     private var gaps: [Int: NSTextBlock] = [:]
     private var tables: [Int: NSTextTable] = [:]
+    private let leading: CGFloat
 
-    init(theme: NativeTextTheme) {
+    init(theme: NativeTextTheme, face: NSFont?) {
         self.theme = theme
-        size = 15 * theme.scale
-        body = NSFont.systemFont(ofSize: size)
+        size = face?.pointSize ?? 15 * theme.scale
+        body = face ?? NSFont.systemFont(ofSize: size)
+        compact = face != nil
+        leading = compact ? 1.4 : 1.6
     }
 
     private func em(_ value: CGFloat) -> CGFloat { value * size }
+
+    private func bold(_ font: NSFont, size: CGFloat) -> NSFont {
+        NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(.bold), size: size) ?? font
+    }
 
     // CSS line-height as spacing between the rows of a paragraph in `font`
     private func spacing(_ font: NSFont, height: CGFloat) -> CGFloat { max(0, font.pointSize * height - (font.ascender - font.descender)) }
@@ -504,11 +587,11 @@ private struct Styler {
         style.firstLineHeadIndent = block.marker > 0 ? indent - em(1.4) : indent
         style.tabStops = [NSTextTab(textAlignment: .left, location: indent)]
         style.defaultTabInterval = em(2)
-        style.lineSpacing = spacing(body, height: 1.6)
+        style.lineSpacing = spacing(body, height: leading)
         let before: CGFloat = switch block.spacing {
         case .none: 0
         case .item: em(0.3)
-        case .block: em(0.9)
+        case .block: em(compact ? 0.5 : 0.9)
         }
         style.paragraphSpacingBefore = before
         var font = body, color = block.quotes.isEmpty ? theme.textColor : theme.mutedColor
@@ -527,14 +610,15 @@ private struct Styler {
             break
         case .heading(let level):
             let scale: CGFloat = [1.7, 1.35, 1.15][safe: level - 1] ?? 1
-            font = NSFont.boldSystemFont(ofSize: size * scale)
+            font = compact ? bold(body, size: size * 1.08) : NSFont.boldSystemFont(ofSize: size * scale)
             color = theme.headingColor
+            if compact { break }
             style.lineSpacing = spacing(font, height: 1.3)
             style.paragraphSpacingBefore = block.spacing == .none ? 0 : font.pointSize * (level == 1 ? 0.4 : 1.6)
             style.paragraphSpacing = font.pointSize * 0.6
             if level <= 2 { blocks.append(rule(below: font.pointSize * (level == 1 ? 0.25 : 0.2))) }
         case .code(let language):
-            font = theme.mono(13.5)
+            font = compact ? body : theme.mono(13.5)
             style.lineSpacing = spacing(font, height: 1.45)
             if boxes[block.id] == nil, style.paragraphSpacingBefore > 0 { blocks.append(gap(block.id, style.paragraphSpacingBefore)) }
             if boxes[block.id] != nil, let gap = gaps[block.id] { blocks.append(gap) }
@@ -557,7 +641,7 @@ private struct Styler {
             style.headIndent = 0
             style.firstLineHeadIndent = 0
             blocks.append(self.cell(cell, margin: before, indent: indent))
-            if cell.row == 0 { font = NSFont.systemFont(ofSize: size, weight: .semibold) }
+            if cell.row == 0 { font = compact ? bold(body, size: size) : NSFont.systemFont(ofSize: size, weight: .semibold) }
         }
         style.textBlocks = blocks
         let whole = (text.string as NSString).paragraphRange(for: range)
@@ -576,7 +660,7 @@ private struct Styler {
 
     func apply(_ inline: Inline, to range: NSRange, in text: NSMutableAttributedString) {
         let base = text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont ?? body
-        var font = inline.contains(.code) ? theme.mono(15 * 0.87) : base
+        var font = !inline.contains(.code) ? base : compact ? body.withSize(size * 0.93) : theme.mono(15 * 0.87)
         var traits: NSFontDescriptor.SymbolicTraits = []
         if inline.contains(.bold) { traits.insert(.bold) }
         if inline.contains(.italic) || inline.contains(.alt) { traits.insert(.italic) }

@@ -126,8 +126,9 @@ final class ControlServerTextPageTests: XCTestCase {
         store.remoteTextDeadline = .seconds(60)
         let reply = Task { await self.server.setSessionOverlayWrap(session.id.uuidString, window: nil, pane: nil, mode: .on) }
         try await waitFor("the action reaches the presenter") { sink.commands.count == 2 }
-        XCTAssertTrue(server.closeSessionOverlay(session.id.uuidString, window: nil, pane: nil).ok)
-        let closed = await reply.value
-        XCTAssertEqual(closed.error, OverlayResultError.viewerGone)
+        let closed = await server.closeSessionOverlay(session.id.uuidString, window: nil, pane: nil)
+        XCTAssertTrue(closed.ok)
+        let ended = await reply.value
+        XCTAssertEqual(ended.error, OverlayResultError.viewerGone)
     }
 }

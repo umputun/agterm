@@ -21,6 +21,7 @@ final class PhonePage: Identifiable {
     @ObservationIgnored fileprivate var record: ReplicaPage?
     fileprivate(set) var view: HtmlOverlayPage?
     @ObservationIgnored fileprivate var channel: PageServeClient?
+    @ObservationIgnored fileprivate var review: ReviewReplica?
     /// cutShort is a channel lost while the page loaded: WebKit still reports it loaded, without the files it missed.
     @ObservationIgnored fileprivate var cutShort = false
     @ObservationIgnored fileprivate var forward: PhoneForward?
@@ -96,6 +97,9 @@ final class PanePages {
     @ObservationIgnored private var applyScheduled = false
     /// link is the link open over `pane`, kept through a lost connection until its page is closed.
     @ObservationIgnored private var link: Link?
+    /// saves are the reviews still sending what was typed on pages already gone.
+    @ObservationIgnored private var saves: [UUID: Task<Void, Never>] = [:]
+    private static let saveTime: Duration = .seconds(3)
 
     init(session: UUID, environment: PageEnvironment) {
         self.session = session
@@ -212,7 +216,11 @@ final class PanePages {
     private func start(_ page: PhonePage, argv: [String]?) {
         let channel = argv.map { _ in PageServeClient() }
         page.channel = channel
-        let replica = channel.map { env.ownSession ? Self.currentChannel(of: page, local: env.ownCommandsLocal, refused: env.refused) : HtmlReplicaLink.over($0) }
+        let review = page.overlay.source.reviewID == nil ? nil : channel.map(ReviewReplica.init)
+        page.review = review
+        let replica = channel.map {
+            env.ownSession ? Self.currentChannel(of: page, local: env.ownCommandsLocal, refused: env.refused) : HtmlReplicaLink.over($0, review: review)
+        }
         page.view = env.build(page.overlay, self, page.backgroundColor, replica)
         if env.ownSession, env.ownCommandsLocal {
             let id = page.id
@@ -326,8 +334,10 @@ final class PanePages {
         remove(page)
     }
 
+    /// close is the title bar's button; a review is cancelled by it, which asks first when it holds anything.
     func close(_ page: PhonePage) {
         guard env.interactive(), pages.contains(where: { $0 === page }) else { return }
+        if let review = page.view?.reviewPage { return review.cancel() }
         remove(page)
     }
 
@@ -377,7 +387,11 @@ final class PanePages {
             if command.action.answersWithResult { answerRefusal(command, error: "page not shown") }
             return
         }
-        if command.action.answersWithResult { return queueText(command, on: page) }
+        if command.action.answersWithResult {
+            // the review's page has cards between its lines and none of the text viewer's controls
+            guard page.review == nil else { return answerRefusal(command, error: "a review on a phone has no text controls") }
+            return queueText(command, on: page)
+        }
         var refusal: String?
         switch command.action {
         case .hide, .show:
@@ -469,11 +483,33 @@ final class PanePages {
     private func release(_ page: PhonePage) {
         pendingStates.remove(page.id)
         page.channel?.onClose = nil
-        page.channel?.close("page closed")
         page.forward?.stop()
         page.forward = nil
         page.view?.close()
         page.view = nil
+        if let review = page.review { finish(review, of: page.id) } else { page.channel?.close("page closed") }
+    }
+
+    // the review keeps its channel until the host has everything typed on the page
+    private func finish(_ review: ReviewReplica, of id: UUID) {
+        let sent = Once<Void>()
+        Task {
+            await review.finish()
+            sent.fire(())
+        }
+        Task {
+            try? await Task.sleep(for: Self.saveTime)
+            sent.fire(())
+        }
+        saves[id] = Task {
+            await sent.wait()
+            saves[id] = nil
+        }
+    }
+
+    /// saved waits until the host has what was typed on the reviews taken down here, `saveTime` at most.
+    func saved() async {
+        for save in Array(saves.values) { await save.value }
     }
 
     private func page(origin: String) -> PhonePage? {

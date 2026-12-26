@@ -417,9 +417,11 @@ final class PaneSession {
         await task.value
     }
 
-    /// presenceCleared waits for the host to hear that the phone left the pane, for a caller about to close the link.
-    func presenceCleared() async {
+    /// left waits for the host to hear that the phone left the pane and to take what was typed on its reviews, for a
+    /// caller about to close the link.
+    func left() async {
         await env.presenceCleared()
+        await pages.saved()
     }
 
     private func runLeave() async {

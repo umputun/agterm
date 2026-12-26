@@ -66,13 +66,22 @@ struct NativeTextTheme: Sendable, Equatable {
     var textColor: NSColor { foreground.nsColor() }
     var backgroundColor: NSColor { background.nsColor() }
     var mutedColor: NSColor { foreground.nsColor(alpha: 0.55) }
+    var faintColor: NSColor { foreground.nsColor(alpha: 0.32) }
     var ruleColor: NSColor { foreground.nsColor(alpha: 0.13) }
     var targetBand: NSColor { slot(11).nsColor(alpha: 0.22) }
     var match: NSColor { slot(11).nsColor(alpha: 0.35) }
     var currentMatch: NSColor { slot(11).nsColor() }
     var addedBand: NSColor { slot(2).nsColor(alpha: 0.16) }
     var removedBand: NSColor { slot(1).nsColor(alpha: 0.16) }
+    // a reviewed diff's lines and changed words; the theme's own green and red over a dark page leave the code hard to read
+    var addedLine: NSColor { source.dark ? ThemeColor(rgb: 0x022800).nsColor() : addedBand }
+    var removedLine: NSColor { source.dark ? ThemeColor(rgb: 0x3D0101).nsColor() : removedBand }
+    var addedWord: NSColor { source.dark ? ThemeColor(rgb: 0x044701).nsColor() : slot(2).nsColor(alpha: 0.3) }
+    var removedWord: NSColor { source.dark ? ThemeColor(rgb: 0x5C0100).nsColor() : slot(1).nsColor(alpha: 0.3) }
+    var addedColor: NSColor { slot(2).nsColor() }
+    var removedColor: NSColor { slot(1).nsColor() }
     var changeBand: NSColor { slot(12).nsColor(alpha: 0.04) }
+    var cursorBand: NSColor { slot(4).nsColor(alpha: 0.16) }
     var changeRule: NSColor { slot(12).nsColor() }
     // a markdown page's colors, as page.css takes them
     var tintColor: NSColor { foreground.nsColor(alpha: 0.05) }

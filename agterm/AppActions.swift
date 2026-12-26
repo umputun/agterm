@@ -264,6 +264,11 @@ final class AppActions {
         if terminalZoomActive { frontmostTerminalZoom?.clear(); return true }
         if let dashboard = frontmostDashboard, dashboard.isOpen { dashboard.close(); focusActiveSession(); return true }
         guard let store, let session = store.activeSession else { return false }
+        // closing a review throws its notes away, so ⌘W steps back in it as Esc does
+        if let review = session.topmostHtmlOverlay.flatMap({ HtmlOverlayRegistry.shared.existing($0.id)?.reviewed }) {
+            review.stepBack()
+            return true
+        }
         // a page companion's page is the row, so Cmd-W takes the session close with its confirmation and undo
         if session.hudActive || (session.coverOverlayVisible && session.content == .terminal) {
             store.closeOverlay(session.id)
@@ -978,6 +983,8 @@ final class AppActions {
     var focusGeneration: [UUID: Int] = [:]
     /// activeFocusGeneration is separate because `focusActiveSession` follows the frontmost window, whichever session it shows.
     var activeFocusGeneration = 0
+    /// keyboardReturns holds, per session, the last `keepKeyboard` still running; an older one stops when it is not its own.
+    var keyboardReturns: [UUID: KeyboardReturn] = [:]
 
     /// The focused terminal: the key window's first responder if a surface (main, split or quick terminal),
     /// else the active session's focused pane.

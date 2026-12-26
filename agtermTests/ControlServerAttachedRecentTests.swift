@@ -101,7 +101,11 @@ final class ControlServerAttachedRecentTests: XCTestCase {
         let runner = ScriptedRunner([ok(ControlResult(undoable: true, closed: ["origin-1"], undoID: "u1")),
                                      ok(ControlResult(id: "u1")), listed, listed])
         let (server, store) = try makeServer(runner)
-        try await terminate(try attachedRow(in: store), server, undoable: true)
+        let row = try attachedRow(in: store), oldPane = row.paneIdentity
+        let text = ReviewSource(review: Review(title: "plan", path: "/tmp/plan.txt", kind: .document), text: "one\n",
+                                content: .document("one\n", blocks: false))
+        let review = try store.openReview(text, in: row.id, pane: .left).get()
+        try await terminate(row, server, undoable: true)
         let window = try XCTUnwrap(library.windowID(for: store))
         library.frontmostWindowID = library.newWindow().id
         let undo = try XCTUnwrap(library.takeAttachedUndo(window: window))
@@ -112,7 +116,11 @@ final class ControlServerAttachedRecentTests: XCTestCase {
 
         XCTAssertTrue(reply.ok, reply.error ?? "")
         XCTAssertTrue(line(runner, 1).contains("session undo --target u1"), line(runner, 1))
-        XCTAssertNotNil(shownRow("origin-1", in: store))
+        let back = try XCTUnwrap(shownRow("origin-1", in: store))
+        XCTAssertNotEqual(back.paneIdentity, oldPane)
+        XCTAssertEqual(back.paneOverlay(.left)?.html?.source.reviewID, review)
+        XCTAssertEqual(back.agentIndicator.status, .blocked)
+        XCTAssertNil(library.endReview(review, .cancelled, by: .control))
         XCTAssertNil(library.attachedUndos[window])
         XCTAssertTrue(library.remoteRecentClosedItems.isEmpty)
     }
@@ -130,7 +138,7 @@ final class ControlServerAttachedRecentTests: XCTestCase {
     private func attachedRow(in store: AppStore, workspace: UUID? = nil, origin: String = "origin-1") throws -> Session {
         let workspace = try XCTUnwrap(workspace ?? store.currentWorkspaceID)
         let row = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory(), remoteHost: "buildbox"))
-        store.bindRemote(RemoteBinding(remoteSessionID: origin, daemonsByLocalPane: [row.paneIdentity: ZmxSupport.daemonName(for: UUID())],
+        store.bindRemote(RemoteBinding(remoteSessionID: origin, daemonsByLocalPane: [row.paneIdentity: "agterm-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3"],
                                        presentationVersion: 1,
                                        origin: RemoteBinding.Origin(host: "buildbox", endpoint: Self.endpoint, sessionName: "c")),
                          forSession: row.id)

@@ -2,7 +2,7 @@ import Foundation
 
 /// OverlayPointSize overrides a floating overlay's `--size-percent` per axis, in points of the area its program
 /// or page gets; a page's strip comes on top. A nil axis keeps the percent.
-public struct OverlayPointSize: Equatable, Sendable {
+public struct OverlayPointSize: Codable, Equatable, Sendable {
     public var width: Int?
     public var height: Int?
 
@@ -94,6 +94,7 @@ extension AppStore {
         }
         guard session.overlaySizePercent != nil else { return .notFloating }
         session.overlayPoints = session.overlayPoints.merging(points)
+        keepReviewSize(of: session)
         return nil
     }
 }

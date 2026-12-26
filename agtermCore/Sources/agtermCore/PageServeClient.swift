@@ -72,6 +72,8 @@ public final class PageServeClient {
 
     /// onClose runs once when the channel ends, whichever side ended it.
     public var onClose: (@MainActor () -> Void)?
+    /// onReviewPush is told what the origin says about the review this channel shows.
+    var onReviewPush: (@MainActor (ReviewPush) -> Void)?
     private var transport: PageServeTransport?
     private var nextID = 1
     private var transfers: [Int: Transfer] = [:]
@@ -197,11 +199,20 @@ public final class PageServeClient {
 
     /// bridge relays a page's request and returns the origin's reply as the JSON text it sent.
     public func bridge(_ request: Data) async throws -> String {
+        try await call { .bridge(id: $0, request: String(decoding: request, as: UTF8.self)) }
+    }
+
+    /// review sends a `ReviewRequest` and returns the origin's `ReviewReceipt`, both encoded.
+    func review(_ request: Data) async throws -> String {
+        try await call { .review(id: $0, data: request) }
+    }
+
+    private func call(_ frame: (Int) -> PageServeFrame) async throws -> String {
         try await started()
         let id = allocate()
         try await admit(id, into: .bridge)
         do {
-            try send(.bridge(id: id, request: String(decoding: request, as: UTF8.self)))
+            try send(frame(id))
         } catch {
             if !closed { release(.bridge) }
             throw error
@@ -322,6 +333,10 @@ public final class PageServeClient {
             guard let transfer = live(id) else { return }
             transfer.head?.resume(returning: .log(stamp: stamp, offset: offset))
             transfer.head = nil
+        case .reviewPush(let data):
+            defer { handled() }
+            guard let push = try? JSONDecoder().decode(ReviewPush.self, from: data) else { return close("a malformed frame") }
+            onReviewPush?(push)
         case .logUnchanged(let id):
             defer { handled() }
             if let transfer = live(id) {
@@ -353,7 +368,7 @@ public final class PageServeClient {
             guard let waiter = bridges.removeValue(forKey: id) else { return }
             release(.bridge)
             waiter.resume(returning: response)
-        case .resource, .cancel, .bridge, .logTail:
+        case .resource, .cancel, .bridge, .logTail, .review:
             handled()
             close("a frame only a viewer sends")
         }

@@ -239,9 +239,20 @@ extension AppActions {
     }
 
     /// focusRequestedSplit focuses a split asked for from another Mac. It arrives a round trip after the request, so a
-    /// text field opened since, such as Find, keeps the keyboard.
+    /// text field opened since, such as Find or a note in a review, keeps the keyboard.
     func focusRequestedSplit(_ session: Session) {
-        guard !KeyboardMonitor.editsText(window(of: session)?.firstResponder) else { return }
+        let responder = window(of: session)?.firstResponder, typing = KeyboardMonitor.editsText(responder)
+        let covered = session.coverOverlayVisible || session.scratchActive
+        // a remote window can show the split before this call, which then finds the page being built again
+        let returning = responder is NSWindow && !covered ? keyboardReturns[session.id]?.typedPage : nil
+        for pane in OverlayPane.allCases where session.paneOverlayVisible(pane) {
+            guard let id = session.paneOverlay(pane)?.html?.id, let page = HtmlOverlayRegistry.shared.existing(id),
+                  id == returning || (page.holdsFocus && (typing || page.reviewed?.isWriting == true)) else { continue }
+            // a page over a pane has the keyboard only while that pane is the focused one
+            session.splitFocused = pane == .right
+            return
+        }
+        guard !typing else { return }
         focusSplitPane(session, wantSplit: session.splitFocused)
     }
 
@@ -308,10 +319,10 @@ extension AppActions {
         focusGeneration[library.windowID(forSession: session.id) ?? session.id, default: 0] += 1
     }
 
-    /// keyboardHolder is the view `session`'s window sends keys to, nil for a text field or none.
+    /// keyboardHolder is the view `session`'s window sends keys to, nil for a text field outside a page or none.
     func keyboardHolder(of session: Session) -> NSView? {
-        guard let holder = window(of: session)?.firstResponder as? NSView, !KeyboardMonitor.editsText(holder) else { return nil }
-        return holder
+        guard let holder = window(of: session)?.firstResponder as? NSView else { return nil }
+        return KeyboardMonitor.pageFocused(holder) || !KeyboardMonitor.editsText(holder) ? holder : nil
     }
 
     func focusAfterPaneClose(_ session: Session) {
@@ -347,14 +358,28 @@ extension AppActions {
     /// keepKeyboard returns the keyboard to `holder` after a split change re-hosts its pane, which leaves the window
     /// itself first responder a beat later. Any other view that takes the keyboard meanwhile keeps it, and a terminal
     /// that got covered does not get it back.
-    func keepKeyboard(on holder: NSView, of session: Session, attempt: Int = 0) {
-        guard let window = window(of: session), sessionIsSelected(session), !terminalZoomActive(for: session), !dashboardActive(for: session),
-              !(holder is GhosttySurfaceView) || session.topmostSurface === holder,
-              window.firstResponder === holder || window.firstResponder === window else { return }
-        if window.firstResponder === window, holder.window === window { window.makeFirstResponder(holder) }
-        guard attempt < 12 else { return }
+    func keepKeyboard(on holder: NSView, of session: Session) {
+        let back = KeyboardReturn(to: holder)
+        keyboardReturns[session.id] = back
+        returnKeyboard(back, of: session)
+    }
+
+    private func returnKeyboard(_ back: KeyboardReturn, of session: Session, attempt: Int = 0) {
+        guard keyboardReturns[session.id] === back else { return }
+        let holder = back.holder
+        guard attempt <= 12, let window = window(of: session), sessionIsSelected(session), !terminalZoomActive(for: session),
+              !dashboardActive(for: session), !(holder is GhosttySurfaceView) || session.topmostSurface === holder,
+              window.firstResponder === holder || window.firstResponder === window else {
+            keyboardReturns[session.id] = nil
+            return
+        }
+        if window.firstResponder === window {
+            if holder.window === window { window.makeFirstResponder(holder) }
+            // a page's text field is built again with its pane, and only the page can find the new one
+            if holder.window == nil { HtmlOverlayRegistry.shared.focusCover(of: session, placing: back.field) }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
-            self?.keepKeyboard(on: holder, of: session, attempt: attempt + 1)
+            self?.returnKeyboard(back, of: session, attempt: attempt + 1)
         }
     }
 

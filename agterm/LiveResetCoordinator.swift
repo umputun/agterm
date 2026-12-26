@@ -89,6 +89,9 @@ final class LiveResetCoordinator {
         }
     }
 
+    /// callOff drops the confirmed reset when its quit does not happen.
+    func callOff() { pending = nil }
+
     func terminateIfPending() {
         guard armablePending != nil else { return }
         terminate()

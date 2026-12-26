@@ -281,6 +281,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.hud.close`
 - `surface.zoom`, `surface.cursor`, `dashboard`, `pick.open`, `pick.result`, `pick.cancel`,
   `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`, `question.answer`, `question.presence`
+- `review.open`, `.show`, `.note`, `.answer`, `.submit`, `.cancel`, `.result`
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
 - `insert`, `insert.submit`
@@ -754,7 +755,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A remote pane whose attach stopped or still waits for its daemon is different: nothing is left to read the input, so `session.type`, pastes and
   drops are refused (`disconnectedRefusal`), ahead of the lead cover's refusal, which taking the lead would not clear.
 - `insert` is not that twin: it never reaches a pty. It types into the editor the user is looking at, a page's
-  focused field or an ask's, named by page or ask id with a concrete `--window`, and only while that window is key,
+  focused field, a review's open note or an ask's, named by page or ask id with a concrete `--window`, and only while that window is key,
   the named page or ask is on top and its own editor holds first responder; anything else is refused with nothing
   typed. It goes through `insertText:`, so the page sees ordinary input events and no text enters script source.
   A refusal sent after `insertText:` when delivery could not be confirmed answers `result.insert = "unconfirmed"`,
@@ -1258,7 +1259,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   emitted). The remote action needs `page.files` beside `page.text`; an older presenter is never sent it.
   No command lists the files: a long list outgrows the 1024-character reply. Read back `htmlOverlays[].text.files`.
 - A text page wraps long lines (`session.overlay.wrap on|off|toggle`, the bar's Wrap button, `w`).
-  `HtmlOverlay.textWrap` lives per page, starts off and is never persisted; a rebuild carries it as `data-wrap`.
+  `HtmlOverlay.textWrap` lives per page, starts off (on for a review of text or a diff) and is never persisted; a rebuild carries it as `data-wrap`.
   The bridge records the page's toggle in the model, and `TextPageBridge.apply` pushes every model change back, so a control
   call crossing a click leaves both on the model's value. Refusals are `textSearchPage`'s.
   Every row is one line box of the same height, so `text.js` places line starts from each line's ending newline
@@ -1762,6 +1763,54 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   and is omitted for session-wide placement. Top-level `askPending` identifies the window's pending GUI ask.
   Each field is omitted when its slot is empty; forms add no tree field. App shutdown can interrupt polling.
   Ask emits no events; result and tree polling are its explicit event exemption.
+
+## Reviews
+
+- A review is agterm's own data: `ReviewRegistry` is its only writer, in `<state>/reviews/<id>/` (user-readable only), on the
+  host that owns the session. It holds a copy of the document and its pictures, the cards and one `ReviewDraft` whose
+  `revision` counts edits. A write the disk refuses stays in memory and reads `unsaved`; a submit is refused until it is saved.
+- It fills an overlay slot as `HtmlSource.review(id, title:, format:)`. Text, markdown and diffs are `NativeReview` over
+  `NativeTextPage`; `--render`, and every format on the iPhone, is the page in `agterm/Resources/review/`, driven by
+  `ReviewPageBridge`. Both use `ReviewModel`, so a rule about editors, answers or endings belongs there and in no view.
+- Read-back: `htmlOverlays[].review`, with `text` or `markdownView` beside it as a page of that viewer has.
+- An anchor is a line range, or path, side and range in a diff, never a shown row. `ReviewPlaces` finds the row.
+- A review of a diff is laid out by `ReviewDiff` (one file at a time, no git headers), an ordinary diff is not: a change to
+  one never reaches the other by itself. A line a card or note is on is never left out of the shown changes.
+- Going to another file of a diff saves the open note first and stays when that is refused; `session overlay changes` and
+  `files` do so on every review the native viewers draw.
+- A markdown review has no line numbers and an ordinary viewer's numbers stay in text and diffs; Eugene's pick, 2026-12-26.
+- A review ends in four ways only: a submit, a cancel, its session or pane gone for good, its window deleted. Hidden,
+  moved, unclaimed, a closed window, a detached row, a quit and a lost viewer keep it open. Its place names its window, by
+  which it is restored, cancelled and found. A viewer's `pageClosed` never ends it.
+  `overlay close` cancels, `overlay submit` is refused.
+- **Gone for good on another host** is never read from a missing row, since the host may still undo the close.
+  A server window waits until the session has been missing longer than the undo time, then pings: the `ack` proves nothing
+  sent before it brings the session back (`RemoteCatalogMirror.closeQuestion`). A lost connection starts the wait again.
+  A terminated attached row keeps its reviews in `WindowLibrary.attachedReviews` until its undo expires, or a minute after an
+  undo made here ended without a row for it, and whichever row attaches the origin session again takes them.
+  A refused undo counts the same: the host answers so too when another screen undid it, or when its save failed.
+  An undo made on the host itself is not seen here, so it keeps them only when the session is attached again before that.
+- A command applies to the draft as it is unless it names a revision; an edit from a screen carries the revision it saw and is
+  refused as stale. A submit first flushes the screen that shows the review, and a flush that fails refuses the submit.
+  Its `--answers` are checked on a copy of the draft and go straight into the saved answer, so a refusal leaves none.
+- An open editor writes by itself (autosave, a flush, a move) only text typed since it last wrote, so a command's change to
+  the same item stands; the user's own Save or Submit puts his text back over it.
+- The session reads `blocked` while a review is open. That is derived in `agentIndicator`; rules that decide or rewrite a
+  status use `reportedIndicator`, so no hook, clear or restore removes it.
+- **On another screen** it needs the viewer capability `page.review` and follows the pane's lead like a page. It then
+  shows on the screen leading its pane, the primary one for a session-wide review; one opened by a command on a viewing Mac over
+  another host's session stays there. The editor queues changes within half a second, for the page's own serve stream
+  (`ReviewChannel`). A move waits until the current screen has saved its open editor, a refused save calls it off, and the next screen's first read waits for the last text of the one before
+  (`ReviewScreen.part`). An edit not yet
+  confirmed may be lost when its screen disconnects; the next one warns unless the one before said all its text was sent.
+  The device it was typed on remembers that too (`ReviewLosses`), since the host's mark may be used up before it reconnects.
+- Commands on a viewing Mac that name a review it showed go to the origin (`runRemoteReview`), after its end too.
+- **Security.** A review page has no general page bridge, and that bridge refuses `review.*` and an overlay submit or
+  close aimed at a review. The bundled page's script runs in its own content world with page JavaScript off, and messages count
+  from the main frame only. A rendered page loads once into a sandboxed frame: no script, no nested frame, every
+  network load blocked by rule (embedded data still shows), every later navigation refused; without the rules it is not shown. Card text and markdown are escaped.
+- `by` tells a screen's submit from `review submit`. It is no proof: a program on the socket can imitate a viewer.
+- A size set with `overlay resize`, and whether it is hidden, are saved with the review (`ReviewRegistry.setPlace`).
 
 ## Status, notifications, and flags
 
@@ -2792,6 +2841,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A visible change re-hosts the panes and leaves the window itself first responder, so a layout and a remote
   window's catalog apply theirs through `movingRemotePanes`: `AppActions.remotePanesMoved` keeps the keyboard on its
   pane, or gives it to the survivor when the catalog closed that pane. An attached row's close refocuses in `handlePaneExit`.
+  A split asked for here arrives a round trip later, so `focusRequestedSplit` leaves the keyboard in a review's editor
+  or list filter and in a native page's Find or list, on either pane. Those fields are built again with the pane: `KeyboardReturn`
+  names the page meanwhile, and its `PageFieldReturn` puts the keyboard back in the field, since a letter of a filter that
+  reached the page would act as one of its keys.
 - Confirmed removal closes a mapped replica without requiring acknowledgement, including one already
   held after ssh exited. If it is the last realized replica, it stays until its ssh exits, then the row
   may close and following stops. Automatic primary removal is skipped while a local split is pending.

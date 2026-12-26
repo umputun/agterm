@@ -304,9 +304,9 @@ final class KeyboardMonitor {
         window.attachedSheet == nil && (window is QuickTerminalPanel || WindowRegistry.shared.contains(window))
     }
 
-    /// Native text pages use a read-only NSText and follow page shortcut rules.
+    /// Native text pages and the cards on them use a read-only NSText and follow page shortcut rules.
     static func editsText(_ responder: NSResponder?) -> Bool {
-        responder is NSText && !(responder is NativeTextBody)
+        responder is NSText && !(responder is NativeTextBody) && !(responder is NativeReviewTextView)
     }
 
     static func pageFocused(_ responder: NSResponder?) -> Bool {

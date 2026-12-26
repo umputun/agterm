@@ -337,6 +337,7 @@ extension AppStore {
         }
         appendFlaggedArrivals() // a parked id still in the saved order returns in place; a cleared one appends
         if pendingCloseSummary?.id == closeID { promotePendingCloseSummary() }
+        for session in workspaces.flatMap(\.sessions) { showWaitingReviews(of: session) }
         save()
         return true
     }

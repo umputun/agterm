@@ -346,7 +346,7 @@ final class ControlServerPageServeTests: XCTestCase {
         } ?? nil
 
         XCTAssertEqual(grown, "file is too large for the page")
-        XCTAssertTrue(fix.server.closeSessionOverlay(fix.session.id.uuidString, window: nil, pane: nil).ok)
+        XCTAssertTrue(fix.store.closeRemoteOverlay(fix.session.id, pane: nil))
         _ = try openContent(fix, .text(path: log.path, line: nil))
         let (second, _) = try claim(try XCTUnwrap(fix.presenter.token))
         try FileManager.default.removeItem(at: log)

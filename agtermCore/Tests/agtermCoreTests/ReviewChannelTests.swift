@@ -1,0 +1,383 @@
+import Foundation
+import Testing
+@testable import agtermCore
+
+@MainActor
+struct ReviewChannelTests {
+    private final class Host: PageServeHost {
+        var pageServeStreams: [UUID: PageServeStream] = [:]
+        var pendingPageClaims: [String: PendingPageClaim] = [:]
+
+        func claimRemotePage(token: String) -> (page: UUID, served: PageServeClaim)? { nil }
+        func remotePagePlace(_ page: UUID) -> (session: UUID, pane: OverlayPane?, window: UUID?)? { nil }
+        func endRemotePage(_ page: UUID) {}
+        func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse? { nil }
+        nonisolated static func pageMimeType(_ path: String) -> String { "" }
+        func endReview(_ id: UUID, _ outcome: ReviewOutcome) -> ReviewFailure? { ReviewRegistry.shared.end(id, outcome, by: .user) }
+    }
+
+    private final class Wire: PageServeTransport {
+        private let owner: ControlStreamOwner
+
+        init(_ descriptor: Int32) { owner = ControlStreamOwner(descriptor: descriptor, limits: PageServeStream.limits) }
+
+        func start(onLine: @escaping @MainActor (Data) -> Void, onClose: @escaping @MainActor () -> Void) {
+            owner.start(onLine: { line in
+                let line = Data(line)
+                DispatchQueue.main.async { MainActor.assumeIsolated { onLine(line) } }
+            }, onClose: { DispatchQueue.main.async { MainActor.assumeIsolated { onClose() } } })
+        }
+
+        func send(_ line: Data) -> Bool { owner.send(line) }
+        func lineHandled() {}
+        func close() { owner.shutdown() }
+    }
+
+    private let host = Host()
+    private let registry = ReviewRegistry.shared
+    private let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document)
+    private let second = ReviewAnchor(lines: ReviewLines(2, 2))
+    private let page = UUID()
+
+    private func open() throws {
+        let text = "one\ntwo\nthree\n"
+        try registry.create(ReviewSource(review: review, text: text, content: .document(text, blocks: false)),
+                            place: ReviewPlace(session: UUID(), pane: nil))
+    }
+
+    private func connect() async throws -> ReviewReplica {
+        let replica = try attach()
+        try await replica.load()
+        return replica
+    }
+
+    private func attach() throws -> ReviewReplica {
+        var ends: [Int32] = [0, 0]
+        try #require(socketpair(AF_UNIX, UnixSocket.streamType, 0, &ends) == 0)
+        host.pageServeStreams[page] = PageServeStream.adopt(descriptor: ends[0], page: page, source: review.page, attachment: nil, host: host)
+        let client = PageServeClient()
+        let replica = ReviewReplica(client)
+        client.start(Wire(ends[1]))
+        return replica
+    }
+
+    private func until(_ condition: () -> Bool) async throws {
+        for _ in 0..<400 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(condition())
+    }
+
+    private var saved: [String] { registry.entry(review.id)?.draft.notes.map(\.text) ?? [] }
+
+    @Test func aCommandsEditNeverDropsWhatIsBeingTyped() async throws {
+        try open()
+        let screen = try await connect()
+        #expect(screen.source?.text == "one\ntwo\nthree\n")
+        _ = registry.apply(.note(ReviewAnchor(), "from a script"), to: review.id)
+        #expect(screen.apply(.note(second, "ty")) == nil)
+        #expect(screen.apply(.note(second, "typed")) == nil)
+        #expect(screen.current?.draft.note(at: second) == "typed")
+        try await until { saved == ["from a script", "typed"] }
+        try await until { screen.current?.draft == registry.entry(review.id)?.draft }
+
+        // a command replaced the text after the editor had saved it, and Save wrote nothing
+        let model = ReviewModel(review, in: LocalReview(review.id))
+        #expect(model.open(.note(second)))
+        model.typed("typed more")
+        #expect(model.store())
+        _ = registry.apply(.note(second, "a script's"), to: review.id)
+        try await until { model.draft.note(at: second) == "a script's" }
+        #expect(model.save())
+        #expect(saved == ["from a script", "typed more"])
+
+        // the editor's old text came back over the script's when the review went to another screen
+        #expect(model.open(.note(second)))
+        model.typed("typed again\n")
+        #expect(model.store())
+        _ = registry.apply(.note(second, "a script's"), to: review.id)
+        try await until { model.draft.note(at: second) == "a script's" }
+        #expect(model.handOver() == nil)
+        #expect(saved == ["from a script", "a script's"])
+
+        // saving an untouched editor kept a script's unseen text
+        #expect(model.open(.note(second)))
+        _ = registry.apply(.note(second, "unseen"), to: review.id)
+        try await until { model.draft.note(at: second) == "unseen" }
+        #expect(model.save())
+        #expect(saved == ["from a script", "a script's"])
+        registry.discard(review.id)
+    }
+
+    // autosave stripped the seeded flag before the editor was cancelled
+    @Test func escLeavesAPrecheckedAnswerAsItCame() async throws {
+        let card = ReviewCard(id: "A1", kind: .question, text: "Which?", options: [.init(label: "a", checked: true), .init(label: "b")], multi: true)
+        let other = ReviewCard(id: "A2", kind: .question, text: "Why?")
+        let review = Review(title: "plan", path: "/tmp/plan.txt", kind: .document, cards: [card, other])
+        try registry.create(ReviewSource(review: review, text: "one\n", content: .document("one\n", blocks: false)),
+                            place: ReviewPlace(session: UUID(), pane: nil))
+        defer { registry.discard(review.id) }
+        let model = ReviewModel(review, in: LocalReview(review.id))
+        #expect(model.open(.card("A1")))
+        model.typed("no")
+        #expect(model.store())
+        model.cancelEditor()
+        #expect(!model.draft.holdsInput)
+        #expect(model.choose(1, of: card) && model.choose(1, of: card))
+        #expect(model.draft.holdsInput)
+
+        // a choice in the open editor made Esc put its old text back over a script's, and so did opening another card
+        for (script, leave) in [("one", { _ = model.handOver() }), ("two", { model.cancelEditor() }), ("three", { _ = model.open(.card("A2")) })] {
+            #expect(model.open(.card("A1")))
+            model.typed("mine")
+            #expect(model.store())
+            _ = registry.apply(.reply(card: "A1", ReviewReply(text: script)), to: review.id)
+            try await until { model.saved(.card("A1")).text == script }
+            #expect(model.choose(0, of: card))
+            leave()
+            #expect(registry.entry(review.id)?.draft.replies["A1"]?.text == script)
+        }
+
+        // another autosave made Esc discard a script's text too
+        #expect(model.open(.card("A1")))
+        model.typed("mine")
+        #expect(model.store())
+        _ = registry.apply(.reply(card: "A1", ReviewReply(text: "four")), to: review.id)
+        try await until { model.saved(.card("A1")).text == "four" }
+        model.typed("mine again")
+        #expect(model.store())
+        model.cancelEditor()
+        #expect(registry.entry(review.id)?.draft.replies["A1"]?.text == "four")
+    }
+
+    @Test func aScreenThatLostThePageWritesNothing() async throws {
+        try open()
+        let old = try await connect()
+        let retired = try #require(host.pageServeStreams[page])
+        let new = try await connect()
+        #expect(old.apply(.note(second, "late")) == nil)
+        try await until { old.problem != nil }
+        #expect(saved.isEmpty)
+        #expect(new.apply(.note(second, "current")) == nil)
+        try await until { saved == ["current"] }
+        retired.shutdown()
+        registry.discard(review.id)
+    }
+
+    @Test func aFlushTakesTheOpenEditorAndHoldsInputUntilItsOwnResume() async throws {
+        try open()
+        let screen = try await connect(), stream = try #require(host.pageServeStreams[page])
+        screen.saveScreen = { [weak screen, second] in screen?.apply(.note(second, "half a sent"))?.message }
+        #expect(await stream.answer(within: .seconds(3)) == .saved)
+        #expect(saved == ["half a sent"])
+        #expect(screen.apply(.note(second, "more")) != nil)
+        _ = registry.apply(.note(ReviewAnchor(), "from a script"), to: review.id)
+        try await until { screen.current?.draft.notes.count == 2 }
+        stream.send(.resume(UUID()))
+        stream.send(.refresh)
+        #expect(screen.pause != nil)
+        stream.resume()
+        try await until { screen.pause == nil }
+        #expect(await screen.answer(within: .seconds(3)) == .saved)
+        #expect(screen.apply(.note(second, "typed as the window closes")) != nil)
+        screen.resume()
+        #expect(screen.apply(.note(second, "kept open")) == nil)
+        registry.discard(review.id)
+    }
+
+    @Test func aRefusedTextGivenUpNoLongerStopsAMove() async throws {
+        try open()
+        let screen = try await connect(), stream = try #require(host.pageServeStreams[page])
+        let model = ReviewModel(review, in: screen)
+        screen.saveScreen = { model.handOver() }
+        #expect(model.open(.note(second)))
+        model.typed(String(repeating: "x", count: 70_000))
+        #expect(!registry.readyToMove(review.id))
+        try await until { registry.screens.refused.contains(review.id) && screen.pause == nil }
+        model.cancelEditor()
+        try await until { !registry.screens.refused.contains(review.id) }
+        #expect(await screen.answer(within: .seconds(3)) == .saved)
+        screen.resume()
+        #expect(await stream.answer(within: .seconds(3)) == .saved)
+        registry.discard(review.id)
+    }
+
+    @Test func textTypedAsThePageGoesStillArrives() async throws {
+        try open()
+        let screen = try await connect()
+        screen.saveScreen = { [weak screen, second] in screen?.apply(.note(second, "last words"))?.message }
+        let stream = try #require(host.pageServeStreams[page])
+        host.pageServeStreams[page] = nil
+        stream.drain()
+        #expect(!registry.readyToMove(review.id))
+        await screen.finish()
+        try await until { !registry.isDraining(review.id) }
+        stream.takeReview(id: 99, data: try JSONEncoder().encode(ReviewRequest.edit(.note(second, "after the end"), revision: registry.version(review.id)?.revision ?? 0)))
+        #expect(saved == ["last words"])
+        #expect(!registry.takeLoss(review.id))
+        registry.discard(review.id)
+    }
+
+    @Test func aSubmitIsConfirmedBeforeItsChannelCloses() async throws {
+        try open()
+        let screen = try await connect()
+        #expect(screen.apply(.note(second, "typed")) == nil)
+        #expect(await screen.submit() == nil)
+        #expect(registry.answer(review.id)?.notes.map(\.text) == ["typed"])
+    }
+
+    @Test func aSubmitNeverSendsAnAnswerTheUserHasNotSeen() async throws {
+        try open()
+        let screen = try await connect()
+        #expect(screen.apply(.note(second, "typed")) == nil)
+        _ = registry.apply(.note(ReviewAnchor(), "from a script"), to: review.id)
+        let first = Task { await screen.submit() }
+        for _ in 0..<1000 where screen.pause == nil { await Task.yield() }
+        #expect(screen.apply(.note(second, "typed after Submit")) != nil)
+        #expect(await first.value != nil)
+        #expect(saved.sorted() == ["from a script", "typed"])
+        #expect(await screen.submit() == nil)
+    }
+
+    @Test func anEditCutOffByALostConnectionIsNeverCalledSaved() async throws {
+        try open()
+        let screen = try await connect(), stream = try #require(host.pageServeStreams[page])
+        #expect(screen.apply(.note(second, "cut off")) == nil)
+        stream.shutdown()
+        #expect(await screen.answer(within: .seconds(3)) == .lost)
+        #expect(saved.isEmpty)
+        #expect(await screen.submit() != nil)
+
+        // the next screen on this device said nothing about it when the host's own word on it was already used up
+        _ = registry.takeLoss(review.id)
+        let next = try await connect()
+        #expect(next.problem == ReviewFlush.lossNotice)
+        #expect(next.apply(.note(second, "typed again")) == nil)
+        #expect(next.problem == nil)
+        #expect(screen.apply(.note(second, "one more key")) != nil)
+        await screen.finish()
+        #expect(next.problem == ReviewFlush.lossNotice)
+        registry.discard(review.id)
+    }
+
+    // every link lost by a sleeping Mac was called lost text
+    @Test func aLostConnectionWarnsOnlyOfTextThatWasNotSent() async throws {
+        try open()
+        _ = try await connect()
+        try #require(host.pageServeStreams[page]).shutdown()
+        #expect(!registry.takeLoss(review.id))
+
+        let screen = try await connect(), stream = try #require(host.pageServeStreams[page])
+        let model = ReviewModel(review, in: screen)
+        #expect(model.open(.note(second)))
+        model.typed("typed")
+        try await until { stream.review.unsent }
+        #expect(model.store())
+        try await until { !stream.review.unsent }
+        #expect(saved == ["typed"])
+        model.typed(String(repeating: "x", count: 70_000))
+        #expect(!model.store())
+        try await until { stream.review.unsent }
+        model.cancelEditor()
+        try await until { !stream.review.unsent }
+        stream.shutdown()
+        #expect(!registry.takeLoss(review.id))
+
+        let last = try await connect(), next = try #require(host.pageServeStreams[page])
+        let other = ReviewModel(review, in: last)
+        #expect(other.open(.note(second)))
+        other.typed("typed more")
+        try await until { next.review.unsent }
+        next.shutdown()
+        #expect(registry.takeLoss(review.id))
+        registry.discard(review.id)
+    }
+
+    @Test func anotherHostsReviewIsCancelledByItsIDAlone() {
+        #expect(ControlRequest(cmd: .reviewCancel).remoteReview(review.id)?.operands == [review.id.uuidString])
+    }
+
+    @Test func aCommandsSubmitTakesWhatIsBeingTyped() async throws {
+        try open()
+        let screen = try await connect()
+        screen.saveScreen = { [weak screen, second] in screen?.apply(.note(second, "just typed"))?.message }
+
+        // a submit that was sure to be refused closed the editor on the viewing Mac
+        let stale = (registry.version(review.id)?.revision ?? 0) + 1
+        #expect(await registry.submit(review.id, revision: stale) { registry.end(review.id, .submitted, by: .control) } != nil)
+        #expect(saved.isEmpty)
+
+        #expect(await registry.submit(review.id) { registry.end(review.id, .submitted, by: .control) } == nil)
+        #expect(registry.answer(review.id)?.notes.map(\.text) == ["just typed"])
+    }
+
+    @Test func aSubmitWhoseScreenIsLostLeavesTheReviewOpen() async throws {
+        try open()
+        _ = try await connect()
+        let stream = try #require(host.pageServeStreams[page])
+        Task { stream.shutdown() }
+        #expect(await registry.submit(review.id) { registry.end(review.id, .submitted, by: .control) } != nil)
+        #expect(registry.entry(review.id) != nil)
+        #expect(registry.takeLoss(review.id))
+        registry.discard(review.id)
+    }
+
+    @Test func aScreenWhoseTextIsNotOnTheDiskKeepsItsReview() async throws {
+        final class Screen: ReviewScreen {
+            var name = "test"
+            var resumed = 0
+            func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void) { done(.unsaved) }
+            func resume() { resumed += 1 }
+        }
+        try open()
+        let screen = Screen()
+        registry.setScreen(screen, of: review.id)
+        #expect(await registry.submit(review.id) { registry.end(review.id, .submitted, by: .control) } != nil)
+        #expect(!registry.readyToMove(review.id))
+        #expect(screen.resumed == 2)
+        #expect(registry.entry(review.id) != nil)
+
+        // the move a screen called off was not tried again once its text could be saved
+        var ready = 0
+        registry.onReady = { _ in ready += 1 }
+        _ = registry.apply(.note(ReviewAnchor(), "now it can"), to: review.id)
+        _ = registry.apply(.note(ReviewAnchor(), "more"), to: review.id)
+        #expect(ready == 1)
+
+        // nor when the text it refused was given up, which changes nothing in the draft
+        let model = ReviewModel(review, in: LocalReview(review.id))
+        #expect(model.open(.note(second)))
+        model.typed(String(repeating: "x", count: 70_000))
+        #expect(!model.store())
+        #expect(!registry.readyToMove(review.id))
+        model.cancelEditor()
+        #expect(ready == 2)
+        registry.discard(review.id)
+    }
+
+    @Test func theNextScreenWaitsForTheLastTextOfTheOneBefore() async throws {
+        final class Screen: ReviewScreen {
+            let name = "test"
+            var last: () -> Void = {}
+            var overtaken = { false }
+            func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void) { done(.saved) }
+            func resume() {}
+            func part() async {
+                for _ in 0..<20 where !overtaken() { try? await Task.sleep(for: .milliseconds(5)) }
+                last()
+            }
+        }
+        try open()
+        let before = Screen()
+        before.last = { [registry, review, second] in _ = registry.apply(.note(second, "last words"), to: review.id) }
+        registry.setScreen(before, of: review.id)
+        let next = try attach()
+        before.overtaken = { next.current != nil }
+        var read: [String?] = []
+        let reads = (0..<2).map { _ in
+            Task { try await next.load(); read.append(next.current?.draft.note(at: second)) }
+        }
+        for load in reads { try await load.value }
+        #expect(read == ["last words", "last words"])
+        #expect(await next.submit() == nil)
+        #expect(registry.answer(review.id)?.notes.map(\.text) == ["last words"])
+    }
+}

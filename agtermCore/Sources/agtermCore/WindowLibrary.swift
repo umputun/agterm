@@ -49,6 +49,8 @@ public final class WindowLibrary {
     public private(set) var remoteRecentClosedItems: [RemoteRecentClosedItem]
     /// attachedUndos are each window's undoable terminates of attached rows, oldest first, while their grace lasts.
     public internal(set) var attachedUndos: [UUID: [AttachedUndo]] = [:]
+    /// attachedReviews are the open reviews of attached rows that closed with an undo, until their session shows here again.
+    @ObservationIgnored var attachedReviews: [AttachedReview] = []
 
     /// The id of the frontmost on-screen window, mirrored into the index on change. Outlives the window
     /// only when it was the last one closed, so the index records which window the user exited from.
@@ -74,7 +76,7 @@ public final class WindowLibrary {
     @ObservationIgnored let directory: URL
     @ObservationIgnored let recentClosedStore: RecentClosedStore
     /// One bounded run-identified ring shared by every window store for this library/app lifetime.
-    @ObservationIgnored private let controlEventRing: ControlEventRing
+    @ObservationIgnored let controlEventRing: ControlEventRing
     /// Every event after the ring sequences it, debounced `tree.changed` included: what `events.read` will show.
     @ObservationIgnored public var onControlEvent: ((ControlEvent) -> Void)?
     /// onRemoteStoreOpened and onRemoteStoreClosed bracket a remote window's loaded store, so the app can run
@@ -449,6 +451,7 @@ public final class WindowLibrary {
         let minted = store.ensureRoot()
         stores[id] = store
         openSetVersion += 1
+        store.workspaces.flatMap(\.sessions).forEach(store.restoreReviews)
         let carriedCaptures = snapshot.workspaces.contains { workspace in
             workspace.sessions.contains { $0.foregroundCommand != nil || $0.splitForegroundCommand != nil }
         }
@@ -585,6 +588,7 @@ public final class WindowLibrary {
         for sessionID in sessionIDsToSweep {
             WatermarkStorage.removeAllRenderedText(sessionID: sessionID, stateDir: directory)
         }
+        cancelReviews { $0.window == id }
         stores[id] = nil
         openSetVersion += 1
         windows.remove(at: index)
@@ -774,7 +778,7 @@ public final class WindowLibrary {
             daemonProbe: daemonProbe
         )
         store.flaggedLayout = flaggedLayout
-        store.recentClosedWindow = windowID
+        store.windowID = windowID
         store.onSplitPromoted = { DashboardControllerRegistry.shared.controller(for: windowID)?.promoteSplitMember(session: $0) }
         // a remote window's panes are daemons on its server, never killed here
         if !remote { store.heldElsewhere = { [weak self] in self?.held(outside: windowID) ?? AppStore.HeldElsewhere() } }

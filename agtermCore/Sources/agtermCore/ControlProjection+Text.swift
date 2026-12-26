@@ -48,7 +48,7 @@ public struct ControlMarkdownViewNode: Codable, Sendable, Equatable {
     }
 }
 
-/// ControlTextOverlayNode is a text page's source: the file, the highlight.js language its name maps to
+/// ControlTextOverlayNode is a text page's source: the file (the title for a reviewed diff, which has none), the highlight.js language its name maps to
 /// (omitted when unmapped, and still reported for a file too large to highlight), and the line it was
 /// opened at, not the line in view.
 public struct ControlTextOverlayNode: Codable, Sendable, Equatable {

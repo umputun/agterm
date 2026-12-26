@@ -23,6 +23,13 @@ struct NativeTextDocument: Sendable {
     /// markdown is a markdown page's laid-out file, nil on any other page.
     let markdown: NativeMarkdown?
 
+    /// review is a reviewed patch laid out as its files' lines alone, nil on any other page. Its colors come a file at a time,
+    /// from `marks`.
+    private(set) var review: ReviewDiff?
+
+    /// places maps a review's lines to places in its source, nil on any other page.
+    var places: ReviewPlaces?
+
     var plain: String { styled.plain }
 
     /// Rendered is attributed text built off the main actor and handed to the view, which copies it into its storage.
@@ -47,14 +54,22 @@ struct NativeTextDocument: Sendable {
         // measured before escapes go and after a layout, as the web page measures it
         let highlight = raw.utf8.count <= TextPage.maxHighlightBytes
         // a unified patch shows its bands and per-file syntax whatever its escapes said, as the web page does
-        if isDiff,
-           let layout = TextPage.diffLayout(styled.plain, languages: highlight ? TextPage.diffLanguages(in: styled.plain) : [:]) {
+        if isDiff, let layout = TextPage.diffLayout(styled.plain, languages: highlight ? TextPage.diffLanguages(in: styled.plain) : [:]) {
             language = nil
             diff = layout
             return
         }
         diff = nil
         language = start.isPlain ? Self.language(of: raw, path: path) : nil
+    }
+
+    init(review: ReviewDiff) {
+        (markdown, language, records, isTable, isDiff) = (nil, nil, nil, false, true)
+        styled = StyledText(plain: review.text)
+        lines = TextLineIndex(review.text as NSString)
+        diff = review.layout
+        self.review = review
+        places = ReviewPlaces(diff: review)
     }
 
     /// init reads a log's last read, empty while its file has shown nothing, opening in `start`.
@@ -97,7 +112,8 @@ struct NativeTextDocument: Sendable {
     }
 
     func bands(_ theme: NativeTextTheme) -> [(rows: ClosedRange<Int>, color: NSColor)] {
-        diff?.bands.map { ($0.rows, $0.added ? theme.addedBand : theme.removedBand) } ?? []
+        let (added, removed) = review == nil ? (theme.addedBand, theme.removedBand) : (theme.addedLine, theme.removedLine)
+        return diff?.bands.map { ($0.rows, $0.added ? added : removed) } ?? []
     }
 
     func render(_ theme: NativeTextTheme) -> Rendered {
@@ -108,7 +124,7 @@ struct NativeTextDocument: Sendable {
             return Rendered(text: text)
         }
         let text = Self.draw(diff == nil ? styled : StyledText(plain: plain), theme)
-        if let diff {
+        if let diff, review == nil {
             text.beginEditing()
             paint(diff, into: text, theme: theme)
             text.endEditing()
@@ -201,7 +217,6 @@ struct NativeTextDocument: Sendable {
     // a row's marker column is kept in the text for search and copy but drawn zero width, as text.css does; each
     // hunk's old and new sides are highlighted as one piece of code each, so a construct spanning rows stays whole
     private func paint(_ diff: DiffLayout, into text: NSMutableAttributedString, theme: NativeTextTheme) {
-        let string = plain as NSString
         let starts = lines.starts
         let marker: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 0.01, weight: .regular),
                                                      .foregroundColor: NSColor.clear]
@@ -217,12 +232,40 @@ struct NativeTextDocument: Sendable {
             case .context, .removed, .added: text.addAttributes(marker, range: NSRange(location: range.location, length: 1))
             }
         }
-        for side in diff.sides {
+        color(diff.sides, theme, content: { row in
+            let range = content(row)
+            return range.length > 0 ? NSRange(location: range.location + 1, length: range.length - 1) : range
+        }, apply: { text.addAttributes($1, range: $0) })
+    }
+
+    /// Mark is a stretch of a reviewed file's text with what its language or a changed word gives it.
+    struct Mark: @unchecked Sendable {
+        let range: NSRange
+        let attributes: [NSAttributedString.Key: Any]
+    }
+
+    /// marks are the colors of a reviewed patch's file and its changed words.
+    func marks(of file: Int, _ theme: NativeTextTheme) -> [Mark] {
+        guard let diff, let review else { return [] }
+        var marks: [Mark] = []
+        let own = review.files[file].lines, starts = lines.starts
+        color(diff.sides.filter { ($0.new.first ?? $0.old.first).map(own.contains) == true }, theme,
+              content: { NSRange(location: starts[$0], length: starts[$0 + 1] - starts[$0] - 1) },
+              apply: { marks.append(Mark(range: $0, attributes: $1)) })
+        for word in review.words(in: file, starts: starts) {
+            marks.append(Mark(range: NSRange(location: word.lowerBound, length: word.count), attributes: [.reviewWord: true]))
+        }
+        return marks
+    }
+
+    // the old and the new rows of a side are highlighted as one piece of code each; `content` is where a row's code is
+    private func color(_ sides: [DiffLayout.Side], _ theme: NativeTextTheme, content: (Int) -> NSRange,
+                       apply: (NSRange, [NSAttributedString.Key: Any]) -> Void) {
+        guard let diff else { return }
+        let string = plain as NSString
+        for side in sides {
             for (rows, keep) in [(side.old, DiffRow.Kind.removed), (side.new, nil)] {
-                let pieces = rows.map { row -> NSRange in
-                    let range = content(row)
-                    return range.length > 0 ? NSRange(location: range.location + 1, length: range.length - 1) : range
-                }
+                let pieces = rows.map(content)
                 let code = pieces.map { string.substring(with: $0) }.joined(separator: "\n")
                 var offsets: [Int] = []
                 var at = 0
@@ -239,8 +282,7 @@ struct NativeTextDocument: Sendable {
                         let rowEnd = offsets[row] + pieces[row].length
                         let length = min(end, rowEnd) - location
                         if length > 0, keep == nil || diff.rows[rows[row]].kind == keep {
-                            text.addAttributes(attributes, range: NSRange(location: pieces[row].location + location - offsets[row],
-                                                                          length: length))
+                            apply(NSRange(location: pieces[row].location + location - offsets[row], length: length), attributes)
                         }
                         row += 1
                         location = row < pieces.count ? max(location, offsets[row]) : end
@@ -249,6 +291,11 @@ struct NativeTextDocument: Sendable {
             }
         }
     }
+}
+
+extension NSAttributedString.Key {
+    /// reviewWord marks a changed word of a reviewed patch's line.
+    static let reviewWord = NSAttributedString.Key("agtermReviewWord")
 }
 
 private extension NSString {

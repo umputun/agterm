@@ -167,10 +167,23 @@ public enum TextPage {
         return sections
     }
 
-    /// hunkCounts reads a hunk header's old and new line counts, each 1 when the header leaves it out.
     private static func hunkCounts(_ row: String) -> (Int, Int)? {
-        guard row.hasPrefix("@@ "), let match = row.firstMatch(of: /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/) else { return nil }
-        return (match.1.flatMap { Int($0) } ?? 1, match.2.flatMap { Int($0) } ?? 1)
+        hunkHeader(row).map { ($0.oldCount, $0.newCount) }
+    }
+
+    /// HunkHeader is where a hunk starts on each side and how many lines it has there.
+    struct HunkHeader {
+        let old: Int
+        let oldCount: Int
+        let new: Int
+        let newCount: Int
+    }
+
+    /// hunkHeader reads a hunk header, each count 1 when the header leaves it out.
+    static func hunkHeader(_ row: String) -> HunkHeader? {
+        guard row.hasPrefix("@@ "), let match = row.firstMatch(of: /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/),
+              let old = Int(match.1), let new = Int(match.3) else { return nil }
+        return HunkHeader(old: old, oldCount: match.2.flatMap { Int($0) } ?? 1, new: new, newCount: match.4.flatMap { Int($0) } ?? 1)
     }
 
     /// diffLayout reads a patch's shown rows, escapes already removed and every break a LF. nil when no row sits in a
@@ -238,7 +251,7 @@ public enum TextPage {
 
     /// unquoted decodes the C-style quoted path git writes for unusual names, whose octal escapes are UTF-8 bytes,
     /// and returns where the closing quote ends.
-    private static func unquoted(_ quoted: String) -> (value: String, end: String.Index) {
+    static func unquoted(_ quoted: String) -> (value: String, end: String.Index) {
         var bytes: [UInt8] = []
         var index = quoted.index(after: quoted.startIndex)
         while index < quoted.endIndex {
@@ -416,10 +429,15 @@ public struct DiffLayout: Equatable, Sendable {
         var order: [Int] = []
         for (index, row) in rows.enumerated() {
             let changed = row.kind == .removed || row.kind == .added
+            // two files laid out with nothing between them are two changes
+            if let open = change, rows[index - 1].hunk != row.hunk {
+                changes.append(open)
+                change = nil
+            }
             if changed {
                 change = change.map { $0.lowerBound...index } ?? index...index
                 if band == nil { band = index }
-                if index + 1 == rows.count || rows[index + 1].kind != row.kind {
+                if index + 1 == rows.count || rows[index + 1].kind != row.kind || rows[index + 1].hunk != row.hunk {
                     bands.append(((band ?? index)...index, row.kind == .added))
                     band = nil
                 }

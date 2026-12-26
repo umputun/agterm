@@ -436,13 +436,15 @@ extension ControlServer {
                 failures.append(Self.failure(outcome).error ?? "the terminate failed on \(group.origin.host)")
                 continue
             }
-            closed += closeAttachedRows(ended: Set(reply.result?.closed ?? group.sessions), origin: group.origin)
+            let undoID = reply.result?.undoable == true && plan.window != nil ? reply.result?.undoID : nil
+            let rows = closeAttachedRows(ended: Set(reply.result?.closed ?? group.sessions), origin: group.origin, keepsReviews: undoID != nil)
+            closed += rows.closed
             if group.sessions.count == 1, let recentID = reply.result?.recentID {
                 library.noteOriginRecentID(recentID, host: group.origin.host, sessionID: group.sessions[0])
             }
-            if reply.result?.undoable == true, let undoID = reply.result?.undoID, let window = plan.window {
+            if let undoID, let window = plan.window {
                 library.noteAttachedUndo(AttachedUndo(host: group.origin.host, undoID: undoID, sessions: reply.result?.closed ?? group.sessions,
-                                                      initiated: plan.initiated), window: window)
+                                                      initiated: plan.initiated, reviewHolds: rows.reviewHolds), window: window)
             }
             if plan.undoable { undoable = (undoable ?? true) && reply.result?.undoable == true }
         }
@@ -455,14 +457,17 @@ extension ControlServer {
     }
 
     /// closeAttachedRows closes every row here showing a session `origin` reports it ended, in any window, and no other.
-    private func closeAttachedRows(ended: Set<String>, origin: AttachedOrigin) -> [String] {
+    /// With `keepsReviews` their open reviews stay open for an undo, and their holds are answered.
+    private func closeAttachedRows(ended: Set<String>, origin: AttachedOrigin, keepsReviews: Bool) -> (closed: [String], reviewHolds: [UUID]) {
         var rows: [ObjectIdentifier: (store: AppStore, ids: Set<UUID>)] = [:]
+        var holds: [UUID] = []
         for row in library.allOpenSessions() {
             guard let shown = AttachedOrigin(row), shown.shares(origin), ended.contains(shown.session),
                   let store = library.store(forSession: row.id) else { continue }
             rows[ObjectIdentifier(store), default: (store, [])].ids.insert(row.id)
+            if keepsReviews { holds += library.keepAttachedReviews(of: row, in: store) }
         }
-        return rows.values.flatMap { $0.store.closeExactly($0.ids) }.map(\.uuidString)
+        return (rows.values.flatMap { $0.store.closeExactly($0.ids) }.map(\.uuidString), holds)
     }
 }
 

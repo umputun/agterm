@@ -62,6 +62,10 @@ extension AppStore {
         page.hidden = local.hidden
         var arriving = RemoteOverlaySlot(job: job, pane: local.pane, owner: owner, sizePercent: local.sizePercent, page: page)
         arriving.points = local.points
+        if let review = local.overlay.source.reviewID, local.pane == nil, ReviewRegistry.shared.entry(review)?.place.fit == true {
+            // fitted here to this screen, and again there to its own
+            (arriving.sizePercent, arriving.points, arriving.presenterSized) = (HudLayout.maxSizePercent, OverlayPointSize(), true)
+        }
         let offer = hub.newOffer(toOwner: owner)
         arriving.page?.offer = offer
         return CandidateOffer(candidate: PageCandidate(owner: owner, token: token, offer: offer, claimDeadline: deadline, arriving: arriving),
@@ -116,6 +120,7 @@ extension AppStore {
         guard let candidate = session.remoteOverlays.candidate(job: job) else { return }
         noteGivenUp(job, by: candidate.owner)
         session.remoteOverlays.setCandidate(nil, job: job)
+        keepReviewWhereItIs(job, in: session)
         guard presentationHub?.isConnected(owner: candidate.owner) == true else { return }
         presentationHub?.send(.pageClose(PresentationPageChange(page: job, reason: PresentationPageChange.channelLost)),
                               toOwner: candidate.owner)
@@ -140,6 +145,7 @@ extension AppStore {
             if case .pageRejected = body, let hub = presentationHub {
                 session.remoteOverlays.setRefusal(PageRefusal(owner: sender, lead: hub.leadReports(of: session.id)), job: change.page)
             }
+            keepReviewWhereItIs(change.page, in: session)
             return true
         default:
             return false
@@ -158,6 +164,7 @@ extension AppStore {
     func forgetPageCandidates(of owner: Int, in session: Session) {
         for (job, candidate) in session.remoteOverlays.candidates where candidate.owner == owner {
             session.remoteOverlays.setCandidate(nil, job: job)
+            keepReviewWhereItIs(job, in: session)
         }
     }
 
@@ -205,16 +212,24 @@ extension AppStore {
         return true
     }
 
-    private func localSlotFree(_ pane: OverlayPane?, in session: Session) -> Bool {
+    func localSlotFree(_ pane: OverlayPane?, in session: Session) -> Bool {
         guard let pane else { return !session.overlayActive || session.hudActive }
         return session.paneOverlay(pane) == nil && session.rendersPane(pane)
     }
 
     // MARK: - Shared
 
+    // the screen showing a review was asked to save for a move that is off now
+    private func keepReviewWhereItIs(_ job: String, in session: Session) {
+        let shown = session.remoteOverlays.slot(job: job)?.page?.overlay ?? localPages(session).first { $0.1.id.uuidString == job }?.1
+        shown?.source.reviewID.map(ReviewRegistry.shared.stay)
+    }
+
     private func commit(_ candidate: PageCandidate, job: String, in session: Session, claimed: Bool) -> PageMove? {
         guard let page = UUID(uuidString: job) else { return nil }
         session.remoteOverlays.setCandidate(nil, job: job)
+        let shown = candidate.arriving?.page?.overlay ?? session.remoteOverlays.slot(job: job)?.page?.overlay
+        if let review = shown?.source.reviewID, !ReviewRegistry.shared.readyToMove(review) { return nil }
         if var arriving = candidate.arriving {
             guard takeLocalPage(job, in: session) else { return nil }
             arriving.page?.claimed = claimed

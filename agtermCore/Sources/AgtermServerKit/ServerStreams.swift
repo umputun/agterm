@@ -88,6 +88,7 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
             self?.receivePresenterFrame(body, forSession: session, from: sender)
         }
         RemotePageEnds.shared.onEnd = { [weak self] page in self?.pageServeStreams[page]?.shutdown() }
+        RemotePageEnds.shared.onDrain = { [weak self] page in self?.pageServeStreams.removeValue(forKey: page)?.drain() }
         RemotePageEnds.shared.onWithdrawn = { [weak self] page in
             self?.pendingPageClaims = self?.pendingPageClaims.filter { $0.value.page != page } ?? [:]
             self?.pageServeStreams.removeValue(forKey: page)?.shutdown()
@@ -235,15 +236,11 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
 
     func pageCandidateFailed(_ page: UUID, token: String) -> Bool { store.failPageCandidate(page, token: token) }
 
+    func endReview(_ id: UUID, _ outcome: ReviewOutcome) -> ReviewFailure? { store.endReview(id, outcome, by: .user) }
+
     func reofferLostPage(_ page: UUID) -> Bool { store.remotePageLost(page) }
 
-    func endRemotePage(_ page: UUID) {
-        for session in store.workspaces.flatMap(\.sessions) {
-            guard let slot = session.remoteOverlays.slot(job: page.uuidString) else { continue }
-            store.closeRemoteOverlay(session.id, pane: slot.pane)
-            return
-        }
-    }
+    func endRemotePage(_ page: UUID) { _ = store.closeLostPage(page) }
 
     func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse? {
         await dispatch?(request)

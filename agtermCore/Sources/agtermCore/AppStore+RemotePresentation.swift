@@ -78,7 +78,7 @@ extension AppStore {
     func returnRemoteStatus(to local: UUID, of session: Session) {
         guard let state = session.remotePresentation, let status = state.status, case .identity(let owner) = status.pane,
               state.binding.localPane(forRemote: owner) == local,
-              state.statusBridged || session.agentIndicator.status == .idle else { return }
+              state.statusBridged || session.reportedIndicator.status == .idle else { return }
         applyRemoteStatus(status, forSession: session.id, announce: false)
         applyRemoteStatusSince(state.statusSince, forSession: session.id)
     }
@@ -97,7 +97,7 @@ extension AppStore {
             let stamp = status?.attentionSince ?? status?.changedAt
             if stamp != nil, stamp == session.mirroredAttentionStamp {
                 session.paneChoice = choice
-            } else if status?.attentionSince != nil {
+            } else if status?.attentionSince != nil, session.openReviews.isEmpty {
                 // the write above reads a block from a pane unknown here as the left one's
                 session.dropPaneChoice()
             }
@@ -121,7 +121,7 @@ extension AppStore {
     /// the stream was down is held back with it, until the origin's next live update.
     public func applyRemoteSnapshotStatus(_ status: PresentationStatus?, forSession id: UUID) {
         guard let session = session(withID: id), let state = session.remotePresentation else { return }
-        if !state.statusBridged, session.agentIndicator.status != .idle { return }
+        if !state.statusBridged, session.reportedIndicator.status != .idle { return }
         applyRemoteStatus(status, forSession: id)
     }
 
@@ -131,7 +131,7 @@ extension AppStore {
         guard let session = session(withID: id), let state = session.remotePresentation else { return }
         session.remotePresentation?.statusSince = stamp
         guard let stamp else { return }
-        if !state.statusBridged, session.agentIndicator.status != .idle { return }
+        if !state.statusBridged, session.reportedIndicator.status != .idle { return }
         session.statusSince = Date(timeIntervalSince1970: stamp)
     }
 
@@ -199,7 +199,7 @@ extension AppStore {
     /// activity on the origin. Plain typing goes once per status.
     public func forwardStatusKeystroke(_ keystroke: StatusKeystroke, pane: StatusPane, forSession id: UUID) -> Bool {
         guard let session = session(withID: id), let state = session.remotePresentation, state.statusBridged,
-              keystroke == .interrupt || (state.statusOwnerResolved && (session.agentIndicator.statusPane ?? .left) == pane),
+              keystroke == .interrupt || (state.statusOwnerResolved && (session.reportedIndicator.statusPane ?? .left) == pane),
               let origin = originPane(of: pane, in: session) else { return false }
         if keystroke == .other, state.statusKeySent { return true }
         guard sendToOrigin(.statusClear(PresentationStatusClear(reason: PresentationClearReason(keystroke), pane: origin)),

@@ -2,7 +2,7 @@ import Foundation
 import agtermCore
 
 /// ServerControlSocket serves agterm-server's control socket: one newline-delimited request and one reply per
-/// connection, handled inline on a single accept thread, as the Mac app serves its own. A streaming command's
+/// connection, handled inline on a single accept thread but for the waiting commands, as the Mac app serves its own. A streaming command's
 /// connection goes on to the adopter once its reply is written.
 public final class ServerControlSocket: @unchecked Sendable {
     public typealias Handler = @Sendable (ControlRequest) async -> ControlResponse
@@ -13,6 +13,8 @@ public final class ServerControlSocket: @unchecked Sendable {
 
     static let streamingCommands: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun,
                                                    .sessionOverlayPageServe]
+    /// waitingCommands read files or wait for a viewer, so each is answered from a thread of its own.
+    static let waitingCommands: Set<Command> = [.reviewOpen, .reviewShow, .reviewSubmit]
 
     static let readTimeoutSeconds = 5
     static let writeTimeoutSeconds = 5
@@ -83,6 +85,14 @@ public final class ServerControlSocket: @unchecked Sendable {
         } catch {
             _ = write(conn, ControlResponse(ok: false, error: ControlWire.invalidRequestMessage(error)))
             return
+        }
+        if waitingCommands.contains(request.cmd) {
+            handedOff = true
+            let answer: @Sendable () -> Void = {
+                defer { close(conn) }
+                _ = write(conn, runBlocking { await handler(request) })
+            }
+            return Thread(block: answer).start()
         }
         let response = runBlocking { await handler(request) }
         let written = write(conn, response)

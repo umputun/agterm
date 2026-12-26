@@ -332,6 +332,7 @@ extension ControlServer {
         if let parent = remote.parent { library.markOriginCompanionsHandled([remote.id], parent: parent, host: host, endpoint: tree.endpoint) }
         // the row's created event fired inside `addSession`, before the binding existed; seeded first, so no list beats it
         startRemotePresentation(for: created)
+        library.returnAttachedReviews(toRow: created.id)
         // a FIXED target, never `focusActiveSession`: it follows `splitFocused`, which the new split's deck
         // re-render can clear from under it through `onFocusChange`.
         if placement.select { actions.focusSplitPane(created, wantSplit: created.splitFocused) }

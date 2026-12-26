@@ -61,6 +61,7 @@ targets:
           - "Resources/zmx"
           - "Resources/agent-status"
           - "Resources/markdown"
+          - "Resources/review"
           # committed SOURCE for agterm's own bundled theme(s); setup.sh stages it
           # into Resources/ghostty/themes (above), so the source dir itself must not
           # be pulled into the project tree or the app bundle.
@@ -93,6 +94,10 @@ targets:
       # The markdown page renderer and stylesheet, with the vendored libraries' LICENSE files, which a group
       # would drop for having no extension. Lands at Contents/Resources/markdown; MarkdownAssets reads it.
       - path: agterm/Resources/markdown
+        type: folder
+        buildPhase: resources
+      # The review page's scripts and stylesheet, read by the same MarkdownAssets.
+      - path: agterm/Resources/review
         type: folder
         buildPhase: resources
       # Agent skill package (SKILL.md + reference.md + examples.md + cookbook.md + troubleshooting.md

@@ -328,6 +328,12 @@ public final class RemotePresentationClient {
         send(.leadReport(PresentationLeadReport(leaders: leads.sorted { $0.uuidString < $1.uuidString })), on: link)
     }
 
+    /// repeatLeads reports the same leads again, which has the origin offer what this Mac refused once more.
+    public func repeatLeads() {
+        sentLeads = nil
+        refreshLeads()
+    }
+
     /// Sends what this Mac answered about work the origin handed over. Dropped with no link: the origin
     /// takes that work back when the stream goes.
     public func answer(_ body: PresentationFrame.Body) {

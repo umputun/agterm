@@ -10,6 +10,8 @@ public enum HtmlOverlayCommandFailure: Error, Equatable, Sendable {
     case unknownSession, noOverlay, notHtml
     /// replica: the page is shown here for another Mac, whose ledger alone takes its answer.
     case replica
+    /// review: the page is a review, which only `review submit` answers.
+    case review
     /// pinned: the page failed in a way a reload cannot fix; carries that failure.
     case pinned(String)
 }
@@ -34,6 +36,7 @@ extension HtmlOverlayCommandFailure {
         case .noOverlay: return OverlayHtmlError.noOverlay
         case .notHtml: return OverlayHtmlError.notHtml
         case .replica: return OverlayHtmlError.replicaSubmit
+        case .review: return "the overlay is a review: use review submit"
         case .pinned(let failure): return failure
         }
     }
@@ -98,11 +101,14 @@ public enum TextChangesFailure: Error, Equatable, Sendable {
     /// unsupported refuses a markdown page on a viewer whose markdown renderer lists no headings.
     case unsupported
     case noHeading(String)
+    /// unsaved refuses a move that would close a note whose text could not be saved.
+    case unsaved
 
     /// message is the control error for this refusal.
     public var message: String {
         switch self {
         case .page(let failure): return failure.message
+        case .unsaved: return "the open note could not be saved"
         case .notDiff: return "no diff page"
         case .remote: return "remote page: step it on the Mac that shows it"
         case .notLoaded: return "page not loaded"
@@ -197,6 +203,7 @@ extension AppStore {
     /// recorded before the close, whose release would otherwise record the page dismissed.
     public func submitHtmlOverlay(_ sessionID: UUID, pane: OverlayPane?, value: String) -> HtmlOverlayCommandFailure? {
         if let page = session(withID: sessionID)?.remoteOverlays.slot(pane)?.page {
+            if page.overlay.source.reviewID != nil { return .review }
             HtmlPageOutcomes.shared.submit(page.overlay.id, value: value)
             closeRemoteOverlay(sessionID, pane: pane)
             return nil
@@ -206,6 +213,7 @@ extension AppStore {
         case .success(let found): page = found
         case .failure(let failure): return failure
         }
+        if page.source.reviewID != nil { return .review }
         if page.replicaOf != nil { return .replica }
         HtmlPageOutcomes.shared.submit(page.id, value: value)
         if let pane { closePaneOverlay(sessionID, pane: pane) } else { closeOverlay(sessionID) }
@@ -435,6 +443,20 @@ extension AppStore {
         return search == nil && files == nil ? nil : ControlMarkdownViewNode(search: search, files: files)
     }
 
+    private static func textNode(_ page: HtmlOverlay, line: Int?) -> ControlTextOverlayNode {
+        let log = page.logState, file = page.source.textFile
+        return ControlTextOverlayNode(file: file ?? page.identity, language: file.flatMap(TextPage.language(forFile:)), line: line,
+                                      tail: page.textLog?.tail, following: log?.following, lines: log?.report.lines,
+                                      clipped: log?.report.clipped, waiting: log?.report.waiting,
+                                      unreadable: log?.report.unreadable,
+                                      search: page.textSearch.map {
+                                          ControlTextSearchNode(query: $0.query, matches: $0.matches, current: $0.current)
+                                      },
+                                      changes: page.textChanges.map { ControlTextChangesNode(count: $0.count, current: $0.current) },
+                                      files: page.textFiles.map { ControlTextFilesNode(count: $0.count, current: $0.current, path: $0.path) },
+                                      wrap: page.textWrap ? true : nil, expand: page.textExpand ? true : nil)
+    }
+
     private func htmlOverlayNode(_ page: HtmlOverlay, pane: OverlayPane?, zoom: Double?, hidden: Bool,
                                  remote: Bool = false) -> ControlHtmlOverlayNode {
         var file: String?, cwd: String?, url: String?, image: String?, markdown: String?, document: String?, pdf: String?
@@ -448,21 +470,12 @@ extension AppStore {
         case .markdown(let path), .replica(let path, .markdown):
             markdown = path
             markdownView = Self.markdownView(page)
+        case .review(_, _, .markdown): markdownView = Self.markdownView(page)
+        case .review(_, _, .text), .review(_, _, .diff): text = page.presenterSearches ? Self.textNode(page, line: nil) : nil
         case .document(let path), .replica(let path, .document): document = path
         case .pdf(let path), .replica(let path, .pdf): pdf = path
-        case .unreadable: break
-        case .text(let path, let line), .replica(let path, .text(let line)):
-            let log = page.logState
-            text = ControlTextOverlayNode(file: path, language: TextPage.language(forFile: path), line: line,
-                                          tail: page.textLog?.tail, following: log?.following, lines: log?.report.lines,
-                                          clipped: log?.report.clipped, waiting: log?.report.waiting,
-                                          unreadable: log?.report.unreadable,
-                                          search: page.textSearch.map {
-                                              ControlTextSearchNode(query: $0.query, matches: $0.matches, current: $0.current)
-                                          },
-                                          changes: page.textChanges.map { ControlTextChangesNode(count: $0.count, current: $0.current) },
-                                          files: page.textFiles.map { ControlTextFilesNode(count: $0.count, current: $0.current, path: $0.path) },
-                                          wrap: page.textWrap ? true : nil, expand: page.textExpand ? true : nil)
+        case .unreadable, .review(_, _, .html): break
+        case .text(_, let line), .replica(_, .text(let line)): text = Self.textNode(page, line: line)
         }
         return ControlHtmlOverlayNode(pane: pane?.rawValue, file: file, cwd: cwd, url: url, image: image, markdown: markdown, document: document, pdf: pdf, text: text,
                                       markdownView: markdownView, state: page.loadState.rawValue,
@@ -472,7 +485,7 @@ extension AppStore {
                                       fileDrops: page.fileDrops, chromeless: page.chromeless, zoom: zoom, id: page.id.uuidString,
                                       persistent: page.persistent, browse: page.browse, esc: page.esc?.rawValue, hidden: hidden ? true : nil,
                                       remote: remote ? true : nil, replica: page.replicaOf == nil ? nil : true,
-                                      clicked: page.clicked ? true : nil)
+                                      clicked: page.clicked ? true : nil, review: page.source.reviewID?.uuidString)
     }
 
     /// htmlOverlay is the page in the slot `pane` addresses, or why that slot holds none.

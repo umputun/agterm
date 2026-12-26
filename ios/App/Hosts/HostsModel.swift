@@ -152,10 +152,10 @@ final class HostsModel {
             let leaving = sessions.values.filter(\.needsLeave)
             guard !leaving.isEmpty else { return suspendLinks() }
             holdBackground({ [weak self] in
-                for host in leaving {
-                    guard let self, change == sceneChanges else { return }
-                    await host.leaveForBackground(while: { change == self.sceneChanges })
-                }
+                guard let self else { return }
+                // side by side, since iOS gives them all one short time
+                let leaves = leaving.map { host in Task { await host.leaveForBackground(while: { change == self.sceneChanges }) } }
+                for leave in leaves { await leave.value }
             }, { [weak self] in
                 guard let self, change == sceneChanges else { return }
                 suspendLinks()

@@ -229,7 +229,8 @@ public final class AppStore {
     @ObservationIgnored public internal(set) var snapshotUnsaved = false
     @ObservationIgnored let recentClosedStore: RecentClosedStore?
     @ObservationIgnored var recentClosedDidChange: (() -> Void)?
-    @ObservationIgnored var recentClosedWindow: UUID?
+    /// windowID is the window whose tree this is, nil outside a window library.
+    @ObservationIgnored public internal(set) var windowID: UUID?
     @ObservationIgnored let controlEventSink: ((ControlEventDraft) -> Void)?
     /// The settled selected-pane identity per session that `pane.focused` diffs against.
     @ObservationIgnored var paneFocusBaseline: [UUID: UUID] = [:]
@@ -258,6 +259,9 @@ public final class AppStore {
     @ObservationIgnored public var onRemotePanesMoved: ((Session) -> Void)?
     /// onOriginFrame sends a frame to an attached session's origin; false when the origin does not take it.
     @ObservationIgnored public var onOriginFrame: ((UUID, PresentationFrame.Body) -> Bool)?
+    /// onReviewRoom is told an attached session has room for a review it refused, which its host offers again only after a
+    /// lead report.
+    @ObservationIgnored public var onReviewRoom: ((UUID) -> Void)?
     /// onReplicaPageChanged is told the local id of a page shown for an origin whose reported state changed.
     @ObservationIgnored public var onReplicaPageChanged: ((UUID) -> Void)?
     @ObservationIgnored var remoteTextWaits: [RemoteTextWait: CheckedContinuation<RemoteTextOutcome, Never>] = [:]
@@ -546,7 +550,7 @@ public final class AppStore {
 
     /// Reset a session's indicator to idle when marked `autoReset`; no-op for nil, unknown, or non-autoReset.
     private func clearAutoResetIndicator(_ id: UUID?) {
-        guard let id, let session = session(withID: id), session.agentIndicator.autoReset else { return }
+        guard let id, let session = session(withID: id), session.reportedIndicator.autoReset else { return }
         clearStatus(id, reason: .select)
     }
 

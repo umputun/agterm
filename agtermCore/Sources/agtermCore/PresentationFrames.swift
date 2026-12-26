@@ -70,8 +70,8 @@ public struct PresentationStatus: Codable, Equatable, Sendable {
     public var autoReset: Bool?
     /// activePanes lists the panes still reporting work, empty when none; absent from an older origin.
     public var activePanes: [PresentationPane]?
-    /// restored is true for a completion the origin restored at launch and has not rewritten since, which a viewer
-    /// shows without a status event; absent from an older origin.
+    /// restored is true for a completion the origin restored at launch, or the block of a review put back on its session,
+    /// not rewritten since. A viewer shows it without a status event; absent from an older origin.
     public var restored: Bool?
     /// attentionSince is when this blocked or completed status began asking for its pane, on the origin's clock. A
     /// repeated block of the same pane keeps it, as `changedAt` does not; absent from an older origin.

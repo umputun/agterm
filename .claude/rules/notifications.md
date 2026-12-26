@@ -140,6 +140,7 @@ paths:
   A settled one keeps `Session.statusRestored` until the next write. It is announced only as `tree.changed`, which
   `session wait` re-reads, and sent as `PresentationStatus.restored` to a viewer listing `status.restored`, which
   shows it without a status event and keeps the flag; an older viewer gets idle in its place.
+  The block of a review put back on its session (launch, a reopened window, a row attached again) carries the same flag.
   Promoting its split re-tags any completion in place (`promoteSplit`), keeping its time and leader.
   The app settles once after the launch reap, or at once for a window reopened later; an unreadable socket counts
   as gone, since nothing settles it again. The server settles on every listing; a record it cannot read

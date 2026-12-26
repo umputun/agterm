@@ -80,7 +80,7 @@ public final class PresentationHub {
             }
         }
 
-        // a viewer that cannot tell a restored completion would announce it as new, running its hooks again
+        // a viewer that cannot tell a restored status would announce it as new, running its hooks again
         private static func decodable(_ status: PresentationStatus, shapes accepted: Set<StatusShape>,
                                       restored: Bool) -> PresentationStatus? {
             if status.restored == true, !restored { return nil }
@@ -98,7 +98,7 @@ public final class PresentationHub {
                                         pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
                                         jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind, pickSearchKind,
-                                        statusRestoredKind]
+                                        statusRestoredKind, pageReviewKind]
                                         + pageKinds + pickKinds
     /// nameKind is the capability of taking the session's manual name and of sending `rename`, answered by
     /// `rename.result`.
@@ -113,7 +113,7 @@ public final class PresentationHub {
     public static let phoneKinds = ["status", statusClearKind, "context", "layout", askFormKind, askOtherKind, pendingSnapshotKind,
                                     leadReportKind, offerIdentityKind, endedKind, asksOnlyKind, pageContentKind, pageDocumentKind,
                                     pagePdfKind, pageLinksKind, pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageForwardKind,
-                                    pageAcceptKind, appearanceKind, statusRestoredKind] + pageKinds
+                                    pageAcceptKind, appearanceKind, statusRestoredKind, pageReviewKind] + pageKinds
     /// appearanceKind is a phone's capability of drawing the origin's terminal look; a Mac viewer keeps its own.
     public static let appearanceKind = "appearance"
     /// asksOnlyKind is a viewer's word that no overlay or pick goes to it; it still takes the pages its kinds show.
@@ -172,6 +172,8 @@ public final class PresentationHub {
     public static let pageDocumentKind = "page.document"
     /// pagePdfKind advertises the PDF page source.
     public static let pagePdfKind = "page.pdf"
+    /// pageReviewKind advertises the review page source and its channel.
+    public static let pageReviewKind = "page.review"
     /// pageLinksKind advertises a markdown page that follows its links under `PresentationPage.markdownLinks`; an older
     /// presenter would fetch the original spelling and `.md` pictures, so it is handed the page without links.
     public static let pageLinksKind = "page.links"

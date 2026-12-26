@@ -33,6 +33,7 @@ targets:
       # the page code both apps run, and the renderers and stylesheets it reads from the bundle's markdown folder
       - path: ../agterm/Views/HudPanelContent.swift
       - path: ../agterm/Views/MarkdownAssets.swift
+      - path: ../agterm/Views/ReviewPageBridge.swift
       - path: ../agterm/Views/DocumentRules.swift
       - path: ../agterm/Views/HtmlPageSchemeHandler.swift
       - path: ../agterm/Views/StagedPageSource.swift
@@ -51,6 +52,9 @@ targets:
       - path: ../agterm/Views/LogFollower.swift
       - path: ../agterm/Control/LoopbackPort.swift
       - path: ../agterm/Resources/markdown
+        type: folder
+        buildPhase: resources
+      - path: ../agterm/Resources/review
         type: folder
         buildPhase: resources
     dependencies:

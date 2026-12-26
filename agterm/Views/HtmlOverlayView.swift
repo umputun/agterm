@@ -43,6 +43,9 @@ struct HtmlOverlayView: View {
                         controlsRow(native)
                         Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
                     }
+                    if let reviewed = reviewedPage {
+                        NativeReviewProblem(page: reviewed, foreground: foreground, background: background, toolTipsShown: toolTipsShown)
+                    }
                 }
                 .background { if visible, floatsOverPanes { HudClickCover() } }
             }
@@ -68,6 +71,11 @@ struct HtmlOverlayView: View {
     private var nativePage: NativeTextPage? {
         guard NativeTextPage.shows(overlay) else { return nil }
         return HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor) as? NativeTextPage
+    }
+
+    private var reviewedPage: (any ReviewedPage)? {
+        guard overlay.source.reviewID != nil else { return nil }
+        return HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor).reviewed
     }
 
     private func strip(_ native: NativeTextPage?) -> some View {
@@ -106,7 +114,7 @@ struct HtmlOverlayView: View {
                         button("link", "Copy Link", "htmlOverlay.copy", enabled: true) {
                             registry.copyLink(overlay.id)
                         }
-                    case .replica, .image, .markdown, .text, .document, .pdf, .unreadable:
+                    case .replica, .image, .markdown, .text, .document, .pdf, .unreadable, .review:
                         EmptyView()
                     }
                 }
@@ -115,8 +123,12 @@ struct HtmlOverlayView: View {
                         store.hideHtmlOverlay(overlay.id)
                     }
                 }
-                button("xmark", "Close", "htmlOverlay.close", enabled: true) {
-                    if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }
+                if let reviewed = reviewedPage {
+                    NativeReviewActions(page: reviewed, width: stripWidth, foreground: foreground, toolTipsShown: toolTipsShown)
+                } else {
+                    button("xmark", "Close", "htmlOverlay.close", enabled: true) {
+                        if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }
+                    }
                 }
             }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { rightWidth = $0; fitControls() }
@@ -241,6 +253,7 @@ struct HtmlOverlayView: View {
         case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path): path
         case .url(let url): url.absoluteString
         case .unreadable(let reason): reason
+        case .review(_, let title, _): title
         }
     }
 
@@ -287,7 +300,7 @@ private struct HtmlToolbarButton: View {
         configuration.label
             .foregroundStyle(tint.opacity(isEnabled ? (configuration.isPressed ? 0.55 : 1) : 0.3))
             .padding(.horizontal, width == nil ? 6 : 0)
-            .frame(width: width, height: 20)
+            .frame(width: width).frame(minHeight: 20)
             .background(RoundedRectangle(cornerRadius: 5)
                 .fill(tint.opacity(configuration.isPressed ? 0.22 : hovered && isEnabled ? 0.1 : 0)))
             .contentShape(Rectangle())

@@ -26,11 +26,11 @@ extension AppStore {
     public func applyControlStatus(_ indicator: AgentIndicator, forSession id: UUID,
                                    ifIdle: Bool = false) -> StatusWriteResult {
         guard let session = session(withID: id) else { return .applied }
-        if ifIdle, session.agentIndicator.status != .idle { return .skipped }
+        if ifIdle, session.reportedIndicator.status != .idle { return .skipped }
         let writer = indicator.normalizedPane(hasSplit: session.hasSplit) ?? .left
         let before = session.paneActivity[writer] != nil
         session.paneActivity[writer] = indicator.status == .active ? indicator : nil
-        let shown = session.agentIndicator
+        let shown = session.reportedIndicator
         let ending = indicator.status == .completed || indicator.status == .idle
         // another pane finishing here says nothing about the origin's ongoing work
         let originWorks = ending && shown.status == .active && session.remotePresentation?.statusBridged == true
@@ -41,7 +41,7 @@ extension AppStore {
             return .applied
         }
         setAgentIndicator(ending ? remainingActivity(of: session) ?? indicator : indicator, forSession: id)
-        if indicator.status == .blocked, let pane = writer == .left ? session.paneIdentity : writer == .right ? session.splitPaneIdentity : nil {
+        if indicator.status == .blocked, session.openReviews.isEmpty, let pane = writer == .left ? session.paneIdentity : writer == .right ? session.splitPaneIdentity : nil {
             notePhoneWaiting(session, pane: pane, blocked: true)
         }
         return .applied
@@ -53,7 +53,7 @@ extension AppStore {
     public func clearStatus(by keystroke: StatusKeystroke, pane: StatusPane, reset: StatusReset, forSession id: UUID) {
         guard let session = session(withID: id) else { return }
         let dropped = keystroke == .interrupt && session.paneActivity.removeValue(forKey: pane) != nil
-        if session.agentIndicator.clearedBy(pane: pane, keystroke: keystroke, reset: reset) {
+        if session.reportedIndicator.clearedBy(pane: pane, keystroke: keystroke, reset: reset) {
             showRemainingActivity(of: session)
         } else if dropped {
             publishStatus(of: session)
@@ -65,7 +65,7 @@ extension AppStore {
     /// surface that could keystroke-clear it. A nil tag counts as `.left`.
     func clearPaneStatus(_ pane: StatusPane, of session: Session) {
         let dropped = session.paneActivity.removeValue(forKey: pane) != nil
-        if session.agentIndicator.status != .idle, (session.agentIndicator.statusPane ?? .left) == pane {
+        if session.reportedIndicator.status != .idle, (session.reportedIndicator.statusPane ?? .left) == pane {
             showRemainingActivity(of: session)
         } else if dropped {
             publishStatus(of: session)
@@ -105,47 +105,64 @@ extension AppStore {
         writeAgentIndicator(indicator, forSession: id, announce: true)
     }
 
-    /// writeAgentIndicator is `setAgentIndicator` with the status event optional: a viewer applies an origin's restored
-    /// completion without one, since its hooks already ran for that turn.
+    /// writeAgentIndicator is `setAgentIndicator` with the status event optional: a viewer applies a status its origin
+    /// restored without one, since its hooks already ran for it.
     func writeAgentIndicator(_ indicator: AgentIndicator, forSession id: UUID, announce: Bool) {
         guard let session = session(withID: id) else { return }
+        changeStatus(of: session, announce: announce) {
+            session.unsettledCompletion = nil
+            session.statusRestored = false
+            // any write through here is a local one until `applyRemoteStatus` says otherwise right after it
+            session.remotePresentation?.statusBridged = false
+            var indicator = indicator
+            // the fold itself is `AgentIndicator.normalizedPane`; gated on `hasSplit`, NOT `splitSurface == nil`:
+            // `toggleSplit`/restore set `hasSplit` synchronously while the deck creates `splitSurface` a render
+            // pass later, so a scripted `session.split` + immediate `session.status --pane right` lands in that
+            // realization window, where `.right` is the correct forward tag and must NOT be rewritten.
+            // `splitSurface != nil` implies `hasSplit` (only `closeSplit`/`closePrimaryPane` clear it, tearing the
+            // surface down with it), so `!hasSplit` still covers every genuinely splitless session.
+            indicator.statusPane = indicator.normalizedPane(hasSplit: session.hasSplit)
+            session.reportedIndicator = indicator
+            session.completionLeader = indicator.status == .completed ? daemonShell(session, indicator.statusPane ?? .left) : nil
+            if indicator.status == .idle { session.paneActivity.removeAll() }
+        }
+    }
+
+    /// changeStatus runs `change`, which moves what `session` reports or its open reviews, and follows the status the
+    /// session shows after it: the stamps, the alerts, the viewers and, when it moved and `announce` is set, the event.
+    func changeStatus(of session: Session, announce: Bool, _ change: () -> Void) {
         let savedCompletion = session.completionSnapshot
         defer {
             if session.completionSnapshot != savedCompletion { saveStatusChange() }
         }
-        session.unsettledCompletion = nil
-        session.statusRestored = false
-        // any write through here is a local one until `applyRemoteStatus` says otherwise right after it
-        session.remotePresentation?.statusBridged = false
-        let previous = session.agentIndicator
-        let wasBlocked = session.agentIndicator.status == .blocked
-        var indicator = indicator
-        // the fold itself is `AgentIndicator.normalizedPane`; gated on `hasSplit`, NOT `splitSurface == nil`:
-        // `toggleSplit`/restore set `hasSplit` synchronously while the deck creates `splitSurface` a render
-        // pass later, so a scripted `session.split` + immediate `session.status --pane right` lands in that
-        // realization window, where `.right` is the correct forward tag and must NOT be rewritten.
-        // `splitSurface != nil` implies `hasSplit` (only `closeSplit`/`closePrimaryPane` clear it, tearing the
-        // surface down with it), so `!hasSplit` still covers every genuinely splitless session.
-        indicator.statusPane = indicator.normalizedPane(hasSplit: session.hasSplit)
-        session.agentIndicator = indicator
+        let previous = session.agentIndicator, since = session.statusSince
+        let reported = session.reportedIndicator.status, reviews = session.openReviews
+        change()
+        let indicator = session.agentIndicator
+        noteSnoozeEpisode(session)
         // one time for both stamps: a restored completion keeps `statusChangedAt` alone, and a viewer compares the two
         let now = Date()
         // hooks repeat `blocked` for one wait, which asks for no pane the user has not already seen
-        let repeatsBlock = wasBlocked && indicator.status == .blocked && (previous.statusPane ?? .left) == (indicator.statusPane ?? .left)
+        let repeatsBlock = previous.status == .blocked && indicator.status == .blocked
+            && (previous.statusPane ?? .left) == (indicator.statusPane ?? .left)
         if indicator.status.needsAttention, !repeatsBlock {
             session.dropPaneChoice()
             session.attentionSince = now
         }
-        session.completionLeader = indicator.status == .completed ? daemonShell(session, indicator.statusPane ?? .left) : nil
-        noteSnoozeEpisode(session)
-        if indicator.status == .idle { session.paneActivity.removeAll() }
-        session.statusChangedAt = now
-        if previous.status != indicator.status { session.statusSince = now }
+        let shown = StatusTimes(changedAt: now, since: previous.status == indicator.status ? since : now)
+        if session.openReviews == reviews {
+            session.reportedTimes.changedAt = now
+            if reported != session.reportedIndicator.status { session.reportedTimes.since = now }
+        } else if session.openReviews.isEmpty {
+            session.reportedTimes = shown
+        } else if reviews.isEmpty {
+            session.reviewTimes = shown
+        }
         // a re-asserted blocked-over-blocked is not a new episode and stays muted (Session.autoFollowConsumed).
-        if !wasBlocked, indicator.status == .blocked { session.autoFollowConsumed = false }
+        if previous.status != .blocked, indicator.status == .blocked { session.autoFollowConsumed = false }
         // a block arriving while delivery is held was never offered, so its return does not pull the selection to it
         if indicator.status == .blocked, snoozeHoldsDelivery(session) { session.autoFollowConsumed = true }
-        if indicator.status != .blocked { phonePush?.unblocked(id) }
+        if indicator.status != .blocked { phonePush?.unblocked(session.id) }
         // ahead of the unchanged guard: a repeated write restamps `statusChangedAt`, which a viewer orders by
         publishStatus(of: session)
         guard previous != indicator else { return }
@@ -156,8 +173,8 @@ extension AppStore {
         }
         emitControlEvent(
             .status,
-            workspace: workspace(forSession: id)?.id,
-            session: id,
+            workspace: workspace(forSession: session.id)?.id,
+            session: session.id,
             payload: ControlEventPayload(
                 name: session.displayName,
                 status: indicator.status.rawValue,
@@ -194,11 +211,16 @@ extension AppStore {
     /// origin's `reset`, a selection clears an auto-reset status, a manual clear always clears. A clear naming no
     /// pane of the session, or a reason this build does not know, changes nothing.
     public func applyPresenterClear(_ clear: PresentationStatusClear, forSession id: UUID, reset: StatusReset) {
-        guard let session = session(withID: id), session.agentIndicator.status != .idle, let reason = clear.reason else { return }
+        guard let session = session(withID: id), let reason = clear.reason else { return }
+        guard session.reportedIndicator.status != .idle else {
+            // the viewer took the block of an open review off its own row
+            if !session.openReviews.isEmpty { publishStatus(of: session) }
+            return
+        }
         switch reason {
         case .manual: endStatus(of: session, reason: .manual)
         case .select:
-            guard session.agentIndicator.autoReset else { return }
+            guard session.reportedIndicator.autoReset else { return }
             endStatus(of: session, reason: .select)
         case .viewed: return
         case .key, .submit, .interrupt:
@@ -209,7 +231,7 @@ extension AppStore {
 
     private func endStatus(of session: Session, reason: PresentationClearReason) {
         if reason == .select {
-            session.paneActivity[session.agentIndicator.statusPane ?? .left] = nil
+            session.paneActivity[session.reportedIndicator.statusPane ?? .left] = nil
             showRemainingActivity(of: session)
             return
         }

@@ -49,6 +49,7 @@ extension ControlServer: PresentationStreamHost {
             self?.receivePresenterFrame(body, forSession: session, from: sender)
         }
         RemotePageEnds.shared.onEnd = { [weak self] page in self?.pageServeStreams[page]?.shutdown() }
+        RemotePageEnds.shared.onDrain = { [weak self] page in self?.pageServeStreams.removeValue(forKey: page)?.drain() }
         RemotePageEnds.shared.onWithdrawn = { [weak self] page in
             self?.pendingPageClaims = self?.pendingPageClaims.filter { $0.value.page != page } ?? [:]
             self?.pageServeStreams.removeValue(forKey: page)?.shutdown()
@@ -70,6 +71,7 @@ extension ControlServer: PresentationStreamHost {
             }
             store.onRemoteRowPromoted = { [weak self] session in MainActor.assumeIsolated { self?.remoteRowPromoted(session) } }
             store.onRemotePanesMoved = { [weak self] session in MainActor.assumeIsolated { self?.actions.remotePanesMoved(session) } }
+            store.onReviewRoom = { [weak self] session in MainActor.assumeIsolated { self?.remoteClients[session]?.repeatLeads() } }
             store.onReplicaPageChanged = { [weak self] page in MainActor.assumeIsolated { self?.replicaPageChanged(page) } }
         }
         dropOrphanedPresentationStreams()

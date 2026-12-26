@@ -15,9 +15,10 @@ extension Session {
     /// pane's daemon (`completionLeader`) saves.
     var completionSnapshot: CompletionSnapshot? {
         if let unsettledCompletion { return unsettledCompletion }
-        guard agentIndicator.status == .completed, let leader = completionLeader,
-              let pane = completionPaneIdentity(agentIndicator.statusPane ?? .left) else { return nil }
-        return CompletionSnapshot(pane: pane, leader: leader, indicator: agentIndicator, changedAt: statusChangedAt, since: statusSince)
+        guard reportedIndicator.status == .completed, let leader = completionLeader,
+              let pane = completionPaneIdentity(reportedIndicator.statusPane ?? .left) else { return nil }
+        return CompletionSnapshot(pane: pane, leader: leader, indicator: reportedIndicator,
+                                  changedAt: reportedTimes.changedAt, since: reportedTimes.since)
     }
 
     /// Show the saved glyph without publishing a status event or taking a visit or input action. False when its
@@ -27,7 +28,7 @@ extension Session {
               let role = StatusPane.allCases.first(where: { completionPaneIdentity($0) == saved.pane }) else { return false }
         var indicator = saved.indicator
         if indicator.statusPane != nil || role != .left { indicator.statusPane = role }
-        agentIndicator = indicator
+        reportedIndicator = indicator
         statusChangedAt = saved.changedAt
         statusSince = saved.since
         statusRestored = true
@@ -77,9 +78,9 @@ extension AppStore {
     /// clearCompletion clears the completion `pane` shows when `stale` says its daemon is gone.
     func clearCompletion(ofPane pane: UUID, if stale: (Session) -> Bool) {
         for session in workspaces.flatMap(\.sessions) {
-            guard session.agentIndicator.status == .completed,
+            guard session.reportedIndicator.status == .completed,
                   let role = StatusPane.allCases.first(where: { $0 != .scratch && session.paneIdentity(for: $0) == pane }),
-                  (session.agentIndicator.statusPane ?? .left) == role, stale(session) else { continue }
+                  (session.reportedIndicator.statusPane ?? .left) == role, stale(session) else { continue }
             clearPaneStatus(role, of: session)
         }
     }

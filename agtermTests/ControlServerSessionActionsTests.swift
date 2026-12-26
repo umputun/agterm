@@ -498,7 +498,7 @@ final class ControlServerSessionActionsTests: XCTestCase {
                        "overlay ended: canceled")
     }
 
-    func testAHeldWaitSurfaceKeepsItsSlotUntilClosedWithItsResultReadable() throws {
+    func testAHeldWaitSurfaceKeepsItsSlotUntilClosedWithItsResultReadable() async throws {
         let (store, session) = try addSession()
         try present(session)
         let options = ControlSessionOverlayOpenOptions(command: "true", cwd: nil, wait: true, sizePercent: nil,
@@ -508,7 +508,8 @@ final class ControlServerSessionActionsTests: XCTestCase {
 
         XCTAssertEqual(server.sessionOverlayResult(session.id.uuidString, window: nil, pane: nil).result?.exitCode, 3)
         XCTAssertNotNil(store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }?.remoteOverlays)
-        XCTAssertTrue(server.closeSessionOverlay(session.id.uuidString, window: nil, pane: nil).ok)
+        let closed = await server.closeSessionOverlay(session.id.uuidString, window: nil, pane: nil)
+        XCTAssertTrue(closed.ok)
 
         XCTAssertTrue(session.remoteOverlays.slots.isEmpty)
         XCTAssertEqual(server.sessionOverlayResult(session.id.uuidString, window: nil, pane: nil).result?.exitCode, 3)
