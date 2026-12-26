@@ -45,12 +45,25 @@ final class ControlServerScratchTests: XCTestCase {
         return (store, background, selected)
     }
 
-    func testActionRunsOnSelectionAndRespectsPaletteEnablement() throws {
+    func testActionAcknowledgesBeforeRunningOnSelection() async throws {
         let (_, background, selected) = try twoSessions()
         XCTAssertFalse(server.runAction(.closeSplit).ok)
         XCTAssertTrue(server.runAction(.toggleScratch).ok)
+        XCTAssertFalse(selected.scratchActive)
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
         XCTAssertTrue(selected.scratchActive)
         XCTAssertFalse(background.scratchActive)
+    }
+
+    func testQueuedActionRechecksEnablementAfterSelectionChanges() async throws {
+        let (store, _, selected) = try twoSessions()
+        let owner = try XCTUnwrap(store.currentWorkspaceID)
+        XCTAssertTrue(server.runAction(.toggleScratch).ok)
+        let page = try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory(), content: .page))
+        XCTAssertEqual(store.selectedSessionID, page.id)
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        XCTAssertFalse(page.scratchActive)
+        XCTAssertFalse(selected.scratchActive)
     }
 
     func testACommandReplacesARestoredLiveScratchsDaemon() throws {

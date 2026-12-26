@@ -3,7 +3,7 @@ import Foundation
 import agtermCore
 
 struct Act: RequestCommand {
-    static let configuration = CommandConfiguration(abstract: "Run a built-in action in the current Mac UI.")
+    static let configuration = CommandConfiguration(abstract: "Queue a built-in action in the current Mac UI. Returns on acceptance.")
     @OptionGroup var options: BasicOptions
     @Argument(help: "Action name, e.g. toggle_split.") var name: String?
     @Flag(help: "List built-in action names.") var list = false

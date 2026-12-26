@@ -8,8 +8,13 @@ import agtermCore
 /// `ControlServer+SessionActions.swift` for the file size limit.
 extension ControlServer {
     func runAction(_ action: Action) -> ControlResponse {
-        guard actions.runPaletteCommand(action) else {
+        guard action.isEnabled(in: actions.actionContext) else {
             return ControlResponse(ok: false, error: "action disabled: \(action.rawValue)")
+        }
+        // A modal panel can wait for user input. Let the accept loop finish this request
+        // and have the palette recheck enablement against the UI when the action runs.
+        DispatchQueue.main.async { [actions] in
+            actions.runPaletteCommand(action)
         }
         return ControlResponse(ok: true)
     }

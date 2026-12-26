@@ -205,7 +205,8 @@
             <p>
               Run a built-in action in the current Mac window. <code>agtermctl act toggle_split</code> uses the
               same selection and availability checks as the command palette. An unknown or disabled action fails.
-              Success means the action was dispatched. A rename, for instance, still waits for you to type a name.
+              Success means the app queued the action. It runs against the selection at execution time and
+              is skipped if it has become disabled. The caller never waits for a dialog to close.
               <code>act --list</code> prints the names, including actions without shortcuts.
             </p>
           </div>
