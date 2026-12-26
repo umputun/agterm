@@ -146,11 +146,52 @@ final class VTerminal {
         ghostty_terminal_free(terminal)
     }
 
-    func feed(_ data: Data) {
+    /// feed can detect content that a later sequence in the same read clears, while the old buffer is still available.
+    @discardableResult
+    func feed(_ data: Data, checkingForContent: Bool = false, onAlternate: (() -> Void)? = nil) -> Bool {
         data.withUnsafeBytes { raw in
-            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
-            ghostty_terminal_vt_write(terminal, base, raw.count)
+            let bytes = raw.bindMemory(to: UInt8.self)
+            guard let base = bytes.baseAddress else { return false }
+            var start = 0
+            var hasContent = false
+            var checkAlternate = onAlternate != nil
+            if checkingForContent || checkAlternate {
+                for (index, byte) in bytes.enumerated() {
+                    // let the VT parse the bytes. A new escape can erase content or switch screens.
+                    if checkingForContent, !hasContent, byte == 0x1b || byte == 0x9b || byte == 0x9f,
+                       !Self.startsSGR(in: bytes, at: index) {
+                        if index > start { ghostty_terminal_vt_write(terminal, base + start, index - start) }
+                        start = index
+                        hasContent = !isBlank
+                    }
+                    // the VT decides which 'h' completes a DECSET.
+                    if checkAlternate, byte == 0x68 {
+                        ghostty_terminal_vt_write(terminal, base + start, index + 1 - start)
+                        start = index + 1
+                        if alternateScreen {
+                            onAlternate?()
+                            checkAlternate = false
+                        }
+                    }
+                    if !checkAlternate, !checkingForContent || hasContent { break }
+                }
+            }
+            if start < bytes.count { ghostty_terminal_vt_write(terminal, base + start, bytes.count - start) }
+            return checkingForContent && (hasContent || !isBlank)
         }
+    }
+
+    // complete style sequences cannot clear cells or switch screens.
+    private static func startsSGR(in bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> Bool {
+        var next = index + 1
+        if bytes[index] == 0x1b {
+            guard next < bytes.count, bytes[next] == 0x5b else { return false }
+            next += 1
+        } else if bytes[index] != 0x9b {
+            return false
+        }
+        while next < bytes.count, (0x30...0x3f).contains(bytes[next]) { next += 1 }
+        return next < bytes.count && bytes[next] == 0x6d
     }
 
     func resize(cols: Int, rows: Int) {
@@ -223,6 +264,43 @@ final class VTerminal {
         var bar = GhosttyTerminalScrollbar()
         ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
         return Int(bar.total)
+    }
+
+    /// isBlank means no text or placed image, even if an empty screen has scrolled.
+    var isBlank: Bool {
+        let visible = frame()
+        guard visible.images.isEmpty, visible.cells.allSatisfy({ $0.allSatisfy(\.text.isEmpty) }) else { return false }
+        let total = totalRows
+        guard total > rows else { return true }
+        return !images.hasPlacement(in: terminal) && !hasContentOutsideViewport(total)
+    }
+
+    private func hasContentOutsideViewport(_ total: Int) -> Bool {
+        var scrollbar = GhosttyTerminalScrollbar()
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &scrollbar)
+        let viewport = Int(scrollbar.offset)..<Int(scrollbar.offset + scrollbar.len)
+        var checked = viewport
+        for y in 0..<total where !viewport.contains(y) {
+            guard var position = ref(GHOSTTY_POINT_TAG_SCREEN, row: y) else { continue }
+            for x in 0..<cols {
+                position.x = UInt16(x)
+                var cell: GhosttyCell = 0
+                var scalar: UInt32 = 0
+                ghostty_grid_ref_cell(&position, &cell)
+                ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CODEPOINT, &scalar)
+                guard scalar != 0 else { continue }
+                if scalar != TerminalImages.placeholder { return true }
+                guard !checked.contains(y) else { continue }
+                let top = min(y, total - viewport.count)
+                let delta = top - viewport.lowerBound
+                scroll(delta)
+                let placed = !frame().images.isEmpty
+                scroll(-delta)
+                if placed { return true }
+                checked = top..<(top + viewport.count)
+            }
+        }
+        return false
     }
 
     func scrollToBottom() {

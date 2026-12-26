@@ -106,6 +106,7 @@ struct PaneSessionTests {
         var lookups = 0
         var connected = true
         var hostGrids: [PtyGrid?]?
+        var heldSize: Once<PtyGrid>?
         let session: CatalogSession
         let pane: PaneSession
 
@@ -151,6 +152,7 @@ struct PaneSessionTests {
             hooks.connected = { [weak self] in self?.connected ?? false }
             if hostGrids != nil {
                 hooks.hostGrid = { [weak self] in
+                    if let held = self?.heldSize { return await held.wait() }
                     guard let self, var grids = self.hostGrids, !grids.isEmpty else { return nil }
                     let next = grids.removeFirst()
                     self.hostGrids = grids
@@ -280,22 +282,36 @@ struct PaneSessionTests {
     }
 
     // agy clears the screen and prints its whole conversation again 150 ms after a new size reaches it
-    @Test(arguments: [false, true])
-    func aConversationPrintedAgainStaysHiddenUntilItStopsOrTheLimit(endless: Bool) async {
+    @Test(arguments: ["open", "reconnect", "take back"], [false, true])
+    func aConversationPrintedAgainStaysHiddenUntilItStopsOrTheLimit(attach: String, endless: Bool) async {
         let harness = Harness()
         let screen = harness.pane.screen
         func conversation(_ lines: Int) -> String {
             "\u{1b}[2J\u{1b}[3J\u{1b}[H" + (1...lines).map { "line \($0)" }.joined(separator: "\r\n")
         }
-        harness.pane.open()
-        harness.pane.grid(cols: 60, rows: 20)
-        harness.connect()
+        if attach == "open" {
+            harness.pane.open()
+            harness.pane.grid(cols: 60, rows: 20)
+            harness.connect()
+        } else {
+            await harness.live()
+            if attach == "reconnect" {
+                harness.attach.end(.lost("reset"))
+                harness.pane.grid(cols: 60, rows: 18)
+            } else {
+                harness.attach.role("follower", 2)
+                harness.pane.takeBack()
+            }
+            #expect(screen.awaitingSnapshot)
+            #expect(screen.held == nil)
+        }
         harness.attach.print("\u{1b}[2J\u{1b}[H")
         await settle()
         harness.clock.fire(TerminalScreen.settle)
         await settle()
-        harness.attach.role("leader", 1)
+        harness.attach.role("leader", 3)
         harness.attach.print(conversation(100))
+        #expect(screen.held?.cells.allSatisfy(\.isEmpty) == true)
         await settle()
         harness.clock.fire(TerminalScreen.settle)
         harness.attach.print(conversation(80))
@@ -456,6 +472,667 @@ struct PaneSessionTests {
         #expect(harness.pane.inputOpen)
     }
 
+    @Test(arguments: ["part", "released", "covered", "follower", "cleared", "quiet"])
+    func aSecondDropKeepsNewOutputEvenBeforeADraw(reached: String) async {
+        let harness = Harness()
+        await harness.live()
+        let screen = harness.pane.screen
+        let first = screen.terminal
+        harness.attach.end(.lost("reset"))
+        #expect(harness.pane.reconnecting)
+        harness.pane.grid(cols: 60, rows: 18)
+        harness.attach.role(reached == "follower" ? "follower" : "leader", 2)
+        #expect(screen.terminal === first)
+        #expect(harness.pane.reconnecting == (reached != "follower"))
+        #expect(!harness.pane.showsOpeningIndicator)
+        if reached == "covered" {
+            harness.offer()
+            #expect(harness.pane.ask != nil)
+        }
+        if reached == "quiet" {
+            await settle()
+            harness.clock.fire(PaneSession.quiet)
+            await settle()
+            #expect(screen.terminal !== first)
+        }
+        if reached == "cleared" {
+            harness.attach.print((1...40).map { "\r\nline \($0)" }.joined() + "\u{1b}[2J\u{1b}[H")
+            #expect(screen.terminal.history.above)
+        } else {
+            harness.attach.print("part")
+            if reached == "released" {
+                screen.release()
+                harness.attach.print(" still waiting for a draw")
+            }
+        }
+        let second = screen.terminal
+        #expect(second !== first)
+        #expect(!harness.pane.reconnecting)
+        harness.attach.end(.lost("reset"))
+        #expect(screen.terminal === second)
+        #expect(screen.held == nil)
+        if reached == "cleared" {
+            second.scroll(-10)
+            #expect(second.frame().cells.first?.map(\.text).joined().hasPrefix("line") == true)
+        } else {
+            #expect(second.frame().cells.first?.map(\.text).joined().hasPrefix("part") == true)
+        }
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func aPictureAloneSurvivesASecondDrop(afterQuiet: Bool, offscreen: Bool) async {
+        let harness = Harness()
+        await harness.live()
+        let screen = harness.pane.screen
+        let first = screen.terminal
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        harness.attach.role("leader", 2)
+        if afterQuiet {
+            await settle()
+            harness.clock.fire(PaneSession.quiet)
+            await settle()
+        }
+        // a single red pixel, with no text or placeholder cells
+        let picture = "\u{1b}_Ga=T,f=24,s=1,v=1,c=1,r=1,i=42,q=2;/wAA\u{1b}\\"
+        harness.attach.print(picture + (offscreen ? String(repeating: "\r\n", count: 25) : ""))
+        let current = screen.terminal
+        #expect(current !== first)
+        #expect(screen.held != nil)
+        await settle()
+        harness.clock.fire(TerminalScreen.settle)
+        await settle()
+        #expect(screen.held == nil)
+        #expect(current.frame().images.count == (offscreen ? 0 : 1))
+        #expect(!current.isBlank)
+        #expect(current.frame().cells.allSatisfy { $0.allSatisfy(\.text.isEmpty) })
+        harness.attach.end(.lost("reset"))
+        #expect(screen.terminal === current)
+        if offscreen { screen.terminal.scroll(-25) }
+        #expect(screen.terminal.frame().images.count == 1)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func aBlankFollowerForgetsTheOldScreenOnLeaveAndTakeBack(takeBack: Bool, afterQuiet: Bool) async {
+        let harness = Harness()
+        await harness.live()
+        let pane = harness.pane
+        harness.attach.end(.lost("reset"))
+        pane.grid(cols: 60, rows: 18)
+        harness.attach.role("follower", 2)
+        if afterQuiet {
+            await settle()
+            harness.clock.fire(PaneSession.quiet)
+            await settle()
+            #expect(pane.screen.terminal.isBlank)
+        }
+        if takeBack {
+            pane.takeBack()
+            #expect(harness.attach.claims)
+            harness.attach.role("leader", 3)
+        } else {
+            await pane.leaveForBackground()
+            await pane.resume()
+            harness.connect()
+            #expect(pane.phase == .takenBack)
+        }
+        #expect(pane.screen.terminal.isBlank)
+    }
+
+    @Test(arguments: [false, true])
+    func aClearedReadRetiresTheOldScreenBeforeItCanReturn(afterQuiet: Bool) async {
+        let harness = Harness()
+        await harness.live()
+        let screen = harness.pane.screen
+        let first = screen.terminal
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        harness.attach.role("leader", 2)
+        if afterQuiet {
+            await settle()
+            harness.clock.fire(PaneSession.quiet)
+            await settle()
+        }
+        harness.attach.print((afterQuiet ? "updated" : "path") + "\u{1b}[2K")
+        let current = screen.terminal
+        #expect(current !== first)
+        #expect(current.isBlank)
+        harness.attach.end(.lost("reset"))
+        #expect(screen.terminal === current)
+        #expect(screen.terminal.isBlank)
+    }
+
+    @Test func aBlankReadKeepsTheOldTerminalUntilQuiet() async {
+        let harness = Harness()
+        await harness.live()
+        let screen = harness.pane.screen
+        let first = screen.terminal
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        harness.attach.role("leader", 2)
+        harness.attach.print(String(repeating: "\r\n", count: 25))
+        #expect(screen.terminal === first)
+        #expect(harness.pane.reconnecting)
+        #expect(!harness.pane.inputOpen)
+        await settle()
+        harness.clock.fire(PaneSession.quiet)
+        await settle()
+        #expect(screen.terminal !== first)
+        #expect(screen.terminal.history.above)
+        #expect(screen.terminal.isBlank)
+        harness.attach.end(.lost("reset"))
+        #expect(screen.terminal === first)
+    }
+
+    @Test(arguments: [false, true])
+    func leavingBeforeTheReplacementRoleKeepsTheOldScreen(started: Bool) async {
+        let harness = Harness()
+        await harness.live()
+        let pane = harness.pane
+        let terminal = pane.screen.terminal
+        harness.attach.print((1...40).map { "\r\nline \($0)" }.joined())
+        harness.attach.end(.lost("reset"))
+        if started { pane.grid(cols: 60, rows: 18) }
+        #expect(!pane.screen.terminal.isBlank)
+        await pane.leaveForBackground()
+        await pane.resume()
+        #expect(pane.screen.terminal === terminal)
+        #expect(pane.screen.held == nil)
+        pane.screen.terminal.scroll(-10)
+        #expect(pane.screen.terminal.frame().cells.last?.map(\.text).joined().hasPrefix("line 30") == true)
+        #expect(!pane.inputOpen)
+    }
+
+    @Test func takingBackAfterAReconnectKeepsTheFollowersTextDuringTheSizeRead() async {
+        let grid = PtyGrid(cols: 80, rows: 24)
+        let harness = Harness(hostGrids: [grid, grid, grid])
+        let pane = harness.pane
+        pane.open()
+        pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+        harness.attach.role("leader", 1)
+        harness.attach.print("old")
+        harness.attach.end(.lost("reset"))
+        pane.grid(cols: 60, rows: 18)
+        await settle()
+        harness.attach.role("follower", 2)
+        harness.attach.print("current")
+        let current = pane.screen.terminal
+        pane.takeBack()
+        #expect(harness.attaches.count == 2)
+        #expect(pane.screen.terminal === current)
+        #expect(pane.screen.held == nil)
+        #expect(pane.screen.terminal.frame().cells.first?.map(\.text).joined().hasPrefix("current") == true)
+        await settle()
+        #expect(harness.attaches.count == 3)
+        #expect(pane.screen.terminal === current)
+    }
+
+    @Test(arguments: [false, true])
+    func shellRepairRetainsTheOldTerminalIfItsReplacementDropsEmpty(afterQuiet: Bool) async {
+        let harness = Harness()
+        await harness.live()
+        let screen = harness.pane.screen
+        let first = screen.terminal
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        harness.attach.role("leader", 2)
+        harness.attach.print("\u{1b}[?1049h")
+        harness.attach.print("\u{1b}[?1049l")
+        await settle()
+        harness.clock.fire(PaneSession.quiet)
+        await settle()
+        #expect(harness.attaches.count == 3)
+        if afterQuiet {
+            harness.attach.role("leader", 3)
+            await settle()
+            harness.clock.fire(PaneSession.quiet)
+            await settle()
+            #expect(screen.terminal.isBlank)
+        }
+        harness.attach.end(.lost("reset"))
+        #expect(screen.terminal === first)
+    }
+
+    @Test(arguments: ["repair", "take back", "before take back"])
+    func aStreamDropKeepsTheBannerThroughTheNextSnapshot(scenario: String) async {
+        let grid = PtyGrid(cols: 80, rows: 24)
+        let harness = Harness(hostGrids: [grid, grid])
+        let pane = harness.pane
+        pane.open()
+        pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+        harness.attach.role("leader", 1)
+        let size = Once<PtyGrid>()
+        let takeBack = scenario != "repair"
+        if takeBack {
+            harness.attach.print("$ ")
+            harness.attach.role("follower", 2)
+            harness.heldSize = size
+            if scenario != "before take back" { pane.takeBack() }
+        } else {
+            harness.attach.print("\u{1b}[?1049hprogram")
+            harness.attach.print("\u{1b}[?1049l$ ")
+        }
+        await settle()
+        #expect(!pane.reconnecting)
+        harness.transport.closes.last?("reset")
+        if scenario == "before take back" { pane.takeBack() }
+        #expect(pane.reconnecting)
+        #expect(!pane.showsOpeningIndicator)
+        harness.pane.connected()
+        harness.clock.fire(1)
+        await settle()
+        harness.connect()
+        if takeBack { size.fire(grid) }
+        await settle()
+        #expect(harness.attaches.count == 2)
+        harness.attach.role("leader", 3)
+        #expect(pane.reconnecting)
+        harness.attach.print("\u{1b}[H")
+        #expect(pane.reconnecting)
+        harness.attach.print("$ ")
+        #expect(!pane.reconnecting)
+    }
+
+    @Test func anInlineImageInScrollbackReplacesTheOldScreen() async {
+        let harness = Harness()
+        await harness.live()
+        let screen = harness.pane.screen
+        let first = screen.terminal
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        harness.attach.role("leader", 2)
+        let picture = "\u{1b}_Ga=T,U=1,f=24,s=1,v=1,c=1,r=1,i=42,q=2;/wAA\u{1b}\\"
+        let placeholder = "\u{1b}[38;2;0;0;42m\u{10EEEE}\u{305}\u{305}"
+        harness.attach.print(picture + placeholder + String(repeating: "\r\n", count: 25))
+        let replacement = screen.terminal
+        #expect(replacement !== first)
+        #expect(replacement.frame().images.isEmpty)
+        #expect(!replacement.history.below)
+        harness.attach.end(.lost("reset"))
+        #expect(screen.terminal === replacement)
+        replacement.scroll(-25)
+        #expect(replacement.frame().images.count == 1)
+    }
+
+    @Test func styledBlankLinesLeaveTheOldScreenReadable() async {
+        let harness = Harness()
+        await harness.live()
+        let screen = harness.pane.screen
+        let first = screen.terminal
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        harness.attach.role("leader", 2)
+        harness.attach.print(String(repeating: "\u{1b}[38;2;4;5;6m\r\n", count: 240))
+        #expect(screen.terminal === first)
+        harness.attach.print("\u{1b}[mnew\u{1b}[2K")
+        #expect(screen.terminal !== first)
+        #expect(screen.terminal.isBlank)
+    }
+
+    @Test func aBlankFollowerReplacesTheOldScreenAfterQuiet() async {
+        let harness = Harness()
+        await harness.live()
+        let pane = harness.pane
+        let first = pane.screen.terminal
+        harness.attach.end(.lost("reset"))
+        pane.grid(cols: 60, rows: 18)
+        harness.attach.role("follower", 2)
+        #expect(pane.phase == .takenBack)
+        #expect(pane.screen.terminal === first)
+        await settle()
+        harness.clock.fire(PaneSession.quiet)
+        await settle()
+        #expect(pane.screen.terminal !== first)
+        #expect(pane.screen.terminal.isBlank)
+        #expect(!pane.inputOpen)
+        #expect(!pane.reconnecting)
+    }
+
+    @Test func takingBackDoesNotShowAReconnectBannerOrInheritTheFollowersTimer() async {
+        let harness = Harness()
+        await harness.live()
+        let pane = harness.pane
+        harness.attach.role("follower", 2)
+        await settle()
+        pane.takeBack()
+        #expect(!pane.reconnecting)
+        harness.attach.role("leader", 3)
+        harness.clock.fire(PaneSession.quiet)
+        await settle()
+        #expect(pane.screen.awaitingSnapshot)
+        #expect(!pane.reconnecting)
+        #expect(!pane.resizable)
+        #expect(pane.showsOpeningIndicator)
+        harness.attach.print("$ ")
+        #expect(pane.resizable)
+        #expect(pane.showsOpeningIndicator)
+        await settle()
+        harness.clock.fire(TerminalScreen.settle)
+        await settle()
+        #expect(!pane.showsOpeningIndicator)
+    }
+
+    @Test(arguments: ["prompt", "quiet", "same packet"])
+    func leavingAlternateBeforeQuietRestoresShellHistoryEvenWithoutAcknowledgement(exit: String) async {
+        let harness = Harness()
+        harness.holdPresence = true
+        await harness.live()
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        let second = harness.attach
+        if exit == "same packet" {
+            second.print("\u{1b}]2;zmx-role;\(second.nonce):leader:2\u{07}\u{1b}[?1049h")
+        } else {
+            second.role("leader", 2)
+            second.print("\u{1b}[?1049h")
+        }
+        #expect(harness.pane.screen.awaitingSnapshot)
+        second.print("\u{1b}[?1049l" + (exit == "quiet" ? "" : "$ "))
+        if exit == "quiet" {
+            await settle()
+            harness.clock.fire(PaneSession.quiet)
+            await settle()
+        }
+        #expect(harness.attaches.count == 3)
+        #expect(!harness.attach.claims)
+        #expect(harness.attach.reclaim == second.nonce)
+        #expect(!harness.pane.reconnecting)
+        harness.attach.role("leader", 3)
+        #expect(!harness.pane.reconnecting)
+        harness.attach.print("$ ")
+        #expect(!harness.pane.inputOpen)
+        harness.acknowledge?(true)
+        #expect(harness.pane.inputOpen)
+        #expect(harness.attaches.count == 3)
+    }
+
+    @Test func alternateAndPromptInOneReadRestoreShellHistoryOnEveryDrop() async {
+        let harness = Harness()
+        await harness.live()
+        for rows in [18, 20] {
+            harness.attach.end(.lost("reset"))
+            harness.pane.grid(cols: 60, rows: rows)
+            let current = harness.attach
+            current.role("leader", 2)
+            if rows == 18 {
+                current.print("\u{1b}[?1049hprogram\u{1b}[?1049l$ ")
+            } else {
+                current.print("\u{1b}[?1049")
+                current.print("hprogram\u{1b}[?1049l$ ")
+            }
+            #expect(current.closed)
+            #expect(harness.attach.reclaim == current.nonce)
+            #expect(!harness.pane.reconnecting)
+            harness.attach.role("leader", 3)
+            harness.attach.print("$ ")
+            #expect(harness.pane.inputOpen)
+        }
+        #expect(harness.attaches.count == 5)
+    }
+
+    @Test func shellHistoryRepairWaitsForThePresentationStreamToReturn() async {
+        let harness = Harness()
+        harness.holdPresence = true
+        await harness.live()
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        let second = harness.attach
+        second.role("leader", 2)
+        second.print("\u{1b}[?1049h")
+        harness.transport.closes.last?("reset")
+        second.print("\u{1b}[?1049l$ ")
+        #expect(!second.closed)
+        #expect(!harness.pane.reconnecting)
+
+        harness.pane.connected()
+        harness.clock.fire(1)
+        await settle()
+        harness.connect()
+        #expect(harness.transport.links.count == 2)
+        #expect(harness.attaches.count == 3)
+        #expect(second.closed)
+        #expect(harness.attach.reclaim == second.nonce)
+        #expect(!harness.pane.reconnecting)
+        harness.attach.role("leader", 3)
+        harness.attach.print("$ ")
+        harness.acknowledge?(true)
+        #expect(harness.pane.inputOpen)
+    }
+
+    @Test(arguments: ["ask", "page", "both"])
+    func shellRepairWaitsForTheLastCoverWithoutWaitingForTyping(cover: String) async throws {
+        let harness = Harness()
+        let pane = harness.pane
+        defer { pane.pages.takeDown() }
+        harness.holdPresence = true
+        pane.open()
+        pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        let original = harness.attach
+        original.role("leader", 1)
+        original.print("\u{1b}[?1049hprogram")
+        if cover != "ask" { harness.page(.url("http://127.0.0.1:1/")) }
+        let page = pane.pages.covering
+        if cover != "page" {
+            harness.offer(AskFixture.line)
+            pane.ask?.draft.text = "unfinished answer"
+        }
+        let card = pane.ask
+        original.print("\u{1b}[?1049l$ ")
+        #expect(!original.closed)
+        #expect(!pane.inputOpen)
+        #expect(harness.rejected.isEmpty)
+        if cover != "page" {
+            let shown = try #require(pane.ask)
+            #expect(shown === card)
+            #expect(shown.draft.text == "unfinished answer")
+            pane.answer(shown, buttonAt: 1)
+            #expect(harness.resolved.first?.text == "unfinished answer")
+            #expect(!original.closed)
+            harness.next(.askDismiss(shown.ref))
+        }
+        if cover != "ask" {
+            let shown = try #require(pane.pages.covering)
+            #expect(shown === page)
+            #expect(pane.pageInput)
+            #expect(!original.closed)
+            pane.pages.close(shown)
+        }
+        #expect(original.closed)
+        #expect(harness.attaches.count == 2)
+        #expect(harness.attach.reclaim == original.nonce)
+        #expect(!harness.attach.claims)
+        harness.attach.role("leader", 2)
+        harness.attach.print("$ ")
+        #expect(!pane.inputOpen)
+        harness.acknowledge?(true)
+        #expect(pane.inputOpen)
+        #expect(harness.attaches.count == 2)
+    }
+
+    @Test func hidingAPageOverAnIdleShellKeepsItsAttachUntilThePageCloses() async throws {
+        let harness = Harness()
+        let pane = harness.pane
+        defer { pane.pages.takeDown() }
+        pane.open()
+        pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        let original = harness.attach
+        original.role("leader", 1)
+        original.print("\u{1b}[?1049hprogram")
+        harness.page(.url("http://127.0.0.1:1/"))
+        let page = try #require(pane.pages.covering)
+        original.print("\u{1b}[?1049l$ ")
+        pane.pages.hideAll()
+        #expect(pane.inputOpen)
+        #expect(!original.closed)
+        #expect(harness.attaches.count == 1)
+        original.print("\u{1b}]2;shell\u{07}")
+        #expect(!original.closed)
+        pane.screen.input.insert("x")
+        #expect(original.sent.last == Data("x".utf8))
+        pane.pages.setHidden(page, false)
+        #expect(pane.pages.covering === page)
+        #expect(pane.pageInput)
+        pane.pages.hideAll()
+        pane.pages.close(page)
+        #expect(original.closed)
+        #expect(harness.attaches.count == 2)
+        #expect(harness.attach.reclaim == original.nonce)
+    }
+
+    @Test(arguments: [false, true])
+    func aFailedSizeReadShowsTheBannerUntilTheRepairHasOutput(prompt: Bool) async {
+        let grid = PtyGrid(cols: 80, rows: 24)
+        let harness = Harness(hostGrids: [grid, nil, grid])
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+        harness.attach.role("leader", 1)
+        harness.attach.print("\u{1b}[?1049hprogram")
+        harness.attach.print("\u{1b}[?1049l" + (prompt ? "$ " : ""))
+        #expect(!harness.pane.reconnecting)
+        await settle()
+        #expect(harness.pane.reconnecting)
+        harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: 1))
+        await settle()
+        #expect(harness.attaches.count == 2)
+        harness.attach.role("leader", 2)
+        #expect(harness.pane.reconnecting)
+        harness.attach.print("\u{1b}[H")
+        #expect(harness.pane.reconnecting)
+        #expect(!harness.pane.inputOpen)
+        harness.attach.print("$ ")
+        #expect(!harness.pane.reconnecting)
+    }
+
+    @Test(arguments: [false, true])
+    func aRepairShowsTheBannerIfTheStreamDropsDuringTheSizeRead(returnsFirst: Bool) async {
+        let grid = PtyGrid(cols: 80, rows: 24)
+        let harness = Harness(hostGrids: [grid, grid])
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+        let size = Once<PtyGrid>()
+        harness.heldSize = size
+        harness.attach.role("leader", 1)
+        harness.attach.print("\u{1b}[?1049hprogram")
+        harness.attach.print("\u{1b}[?1049l$ ")
+        await settle()
+        #expect(!harness.pane.reconnecting)
+        harness.transport.closes.last?("reset")
+        #expect(harness.pane.reconnecting)
+        harness.heldSize = nil
+        if !returnsFirst {
+            size.fire(grid)
+            await settle()
+        }
+        harness.pane.connected()
+        harness.clock.fire(1)
+        await settle()
+        harness.connect()
+        #expect(harness.pane.reconnecting)
+        if returnsFirst { size.fire(grid) }
+        await settle()
+        #expect(harness.attaches.count == 2)
+        harness.attach.role("leader", 2)
+        #expect(harness.pane.reconnecting)
+        harness.attach.print("$ ")
+        #expect(!harness.pane.reconnecting)
+    }
+
+    @Test func restoringShellHistoryAtTheMacsSizeDoesNotShowAReconnectBanner() async {
+        let grid = PtyGrid(cols: 80, rows: 24)
+        let harness = Harness(hostGrids: [grid, grid])
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+        harness.attach.role("leader", 1)
+        harness.attach.print("\u{1b}[?1049hprogram")
+        harness.attach.print("\u{1b}[?1049l$ ")
+        #expect(!harness.pane.reconnecting)
+        #expect(harness.pane.showsOpeningIndicator)
+        await settle()
+        #expect(harness.attaches.count == 2)
+        #expect(!harness.pane.reconnecting)
+        #expect(harness.pane.showsOpeningIndicator)
+        harness.attach.role("leader", 2)
+        #expect(!harness.pane.reconnecting)
+        #expect(harness.pane.showsOpeningIndicator)
+        harness.attach.print("$ ")
+        #expect(harness.pane.showsOpeningIndicator)
+        await settle()
+        harness.clock.fire(TerminalScreen.settle)
+        await settle()
+        #expect(!harness.pane.showsOpeningIndicator)
+    }
+
+    @Test func refittingADisconnectedFullScreenProgramKeepsEveryRow() {
+        let screen = TerminalScreen(cols: 20, rows: 4)
+        screen.feed(Data("\u{1b}[?1049hfirst\r\nsecond\r\nthird\r\nlast".utf8))
+        let before = screen.terminal.frame()
+        #expect(before.cells.count == 4)
+        screen.refit(cols: 20, rows: 3)
+        #expect(screen.terminal.frame().cells == before.cells)
+    }
+
+    @Test(arguments: ["cleared", "role", "silent"])
+    func historyStaysReadableThroughAnAttemptThatDropsWithoutText(reached: String) async {
+        let harness = Harness()
+        let screen = harness.pane.screen
+        func row(_ cells: [VTCell]?) -> String { (cells ?? []).map(\.text).joined() }
+        await harness.live()
+        let original = harness.attach
+        harness.attach.print((1...40).map { "\r\nline \($0)" }.joined())
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        #expect(harness.attaches.count == 2)
+
+        harness.attach.print("\u{1b}[2J\u{1b}[H")
+        if reached != "cleared" { harness.attach.role("leader", 2) }
+        if reached == "silent" {
+            await settle()
+            harness.clock.fire(PaneSession.quiet)
+            await settle()
+            harness.clock.fire(TerminalScreen.settle)
+            await settle()
+        }
+        harness.attach.end(.lost("reset"))
+
+        #expect(harness.pane.phase == .reconnecting)
+        #expect(screen.held == nil)
+        var shown = screen.terminal.frame().cells
+        #expect(shown.count == 18)
+        #expect(row(shown.last).hasPrefix("line 40"))
+        screen.terminal.scroll(-10)
+        shown = screen.terminal.frame().cells
+        #expect(row(shown.last).hasPrefix("line 30"))
+
+        await settle()
+        harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: reached == "cleared" ? 2 : 1))
+        await settle()
+        #expect(harness.attaches.count == 3)
+        shown = screen.terminal.frame().cells
+        #expect(row(shown.last).hasPrefix("line 30"))
+        original.print("stale")
+        #expect(row(screen.terminal.frame().cells.last).hasPrefix("line 30"))
+        harness.attach.role("leader", 3)
+        harness.attach.print("new")
+
+        shown = screen.terminal.frame().cells
+        #expect(shown.count == 18)
+        #expect(row(shown.first).hasPrefix("new"))
+        #expect(harness.pane.inputOpen)
+        #expect(harness.attach.sent.isEmpty)
+    }
+
     @Test func theHostsLookOutlivesAReattachAndNeverUndoesWhatTheProgramSet() async {
         let harness = Harness()
         await harness.live()
@@ -578,6 +1255,7 @@ struct PaneSessionTests {
         await harness.pane.leaveForBackground()
         await harness.pane.resume()
         await settle()
+        #expect(harness.pane.reconnecting)
 
         harness.clock.fire(PaneSession.openDeadline)
         await settle()

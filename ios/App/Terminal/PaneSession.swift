@@ -118,6 +118,8 @@ final class PaneSession {
     // pane that replaced it
     @ObservationIgnored private var attachSiblings: Set<UUID> = []
     @ObservationIgnored private var withdrawing = false
+    private var replacingDrop = false
+    @ObservationIgnored private var quietWait: Task<Void, Never>?
     @ObservationIgnored private var awaitingOutput = false
     /// ready is the leading attach having shown output or stayed quiet past `quiet`, whether or not a card covers it.
     @ObservationIgnored private var ready = false
@@ -195,6 +197,13 @@ final class PaneSession {
         return status.pane?.identity
     }
 
+    /// reconnecting keeps the banner through a leader report until there is a replacement screen.
+    var reconnecting: Bool { replacingDrop && (phase == .opening || phase == .reconnecting || phase == .live && screen.awaitingSnapshot) }
+
+    var showsOpeningIndicator: Bool {
+        !reconnecting && (phase == .opening || phase == .reconnecting || phase == .live && (screen.opening || screen.awaitingSnapshot))
+    }
+
     /// inputOpen is whether typing reaches the pane.
     var inputOpen: Bool { screen.open }
 
@@ -224,9 +233,8 @@ final class PaneSession {
         pendingReturn = nil
     }
 
-    /// resizable is a pane the phone leads at its own size with no ask over it, the only time its pty follows the phone's
-    /// size.
-    var resizable: Bool { leadsShownPane && ask == nil && fixed == nil }
+    /// resizable is whether the phone leads at its own size, with a snapshot in place and no ask over the pane.
+    var resizable: Bool { leadsShownPane && ask == nil && fixed == nil && !screen.awaitingSnapshot }
 
     /// open shows the pane from the list or the split switch: the stream starts and its first attach claims the pane.
     func open() {
@@ -286,7 +294,10 @@ final class PaneSession {
         let next = PtyGrid(cols: cols, rows: rows)
         guard next != grid else { return }
         grid = next
-        guard let attach else { return startAttach() }
+        guard let attach else {
+            if fixed == nil { screen.refit(cols: cols, rows: rows) }
+            return startAttach()
+        }
         guard fixed == nil else { return }
         screen.resize(cols: cols, rows: rows)
         attach.resize(next)
@@ -306,6 +317,7 @@ final class PaneSession {
         reclaim = nil
         guard client != nil else { return start() }
         endAttach()
+        replacingDrop = !agreed
         startAttach()
     }
 
@@ -381,7 +393,10 @@ final class PaneSession {
         let mine = intent
         await leaving?.value
         guard backgrounded, mine == intent, client == nil, !closing, phase != .gone, phase != .needsUpdate else { return }
-        if phase == .live { phase = .reconnecting }
+        if phase == .live || phase == .reconnecting {
+            replacingDrop = true
+            phase = .reconnecting
+        }
         if phase == .opening || phase == .reconnecting && !answered { armDeadline() }
         claiming = resumeClaim
         reclaim = resumeReclaim
@@ -584,6 +599,7 @@ final class PaneSession {
 
     /// syncInput opens typing exactly while the pane is typable.
     private func syncInput() {
+        repairIfNeeded()
         syncPageInput()
         let open = typable
         guard open != screen.open else { return }
@@ -607,6 +623,7 @@ final class PaneSession {
             }
             client?.refreshLeads()
             if attach == nil, phase == .opening || phase == .reconnecting { startAttach() }
+            repairIfNeeded()
             // the stream can drop alone, and a lead kept through it gets no new role report
             if phase == .live, tracker?.role == .leader { pages.reopenLink(pane: pane.identity) }
         case .unsupported:
@@ -617,6 +634,7 @@ final class PaneSession {
             endAttach()
             phase = .needsUpdate
         default:
+            if sizing != nil || screen.awaitingSnapshot { replacingDrop = true }
             agreed = false
             dropAsk(refuse: false)
             showHud(nil)
@@ -646,7 +664,10 @@ final class PaneSession {
             guard let self, sizing == read else { return }
             sizing = nil
             guard attachable else { return }
-            guard let host else { return judge(reclaim: reclaim, sizeRead: true) }
+            guard let host else {
+                if phase == .reconnecting { replacingDrop = true }
+                return judge(reclaim: reclaim, sizeRead: true)
+            }
             fixed = host
             attachPane(at: host)
         }
@@ -665,16 +686,22 @@ final class PaneSession {
         closeInput()
         screen.replies = nil
         screen.titles = { [weak self] in self?.title($0, count) }
-        screen.reset(cols: grid.cols, rows: grid.rows)
+        let firstOpen = phase == .opening && (!reachedLive || screen.opening)
+        screen.prepare(cols: grid.cols, rows: grid.rows, firstOpen: firstOpen)
         attach = env.attach(argv, grid, { [weak self] in self?.output($0, count) }, { [weak self] in self?.ended($0, count) })
     }
 
     /// endAttach drops the attach and reports the lead gone, so a replacement reports it afresh.
-    private func endAttach() {
+    private func endAttach(_ end: TerminalScreen.AttachEnd = .leave) {
+        replacingDrop = end == .drop
+        quietWait?.cancel()
+        quietWait = nil
         sizing = nil
         judging = false
         closeInput()
         screen.replies = nil
+        screen.abandon(end)
+        if fixed == nil, let grid { screen.refit(cols: grid.cols, rows: grid.rows) }
         attachCount += 1
         attach?.close()
         attach = nil
@@ -690,6 +717,16 @@ final class PaneSession {
         if case .role = change {
             answered = true
             screen.attached()
+            quietWait?.cancel()
+            quietWait = Task { [weak self, env] in
+                await env.sleep(Self.quiet)
+                guard !Task.isCancelled, let self, count == attachCount, leaving == nil else { return }
+                if self.tracker?.role == .leader {
+                    becameReady()
+                } else {
+                    screen.adopt()
+                }
+            }
         }
         switch change {
         case .none:
@@ -704,13 +741,13 @@ final class PaneSession {
             client?.refreshLeads()
             syncInput()
         case .role(.leader):
-            becameLeader(count)
+            becameLeader()
         case .role:
             lostLead()
         }
     }
 
-    private func becameLeader(_ count: Int) {
+    private func becameLeader() {
         failures = 0
         screen.replies = { [weak self] in self?.attach?.send($0) }
         client?.refreshLeads()
@@ -721,11 +758,7 @@ final class PaneSession {
         pages.reopenLink(pane: pane.identity)
         syncPageInput()
         awaitingOutput = true
-        Task { [weak self, env] in
-            await env.sleep(Self.quiet)
-            guard let self, count == attachCount, awaitingOutput else { return }
-            becameReady()
-        }
+        openedInAlternate = false
     }
 
     /// lostLead closes input and shows the pane taken back, unless the phone is leaving it.
@@ -742,14 +775,24 @@ final class PaneSession {
     private func output(_ data: Data, _ count: Int) {
         guard count == attachCount else { return }
         let waited = awaitingOutput
-        screen.feed(data)
+        let snapshot = tracker?.role == nil || awaitingOutput && !openedInAlternate
+        screen.feed(data, onAlternate: snapshot ? { [weak self] in self?.openedInAlternate = true } : nil)
         guard count == attachCount else { return }
-        if waited, awaitingOutput { becameReady() }
-        if screen.open, openedInAlternate, !screen.terminal.alternateScreen, !repaired, tracker?.role == .leader, let tracker {
+        if awaitingOutput {
+            if screen.receivingAlternate { openedInAlternate = true }
+            if waited, !screen.awaitingSnapshot { becameReady() }
+        } else {
+            repairIfNeeded()
+        }
+    }
+
+    private func repairIfNeeded() {
+        if ready, leadsShownPane, ask == nil, pages.pages.isEmpty, openedInAlternate,
+           !screen.terminal.alternateScreen, !repaired, let tracker {
             // an attach taken on the alternate screen lacks the primary one; once, without a claim, so a Mac that
             // took the pane meanwhile keeps it
             repaired = true
-            endAttach()
+            endAttach(.repair)
             reclaim = tracker.attachment.nonce
             startAttach()
         }
@@ -760,7 +803,7 @@ final class PaneSession {
         guard awaitingOutput, tracker?.role == .leader, leaving == nil else { return }
         awaitingOutput = false
         ready = true
-        openedInAlternate = screen.terminal.alternateScreen
+        screen.adopt()
         clearStatus(.select)
         syncInput()
     }
@@ -798,9 +841,13 @@ final class PaneSession {
 
     private func ended(_ end: AttachEnd, _ count: Int) {
         guard count == attachCount else { return }
+        repaired = false
         let dropped = tracker?.state.reclaimAfterDrop
         attach = nil
-        endAttach()
+        switch end {
+        case .refused: endAttach()
+        case .exit, .lost: endAttach(leaving == nil ? .drop : .leave)
+        }
         guard leaving == nil else { return }
         switch end {
         case .refused(let reason):
@@ -848,6 +895,7 @@ final class PaneSession {
         case .unknown:
             self.reclaim = reclaim
             guard !sizeRead || claiming else {
+                replacingDrop = true
                 phase = .reconnecting
                 return retryAttach()
             }
@@ -876,6 +924,7 @@ final class PaneSession {
                 return startAttach()
             }
             guard claiming else {
+                replacingDrop = true
                 phase = .reconnecting
                 return retryAttach()
             }
@@ -896,6 +945,7 @@ final class PaneSession {
         phoneSize = false
         claiming = false
         reclaim = nil
+        replacingDrop = true
         phase = .reconnecting
         startAttach()
     }

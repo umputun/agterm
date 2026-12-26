@@ -59,6 +59,22 @@ final class TerminalImages {
 
     deinit { ghostty_render_state_image_iterator_free(iterator) }
 
+    /// hasPlacement also counts images scrolled out of view, but not data uploaded without a placement.
+    func hasPlacement(in terminal: GhosttyTerminal?) -> Bool {
+        var graphics: GhosttyKittyGraphics?
+        var placements: GhosttyKittyGraphicsPlacementIterator?
+        guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_KITTY_GRAPHICS, &graphics) == GHOSTTY_SUCCESS,
+              ghostty_kitty_graphics_placement_iterator_new(nil, &placements) == GHOSTTY_SUCCESS else { return false }
+        defer { ghostty_kitty_graphics_placement_iterator_free(placements) }
+        guard ghostty_kitty_graphics_get(graphics, GHOSTTY_KITTY_GRAPHICS_DATA_PLACEMENT_ITERATOR, &placements) == GHOSTTY_SUCCESS else { return false }
+        while ghostty_kitty_graphics_placement_next(placements) {
+            var virtual = false
+            ghostty_kitty_graphics_placement_get(placements, GHOSTTY_KITTY_GRAPHICS_PLACEMENT_DATA_IS_VIRTUAL, &virtual)
+            if !virtual { return true }
+        }
+        return false
+    }
+
     /// placed lists the images in `state`, in drawing order. `cell` is the cell size `terminal` was given.
     func placed(in state: GhosttyRenderState?, of terminal: GhosttyTerminal?, cell: (width: Int, height: Int)) -> [VTImage] {
         guard ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_IMAGE_ITERATOR, &iterator) == GHOSTTY_SUCCESS else { return [] }

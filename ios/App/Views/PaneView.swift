@@ -21,12 +21,13 @@ struct PaneView: View {
     @State private var link: URL?
     @Environment(\.dismiss) private var dismiss
 
+    private var reconnectingBanner: some View {
+        ReconnectingBanner(text: "Reconnecting… input paused.").accessibilityIdentifier("pane-reconnecting")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if pane.panes.count > 1, !hideSwitch { switcher.disabled(compose != nil) }
-            if pane.phase == .reconnecting {
-                ReconnectingBanner(text: "Reconnecting… input paused.").accessibilityIdentifier("pane-reconnecting")
-            }
             ZStack {
                 ZStack {
                     // the terminal keeps its size under a page, so hiding or showing one never resizes the pty
@@ -37,19 +38,22 @@ struct PaneView: View {
                                          bottomCover: compose != nil && composeAtBottom ? max(0, composeHeight - keyRowHeight) : 0,
                                          showKeyboard: { if pane.inputOpen { keyboard = true } }, openLink: { link = $0 }, switchPane: switchPane,
                                          zoomable: { pane.resizable }, fixed: pane.fixed.map { KeptGrid(grid: $0, pane: pane.pane.identity) }, grid: { pane.grid(cols: $0, rows: $1) })
-                            .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
+                            .opacity(pane.ask == nil && (pane.phase == .live || pane.reconnecting) ? 1 : 0.35)
                             .allowsHitTesting(compose == nil)
                             .offset(y: compose != nil && !composeAtBottom ? keyRowHeight : 0)
-                            if pane.phase == .opening || pane.phase == .live && pane.screen.opening { ProgressView().controlSize(.large) }
+                            if pane.showsOpeningIndicator { ProgressView().controlSize(.large) }
                         }
                         .anchorPreference(key: TerminalArea.self, value: .bounds) { $0 }
                         // hidden rather than removed: taking it out of the layout would resize the pane
                         KeyRow(screen: pane.screen, keyboard: $keyboard, compose: startCompose, composable: composable,
                                draftWaiting: draftWaiting, covered: compose != nil)
-                            .opacity(compose == nil ? 1 : 0)
-                            .allowsHitTesting(compose == nil)
-                            .accessibilityHidden(compose != nil)
+                            .opacity(compose == nil && !pane.reconnecting ? 1 : 0)
+                            .allowsHitTesting(compose == nil && !pane.reconnecting)
+                            .accessibilityHidden(compose != nil || pane.reconnecting)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keyRowHeight = $0 }
+                            .overlay {
+                                if pane.reconnecting, compose == nil, pageBar.covering == nil { reconnectingBanner }
+                            }
                     }
                     .allowsHitTesting(pageBar.covering == nil)
                     .accessibilityHidden(pageBar.covering != nil)
@@ -57,6 +61,9 @@ struct PaneView: View {
                         PageLayer(pages: pane.pages, interactive: pane.pageInput, switchPane: switchPane, paneBefore: (shownIndex ?? 0) > 0) { pane.screen.pageTheme(background: $0) }
                         pageBar.navigation
                     }
+                }
+                .overlay(alignment: .bottom) {
+                    if pane.reconnecting, pageBar.covering != nil { reconnectingBanner }
                 }
                 // the HUD sits above pane pages, as on the Mac, but stays clear of the key bar
                 .overlayPreferenceValue(TerminalArea.self) { area in
@@ -212,7 +219,8 @@ struct PaneView: View {
     }
 
     private var composeBlocker: String? {
-        compose?.blocker(shown: pane.pane.identity, open: pane.inputOpen)
+        if pane.reconnecting, compose?.pane == pane.pane.identity { return "Reconnecting… input paused." }
+        return compose?.blocker(shown: pane.pane.identity, open: pane.inputOpen)
     }
 
     private var composeSubmittable: Bool {

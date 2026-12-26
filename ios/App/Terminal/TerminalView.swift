@@ -54,8 +54,7 @@ private struct TerminalHostView: UIViewRepresentable {
         host.openLink = openLink
         host.switchPane = switchPane
         host.zoomable = zoomable
-        if host.canvas.terminal !== screen.terminal { host.stopGlide() }
-        host.canvas.terminal = screen.terminal
+        host.display(screen.terminal)
         host.inputOpen = open
         host.covered = covered
         host.canvas.hidesCursor = hidesCursor
@@ -135,6 +134,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     private var held = false
     // a split switch takes a clearly sideways start, so a diagonal scroll or pan never turns into one
     private var turns = false
+    // a drag that saw input closed stays local to its end, or its rest would reach the program once input opens
+    private var reading = false
     // how far a sideways drag in a split went past the grid's edge, negative to the left
     private var pull: CGFloat = 0
     // a touch that stopped a glide does not also count as a tap, as in a scroll view
@@ -194,6 +195,18 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
+    /// display cancels drags and pinches that began on a different terminal, even before their first movement.
+    func display(_ terminal: VTerminal) {
+        guard canvas.terminal !== terminal else { return }
+        stopGlide()
+        finishPinch()
+        for gesture in gestureRecognizers ?? [] where gesture.isEnabled && (gesture is UIPanGestureRecognizer || gesture is UIPinchGestureRecognizer) {
+            gesture.isEnabled = false
+            gesture.isEnabled = true
+        }
+        canvas.terminal = terminal
+    }
+
     func attach(_ screen: TerminalScreen) {
         guard self.screen !== screen else { return }
         stopGlide()
@@ -205,6 +218,11 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             self?.stopGlide()
             self?.canvas.follows = true
         }
+        screen.onClose = { [weak self] in
+            guard let self else { return }
+            reading = true
+            if fixed == nil, !zoomable() { finishPinch() }
+        }
     }
 
     override func didMoveToWindow() {
@@ -213,6 +231,11 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let terminalTouches = event?.allTouches?.filter { touch in
+            guard let view = touch.view else { return false }
+            return view === self || view.isDescendant(of: self)
+        }
+        if (terminalTouches?.count ?? 0) <= touches.count { reading = screen?.open != true }
         // a selection or a scroll acts on the terminal's own cells, so they have to be the ones on screen
         screen?.release()
         braked = glide != nil
@@ -331,6 +354,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             let start = pan.velocity(in: self)
             let wide = CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width > area.width
             held = canvas.selection != nil
+            if screen?.open != true { reading = true }
             let free = !held && !covered
             turns = free && switchPane != nil && PaneSwipe.starts(start)
             sideways = turns || free && canvas.pans && wide && abs(start.x) > abs(start.y)
@@ -352,7 +376,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             if pan.state == .ended { turn(flick: flick) }
             return
         }
-        let route = screen?.input.scrollRoute
+        let route = self.route
         // following the cursor would move a kept grid back over every row this drag scrolls
         if route == .local { canvas.follows = false }
         if pan.state == .began {
@@ -418,9 +442,11 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         return shown
     }
 
+    private var route: ScrollRoute? { reading ? .local : screen?.input.scrollRoute }
+
     // a program's route takes whole rows, and so does the shift that keeps the cursor above the keyboard
     private var slides: Bool {
-        SmoothScroll.on(in: defaults) && !covered && canvas.shift == 0 && screen?.input.scrollRoute == .local
+        SmoothScroll.on(in: defaults) && !covered && canvas.shift == 0 && route == .local
     }
 
     private func show(_ offset: CGFloat) {
@@ -444,7 +470,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     private func scroll(_ rows: Int, at cell: TerminalSelection.Point) {
         // the pane can resize under a drag already on, whose touch down came before the hold
         screen?.release()
-        if screen?.input.scroll(-rows, at: cell) == true { return }
+        if !reading, screen?.input.scroll(-rows, at: cell) == true { return }
         canvas.terminal?.scroll(-rows)
         canvas.setNeedsDisplay()
     }
@@ -452,7 +478,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     /// glide keeps a released drag moving at `velocity` points per second, slowing as a scroll view does.
     func glide(velocity: CGFloat, at cell: TerminalSelection.Point, carry: CGFloat = 0) {
         stopGlide()
-        guard !covered, let screen, let momentum = ScrollMomentum(velocity: velocity, rowHeight: canvas.cell.height, route: screen.input.scrollRoute,
+        guard !covered, let route, let momentum = ScrollMomentum(velocity: velocity, rowHeight: canvas.cell.height, route: route,
                                                         cell: cell, carry: carry, lands: slides) else { return }
         glide = momentum
         show(carry)
@@ -472,8 +498,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     /// tick moves the glide `seconds` on. A glide keeps the route it had at lift: on another one its arrow keys could
     /// step shell history.
     func tick(_ seconds: TimeInterval) {
-        guard var momentum = glide, let screen, canvas.selection == nil, canvas.terminal === glideTerminal,
-              screen.input.scrollRoute == momentum.route else {
+        guard var momentum = glide, canvas.selection == nil, canvas.terminal === glideTerminal,
+              route == momentum.route else {
             return stopGlide()
         }
         guard let rows = momentum.advance(seconds, rowHeight: canvas.cell.height) else {
@@ -505,19 +531,24 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
 
     @objc func pinched(_ pinch: UIPinchGestureRecognizer) {
         if fixed != nil { return zoomView(pinch) }
+        guard canvas.terminal === screen?.terminal else { return finishPinch() }
         switch pinch.state {
         case .began:
-            pinchStart = canvas.selection == nil ? canvas.size : nil
+            pinchStart = canvas.selection == nil && zoomable() ? canvas.size : nil
         case .changed:
             guard let start = pinchStart, zoomable() else { return }
             zoom(to: TerminalFontSize.clamped(start * pinch.scale))
         case .ended, .cancelled, .failed:
-            // the grid already follows every applied size, so an interrupted pinch keeps it too
-            if pinchStart != nil { TerminalFontSize.store(canvas.size, in: defaults) }
-            pinchStart = nil
+            finishPinch()
         default:
             break
         }
+    }
+
+    private func finishPinch() {
+        // the grid already follows every applied size, so an interrupted pinch keeps it too.
+        if fixed == nil, let pinchStart, pinchStart != canvas.size { TerminalFontSize.store(canvas.size, in: defaults) }
+        pinchStart = nil
     }
 
     /// zoomView scales a kept host grid around the fingers; the zoom is the view's own and never stored.

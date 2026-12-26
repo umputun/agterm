@@ -105,6 +105,159 @@ struct TerminalViewTests {
         #expect(arrows.isEmpty)
     }
 
+    @Test(arguments: ["\u{1b}[?1007h", "\u{1b}[?1000h\u{1b}[?1006h"])
+    func aDragThatSawInputClosedSendsNothingOnceItOpensAndTheNextDragDoes(mode: String) {
+        let screen = TerminalScreen(cols: 20, rows: 5)
+        var arrows: [Data] = []
+        screen.feed(Data("\u{1b}[?1049h\(mode)".utf8))
+        let host = TerminalHost()
+        host.attach(screen)
+        host.canvas.terminal = screen.terminal
+        func openInput() { screen.openInput(typed: { _ in }, gesture: { arrows.append($0) }) }
+        func drag(openBeforeMoving: Bool = false, otherTouch: UITouch? = nil, _ meanwhile: () -> Void) {
+            let pan = FixedPan()
+            host.addGestureRecognizer(pan)
+            let touch = FixedTouch(x: 50, hitView: host.canvas)
+            let event = otherTouch.map { TouchEvent([touch, $0]) }
+            host.touchesBegan([touch], with: event)
+            if openBeforeMoving { openInput() }
+            pan.state = .began
+            host.scrolled(pan)
+            meanwhile()
+            for (state, y) in [(UIGestureRecognizer.State.changed, 100.0), (.ended, 200.0)] {
+                pan.moved = CGPoint(x: 0, y: y)
+                pan.speed = CGPoint(x: 0, y: 2000)
+                pan.state = state
+                host.scrolled(pan)
+            }
+            host.tick(0.05)
+        }
+
+        drag(openBeforeMoving: true) {}
+        #expect(arrows.isEmpty)
+
+        screen.closeInput()
+        drag { openInput() }
+        #expect(arrows.isEmpty)
+
+        drag {
+            screen.closeInput()
+            openInput()
+        }
+        #expect(arrows.isEmpty)
+
+        let keys = UIView()
+        let heldKey = FixedTouch(x: 10, hitView: keys)
+        drag(otherTouch: heldKey) {}
+        #expect(!arrows.isEmpty)
+    }
+
+    @Test func changingTerminalsCancelsTheDragEvenWhenBothCanScroll() async throws {
+        let screen = TerminalScreen(cols: 20, rows: 5)
+        let host = TerminalHost()
+        host.attach(screen)
+        host.display(screen.terminal)
+        let rows = Data((1...20).map { "\r\nline \($0)" }.joined().utf8)
+        screen.feed(rows)
+        let pan = FixedPan(target: host, action: #selector(TerminalHost.scrolled(_:)))
+        host.addGestureRecognizer(pan)
+        host.touchesBegan([], with: nil)
+        pan.state = .began
+        #expect(pan.state == .began)
+        pan.moved = CGPoint(x: 0, y: 2 * host.canvas.cell.height)
+        pan.state = .changed
+        try #require(await eventually { screen.terminal.history.below })
+        screen.reset(cols: 20, rows: 5)
+        screen.feed(rows)
+        let bottom = screen.terminal.frame()
+        host.display(screen.terminal)
+        #expect(pan.state == .cancelled || pan.state == .possible)
+        try #require(await eventually { pan.state == .possible })
+        #expect(pan.isEnabled)
+        host.tick(0.05)
+        #expect(screen.terminal.frame().cells == bottom.cells)
+    }
+
+    @Test func aPinchCannotResizeAnAttachThatHasOnlyReportedItsRole() async throws {
+        let harness = PaneSessionTests.Harness()
+        await harness.live()
+        let screen = harness.pane.screen
+        let defaults = try #require(UserDefaults(suiteName: "pinch-\(UUID().uuidString)"))
+        let host = TerminalHost(defaults: defaults)
+        host.frame = CGRect(x: 0, y: 0, width: 320, height: 300)
+        host.attach(screen)
+        host.display(screen.terminal)
+        host.layoutIfNeeded()
+        host.grid = { harness.pane.grid(cols: $0, rows: $1) }
+        host.zoomable = { harness.pane.resizable }
+        let start = host.canvas.size
+        func begin(touch: Bool = true) -> UIPinchGestureRecognizer {
+            let pinch = UIPinchGestureRecognizer()
+            host.addGestureRecognizer(pinch)
+            if touch { host.touchesBegan([], with: nil) }
+            pinch.state = .began
+            host.pinched(pinch)
+            return pinch
+        }
+        func enlarge(_ pinch: UIPinchGestureRecognizer) {
+            pinch.state = .changed
+            pinch.scale = 1.5
+            host.pinched(pinch)
+            pinch.state = .ended
+            host.pinched(pinch)
+        }
+        let first = begin()
+        harness.attach.end(.lost("reset"))
+        harness.pane.grid(cols: 60, rows: 18)
+        harness.attach.role("leader", 2)
+        #expect(!screen.open)
+        #expect(!harness.pane.resizable)
+        enlarge(first)
+        enlarge(begin())
+        let last = begin()
+        harness.attach.print("$ ")
+        #expect(screen.open)
+        enlarge(last)
+        #expect(host.canvas.size == start)
+        #expect(harness.attach.resizes.isEmpty)
+        host.display(screen.terminal)
+        enlarge(begin(touch: false))
+        #expect(host.canvas.size > start)
+        #expect(!harness.attach.resizes.isEmpty)
+    }
+
+    @Test func aLivePinchContinuesAcrossAcknowledgementsAndKeepsItsSizeOnDrop() async throws {
+        let harness = PaneSessionTests.Harness()
+        harness.holdPresence = true
+        await harness.live()
+        let screen = harness.pane.screen
+        let defaults = try #require(UserDefaults(suiteName: "live-pinch-\(UUID().uuidString)"))
+        let host = TerminalHost(defaults: defaults)
+        host.attach(screen)
+        host.display(screen.terminal)
+        host.zoomable = { harness.pane.resizable }
+        #expect(!screen.open)
+        let pinch = UIPinchGestureRecognizer()
+        host.addGestureRecognizer(pinch)
+        host.touchesBegan([], with: nil)
+        pinch.state = .began
+        host.pinched(pinch)
+        pinch.state = .changed
+        pinch.scale = 1.5
+        host.pinched(pinch)
+        #expect(host.canvas.size > TerminalFontSize.standard)
+        let before = host.canvas.size
+        harness.acknowledge?(true)
+        #expect(screen.open)
+        harness.acknowledge?(false)
+        #expect(!screen.open)
+        pinch.scale = 1.8
+        host.pinched(pinch)
+        #expect(host.canvas.size > before)
+        harness.attach.end(.lost("reset"))
+        #expect(TerminalHost(defaults: defaults).canvas.size == host.canvas.size)
+    }
+
     @Test func aDragBegunOverASelectionSendsNoArrowsWhenOutputEndsTheSelection() {
         let screen = TerminalScreen(cols: 20, rows: 5)
         var arrows: [Data] = []
@@ -343,13 +496,27 @@ private final class FixedPan: UIPanGestureRecognizer {
 
 private final class FixedTouch: UITouch {
     private let place: CGPoint
+    override var view: UIView? { hitView }
+    private weak var hitView: UIView?
 
-    init(x: CGFloat) {
+    init(x: CGFloat, hitView: UIView? = nil) {
         place = CGPoint(x: x, y: 200)
+        self.hitView = hitView
         super.init()
     }
 
     override func location(in view: UIView?) -> CGPoint { place }
+}
+
+private final class TouchEvent: UIEvent {
+    let contacts: Set<UITouch>
+
+    init(_ contacts: Set<UITouch>) {
+        self.contacts = contacts
+        super.init()
+    }
+
+    override var allTouches: Set<UITouch>? { contacts }
 }
 
 private final class Phrase: UIDictationPhrase {
