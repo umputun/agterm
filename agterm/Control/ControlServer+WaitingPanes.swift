@@ -13,12 +13,7 @@ extension ControlServer {
         case .connected:
             let sendsLayouts = remoteClients[id]?.originSupports("layout") == true
             store.setOriginSendsLayouts(sendsLayouts, forSession: id)
-            guard !sendsLayouts else { return }
-            for (pane, view) in waitingPanes(of: row) {
-                guard let lead = ZmxLeadBook.shared.states[pane],
-                      PaneLead.reconnect?(view, lead.role != nil || lead.reattaching, lead.reclaimAfterDrop) == true else { continue }
-                store.remotePaneResumed(pane, forSession: id)
-            }
+            if !sendsLayouts { attachWithoutWait(row, in: store) }
         case .connecting, .failed:
             // a paused stream waits for the user, since another login is another prompt from the SSH agent, and a
             // restored row's own check answers the same question
@@ -28,18 +23,21 @@ extension ControlServer {
         }
     }
 
-    /// checkWaitingOrigin ends row `id` when its origin answers that it has no such session, and closes a waiting split
-    /// or scratch that went before the session's window was closed there. Anything else leaves the wait,
+    /// checkWaitingOrigin ends row `id` when its Mac origin answers that it has no such session, and closes a waiting split
+    /// or scratch that went before the session's window was closed there. agterm-server claims only running panes and keeps
+    /// the session of lost ones, so its panes attach without the wait and read as ended. Anything else leaves the wait,
     /// and the stream's next failure asks again.
     func checkWaitingOrigin(_ id: UUID) async {
         defer { waitingOriginChecks.remove(id) }
         guard let row = library.store(forSession: id)?.session(withID: id), let host = row.remoteHost,
-              let session = row.remoteSessionID?.lowercased(), let claims = await claimsWithoutSession(session, host: host),
+              let session = row.remoteSessionID?.lowercased(), let claims = await claimsWithoutSession(session, host: host, row: row),
               let store = library.store(forSession: id), store.session(withID: id) === row,
               let state = row.remotePresentation, state.connection != .connected, !state.originEnded else { return }
         let waiting = waitingPanes(of: row)
         guard !waiting.isEmpty else { return }
-        guard claims.contains(where: { $0.sessionID?.lowercased() == session }) else { return originSessionEnded(id) }
+        guard claims.contains(where: { $0.sessionID?.lowercased() == session }) else {
+            return state.binding.originHeadless ? attachWithoutWait(row, in: store) : originSessionEnded(id)
+        }
         let waits = Set(waiting.map(\.pane))
         guard let layout = state.layoutWithoutLost(panes: [row.paneIdentity, row.splitPaneIdentity].compactMap { $0 }, waiting: waits,
                                                    scratchWaits: row.scratchClientIdentity.map(waits.contains) == true,
@@ -48,12 +46,23 @@ extension ControlServer {
     }
 
     /// claimsWithoutSession is what `host` claims once its tree leaves `session` out, as `checkRestoredOrigin` asks;
-    /// nil when the tree still lists it or the answer is incomplete.
-    private func claimsWithoutSession(_ session: String, host: String) async -> [ControlZmxEntry]? {
+    /// nil when the tree still lists it, the answer is incomplete, or the agent refused `row`'s stream meanwhile, since
+    /// the second question is another login.
+    private func claimsWithoutSession(_ session: String, host: String, row: Session) async -> [ControlZmxEntry]? {
         let discovery = await remoteTree(host: host)
         guard discovery.ok, let tree = discovery.result?.remote, !tree.sessions.contains(where: { $0.id.lowercased() == session }),
+              row.remotePresentation?.connection.pausesStream == false,
               let inventory = await originInventory(host), inventory.inventoryComplete else { return nil }
         return inventory.entries.filter { $0.sessionID != nil }
+    }
+
+    /// attachWithoutWait attaches the waiting panes of `row` again, once `originMayStart` no longer holds for them.
+    private func attachWithoutWait(_ row: Session, in store: AppStore) {
+        for (pane, view) in waitingPanes(of: row) {
+            guard let lead = ZmxLeadBook.shared.states[pane],
+                  PaneLead.reconnect?(view, lead.role != nil || lead.reattaching, lead.reclaimAfterDrop) == true else { continue }
+            store.remotePaneResumed(pane, forSession: row.id)
+        }
     }
 
     private func waitingPanes(of row: Session) -> [(pane: UUID, view: GhosttySurfaceView)] {

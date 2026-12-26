@@ -21,7 +21,8 @@ extension ControlServer {
 
     /// checkRestoredOrigin asks `host` about its restored rows. A terminal session its tree lists is alive; one it leaves
     /// out is gone only when the host's complete daemon inventory has no claim for it, since a closed window's session is
-    /// still claimed there. A page owns no daemon, so each page row asks for its page and shows the host's refusal.
+    /// still claimed there. agterm-server keeps a session it lost with no claim for it, so its rows stay and read as ended.
+    /// A page owns no daemon, so each page row asks for its page and shows the host's refusal.
     /// A host that does not answer is tried again.
     func checkRestoredOrigin(_ host: String) async {
         guard !restoredAttachedRows(host: host).isEmpty else {
@@ -38,7 +39,7 @@ extension ControlServer {
         }
         let listed = Dictionary(tree.sessions.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         var claimed: Set<String>? = []
-        if restoredAttachedRows(host: host).contains(where: { $0.content == .terminal && listed[$0.originKey] == nil }) {
+        if restoredAttachedRows(host: host).contains(where: { $0.content == .terminal && !$0.originHeadless && listed[$0.originKey] == nil }) {
             guard let inventory = await originInventory(host) else { return retryRestoredOrigin(host) }
             claimed = inventory.inventoryComplete ? Set(inventory.entries.compactMap { $0.sessionID?.lowercased() }) : nil
         }
@@ -48,7 +49,7 @@ extension ControlServer {
                 waiting = await fillRestoredPage(row, host: host, tree: tree, listed: listed[row.originKey]) || waiting
                 continue
             }
-            if listed[row.originKey] == nil, let claimed, !claimed.contains(row.originKey) {
+            if !row.originHeadless, listed[row.originKey] == nil, let claimed, !claimed.contains(row.originKey) {
                 stopRemotePresentation(row.id)
                 library.store(forSession: row.id)?.closeEndedAttachedRow(row.id)
             } else {
@@ -121,4 +122,5 @@ extension ControlServer {
 
 private extension Session {
     var originKey: String { (remoteSessionID ?? "").lowercased() }
+    var originHeadless: Bool { remotePresentation?.binding.originHeadless == true }
 }

@@ -2467,7 +2467,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   without `ended`, so a pane that starts to wait with no stream up, and each stream failure while it waits, asks the
   host for the session (`ControlServer.settleWaitingPanes`) and ends the row on the answer `checkRestoredOrigin` closes
   one on. A waiting
-  split or scratch with no claim left there closes alone while the session keeps one (`layoutWithoutLost`). An origin that agreed no `layout` kind gets a waiting pane attached again without the wait.
+  split or scratch with no claim left there closes alone while the session keeps one (`layoutWithoutLost`).
+  agterm-server claims only running panes and keeps the session of lost ones, so there the pane attaches again without
+  the wait and reads ended. An origin that agreed no `layout` kind gets a waiting pane attached again without the wait.
   The guard stays for a daemon gone after the check. An attached row's scratch is its origin's
   (`Session.scratchFollowsOrigin`): `session.scratch` is refused while the row has no layout (`not connected`) or
   its origin predates `scratchShown` (`too old`). A stopped origin scratch parks and attaches again through the
@@ -2686,7 +2688,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   session the tree lists is alive; one it leaves out closes the row (`closeEndedAttachedRow`, the row alone through
   `closeExactly`, its companions moving up and each checked on its own) only when
   the host's complete `zmx list` has no claim for it, since a session in a window closed there is left out but
-  claimed; anything else is inconclusive. A page owns no daemon and the tree omits a page companion whose parent
+  claimed; anything else is inconclusive. An agterm-server host is not asked for the list and its row stays, since it
+  keeps a lost session with no claim. A page owns no daemon and the tree omits a page companion whose parent
   is not attachable, so a page row, waiting as `connecting`, always asks for its page (`requestRemotePage`) and is
   filled in place (`placeRemotePage` at `.existing`). A refusal shows as `failed` with the host's reason and is
   not asked again; no answer reads `failed` too and the check retries on `RemoteRetryBackoff`.
