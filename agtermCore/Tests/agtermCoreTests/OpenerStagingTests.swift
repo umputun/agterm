@@ -3,7 +3,7 @@ import Testing
 @testable import agtermCore
 
 struct OpenerStagingTests {
-    @Test(arguments: ["", ".", "..", "a/b.md", "a\0.md"])
+    @Test(arguments: ["", ".", "..", "a/b.md", "a\0.md", "a\n.xlsx", "a\u{1b}.xlsx"])
     func anUnsafeNameStagesNothing(name: String) throws {
         let dir = try PasteFixture()
         defer { dir.cleanUp() }
@@ -11,6 +11,27 @@ struct OpenerStagingTests {
 
         #expect(throws: OpenerStaging.Failure.unsafeName) { try staging.stage(name: name, data: Data("x".utf8), size: 1) }
         #expect(try stagedFolders(staging).isEmpty)
+        #expect(!PresentationLinkSnapshot(click: UUID(), token: "tok", name: name, size: 1).isAcceptable)
+    }
+
+    @Test func onlyACopyNoPageShowsIsQuarantinedAndItsSizeIsCapped() throws {
+        let dir = try PasteFixture()
+        defer { dir.cleanUp() }
+        let staging = OpenerStaging(root: dir.root.appendingPathComponent("open"))
+
+        let sheet = try staging.stage(name: "report.xlsx", data: Data("x".utf8), size: 1)
+        let notes = try staging.stage(name: "notes.md", data: Data("x".utf8), size: 1)
+
+        #if os(macOS)
+        #expect(getxattr(sheet, "com.apple.quarantine", nil, 0, 0, 0) > 0)
+        #expect(getxattr(notes, "com.apple.quarantine", nil, 0, 0, 0) == -1)
+        #endif
+        #expect(throws: OpenerStaging.Failure.tooLarge) {
+            try staging.stage(name: "report.xlsx", data: Data(), size: 64 << 20 + 1)
+        }
+        #expect(throws: OpenerStaging.Failure.tooLarge) {
+            try staging.stage(name: "notes.md", data: Data(), size: MarkdownPage.maxBytes + 1)
+        }
     }
 
     @Test func sweepAndRemoveLeaveEverythingUnderARootThatIsNotPrivate() throws {

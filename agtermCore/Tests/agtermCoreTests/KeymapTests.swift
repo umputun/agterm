@@ -133,6 +133,26 @@ struct KeymapTests {
         #expect(read.diagnostics.map(\.line) == [3, 6])
     }
 
+    @Test func anOpenRuleRefusesASymlinkEndingAtAFileItDoesNotName() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("opener-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let path = { (name: String) in directory.appendingPathComponent(name).path }
+        for name in ["real.xlsx", "run.command"] { try Data("x".utf8).write(to: URL(fileURLWithPath: path(name))) }
+        for (link, target) in [("copy.xlsx", "real.xlsx"), ("trap.xlsx", "run.command"), ("chain.xlsx", "trap.xlsx"), ("gone.xlsx", "none.xlsx")] {
+            try FileManager.default.createSymbolicLink(atPath: path(link), withDestinationPath: target)
+        }
+        let rule = try #require(parseKeymap("open *.xlsx view").keymap.opener(forFile: "real.xlsx"))
+
+        #expect(["real.xlsx", "copy.xlsx"].allSatisfy { rule.takesTarget(ofPath: path($0)) })
+        #expect(!["trap.xlsx", "chain.xlsx", "gone.xlsx", "missing.xlsx"].contains { rule.takesTarget(ofPath: path($0)) })
+        #if os(macOS)
+        // only macOS gives a link its own permissions, and one that cannot be read is still followed by open()
+        #expect(lchmod(path("trap.xlsx"), 0) == 0)
+        #expect(!rule.takesTarget(ofPath: path("trap.xlsx")))
+        #endif
+    }
+
     @Test func hashInsideSingleQuotedShellArgIsKept() {
         let (keymap, diagnostics) = parseKeymap("command \"Commit\" cmd+shift+c git commit -m 'fix #42'")
         #expect(diagnostics.isEmpty)

@@ -2670,8 +2670,8 @@ Key Mapping). Four verbs, line-based; blank lines and `#` comments ignored:
   agterm's own monitor, so it takes NO part in the collision rules below — it may share a chord with a
   menu item, but the global hotkey wins even when agterm is frontmost.
   `global-hotkey f5` takes F5 from every application and from agterm local map/command bindings.
-- `open <selectors> [error options] <shell...>` — run the user's own program instead of the built-in page when
-  a file is ⌘-clicked. Selectors are comma-separated, no spaces: `*.ext` (any case) or an exact file name; a
+- `open <selectors> [error options] <shell...>` — run the user's own program when a file is ⌘-clicked,
+  instead of the built-in page or, for a type with no page, the reveal in Finder. Selectors are comma-separated, no spaces: `*.ext` (any case) or an exact file name; a
   file name beats an extension, and a selector named again on a later line moves there with a diagnostic.
   No chord, no `--repeat`, and no `{AGT_…}` token: the shell text runs verbatim under `/bin/sh -c` from
   HOME, the file in `$AGT_PATH`, the line a clicked `path:line` names in `$AGT_LINE` (empty when it names none) and
@@ -2682,12 +2682,15 @@ Key Mapping). Four verbs, line-based; blank lines and `#` comments ignored:
   ```
 
   A rule runs only for a normal link click on a path ghostty detected in the output (never an OSC 8
-  hyperlink, whose target the screen need not show, nor the browser or reveal intent), on a regular file that
-  opens as a picture, markdown, text, HTML or PDF page. In a session attached from another Mac or an agterm-server
-  host, the file is copied here first (one file, within its page's size limit, under `agterm/open` in the
-  cache folder, swept after an hour at launch and on the next copy) and the rule runs on the copy; an
+  hyperlink, whose target the screen need not show, nor the browser or reveal intent) in a pane or the scratch
+  terminal, on any regular file it names; a HUD, quick terminal or program overlay click reveals the file. For a
+  local symlink the rule has to name the file it ends at too. In a session attached from another Mac or an agterm-server
+  host, the file is copied here first (one file, within its page's size limit or 64 MB for a type with no page, under
+  `agterm/open` in the cache folder, swept after an hour at launch and on the next copy, so an edited copy belongs
+  elsewhere) and the rule runs on the copy, quarantined like a download when its type has no page; an
   over-limit file and an older origin follow the built-in page rules, and a click sent under a panel can only
-  take the copy. The path is untrusted output:
+  take the copy. A type with no page needs both sides updated: an older host answers that it "cannot show this
+  file as a page". The path is untrusted output:
   a renderer must not feed the file's HTML unescaped to `overlay open --html`, whose page drives agterm
   through `data-agterm` tags; show the file itself with `--markdown` or `--text`.
 

@@ -98,10 +98,9 @@ public struct PresentationLinkSnapshot: Codable, Equatable, Sendable {
         self.size = size
     }
 
-    /// isAcceptable says whether the offer names a plain file this Mac's own page for that name could read, judged
-    /// before any byte is fetched: the name and size are another host's word.
+    /// isAcceptable says whether the offer names a plain file within `LinkPolicy.snapshotBytes`, judged before any byte
+    /// is fetched: the name and size are another host's word.
     public var isAcceptable: Bool {
-        guard PasteBundle.isSafeComponent(name), let cap = LinkPolicy.previewBytes(forFileName: name) else { return false }
-        return size >= 0 && size <= cap
+        LinkPolicy.isSnapshotName(name) && size >= 0 && size <= LinkPolicy.snapshotBytes(forFileName: name)
     }
 }

@@ -6,15 +6,16 @@ public struct SnapshotCandidate: Sendable, Equatable {
     public let name: String
     public let size: Int
 
-    /// find is the file a resolved route names when a selector takes its name and it is a regular file within the cap
-    /// of the page it would open as; nil sends the click on to its page. It reads nothing but the descriptor, so an
-    /// origin runs it off the main actor and before its page check.
+    /// find is the file a resolved route names when a selector takes its name and it is a regular file within
+    /// `LinkPolicy.snapshotBytes`; nil sends the click on to its page. The viewer asks only for a click a rule may take,
+    /// so any local file qualifies. It reads nothing but the descriptor, so an origin runs it off the main actor and
+    /// before its page check.
     public static func find(_ route: LinkPolicy.Route, selectors: [OpenerSelector]) -> SnapshotCandidate? {
-        guard !selectors.isEmpty, let file = LinkPolicy.openerFile(for: route, source: .detected, intent: .normal) else { return nil }
+        guard !selectors.isEmpty, let file = route.localFile else { return nil }
         let name = file.lastPathComponent
         let path = file.path(percentEncoded: false)
-        guard selectors.contains(where: { $0.matches(name) }), let cap = LinkPolicy.previewBytes(forFileName: name),
-              case .success(let size) = BoundedFile.size(path: path, maxBytes: cap) else { return nil }
+        guard selectors.contains(where: { $0.matches(name) }),
+              case .success(let size) = BoundedFile.size(path: path, maxBytes: LinkPolicy.snapshotBytes(forFileName: name)) else { return nil }
         return SnapshotCandidate(file: path, name: name, size: size)
     }
 }

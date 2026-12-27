@@ -339,8 +339,7 @@ public enum LinkPolicy {
         return names
     }
 
-    /// previewBytes is the byte cap of the page a file named `name` opens as, nil for a file no page shows; it also caps
-    /// a remote snapshot.
+    /// previewBytes is the byte cap of the page a file named `name` opens as, nil for a file no page shows.
     public static func previewBytes(forFileName name: String) -> Int? {
         guard !name.contains("/") else { return nil }
         switch localPath("/" + name) {
@@ -351,6 +350,16 @@ public enum LinkPolicy {
         case .text: return TextPage.maxBytes
         case .open, .reveal, .ignore: return nil
         }
+    }
+
+    /// snapshotBytes is the byte cap of a file named `name` copied from another host for an `open` rule: its page's cap,
+    /// or 64 MB when no page shows it.
+    static func snapshotBytes(forFileName name: String) -> Int { previewBytes(forFileName: name) ?? 64 << 20 }
+
+    /// isSnapshotName says whether `name`, another host's word, can name a copied file: a plain path component with no
+    /// line break or other control character.
+    static func isSnapshotName(_ name: String) -> Bool {
+        PasteBundle.isSafeComponent(name) && !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
     }
 
     /// trailingPunctuation ends a sentence after a printed path; libghostty's path rule keeps it in the link.
@@ -444,13 +453,25 @@ public enum LinkPolicy {
     }
 
     /// openerFile is the file a user `open` rule may take for a click: a detected link clicked with the plain chord
-    /// whose route opens a built-in page. nil leaves the click to its route.
+    /// whose route opens a built-in page. nil leaves the click to its route. agterm-linux calls this one; the variant
+    /// taking the click's origin also admits a file no page shows.
     public static func openerFile(for route: Route, source: ClickSource, intent: ClickIntent) -> URL? {
         guard source == .detected, intent == .normal else { return nil }
         switch route {
         case .image(let url, _), .markdown(let url, _, _), .document(let url, _, _), .pdf(let url, _, _): return url
         case .text(let link): return link.url
         case .browser, .overlay, .reveal, .forwardRemote, .selectSession, .ignore: return nil
+        }
+    }
+
+    /// openerFile is the file a user `open` rule may take for a click from `origin`: any local file a detected link names,
+    /// clicked with the plain chord in a pane or the scratch terminal. A HUD, a program overlay and the quick terminal
+    /// route every local file to `.reveal`, so the route alone cannot tell their clicks from one on a file no page shows.
+    public static func openerFile(for route: Route, origin: ClickOrigin, source: ClickSource, intent: ClickIntent) -> URL? {
+        guard source == .detected, intent == .normal else { return nil }
+        switch origin {
+        case .pane, .scratch: return route.localFile
+        case .remotePane, .hud, .programOverlay, .quick: return nil
         }
     }
 

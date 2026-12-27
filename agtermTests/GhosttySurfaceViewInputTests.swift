@@ -79,7 +79,7 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
 
     private func recordOpeners(regular: Bool? = true) -> OpenerRuns {
         let runs = OpenerRuns()
-        let (keymap, _) = parseKeymap(#"open *.md,*.png,*.go,*.html mdview "$AGT_PATH""#)
+        let (keymap, _) = parseKeymap(#"open *.md,*.png,*.go,*.html,*.xlsx mdview "$AGT_PATH""#)
         LinkOpener.shared.opener = { keymap.opener(forFile: $0) }
         if let regular { LinkOpener.shared.isRegularFile = { _ in regular } }
         LinkOpener.shared.runOpener = { runs.runs.append(($0, $1, $2)) }
@@ -108,6 +108,29 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         XCTAssertEqual(followed.markdowns.map(\.0), [file, file, file])
         XCTAssertEqual(followed.revealed, [file])
         XCTAssertTrue(runs.runs.isEmpty)
+    }
+
+    func testARuleTakesAFileNoPageShowsFromAPaneButNoLinkToAnotherTypeAndNothingFromTheQuickTerminal() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("opener-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let path = { (name: String) in directory.appendingPathComponent(name).path }
+        for name in ["report.xlsx", "quick.xlsx", "run.command"] { try Data("x".utf8).write(to: URL(fileURLWithPath: path(name))) }
+        try FileManager.default.createSymbolicLink(atPath: path("trap.xlsx"), withDestinationPath: "run.command")
+        let session = Session(initialCwd: NSTemporaryDirectory())
+        let pane = bareSurface()
+        pane.session = session
+        let quick = bareSurface()
+        let followed = recordLinks(mode: .overlay, overlayOpens: true)
+        let runs = recordOpeners(regular: nil)
+
+        quick.openLink(path("quick.xlsx"), intent: .normal, source: .detected)
+        pane.openLink(path("trap.xlsx"), intent: .normal, source: .detected)
+        pane.openLink(path("report.xlsx"), intent: .normal, source: .detected)
+        spin { runs.runs.count + followed.revealed.count == 3 }
+
+        XCTAssertEqual(runs.runs.map(\.1.path), [path("report.xlsx")])
+        XCTAssertEqual(Set(followed.revealed.map(\.path)), [path("quick.xlsx"), path("trap.xlsx")])
     }
 
     func testARelativeLocationIsResolvedOffTheMainActorAgainstThePaneDirectory() async throws {

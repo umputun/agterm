@@ -52,10 +52,14 @@ paths:
   extension in `Keymap.opener(forFile:)`. It shares `parseCommandOptions` with `command`, refuses `--repeat`, a
   chord and any `{AGT_` token, because its shell text runs verbatim with context in the environment only.
   `keymap.list` carries it as `openers`, omitted when none.
-- `LinkPolicy.openerFile(for:source:intent:)` is the local gate for an `open` rule: a `.detected` source (ghostty's
+- `LinkPolicy.openerFile(for:origin:source:intent:)` is the local gate for an `open` rule: a `.pane` or `.scratch`
+  origin (a HUD, program overlay or quick terminal click also routes to `.reveal`, so the route cannot tell it
+  apart), a `.detected` source (ghostty's
   UNKNOWN kind during a real mouse release), `.normal` intent (the browser and reveal intents keep their routes,
-  whatever chord produced them), an image, markdown, text, document or pdf route, and a regular file by
-  `BoundedFile.check`. An OSC 8 target the program chose and a non-regular file keep the built-in route.
+  whatever chord produced them), a route naming a local file, `.reveal` included, and a regular file by
+  `BoundedFile.check`. `FileOpener.takesTarget` also makes the rule name the file a symlink ends at, since the
+  program follows the link. A click that fails any of these keeps the built-in route. The older
+  `openerFile(for:source:intent:)` takes page routes only and stays for agterm-linux.
   `ActionRunner.runOpener` names the clicked pane by exact slot membership, since a closed split's
   retained view keeps its session pointer. A remote pane's click takes the snapshot path in [[control-api]].
 - `|` is the top separator tier: it splits a chord token into alternatives, `>` splits a sequence into
