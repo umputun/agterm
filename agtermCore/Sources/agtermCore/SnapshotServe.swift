@@ -1,11 +1,11 @@
 import Foundation
 
 /// SnapshotCandidate is a clicked file an `open` selector took or a click asked to save, checked and measured on the
-/// origin.
-public struct SnapshotCandidate: Sendable, Equatable {
-    public let file: String
+/// origin. It holds the file open, so the copy is of the file it measured.
+public struct SnapshotCandidate: Sendable {
     public let name: String
-    public let size: Int
+    let file: BoundedFile.OpenFile
+    public var size: Int { file.size }
 
     /// find is the file a resolved route names when a selector takes its name and it is a regular file within
     /// `LinkPolicy.snapshotBytes`; nil sends the click on to its page. The viewer asks only for a click a rule may take,
@@ -14,19 +14,18 @@ public struct SnapshotCandidate: Sendable, Equatable {
     public static func find(_ route: LinkPolicy.Route, selectors: [OpenerSelector]) -> SnapshotCandidate? {
         guard !selectors.isEmpty, let file = route.localFile else { return nil }
         let name = file.lastPathComponent
-        let path = file.path(percentEncoded: false)
         guard selectors.contains(where: { $0.matches(name) }),
-              case .success(let size) = BoundedFile.size(path: path, maxBytes: LinkPolicy.snapshotBytes(forFileName: name)) else { return nil }
-        return SnapshotCandidate(file: path, name: name, size: size)
+              case .success(let held) = BoundedFile.hold(path: file.path(percentEncoded: false),
+                                                         maxBytes: LinkPolicy.snapshotBytes(forFileName: name)) else { return nil }
+        return SnapshotCandidate(name: name, file: held)
     }
 
     /// save is the file a resolved route names for a click asking to save it: any regular file within
     /// `LinkPolicy.saveBytes`, else why not. It runs off the main actor, as `find` does.
     public static func save(_ route: LinkPolicy.Route) -> Result<SnapshotCandidate, RemoteLinkRefusal> {
         guard let file = route.localFile else { return .failure(.unreadable) }
-        let path = file.path(percentEncoded: false)
-        switch BoundedFile.size(path: path, maxBytes: LinkPolicy.saveBytes) {
-        case .success(let size): return .success(SnapshotCandidate(file: path, name: file.lastPathComponent, size: size))
+        switch BoundedFile.hold(path: file.path(percentEncoded: false), maxBytes: LinkPolicy.saveBytes) {
+        case .success(let held): return .success(SnapshotCandidate(name: file.lastPathComponent, file: held))
         case .failure(.tooLarge): return .failure(.tooLarge)
         case .failure(.unreadable): return .failure(.unreadable)
         }
@@ -42,7 +41,7 @@ extension PresentationHub {
 
     /// offerSnapshot answers click `click` from viewer `sender` with a one-time claim on `candidate` from `book`.
     public func offerSnapshot(_ candidate: SnapshotCandidate, click: UUID, book: SnapshotOfferBook, to sender: Int) {
-        let token = book.offer(file: candidate.file, name: candidate.name, size: candidate.size)
+        let token = book.offer(candidate)
         send(.linkSnapshot(PresentationLinkSnapshot(click: click, token: token, name: candidate.name, size: candidate.size)),
              toOwner: sender)
     }
@@ -58,12 +57,12 @@ extension PresentationHub {
 
 /// SnapshotOfferBook holds the files this host offered for viewers' `open` rules and saves. A claim travels through
 /// `session.overlay.page.serve` but never takes part in page ownership: no reservation, reoffer or page loss.
+/// An offered file stays open, which keeps its volume from ejecting, so an offer nobody claims and a channel that never
+/// asks for the file each end by a timer.
 @MainActor
 public final class SnapshotOfferBook {
     private struct Offer {
-        let file: String
-        let name: String
-        let size: Int
+        let candidate: SnapshotCandidate
         let created: Date
     }
 
@@ -76,11 +75,16 @@ public final class SnapshotOfferBook {
         self.clock = clock
     }
 
-    /// offer registers `file`, offered as `name` of `size` bytes, and returns the token that claims it.
-    public func offer(file: String, name: String, size: Int) -> String {
+    /// offer registers `candidate` and returns the token that claims it.
+    public func offer(_ candidate: SnapshotCandidate) -> String {
         prune()
         let token = UUID().uuidString
-        offers[token] = Offer(file: file, name: name, size: size, created: clock())
+        offers[token] = Offer(candidate: candidate, created: clock())
+        afterClaimWindow { [weak self] in
+            // the clock can be set back meanwhile, and prune could then keep this offer indefinitely
+            self?.offers[token] = nil
+            self?.prune()
+        }
         return token
     }
 
@@ -96,11 +100,12 @@ public final class SnapshotOfferBook {
     /// adopt starts the channel of `claim` on `descriptor`; false for a claim this book does not hold.
     public func adopt(descriptor: Int32, claim: UUID) -> Bool {
         guard let offer = claimed.removeValue(forKey: claim) else { return false }
-        let stream = SnapshotServeStream(descriptor: descriptor, file: offer.file, name: offer.name, size: offer.size) { [weak self] in
+        let stream = SnapshotServeStream(descriptor: descriptor, candidate: offer.candidate) { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.streams[claim] = nil } }
         }
         streams[claim] = stream
         stream.start()
+        afterClaimWindow { [weak stream] in stream?.endUnasked() }
         return true
     }
 
@@ -117,6 +122,13 @@ public final class SnapshotOfferBook {
         streams.removeAll()
     }
 
+    private func afterClaimWindow(_ end: @escaping @MainActor () -> Void) {
+        Task {
+            try? await Task.sleep(for: .seconds(AppStore.pageClaimWindow + 0.1))
+            end()
+        }
+    }
+
     var isIdle: Bool { offers.isEmpty && claimed.isEmpty && streams.isEmpty }
 
     private func prune() {
@@ -130,29 +142,25 @@ public final class SnapshotOfferBook {
 /// other request by id. The reader thread never waits: a cancel applies at once and the file is read and sent on a
 /// queue of its own. The viewer closes the channel once it has drained the read; a frame no viewer sends closes it.
 public final class SnapshotServeStream: Sendable {
-    /// unreadable answers a read of a file that can no longer be read, by which the viewer names the reason.
-    public static let unreadable = "file cannot be read"
-
     private struct State {
+        /// file is held only until its one read, so a slow viewer does not keep it open.
+        var file: BoundedFile.OpenFile?
         var served = false
         var active: Int?
         var cancelled = false
     }
 
     private let owner: ControlStreamOwner
-    private let file: String
     private let name: String
-    private let size: Int
     private let onClose: @Sendable () -> Void
-    private let state = Locked(State())
+    private let state: Locked<State>
     private let queue = DispatchQueue(label: "com.umputun.agterm.snapshot.serve")
 
     @MainActor
-    init(descriptor: Int32, file: String, name: String, size: Int, onClose: @escaping @Sendable () -> Void) {
+    init(descriptor: Int32, candidate: SnapshotCandidate, onClose: @escaping @Sendable () -> Void) {
         owner = ControlStreamOwner(descriptor: descriptor, limits: PageServeStream.limits)
-        self.file = file
-        self.name = name
-        self.size = size
+        name = candidate.name
+        state = Locked(State(file: candidate.file))
         self.onClose = onClose
     }
 
@@ -162,6 +170,10 @@ public final class SnapshotServeStream: Sendable {
 
     func shutdown() {
         owner.shutdown()
+    }
+
+    func endUnasked() {
+        if state.withLock({ !$0.served }) { owner.shutdown() }
     }
 
     private func take(_ line: Data) {
@@ -192,19 +204,21 @@ public final class SnapshotServeStream: Sendable {
         }
     }
 
+    private func readFile() -> Data? {
+        let file = state.withLock { state in
+            defer { state.file = nil }
+            return state.file
+        }
+        return file?.read()
+    }
+
     private func transfer(_ id: Int) {
         let cancelled = { [state] in state.withLock { $0.cancelled } }
         let send = { [owner] (frame: PageServeFrame) -> Bool in
             guard let line = try? PageServeCodec.encode(frame) else { return false }
             return owner.sendWaiting(line)
         }
-        let data: Data
-        // a log keeps growing after the offer measured it, so the offered prefix is the snapshot
-        switch BoundedFile.readPrefix(path: file, count: size) {
-        case .success(let read?): data = read
-        case .success(nil), .failure(.tooLarge): return _ = send(.failure(id: id, error: "file changed since it was offered"))
-        case .failure(.unreadable): return _ = send(.failure(id: id, error: Self.unreadable))
-        }
+        guard let data = readFile() else { return _ = send(.failure(id: id, error: "file could not be read in full")) }
         guard !cancelled() else { return _ = send(.failure(id: id, error: PageServeFrame.cancelled)) }
         guard send(.head(id: id, mimeType: "application/octet-stream")) else { return }
         for start in stride(from: 0, to: data.count, by: PageServeCodec.maxChunkBytes) {

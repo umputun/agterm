@@ -40,14 +40,37 @@ public enum BoundedFile {
         }
     }
 
+    /// OpenFile keeps a judged file open, so a read gets that file even after its path was renamed over or removed.
+    /// The descriptor closes with the last reference.
+    public final class OpenFile: Sendable {
+        public let size: Int
+        private let fd: Int32
+
+        fileprivate init(fd: Int32, size: Int) {
+            self.fd = fd
+            self.size = size
+        }
+
+        deinit { close(fd) }
+
+        /// read returns the first `size` bytes, so a file that grew is cut there; nil when it is shorter now or the
+        /// read fails.
+        func read() -> Data? {
+            withExtendedLifetime(self) { BoundedFile.readFully(fd, offset: 0, count: size) }
+        }
+    }
+
     /// check opens `path` and judges it without reading, for a caller deciding only whether a page can open.
     public static func check(path: String, maxBytes: Int) -> Result<Void, Failure> {
         withDescriptor(path: path, maxBytes: maxBytes) { _, _ in .success(()) }
     }
 
-    /// size judges `path` as `check` does and returns its length.
-    public static func size(path: String, maxBytes: Int) -> Result<Int, Failure> {
-        withDescriptor(path: path, maxBytes: maxBytes) { _, info in .success(Int(info.st_size)) }
+    /// hold judges `path` as `check` does and keeps the file open.
+    public static func hold(path: String, maxBytes: Int) -> Result<OpenFile, Failure> {
+        withDescriptor(path: path, maxBytes: maxBytes) { fd, info in
+            let held = fcntl(fd, F_DUPFD_CLOEXEC, 0)
+            return held < 0 ? .failure(.unreadable) : .success(OpenFile(fd: held, size: Int(info.st_size)))
+        }
     }
 
     /// read returns the whole regular file at `path`, through the one descriptor it checked.

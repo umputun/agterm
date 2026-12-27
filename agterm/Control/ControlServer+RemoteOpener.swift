@@ -63,7 +63,6 @@ extension ControlServer {
             openerLogger.notice("snapshot of \(snapshot.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             let reason: RemoteLinkRefusal = switch error as? PageServeClient.Failure {
             case .closed: .connectionLost
-            case .refused(SnapshotServeStream.unreadable): .unreadable
             default: .snapshotFailed
             }
             return failOpener(click, saving: reason)

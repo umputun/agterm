@@ -32,6 +32,13 @@ struct RemoteSave {
         return "\(path) on \(host)"
     }
 
+    /// showsPanel is false when a panel over the row would close by itself unseen: its window is minimized, hidden,
+    /// covered or on another Space, or a sheet lies over it.
+    var showsPanel: Bool {
+        guard let window else { return true }
+        return window.occlusionState.contains(.visible) && window.attachedSheet == nil
+    }
+
     /// choose asks where to save the copy, in a sheet on the clicked window or, once that is gone, in a panel of its
     /// own; nil when the user cancels.
     static func choose(_ save: RemoteSave, name: String) async -> URL? {
@@ -126,7 +133,10 @@ extension ControlServer {
     private func reportSave(_ save: RemoteSave, text: String) {
         let id = save.session
         if let store = library.store(forSession: id), let windowID = library.windowID(for: store),
-           guiTargetShown(id, in: store, windowID: windowID), !remotePanelCovered(id), save.hud.failPanel(text) {
+           guiTargetShown(id, in: store, windowID: windowID), !remotePanelCovered(id), save.showsPanel,
+           store.session(withID: id)?.askCoversAnyPane != true,
+           PickRegistry.shared.controller(for: windowID)?.modalPending != true,
+           save.hud.failPanel(text) {
             remoteLinkRefusalHuds[id] = hudGeneration(session: id.uuidString)
             return
         }
