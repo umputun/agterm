@@ -129,7 +129,7 @@ struct NativeTextControls: View {
             if let file = model.file {
                 if model.wraps || model.expanded != nil || model.changes != nil { separator }
                 fileButton(file)
-                separator
+                if model.review == nil { separator }
             }
             if !model.notes.isEmpty { Text(model.notes).lineLimit(1).padding(.leading, 6) }
         }

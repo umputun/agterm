@@ -17,7 +17,7 @@ final class NativeTextView: NSView, OverlayPageView {
     var panel: NSView? { didSet { oldValue?.removeFromSuperview(); panel.map { addSubview($0, positioned: .above, relativeTo: gutter) }; needsLayout = true } }
     var panelShown: Bool { panel != nil && bounds.width >= Self.panelRoom }
     private static let panelWidth: CGFloat = 230
-    private static let panelRoom: CGFloat = 700
+    static let panelRoom: CGFloat = 700
 
     /// widthBeside is what the gutter and the panel take beside text of `width`.
     func widthBeside(text width: CGFloat) -> CGFloat {

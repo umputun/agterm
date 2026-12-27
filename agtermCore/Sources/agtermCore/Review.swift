@@ -54,6 +54,9 @@ public struct ReviewAnchor: Codable, Hashable, Sendable {
 
 /// Review is what was opened, fixed for its whole life; the reviewed bytes are stored beside it.
 public struct Review: Codable, Equatable, Sendable {
+    /// diffTitle is the title of a diff opened without one.
+    public static let diffTitle = "git diff"
+
     public let id: UUID
     public let title: String
     /// path names the document in the answer, as the caller sees it: a file, or a diff's git command.

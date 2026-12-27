@@ -493,7 +493,7 @@ const buildBar = () => {
   add('notes', 'Notes', () => openList('notes'));
   add('hide', '', toggleNotes);
   add('file', 'File note', () => write(view.fileTarget()));
-  add('whole', 'Whole files', () => send('whole'));
+  add('whole', 'Changes', () => send('whole'));
   controls.append(make('saving', '', 'span'));
   add('later', 'Later', () => send('later'));
   add('cancel', 'Cancel', () => send('cancel'));
@@ -520,7 +520,7 @@ const drawBar = () => {
   barButtons.hide.setAttribute('aria-label', isHiding ? 'Show notes' : 'Hide notes');
   barButtons.hide.disabled = !notes && !cards;
   barButtons.whole.hidden = !wholeFits;
-  barButtons.whole.classList.toggle('on', !!whole);
+  barButtons.whole.classList.toggle('on', !whole);
   barButtons.again.textContent = 'Not saved, try again';
   barButtons.later.textContent = 'Later';
   barButtons.later.hidden = !away;
