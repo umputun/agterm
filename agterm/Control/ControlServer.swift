@@ -714,7 +714,7 @@ final class ControlServer {
         // commands on the host that keeps it, and closing a window or an overlay on a review saved there
         [.zmxTree, .zmxAttach, .zmxAttachGroup, .sessionRestart, .sessionRename, .sessionCompanionNew, .sessionCompanionDuplicate,
          .sessionCompanionPage, .sessionRemoteNew, .windowRemoteOpen, .updateCheck, .sessionPaste, .remoteList,
-         .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult,
+         .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult, .reviewMove, .reviewLater,
          .windowClose, .sessionOverlayClose].contains(cmd)
     }
 
@@ -854,7 +854,7 @@ final class ControlServer {
                 .restoreClear, .restoreCapture, .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree,
                 .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck, .remoteList,
                 .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence, .insert, .insertSubmit,
-                .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult:
+                .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult, .reviewMove, .reviewLater:
             return ControlResponse(ok: false, error: "control dispatcher did not handle \(request.cmd.rawValue)")
         case .debugAppearance:
             return debugAppearance()

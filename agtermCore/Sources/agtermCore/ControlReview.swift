@@ -84,6 +84,10 @@ public struct ControlReview: Codable, Sendable, Equatable {
     public var draft: ReviewDraft?
     /// unsaved is true when the last change is only in memory.
     public var unsaved: Bool?
+    /// shownOver is the session a review shows over while it is away from its own.
+    public var shownOver: String?
+    /// later is when the user put the review aside, in seconds since 1970.
+    public var later: Double?
     /// content is the reviewed text and pictures whether picture files go with it, both only when asked for.
     public var content: String?
     public var pictures: Bool?
@@ -100,6 +104,8 @@ public struct ControlReview: Codable, Sendable, Equatable {
         cards = entry.review.cards
         draft = entry.draft
         unsaved = entry.unsaved ? true : nil
+        shownOver = entry.visit?.session.uuidString
+        later = entry.later?.timeIntervalSince1970
     }
 
     init(_ answer: ReviewAnswer) {
@@ -127,6 +133,10 @@ public struct ControlReviewNode: Codable, Sendable, Equatable {
     /// waiting is true while no screen shows the review.
     public let waiting: Bool?
     public let tag: String?
+    /// shownOver is the session a review shows over while it is away from this one.
+    public let shownOver: String?
+    /// later is when the user put the review aside, in seconds since 1970.
+    public let later: Double?
 }
 
 extension AppStore {
@@ -134,11 +144,13 @@ extension AppStore {
     func reviewNodes(_ session: Session) -> [ControlReviewNode]? {
         let nodes = session.openReviews.compactMap { review -> ControlReviewNode? in
             guard let entry = ReviewRegistry.shared.entry(review.id) else { return nil }
+            let host = entry.visit.map { self.session(withID: $0.session) } ?? session
             return ControlReviewNode(id: review.id.uuidString, title: entry.review.title, kind: entry.review.kind,
                                      pane: session.reviewSlot(review.pane)??.rawValue,
                                      open: entry.draft.unanswered(in: entry.review).count, notes: entry.draft.notes.count,
-                                     hidden: entry.place.hidden ? true : nil, waiting: session.showsReview(review.id) ? nil : true,
-                                     tag: entry.review.tag)
+                                     hidden: entry.shownAt.hidden ? true : nil, waiting: host?.showsReview(review.id) == true ? nil : true,
+                                     tag: entry.review.tag, shownOver: entry.visit?.session.uuidString,
+                                     later: entry.later?.timeIntervalSince1970)
         }
         return nodes.isEmpty ? nil : nodes
     }
@@ -156,6 +168,7 @@ extension ControlRequest {
         case .reviewShow, .reviewResult: return (["review", "show"], [id])
         case .reviewSubmit: return (["review", "submit"] + Self.words(review?.answers), [id])
         case .reviewCancel: return (["review", "cancel"], [id])
+        case .reviewLater: return (["review", "later"], [id])
         case .reviewNote:
             guard let anchor = review?.anchor, let text = review?.text else { return nil }
             var words = ["review", "note"]

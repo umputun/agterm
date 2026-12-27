@@ -281,7 +281,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.hud.close`
 - `surface.zoom`, `surface.cursor`, `dashboard`, `pick.open`, `pick.result`, `pick.cancel`,
   `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`, `question.answer`, `question.presence`
-- `review.open`, `.show`, `.note`, `.answer`, `.submit`, `.cancel`, `.result`
+- `review.open`, `.show`, `.note`, `.answer`, `.submit`, `.cancel`, `.result`, `.move`, `.later`
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
 - `insert`, `insert.submit`
@@ -1800,6 +1800,16 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   moved, unclaimed, a closed window, a detached row, a quit and a lost viewer keep it open. Its place names its window, by
   which it is restored, cancelled and found. A viewer's `pageClosed` never ends it.
   `overlay close` cancels, `overlay submit` is refused.
+- **Over another session** (`review.move`): `Entry.place` stays the owner's, and `Entry.visit`, in memory only, is where it shows.
+  Whoever places, sizes or hides a review reads `shownAt`; whoever asks whose it is reads `place`.
+  Everything that takes the visited slot away brings the review home still open (`bringHome`), and nothing there cancels it but the
+  user's Cancel. Visitors are found by session, never by slot, since one may still be on its way.
+  A command closes a visit through `closeVisit`, which asks the screen for its text and is refused without it; every other end is
+  forced and only records the loss.
+  On a viewer it leaves through the page's own channel (`ReviewRequest.later`, `.close`), which names no session. The origin's
+  word to take the page down can overtake its answer there, so a closing page waits for its own request first.
+- A view can still draw an overlay that has left its slot. It gets its page from `viewPage`, which keeps none for such an overlay:
+  one built there ran unseen and took a moved review from the page that showed it.
 - **Gone for good on another host** is never read from a missing row, since the host may still undo the close.
   A server window waits until the session has been missing longer than the undo time, then pings: the `ack` proves nothing
   sent before it brings the session back (`RemoteCatalogMirror.closeQuestion`). A lost connection starts the wait again.

@@ -485,7 +485,7 @@ const buildBar = () => {
     b.setAttribute('aria-label', title);
     b.addEventListener('click', act);
     barButtons[name] = b;
-    if (['cancel', 'submit', 'again'].includes(name)) return;
+    if (['later', 'cancel', 'submit', 'again'].includes(name)) return;
     b.append(make('icon', '', 'span'), make('count', '', 'span'));
   };
   add('parts', content.format === 'diff' ? 'Files' : 'Contents', () => openList('parts'));
@@ -495,6 +495,7 @@ const buildBar = () => {
   add('file', 'File note', () => write(view.fileTarget()));
   add('whole', 'Whole files', () => send('whole'));
   controls.append(make('saving', '', 'span'));
+  add('later', 'Later', () => send('later'));
   add('cancel', 'Cancel', () => send('cancel'));
   add('submit', 'Submit', () => send('submit', {asks: false}));
   bar.append(controls, make('problem'));
@@ -506,7 +507,7 @@ let savingTimer = 0;
 const drawBar = () => {
   if (content.strip) return;
   if (!bar.isConnected) buildBar();
-  const {notes, cards, unanswered, open, alert, problem, unsaved, saving, submit, cancel, whole, wholeFits} = state.bar;
+  const {notes, cards, unanswered, open, alert, problem, unsaved, saving, submit, cancel, away, whole, wholeFits} = state.bar;
   const {parts, file} = barButtons;
   parts.hidden = view.parts().length < 2;
   file.disabled = !!state.pause;
@@ -521,6 +522,8 @@ const drawBar = () => {
   barButtons.whole.hidden = !wholeFits;
   barButtons.whole.classList.toggle('on', !!whole);
   barButtons.again.textContent = 'Not saved, try again';
+  barButtons.later.textContent = 'Later';
+  barButtons.later.hidden = !away;
   // the app's own ✕ is above it until there is something to confirm
   barButtons.cancel.hidden = alert !== 'cancel';
   barButtons.cancel.textContent = cancel;
@@ -588,7 +591,7 @@ document.addEventListener('keydown', (ev) => {
     j: () => step(1), k: () => step(-1), ArrowDown: () => step(1), ArrowUp: () => step(-1),
     a: () => noteAtStop(), A: writeFileNote,
     u: nextOpen, n: () => stepNote(1), p: () => stepNote(-1), '}': () => stepNote(1), '{': () => stepNote(-1),
-    q: () => send('submit', {asks: true}), Q: () => send('cancel'), t: () => openList('parts'),
+    q: () => send('submit', {asks: true}), Q: () => send('cancel'), L: () => send('later'), t: () => openList('parts'),
     m: () => openList('notes'), i: () => openList('questions'), f: () => openList('parts'),
     s: toggleNotes, Tab: () => stepCard(ev.shiftKey ? -1 : 1),
     PageDown: () => turn(1), PageUp: () => turn(-1), Home: () => turn(-Infinity), End: () => turn(Infinity),

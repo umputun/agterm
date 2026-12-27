@@ -47,6 +47,7 @@ extension NativeReview {
         case "s": return { [self] in toggleNotes() }
         case "v" where review.kind == .diff: return { [self] in page?.toggleWhole() }
         case "q": return { [self] in submit(asks: true) }
+        case "L" where page?.bar.review?.away == true: return { [self] in model.later() }
         case "Q": return { [self] in model.cancel() }
         default: return nil
         }

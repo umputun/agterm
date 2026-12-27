@@ -126,7 +126,7 @@ extension Session {
 
     func setOverlayHidden(_ hidden: Bool, slot pane: OverlayPane?) {
         if let review = (pane.map { paneOverlay($0)?.html } ?? htmlOverlay)?.source.reviewID {
-            ReviewRegistry.shared.setPlace(of: review) { $0.hidden = hidden }
+            ReviewRegistry.shared.setPanel(of: review) { $0.hidden = hidden }
         }
         guard let pane else {
             overlayHidden = hidden

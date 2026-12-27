@@ -660,6 +660,7 @@ agtermctl review open --diff HEAD~1</code></pre>
 <tr><td><code>q</code></td><td>submit</td></tr>
 <tr><td>Esc</td><td>leave the open note without its changes, or close the list or Find, or leave the card; otherwise cancel the review</td></tr>
 <tr><td><code>Q</code></td><td>cancel the review</td></tr>
+<tr><td><code>L</code></td><td>answer later, for a review shown over another session</td></tr>
 </tbody>
 </table>
 <p>A diff has a few more:</p>
@@ -690,6 +691,8 @@ agtermctl review open --diff HEAD~1</code></pre>
 <li>Closing its window keeps it for the next time you open the window, and detaching its session from a remote window keeps it until you reattach the session. Closing its session cancels it once the time to undo the close has passed. When you close a session of another host that you attached in an ordinary window, undo it here or attach it again in that time: an undo on the host alone does not bring the review back. If the undo here leaves the session unattached, attach it again within a minute. Closing its split pane or deleting its window cancels it at once.</li>
 <li>When the disk is full, the bar says <strong>Not saved, try again</strong>. The text stays on screen, and Submit is refused until it is saved.</li>
 </ul>
+<h3 id="reviews-over">Over another session</h3>
+<p>A script can show a review over a session other than its own, so you can answer several from one place. The bar then also has <strong>Later</strong>, which keeps the review open and takes it back to its own session with what you wrote. It goes back the same way when the session it covers closes and when agterm restarts. Submit and Cancel work as always.</p>
 <h3 id="reviews-remote">On another Mac and on the iPhone</h3>
 <p>A review shows on the screen you work on, by the same rule as a page: the <a href="#remote-sessions-present">attached Mac</a> or the <a href="#phone-pages">iPhone</a> that leads its pane, or the session's main pane for a review over the whole session. Take the pane on another screen, and the review moves there with your notes and with the note you were writing. This includes sessions on an <a href="#remote-server">agterm-server</a> host. One you open yourself from this Mac over another host's session stays on this Mac.</p>
 <p>When a screen loses its connection while you type, what had not reached the session's Mac or server yet may be missing on the next screen. The bar then says <strong>The last text you typed may be missing</strong>.</p>
@@ -1656,8 +1659,8 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
 <td>a pane's <a href="#notifications-progress">progress report</a> starts, pauses, shows an error, resumes or clears; a change of percent alone fires nothing</td>
 </tr>
 <tr>
-<td><code>review.opened</code>, <code>review.changed</code>, <code>review.ended</code></td>
-<td>a <a href="#reviews">review</a> opens, gets an edit or ends; carries its id as <code>review</code>, its <code>title</code> and <code>revision</code>, and at the end <code>outcome</code> (<code>submitted</code> or <code>cancelled</code>) and <code>by</code></td>
+<td><code>review.opened</code>, <code>review.changed</code>, <code>review.later</code>, <code>review.ended</code></td>
+<td>a <a href="#reviews">review</a> opens, gets an edit, is put aside for later or ends; carries its id as <code>review</code>, its <code>title</code> and <code>revision</code>, and at the end <code>outcome</code> (<code>submitted</code> or <code>cancelled</code>) and <code>by</code></td>
 </tr>
 <tr>
 <td><code>tree.changed</code></td>
@@ -2087,6 +2090,8 @@ agtermctl review show 9f3c --content          # the text under review
 agtermctl review note 9f3c --lines 12-15 "why twice?"
 agtermctl review answer 9f3c A1 --pick sqlite
 agtermctl review submit 9f3c
+agtermctl review move 9f3c --target 51ab      # show it over another session
+agtermctl review later 9f3c                   # and back to its own, for later
 agtermctl review result 9f3c --wait           # also after a restart</code></pre>
 <p>With <code>--wait</code>, and from <code>result</code>, the exit code is 0 for a submitted review, 2 for a cancelled one and 1 on an error.</p>
 <p>Without <code>--target</code> and <code>--window</code> the review opens over the session the command runs in. <code>--pane left|right</code> covers one split pane; over the whole session, <code>--size-percent</code> makes it a floating panel. A diff takes revisions and paths as <code>git diff</code> does and reads the repository of the current directory.</p>

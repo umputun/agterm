@@ -168,7 +168,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .bar .problem { padding: 0 12px 8px; color: var(--agterm-color-1, #c8463c); font-size: 13px; line-height: 18px; }
 .bar .problem:empty { display: none; }
 .bar .again { display: flex; width: 100%; height: 34px; margin-top: -4px; color: var(--agterm-color-1, #c8463c); }
-.bar :is(.cancel, .submit) { flex: 0 0 auto; padding: 0 9px; }
+.bar :is(.later, .cancel, .submit) { flex: 0 0 auto; padding: 0 9px; }
 .bar .submit { gap: 6px; height: 30px; margin-right: 4px; border-radius: 6px; line-height: 30px; font-weight: 600; color: contrast-color(var(--accent)); background: var(--accent); }
 .bar .submit.held { color: var(--fg); background: color-mix(in srgb, var(--accent) 30%, var(--page)); }
 .bar .open { min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 12px; line-height: 18px; text-align: center; color: #fff; background: var(--bad); }

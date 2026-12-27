@@ -20,11 +20,13 @@ struct ReviewRegistryTests {
         try first.create(source, place: ReviewPlace(session: UUID(), pane: nil))
         #expect(try first.apply(.note(ReviewAnchor(lines: ReviewLines(2, 2)), "why two"), to: id).get() == 1)
         #expect(try first.apply(.reply(card: "A1", ReviewReply(picks: ["y"])), to: id).get() == 2)
+        #expect(first.setLater(of: id, Date(timeIntervalSince1970: 1000)) == nil)
 
         let second = ReviewRegistry()
         second.load(from: directory)
         #expect(second.entry(id)?.draft == first.entry(id)?.draft)
         #expect(second.source(id)?.text == "one\ntwo\n")
+        #expect(second.entry(id)?.later == Date(timeIntervalSince1970: 1000))
 
         #expect(second.end(id, .submitted, by: .user) == nil)
         let third = ReviewRegistry()
@@ -96,6 +98,7 @@ struct ReviewRegistryTests {
         #expect(throws: ReviewFailure.self) { try registry.apply(edit, to: id).get() }
         #expect(registry.entry(id)?.draft.note(at: ReviewAnchor()) == "keep me")
         #expect(registry.end(id, .submitted, by: .user) != nil)
+        #expect(registry.setLater(of: id, Date()) != nil && registry.entry(id)?.later == nil)
 
         for file in [entry, answer] { try FileManager.default.removeItem(at: file) }
         #expect(try registry.apply(edit, to: id).get() == 1)

@@ -32,4 +32,13 @@ extension ServerActions {
         guard outcome == .submitted else { return store.endReview(id, outcome, by: .control) }
         return await ReviewRegistry.shared.submit(id, revision: answers?.revision) { store.endReview(id, outcome, by: .control, with: answers) }
     }
+
+    public func moveReview(_ id: UUID, to target: String) async -> ReviewFailure? {
+        switch resolveSession(target) {
+        case .failure(let refusal): return .refused(refusal.response.error ?? "no such session")
+        case .success(let session): return await store.moveReview(id, to: session.id)
+        }
+    }
+
+    public func putReviewAside(_ id: UUID) async -> ReviewFailure? { await store.putReviewAside(id) }
 }

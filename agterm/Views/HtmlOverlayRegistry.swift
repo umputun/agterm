@@ -60,6 +60,15 @@ final class HtmlOverlayRegistry {
         return page
     }
 
+    /// viewPage is `page(for:)` for a view, which can still draw an overlay that has left its slot. A page made for one is
+    /// closed at once, or it would run unseen and could take a review from the page that shows it.
+    func viewPage(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String?) -> any OverlayPage {
+        if let page = pages[overlay.id] { return page }
+        let page = page(for: overlay, store: store, backgroundColor: backgroundColor)
+        if !store.pageShown(overlay.id) { release(overlay.id) }
+        return page
+    }
+
     /// panelPage is `page(for:)` for a window's sidebar panel, which is always a web page.
     func panelPage(for overlay: HtmlOverlay, store: AppStore) -> HtmlOverlayPage {
         makePage(for: overlay, store: store) { $0.wirePanel(to: store) }
@@ -257,7 +266,7 @@ extension HtmlOverlayPage {
             if let reviewPage { reviewPage.stepBack() } else { store?.escapeHtmlOverlay(id) }
         }
         if let reviewPage, let review = overlay.source.reviewID {
-            reviewPage.end = { [weak store] outcome, done in done(store?.endReview(review, outcome, by: .user)) }
+            reviewPage.end = { [weak store] exit, done in done(store?.closeReview(review, exit)) }
         }
         webView.onUserInput = { [weak self, weak store] in
             self?.promptsSilenced = false

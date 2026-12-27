@@ -19,6 +19,7 @@ public enum ControlEventKind: String, Codable, CaseIterable, Sendable, Equatable
     case progress
     case reviewOpened = "review.opened"
     case reviewChanged = "review.changed"
+    case reviewLater = "review.later"
     case reviewEnded = "review.ended"
 }
 

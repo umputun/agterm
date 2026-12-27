@@ -75,6 +75,8 @@ protocol ReviewedPage {
     /// stepBack closes the innermost thing open on the page, and at last the review.
     func stepBack()
     func cancel()
+    /// later takes a review over another session back to its own one.
+    func later()
     func submit()
     func saveAgain()
     func toggleList(_ list: NativeTextBarModel.List)
@@ -115,6 +117,7 @@ struct NativeReviewedPage: ReviewedPage {
 
     func stepBack() { _ = page.stepBack() }
     func cancel() { page.cancelReview() }
+    func later() { page.review?.model.later() }
     func submit() { page.review?.submit() }
     func saveAgain() { page.review?.saveAgain() }
     func toggleList(_ list: NativeTextBarModel.List) { page.toggleList(list) }

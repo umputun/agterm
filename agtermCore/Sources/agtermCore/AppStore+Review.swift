@@ -38,7 +38,7 @@ extension Session {
         holdsReviewHere(id) || remoteOverlays.slots.contains { $0.owner != nil && $0.page?.overlay.source.reviewID == id }
     }
 
-    private func holdsReviewHere(_ id: UUID) -> Bool {
+    func holdsReviewHere(_ id: UUID) -> Bool {
         htmlOverlay?.source.reviewID == id || OverlayPane.allCases.contains { paneOverlay($0)?.html?.source.reviewID == id }
     }
 
@@ -78,10 +78,11 @@ extension AppStore {
 
     /// endReview ends review `id` of a session here, a submit with `answers`, and closes its page. nil when it ended.
     public func endReview(_ id: UUID, _ outcome: ReviewOutcome, by route: ReviewRoute, with answers: ReviewAnswers? = nil) -> ReviewFailure? {
+        let visited = ReviewRegistry.shared.entry(id)?.visit?.session
         if let failure = ReviewRegistry.shared.end(id, outcome, by: route, with: answers) { return failure }
         // a session inside its undo time is out of the tree but keeps its slots
         for session in workspaces.flatMap(\.sessions) + pendingCloseMembers().map(\.session)
-        where session.openReviews.contains(where: { $0.id == id }) {
+        where session.id == visited || session.openReviews.contains(where: { $0.id == id }) {
             if let slot = htmlOverlaySlot(reviewing: id, in: session) {
                 if let pane = slot { releasePaneOverlay(pane, of: session) } else { releaseOverlay(of: session) }
             }
@@ -94,19 +95,19 @@ extension AppStore {
     /// keepReviewSize saves the size the user gave the panel of `session`'s review, over the one it opened with.
     func keepReviewSize(of session: Session) {
         guard let id = session.htmlOverlay?.source.reviewID else { return }
-        ReviewRegistry.shared.setPlace(of: id) { $0.resize(session.overlaySizePercent, session.overlayPoints) }
+        ReviewRegistry.shared.setPanel(of: id) { $0.resize(session.overlaySizePercent, session.overlayPoints) }
     }
 
     /// fitReview sizes the panel of review `id`, opened to fit its content, until the user gives it a size.
     public func fitReview(_ id: UUID, points: OverlayPointSize) {
         guard let session = workspaces.lazy.flatMap(\.sessions).first(where: { $0.htmlOverlay?.source.reviewID == id }),
               let page = session.htmlOverlay,
-              page.replicaOf != nil ? !page.isResized : ReviewRegistry.shared.entry(id)?.place.fit == true else { return }
+              page.replicaOf != nil ? !page.isResized : ReviewRegistry.shared.entry(id)?.shownAt.fit == true else { return }
         session.overlaySizePercent = HudLayout.maxSizePercent
         session.overlayPoints = points
     }
 
-    private func htmlOverlaySlot(reviewing id: UUID, in session: Session) -> OverlayPane?? {
+    func htmlOverlaySlot(reviewing id: UUID, in session: Session) -> OverlayPane?? {
         if session.htmlOverlay?.source.reviewID == id { return .some(nil) }
         return OverlayPane.allCases.first { session.paneOverlay($0)?.html?.source.reviewID == id }.map { .some($0) }
     }
@@ -130,17 +131,9 @@ extension AppStore {
 
     /// keepReviews does the same for one session whose row goes and may return.
     func keepReviews(of session: Session) {
+        let reviews = session.openReviews.map(\.id) + ReviewRegistry.shared.visitors(of: session.id)
         session.openReviews = []
-        takeBackReviews(of: session)
-        if let page = session.htmlOverlay, page.source.reviewID != nil, page.replicaOf == nil {
-            session.htmlOverlay = nil
-            HtmlOverlayReleases.shared.moved(page)
-        }
-        for pane in OverlayPane.allCases {
-            guard let page = session.paneOverlay(pane)?.html, page.source.reviewID != nil, page.replicaOf == nil else { continue }
-            session.setPaneOverlay(nil, pane: pane)
-            HtmlOverlayReleases.shared.moved(page)
-        }
+        reviews.forEach(detachReview)
     }
 
     /// cancelReviews ends the reviews of this window whose pane is gone from `catalog` or whose detached session ended. It
@@ -212,15 +205,20 @@ extension AppStore {
         if session.remoteOverlays.slots.contains(where: { slot in
             slot.owner == nil && slot.page?.overlay.source.reviewID != nil && localSlotFree(slot.pane, in: session)
         }) { presentationHub?.scheduleOpenWork(session.id) }
-        for review in session.openReviews where !session.placesReview(review.id) && !ReviewRegistry.shared.isDraining(review.id) {
-            guard let entry = ReviewRegistry.shared.entry(review.id), let slot = session.reviewSlot(review.pane) else { continue }
+        let registry = ReviewRegistry.shared
+        for review in session.openReviews where !session.placesReview(review.id) && !registry.isDraining(review.id) {
+            guard let entry = registry.entry(review.id), entry.visit == nil, let slot = session.reviewSlot(review.pane) else { continue }
             _ = placeReview(entry, in: session, pane: slot)
+        }
+        for review in registry.visitors(of: session.id) where !session.placesReview(review) && !registry.isDraining(review) {
+            guard let entry = registry.entry(review), placeReview(entry, in: session, pane: nil) != nil else { continue }
+            bringHome(review)
         }
     }
 
     /// placeWaitingReviews places them once the change that freed a slot of `session` is over.
     func placeWaitingReviews(of session: Session) {
-        guard !session.openReviews.isEmpty || session.refusedReview else { return }
+        guard !session.openReviews.isEmpty || session.refusedReview || !ReviewRegistry.shared.visitors(of: session.id).isEmpty else { return }
         Task { [weak self, id = session.id] in self?.reviewReady(inSession: id) }
     }
 
@@ -237,6 +235,7 @@ extension ReviewEvent {
         switch kind {
         case .opened: return .reviewOpened
         case .changed: return .reviewChanged
+        case .later: return .reviewLater
         case .ended: return .reviewEnded
         }
     }

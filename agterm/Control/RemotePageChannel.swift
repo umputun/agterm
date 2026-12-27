@@ -44,7 +44,8 @@ struct RemotePageProcess: RemotePageLauncher {
             }
             channelLogger.notice("page helper: \(String(decoding: data, as: UTF8.self), privacy: .public)")
         }
-        process.terminationHandler = { _ in DispatchQueue.main.async { MainActor.assumeIsolated { onExit() } } }
+        // its last line may still be with the reader, which closes the channel itself at the end of the stream
+        process.terminationHandler = { _ in DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { onExit() } } }
         do {
             try process.run()
         } catch {

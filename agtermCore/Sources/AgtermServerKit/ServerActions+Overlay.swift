@@ -211,8 +211,10 @@ extension ServerActions {
     }
 
     /// closeSessionOverlay closes the remote overlay on the slot, or a HUD in the session-wide one.
-    public func closeSessionOverlay(_ target: String?, window: String?, pane: OverlayPane?) -> ControlResponse {
-        withSession(target, window: window) { session in
+    public func closeSessionOverlay(_ target: String?, window: String?, pane: OverlayPane?) async -> ControlResponse {
+        if pane == nil, windowRefusal(window) == nil, case .success(let session) = resolveSession(target),
+           let closed = await store.closeVisit(over: session.id) { return closed }
+        return withSession(target, window: window) { session in
             guard store.closeRemoteOverlay(session.id, pane: pane) || (pane == nil && store.closeOverlay(session.id)) else {
                 return ControlResponse(ok: false, error: "no overlay")
             }

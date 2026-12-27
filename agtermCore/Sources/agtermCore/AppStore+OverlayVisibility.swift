@@ -29,7 +29,7 @@ extension AppStore {
         return true
     }
 
-    private func writeOverlaysHidden(_ session: Session, slots: [OverlayPane?], hidden: Bool) {
+    func writeOverlaysHidden(_ session: Session, slots: [OverlayPane?], hidden: Bool) {
         let changing = slots.filter { session.overlayHidden($0) != hidden }
         for slot in changing { session.setOverlayHidden(hidden, slot: slot) }
         if !changing.isEmpty { scheduleTreeChanged() }

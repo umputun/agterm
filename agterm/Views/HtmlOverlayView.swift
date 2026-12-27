@@ -70,12 +70,12 @@ struct HtmlOverlayView: View {
     // a native text page's controls sit in the strip; the page is built here if no view asked for it yet
     private var nativePage: NativeTextPage? {
         guard NativeTextPage.shows(overlay) else { return nil }
-        return HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor) as? NativeTextPage
+        return HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor) as? NativeTextPage
     }
 
     private var reviewedPage: (any ReviewedPage)? {
         guard overlay.source.reviewID != nil else { return nil }
-        return HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor).reviewed
+        return HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor).reviewed
     }
 
     private func strip(_ native: NativeTextPage?) -> some View {
@@ -322,7 +322,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context _: Context) -> NSView {
-        HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor).view
+        HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor).view
     }
 
     func updateNSView(_ view: NSView, context: Context) {

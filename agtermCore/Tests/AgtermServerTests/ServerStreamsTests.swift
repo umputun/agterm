@@ -486,7 +486,7 @@ struct ServerStreamsTests {
         defer { older.disconnect() }
 
         #expect(session.remoteOverlays.slot(nil)?.owner == nil)
-        #expect(harness.actions.closeSessionOverlay(session.id.uuidString, window: nil, pane: nil).ok)
+        #expect(await harness.actions.closeSessionOverlay(session.id.uuidString, window: nil, pane: nil).ok)
         #expect(harness.actions.openSessionOverlay(session.id.uuidString, window: nil, options: options)
             == ControlResponse(ok: false, error: OverlayHtmlError.logRemote))
     }

@@ -236,7 +236,7 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
 
     func pageCandidateFailed(_ page: UUID, token: String) -> Bool { store.failPageCandidate(page, token: token) }
 
-    func endReview(_ id: UUID, _ outcome: ReviewOutcome) -> ReviewFailure? { store.endReview(id, outcome, by: .user) }
+    func closeReview(_ id: UUID, _ exit: ReviewExit) -> ReviewFailure? { store.closeReview(id, exit) }
 
     func reofferLostPage(_ page: UUID) -> Bool { store.remotePageLost(page) }
 

@@ -639,6 +639,10 @@ extension AppStore {
             closeSession(sessionID)
             return true
         }
+        if let review = session.htmlOverlay?.source.reviewID, ReviewRegistry.shared.entry(review)?.visit != nil {
+            bringHome(review)
+            return true
+        }
         releaseOverlay(of: session)
         return true
     }

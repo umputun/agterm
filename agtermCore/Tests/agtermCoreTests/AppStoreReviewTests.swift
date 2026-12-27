@@ -122,6 +122,75 @@ struct AppStoreReviewTests {
         #expect(session.showsReview(id))
     }
 
+    enum VisitEnd: CaseIterable { case later, moved, overlayClosed, targetClosed, slotTaken }
+
+    @Test(arguments: VisitEnd.allCases) func aReviewShownOverAnotherSessionGoesHomeStillOpen(_ end: VisitEnd) async throws {
+        let (store, session) = splitStore()
+        let target = Session(initialCwd: "/tmp")
+        store.workspaces[0].sessions.append(target)
+        let id = try store.openReview(source(), in: session.id, pane: .left).get()
+        defer { _ = store.endReview(id, .cancelled, by: .control) }
+        _ = ReviewRegistry.shared.apply(.note(ReviewAnchor(), "mine"), to: id)
+        #expect(await store.moveReview(id, to: target.id) == nil)
+        #expect(target.showsReview(id) && session.paneOverlay(.left) == nil)
+        #expect(session.agentIndicator.status == .blocked && target.agentIndicator.status == .idle)
+
+        switch end {
+        case .later: #expect(await store.putReviewAside(id) == nil)
+        case .moved: #expect(await store.moveReview(id, to: session.id) == nil)
+        case .overlayClosed: #expect(await store.closeVisit(over: target.id)?.ok == true)
+        case .targetClosed: #expect(store.softCloseSession(target.id, grace: 60))
+        case .slotTaken:
+            // another program took the slot while the review's last screen was still sending
+            store.takeLocalPage(try #require(target.htmlOverlay).id.uuidString, in: target)
+            #expect(store.openOverlay(target.id, command: "top"))
+            store.showWaitingReviews(of: target)
+        }
+        for _ in 0..<100 where !session.showsReview(id) { await Task.yield() }
+        #expect(session.paneOverlay(.left)?.html?.source.reviewID == id && !target.holdsReview(nil))
+        #expect(ReviewRegistry.shared.entry(id)?.draft.notes.map(\.text) == ["mine"])
+        #expect((ReviewRegistry.shared.entry(id)?.later != nil) == (end == .later))
+    }
+
+    // `overlay close` took the review away from an editor whose text was over the limit, and the text was gone
+    @Test func closingTheOverlayOverAnotherSessionLeavesTextThatCannotBeSavedOnScreen() async throws {
+        final class Screen: ReviewScreen {
+            let name = "test"
+            func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void) { done(.refused("too long")) }
+            func resume() {}
+        }
+        let (store, session) = splitStore(), screen = Screen()
+        let target = Session(initialCwd: "/tmp")
+        store.workspaces[0].sessions.append(target)
+        let id = try store.openReview(source(), in: session.id, pane: nil).get()
+        defer { _ = store.endReview(id, .cancelled, by: .control) }
+        #expect(await store.moveReview(id, to: target.id) == nil)
+        ReviewRegistry.shared.setScreen(screen, of: id)
+        #expect(await store.closeVisit(over: target.id)?.ok == false)
+        #expect(target.showsReview(id))
+    }
+
+    @Test func aReviewLeavesTheOtherSessionWithItsOwnOne() async throws {
+        let (store, session) = splitStore()
+        let target = Session(initialCwd: "/tmp")
+        store.workspaces[0].sessions.append(target)
+        let id = try store.openReview(source(), in: session.id, pane: nil).get()
+        defer { _ = store.endReview(id, .cancelled, by: .control) }
+        #expect(await store.moveReview(id, to: target.id) == nil)
+        #expect(store.softCloseSession(session.id, grace: 60))
+        #expect(await store.moveReview(id, to: target.id) != nil)
+        #expect(!target.holdsReview(nil))
+        #expect(store.undoPendingClose())
+        for _ in 0..<100 where !session.showsReview(id) { await Task.yield() }
+        #expect(session.showsReview(id))
+
+        #expect(await store.moveReview(id, to: target.id) == nil)
+        store.keepReviews()
+        #expect(!target.holdsReview(nil))
+        store.restoreReviews(of: session)
+        #expect(session.showsReview(id))
+    }
+
     @Test func aPageCannotEndAReview() throws {
         let (store, session) = splitStore()
         let id = try store.openReview(source(), in: session.id, pane: .right).get()

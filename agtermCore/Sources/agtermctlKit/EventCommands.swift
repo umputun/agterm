@@ -120,7 +120,7 @@ enum EventFormatter {
             return "\(time) \(event.kind.rawValue) \(name) \(event.payload.pane ?? "-")"
                 + " selector=\(event.payload.selector ?? "-") path=\(event.payload.path ?? "-")"
                 + (event.payload.host.map { " host=\($0)" } ?? "")
-        case .reviewOpened, .reviewChanged, .reviewEnded:
+        case .reviewOpened, .reviewChanged, .reviewLater, .reviewEnded:
             let p = event.payload
             return (([time, event.kind.rawValue, name, p.title ?? "-"] as [String])
                 + [p.review.map { "id=\($0)" }, p.revision.map { "revision=\($0)" }, p.pane.map { "pane=\($0)" },

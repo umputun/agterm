@@ -38,6 +38,10 @@ struct NativeReviewActions: View {
                 .disabled(status.notes + status.cards == 0)
             button("File note", symbol: "doc.badge.plus", key: "A", help: "Note on the whole file (A)") { page.writeFileNote() }
                 .disabled(!status.ready)
+            if status.away {
+                button("Later", symbol: "clock", key: "L", help: "Answer later, back in the review's own session (L)") { page.later() }
+                    .accessibilityIdentifier("review.later")
+            }
             Button { page.cancel() } label: { label(status.cancelLabel, key: status.alert == nil ? "esc" : nil) }
                 .buttonStyle(NativeReviewBarButtonStyle(tint: foreground))
                 .toolTip("Cancel the review (esc)", isShown: toolTipsShown)

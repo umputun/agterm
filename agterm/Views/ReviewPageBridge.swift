@@ -31,8 +31,8 @@ final class ReviewPageBridge {
 
     let strip = Strip()
     private(set) var model: ReviewModel?
-    /// end ends a review this machine keeps.
-    var end: (@MainActor (ReviewOutcome, @escaping @MainActor (ReviewFailure?) -> Void) -> Void)?
+    /// end lets go of a review this machine keeps.
+    var end: (@MainActor (ReviewExit, @escaping @MainActor (ReviewFailure?) -> Void) -> Void)?
     let replica: ReviewReplica?
     private let review: UUID
     private let pageID: UUID
@@ -92,15 +92,16 @@ final class ReviewPageBridge {
     // a review that cannot be read still has its notes, which can be sent or thrown away
     private func read() async -> Bool {
         if page != nil { return true }
+        guard !closed else { return false }
         guard let shown = await ShownReview.read(review, replica: replica, for: self), !closed else { return false }
         if page != nil { return true }
         model?.close()
         let model = ReviewModel(shown.source.review, in: shown.holder)
         self.model = model
         model.onChange = { [weak self] in self?.changed() }
-        model.onEnd = { [weak self] outcome, done in
-            guard let replica = self?.replica else { return self?.end?(outcome, done) ?? () }
-            Task { done(outcome == .submitted ? await replica.submit() : await replica.cancel()) }
+        model.onEnd = { [weak self] exit, done in
+            guard let replica = self?.replica else { return self?.end?(exit, done) ?? () }
+            Task { done(await replica.exit(exit)) }
         }
         model.onLeave = { [weak self] in self?.leave() }
         if replica == nil { ReviewRegistry.shared.setScreen(self, of: review) }
@@ -273,6 +274,14 @@ final class ReviewPageBridge {
         Task {
             guard await catchUp() else { return model?.report("Not submitted, the page does not answer") ?? () }
             if let page { perform(page.submit()) } else { model?.submit() }
+        }
+    }
+
+    /// later is a press on a Later button outside the page.
+    func later() {
+        Task {
+            guard await catchUp() else { return model?.report("Not put aside, the page does not answer") ?? () }
+            model?.later()
         }
     }
 

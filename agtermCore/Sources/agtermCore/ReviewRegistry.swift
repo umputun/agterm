@@ -59,7 +59,7 @@ public enum ReviewFailure: Error, Codable, Equatable, Sendable {
 /// ReviewEvent is one change of a review as the event stream reports it.
 struct ReviewEvent: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
-        case opened, changed
+        case opened, changed, later
         case ended(ReviewOutcome, ReviewRoute)
     }
 
@@ -86,6 +86,12 @@ public final class ReviewRegistry {
         /// unsaved says the last change is only in memory.
         public internal(set) var unsaved = false
         public let openedAt: Date
+        /// later is when the user put the review aside, nil when he did not.
+        public internal(set) var later: Date?
+        /// visit is where a review shown over another session is, kept in memory only, so a restart brings it home.
+        var visit: ReviewPlace?
+        /// shownAt is where the review shows, or waits to.
+        public var shownAt: ReviewPlace { visit ?? place }
     }
 
     public private(set) var open: [UUID: Entry] = [:]
@@ -113,6 +119,9 @@ public final class ReviewRegistry {
     public func reviews(where matching: (ReviewPlace) -> Bool) -> [Entry] {
         open.values.filter { matching($0.place) }.sorted { ($0.openedAt, $0.review.id.uuidString) < ($1.openedAt, $1.review.id.uuidString) }
     }
+
+    /// visitors are the open reviews of other sessions shown over session `id`, oldest first.
+    func visitors(of id: UUID) -> [UUID] { reviews { _ in true }.filter { $0.visit?.session == id }.map(\.review.id) }
 
     /// resolve finds the review `text` names, here or among `others`, by id or by a prefix only one review has.
     public func resolve(_ text: String, among others: Set<UUID> = []) -> UUID? {
@@ -226,7 +235,7 @@ public final class ReviewRegistry {
             return .notSaved(error.localizedDescription)
         }
         open[id]?.unsaved = false
-        if entry.unsaved { onReady?(entry.place) }
+        if entry.unsaved { onReady?(entry.shownAt) }
         return nil
     }
 
@@ -276,12 +285,41 @@ public final class ReviewRegistry {
         _ = saveDraft(id)
     }
 
+    /// setPanel changes how the panel that shows review `id` looks, which is saved only for its own session.
+    func setPanel(of id: UUID, _ change: (inout ReviewPlace) -> Void) {
+        if open[id]?.visit == nil { return setPlace(of: id, change) }
+        guard var visit = open[id]?.visit else { return }
+        change(&visit)
+        if visit != open[id]?.visit { open[id]?.visit = visit }
+    }
+
+    func setVisit(of id: UUID, _ visit: ReviewPlace?) { open[id]?.visit = visit }
+
+    /// setLater puts review `id` aside at `date`, or takes that back; a disk that refuses it changes nothing.
+    func setLater(of id: UUID, _ date: Date?) -> ReviewFailure? {
+        guard var entry = open[id] else { return missing(id) }
+        guard entry.later != date else { return nil }
+        entry.later = date
+        do {
+            try saveEntry(entry)
+        } catch {
+            return .notSaved(error.localizedDescription)
+        }
+        // the draft went to the disk with it
+        let wasUnsaved = entry.unsaved
+        entry.unsaved = false
+        open[id] = entry
+        if date != nil { onEvent?(event(.later, entry)) }
+        if wasUnsaved { onReady?(entry.shownAt) }
+        return nil
+    }
+
     func announceOpened(_ id: UUID) {
         guard let entry = open[id] else { return }
         onEvent?(event(.opened, entry))
     }
 
-    private func missing(_ id: UUID) -> ReviewFailure { answer(id).map { .ended($0.outcome) } ?? .unknown }
+    func missing(_ id: UUID) -> ReviewFailure { answer(id).map { .ended($0.outcome) } ?? .unknown }
 
     private func event(_ kind: ReviewEvent.Kind, _ entry: Entry) -> ReviewEvent {
         ReviewEvent(kind: kind, id: entry.review.id, title: entry.review.title, revision: entry.draft.revision, place: entry.place)
@@ -304,6 +342,7 @@ public final class ReviewRegistry {
         let place: ReviewPlace
         let draft: ReviewDraft
         let openedAt: Date
+        let later: Date?
     }
 
     /// load takes `directory` as the place reviews live and reads what an earlier run left there. A folder it cannot read
@@ -318,7 +357,7 @@ public final class ReviewRegistry {
                 answers.append(answer)
                 clearEnded(folder)
             } else if let stored: Stored = read(Self.entryFile, in: folder), stored.review.id == id {
-                open[id] = Entry(review: stored.review, place: stored.place, draft: stored.draft, openedAt: stored.openedAt)
+                open[id] = Entry(review: stored.review, place: stored.place, draft: stored.draft, openedAt: stored.openedAt, later: stored.later)
             } else if !manager.fileExists(atPath: folder.appendingPathComponent(Self.entryFile).path),
                       !manager.fileExists(atPath: folder.appendingPathComponent(Self.answerFile).path) {
                 try? manager.removeItem(at: folder)
@@ -340,7 +379,7 @@ public final class ReviewRegistry {
     }
 
     private func saveEntry(_ entry: Entry) throws {
-        let stored = Stored(review: entry.review, place: entry.place, draft: entry.draft, openedAt: entry.openedAt)
+        let stored = Stored(review: entry.review, place: entry.place, draft: entry.draft, openedAt: entry.openedAt, later: entry.later)
         try write(JSONEncoder().encode(stored), to: Self.entryFile, of: entry.review.id)
     }
 

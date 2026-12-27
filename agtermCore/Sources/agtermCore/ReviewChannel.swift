@@ -6,12 +6,25 @@ enum ReviewRequest: Codable, Equatable, Sendable {
     case edit(ReviewEdit, revision: Int)
     case submit(revision: Int)
     case cancel
+    /// later takes a review shown over another session home, marked for later.
+    case later
+    /// close is a command that closes the page: a review over another session goes home, any other is cancelled.
+    case close
     /// flushed answers `ReviewPush.flush`; without a token it is the last word of a screen that closes.
     case flushed(UUID?, ReviewFlush)
     /// refusedTextGone says that the text a screen could not save was given up, which may have stopped a move.
     case refusedTextGone
     /// unsent says whether the screen holds text that has not reached the origin.
     case unsent(Bool)
+}
+
+/// ReviewExit is how a screen lets go of the review it shows.
+public enum ReviewExit: Equatable, Sendable {
+    case submit, cancel
+    /// later is for a review shown over another session, which goes back to its own one still open.
+    case later
+    /// close is a command's, which takes a review over another session home and cancels any other.
+    case close
 }
 
 /// ReviewReceipt is the origin's answer to a request, with the draft's revision after it.
@@ -74,6 +87,8 @@ public struct ReviewState: Codable, Equatable, Sendable {
     public let readable: Bool
     /// lossy says text typed on an earlier screen may be missing.
     public let lossy: Bool
+    /// away says the review shows over another session than its own; an older origin leaves it out.
+    public let away: Bool?
 }
 
 /// ReviewResource names what a viewer reads of a review, in place of a file path.
@@ -92,8 +107,9 @@ enum ReviewResource: String, Sendable {
         let source = registry.source(id)
         switch self {
         case .state:
-            let state = ReviewState(review: entry.review, draft: entry.draft, unsaved: entry.unsaved, fit: entry.place.fit,
-                                    wholeFits: source?.wholeFits == true, readable: source != nil, lossy: registry.takeLoss(id))
+            let state = ReviewState(review: entry.review, draft: entry.draft, unsaved: entry.unsaved, fit: entry.shownAt.fit,
+                                    wholeFits: source?.wholeFits == true, readable: source != nil, lossy: registry.takeLoss(id),
+                                    away: entry.visit == nil ? nil : true)
             return { try? JSONEncoder().encode(state) }
         case .text:
             let anchors = entry.review.cards.map(\.anchor) + entry.draft.notes.map(\.anchor)
@@ -120,6 +136,8 @@ public protocol ReviewHolder: AnyObject {
     var problem: String? { get }
     /// pause is why the review takes no input now, nil while it does.
     var pause: String? { get }
+    /// isAway is whether the review shows over another session than its own.
+    var isAway: Bool { get }
     /// isSaving is whether an edit is on its way to the machine that keeps the review.
     var isSaving: Bool { get }
     /// isTyping is whether the open editor holds text that `apply` has not taken.
@@ -145,6 +163,7 @@ final class LocalReview: ReviewHolder {
 
     var current: (draft: ReviewDraft, unsaved: Bool)? { registry.entry(id).map { ($0.draft, $0.unsaved) } }
     var pause: String? { nil }
+    var isAway: Bool { registry.entry(id)?.visit != nil }
     var isSaving: Bool { false }
 
     func apply(_ edit: ReviewEdit) -> ReviewFailure? {
@@ -215,6 +234,8 @@ public final class ReviewReplica: ReviewHolder {
     private var paused: UUID?
     private var isEnding = false
     @ObservationIgnored private var isEnded = false
+    /// exiting is the request that lets go of the review, which outlives the page.
+    @ObservationIgnored private var exiting: Task<ReviewFailure?, Never>?
     private var isClosing = false
     /// flushes tells a flush of this screen from one called off since.
     @ObservationIgnored private var flushes = 0
@@ -250,6 +271,8 @@ public final class ReviewReplica: ReviewHolder {
     public var problem: String? {
         refusal ?? notice ?? (state.map { ReviewLosses.shared.contains($0.review.id) } == true ? ReviewFlush.lossNotice : nil)
     }
+
+    public var isAway: Bool { state?.away == true }
 
     public var isSaving: Bool { sending != nil || !waiting.isEmpty }
 
@@ -371,6 +394,34 @@ public final class ReviewReplica: ReviewHolder {
 
     public func cancel() async -> ReviewFailure? { await ending { await failure(of: .cancel) } }
 
+    /// goHome has the review shown over its own session again by `request`, once everything typed here is confirmed.
+    private func goHome(by request: ReviewRequest) async -> ReviewFailure? {
+        await saveEditor()
+        if let unsaved { return .refused(unsaved) }
+        return await ending {
+            await settled()
+            if let refusal { return .refused(refusal) }
+            guard waiting.isEmpty else { return .refused("the connection to the review is gone") }
+            return await failure(of: request)
+        }
+    }
+
+    /// exit lets go of the review the way the user or a command asked.
+    public func exit(_ exit: ReviewExit) async -> ReviewFailure? {
+        let request = Task { await letGo(exit) }
+        exiting = request
+        return await request.value
+    }
+
+    private func letGo(_ exit: ReviewExit) async -> ReviewFailure? {
+        switch exit {
+        case .submit: await submit()
+        case .cancel: await cancel()
+        case .later: await goHome(by: .later)
+        case .close: isAway ? await goHome(by: .close) : await ending { await failure(of: .close) }
+        }
+    }
+
     // an ended review never takes input again
     private func ending(_ end: () async -> ReviewFailure?) async -> ReviewFailure? {
         isEnding = true
@@ -391,6 +442,9 @@ public final class ReviewReplica: ReviewHolder {
 
     /// sendLast tells the origin that no more text comes from here, once everything typed is confirmed.
     public func sendLast() async {
+        // the origin takes the page down before its answer is read here
+        _ = await exiting?.value
+        guard !isEnded else { return }
         await saveEditor()
         saveScreen = nil
         closing = true

@@ -239,6 +239,10 @@ public protocol ControlActions {
     func openReview(_ target: String?, window: String?, options: ControlReviewOpenOptions) async -> ControlResponse
     /// endReview ends review `id` for a command, a submit with `answers` once the screen showing it handed over what it still holds.
     func endReview(_ id: UUID, outcome: ReviewOutcome, with answers: ReviewAnswers?) async -> ReviewFailure?
+    /// moveReview shows review `id` over session `target`, its own one to bring it back.
+    func moveReview(_ id: UUID, to target: String) async -> ReviewFailure?
+    /// putReviewAside marks review `id` as one for later and brings it back to its own session.
+    func putReviewAside(_ id: UUID) async -> ReviewFailure?
     /// remoteReviews are the reviews shown here that another host keeps.
     var remoteReviews: Set<UUID> { get }
     /// runRemoteReview runs `request` about review `id` on the host that keeps it.

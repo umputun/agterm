@@ -21,6 +21,10 @@ public extension ControlActions {
         .refused(ControlActionsUnsupported.message("review"))
     }
 
+    func moveReview(_: UUID, to _: String) async -> ReviewFailure? { .refused(ControlActionsUnsupported.message("review.move")) }
+
+    func putReviewAside(_: UUID) async -> ReviewFailure? { .refused(ControlActionsUnsupported.message("review.later")) }
+
     var remoteReviews: Set<UUID> { [] }
 
     func runRemoteReview(_ request: ControlRequest, id _: UUID) async -> ControlResponse {

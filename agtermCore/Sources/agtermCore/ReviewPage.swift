@@ -3,7 +3,7 @@ import Foundation
 /// ReviewPageMessage is one thing the user did on the bundled page of a review.
 public struct ReviewPageMessage: Decodable, Sendable {
     public enum Action: String, Decodable, Sendable {
-        case ready, write, typed, save, cancelEdit, delete, choose, submit, cancel, again, key, whole, open, shown
+        case ready, write, typed, save, cancelEdit, delete, choose, submit, cancel, later, again, key, whole, open, shown
     }
 
     public let action: Action
@@ -217,6 +217,7 @@ public final class ReviewPage {
             let saving: Bool
             let submit: String
             let cancel: String
+            let away: Bool
             let whole: Bool
             let wholeFits: Bool
         }
@@ -293,6 +294,7 @@ public final class ReviewPage {
             if let index = message.index, index >= 0, let card = message.card.flatMap(model.review.card) { _ = model.choose(index, of: card) }
         case .submit: return submit(asks: message.asks ?? false)
         case .cancel: model.cancel()
+        case .later: model.later()
         case .again: model.saveAgain(anchor(ofFile: 0) ?? ReviewAnchor())
         case .key: model.disarm()
         case .shown: (notesHidden, hasParts, isListing) = (message.hidden ?? false, message.parts ?? 0 > 1, message.listing ?? false)
@@ -352,7 +354,7 @@ public final class ReviewPage {
         if case .note(let anchor) = model.editor?.target, model.draft.note(at: anchor) == nil { items.append(item(.note(anchor), at: anchor)) }
         let status = model.status
         let bar = State.Bar(notes: status.notes, cards: status.cards, unanswered: status.unanswered, open: status.open, alert: status.alert.map { $0.button == .cancel ? "cancel" : "submit" },
-                            problem: status.problem, unsaved: status.unsaved, saving: model.isSaving, submit: status.submitLabel, cancel: status.cancelLabel,
+                            problem: status.problem, unsaved: status.unsaved, saving: model.isSaving, submit: status.submitLabel, cancel: status.cancelLabel, away: status.away,
                             whole: whole, wholeFits: wholeFits)
         let sorted = items.enumerated().sorted { position($0.element, $0.offset).lexicographicallyPrecedes(position($1.element, $1.offset)) }
         let state = State(items: sorted.map(\.element), bar: bar, pause: model.pause, flushes: flushes, leave: leave)

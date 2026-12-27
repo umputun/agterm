@@ -38,7 +38,7 @@ extension ControlServer: PageServeHost {
         for store in openStores where store.closeLostPage(page) { return }
     }
 
-    func endReview(_ id: UUID, _ outcome: ReviewOutcome) -> ReviewFailure? { library.endReview(id, outcome, by: .user) }
+    func closeReview(_ id: UUID, _ exit: ReviewExit) -> ReviewFailure? { library.closeReview(id, exit) }
 
     func reofferLostPage(_ page: UUID) -> Bool { openStores.contains { $0.remotePageLost(page) } }
 
