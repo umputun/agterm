@@ -179,9 +179,9 @@ public enum ConfigPaths {
         #       "$AGT_LINE" (empty when it names none) and the clicked pane's $AGT_* variables, and
         #       runs from your home folder; in a session attached from another Mac it gets a private
         #       copy of the file, removed after an hour. Its text runs exactly as written, with no
-        #       {AGT_X} expansion, so quote "$AGT_PATH". Only a path or file:// link the terminal detected runs it: a hyperlink a
-        #       program printed (OSC 8), ⌘⇧ and ⌘⌥ keep their usual behavior. The failure options are
-        #       the command line's. Examples:
+        #       {AGT_X} expansion, so quote "$AGT_PATH". Only a path or file:// link the terminal detected
+        #       runs it: a hyperlink a program printed (OSC 8), ⌘⇧ and ⌘⌥ keep their usual behavior. The
+        #       failure options are the command line's. Examples:
         #
         #           open *.md,*.markdown  /usr/local/bin/mdview "$AGT_PATH"
         #           open *.png,*.jpg  --error-hud  qlmanage -p "$AGT_PATH"

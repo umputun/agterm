@@ -60,8 +60,8 @@ public final class PendingOpenerClicks {
     }
 
     /// accept takes the one snapshot a booked click may get: from its own connection and session, within the window,
-    /// for one of its candidate names within the name's copy limit (its page's cap, or 64 MB when no page shows it), and
-    /// only once. It returns the entry, now in flight, and the rule the name picks.
+    /// for one of its candidate names within `LinkPolicy.snapshotBytes`, and only once. It returns the entry, now in
+    /// flight, and the rule the name picks.
     public func accept(_ snapshot: PresentationLinkSnapshot, connection: UUID,
                        session: UUID) -> (entry: Entry, rule: FileOpener)? {
         expire()
