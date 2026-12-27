@@ -608,7 +608,11 @@ extension ControlServer {
         // a pane that does not lead its daemon takes scripted input through the daemon, never through
         // its own surface, whose keystrokes the daemon drops
         let session = store.session(withID: id)
-        let slot = pane == .right ? session?.splitSurface : (pane == .scratch ? nil : session?.surface)
+        let slot = switch pane {
+        case .right: session?.splitSurface
+        case .scratch: session?.scratchSurface
+        default: session?.surface
+        }
         if let surface = slot as? GhosttySurfaceView, let covered = coveredType(text, into: surface, session: id) {
             return covered
         }
@@ -637,11 +641,7 @@ extension ControlServer {
             guard let scratch = store.session(withID: id)?.scratchSurface else {
                 return ControlResponse(ok: false, error: "session has no scratch terminal")
             }
-            guard let surface = scratch as? GhosttySurfaceView else {
-                return ControlResponse(ok: false, error: "session not realized")
-            }
-            if let refusal = surface.disconnectedRefusal { return ControlResponse(ok: false, error: refusal) }
-            guard surface.injectAsUserInput(text: text) else {
+            guard let surface = scratch as? GhosttySurfaceView, surface.injectAsUserInput(text: text) else {
                 return ControlResponse(ok: false, error: "session not realized")
             }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))

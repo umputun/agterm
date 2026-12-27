@@ -138,6 +138,28 @@ final class ControlServerPaneLeadTests: XCTestCase {
         XCTAssertTrue(invocations.isEmpty)
     }
 
+    // pins scripted input to a scratch another Mac leads going to its own surface, where the daemon drops it
+    func testTypingIntoACoveredScratchFollowsThePaneRules() async throws {
+        let server = makeServer()
+        let store = try XCTUnwrap(library.activeStore)
+        let session = try XCTUnwrap(store.addSession(toWorkspace: try XCTUnwrap(store.currentWorkspaceID),
+                                                     cwd: NSHomeDirectory()))
+        let (local, identity) = try pane(role: .follower)
+        session.scratchSurface = local
+
+        let typed = await server.injectText("ls", into: session.id, store: store, select: false, pane: .scratch)
+
+        XCTAssertEqual(typed, ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString)))
+        XCTAssertEqual(invocations.map(\.arguments), [["type", ZmxSupport.daemonName(for: identity)]])
+
+        session.scratchSurface = try pane(role: .follower, local: false).0
+        let refused = await server.injectText("ls", into: session.id, store: store, select: false, pane: .scratch)
+
+        XCTAssertEqual(refused, ControlResponse(ok: false,
+                                                error: "pane is in use on another device; take the lead to drive it from here"))
+        XCTAssertEqual(invocations.count, 1)
+    }
+
     func testSessionLeadByIdentityTakesThatPaneWhereverItSitsAndNeverItsReplacement() throws {
         let server = makeServer()
         let store = try XCTUnwrap(library.activeStore)
