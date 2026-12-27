@@ -6,8 +6,9 @@ extension ControlServer {
     /// in that pane here would, and never on this Mac: it reveals nothing, opens no browser and releases no hidden page
     /// here, since only `openRemotePage` replaces one, once every check passed. A click asking for a snapshot whose
     /// file one of its selectors takes is answered with a claim on that file instead, and one that forbids a page gets
-    /// nothing else. Every click it cannot open is answered with one refusal to that viewer, naming the click when it
-    /// carried an id; a click whose viewer left meanwhile is dropped.
+    /// nothing else. A click asking to save its file is offered that file and never a page. Every click it cannot open
+    /// is answered with one refusal to that viewer, naming the click when it carried an id; a click whose viewer left
+    /// meanwhile is dropped.
     func receiveForwardedClick(_ click: PresentationLinkClick, forSession id: UUID, from sender: Int) {
         let clickID = click.click
         guard let target = library.store(forSession: id)?.forwardedClickPane(id, pane: click.pane) else {
@@ -18,11 +19,12 @@ extension ControlServer {
         let exists: @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
         let selectors = presentationHub.snapshotSelectors(click, from: sender)
         Task { @MainActor [weak self] in
-            let (route, present, snapshot) = await Task.detached(priority: .userInitiated) {
+            let (route, present, snapshot, saved) = await Task.detached(priority: .userInitiated) {
                 let route = LinkPolicy.resolvedRoute(for: click.raw, candidates: candidates, mode: click.mode,
                                                      origin: origin, exists: exists)
                 let present = route.localFile.map { exists($0.path(percentEncoded: false)) } ?? false
-                return (route, present, present ? SnapshotCandidate.find(route, selectors: selectors) : nil)
+                return (route, present, present ? SnapshotCandidate.find(route, selectors: selectors) : nil,
+                        click.saves ? SnapshotCandidate.save(route) : nil)
             }.value
             guard let self, forwardIsCurrent(sender) else { return }
             // a location nobody found routes as typed, and a relative one then has nothing to open
@@ -33,6 +35,7 @@ extension ControlServer {
             default:
                 break
             }
+            if let saved, let clickID { return presentationHub.answerSave(saved, click: clickID, book: snapshotBook, to: sender) }
             if let snapshot, let clickID, library.store(forSession: id)?.session(withID: id) != nil {
                 return presentationHub.offerSnapshot(snapshot, click: clickID, book: snapshotBook, to: sender)
             }

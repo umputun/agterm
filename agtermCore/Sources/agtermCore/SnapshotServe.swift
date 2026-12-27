@@ -1,6 +1,7 @@
 import Foundation
 
-/// SnapshotCandidate is a clicked file an `open` selector took, checked and measured on the origin.
+/// SnapshotCandidate is a clicked file an `open` selector took or a click asked to save, checked and measured on the
+/// origin.
 public struct SnapshotCandidate: Sendable, Equatable {
     public let file: String
     public let name: String
@@ -18,6 +19,18 @@ public struct SnapshotCandidate: Sendable, Equatable {
               case .success(let size) = BoundedFile.size(path: path, maxBytes: LinkPolicy.snapshotBytes(forFileName: name)) else { return nil }
         return SnapshotCandidate(file: path, name: name, size: size)
     }
+
+    /// save is the file a resolved route names for a click asking to save it: any regular file within
+    /// `LinkPolicy.saveBytes`, else why not. It runs off the main actor, as `find` does.
+    public static func save(_ route: LinkPolicy.Route) -> Result<SnapshotCandidate, RemoteLinkRefusal> {
+        guard let file = route.localFile else { return .failure(.unreadable) }
+        let path = file.path(percentEncoded: false)
+        switch BoundedFile.size(path: path, maxBytes: LinkPolicy.saveBytes) {
+        case .success(let size): return .success(SnapshotCandidate(file: path, name: file.lastPathComponent, size: size))
+        case .failure(.tooLarge): return .failure(.tooLarge)
+        case .failure(.unreadable): return .failure(.unreadable)
+        }
+    }
 }
 
 extension PresentationHub {
@@ -33,9 +46,17 @@ extension PresentationHub {
         send(.linkSnapshot(PresentationLinkSnapshot(click: click, token: token, name: candidate.name, size: candidate.size)),
              toOwner: sender)
     }
+
+    /// answerSave answers a click asking to save its file with that file, or with why it cannot be saved.
+    public func answerSave(_ file: Result<SnapshotCandidate, RemoteLinkRefusal>, click: UUID, book: SnapshotOfferBook, to sender: Int) {
+        switch file {
+        case .success(let candidate): offerSnapshot(candidate, click: click, book: book, to: sender)
+        case .failure(let reason): send(.linkRefused(PresentationLinkRefusal(reason: reason, click: click)), toOwner: sender)
+        }
+    }
 }
 
-/// SnapshotOfferBook holds the files this host offered for viewers' `open` rules. A claim travels through
+/// SnapshotOfferBook holds the files this host offered for viewers' `open` rules and saves. A claim travels through
 /// `session.overlay.page.serve` but never takes part in page ownership: no reservation, reoffer or page loss.
 @MainActor
 public final class SnapshotOfferBook {

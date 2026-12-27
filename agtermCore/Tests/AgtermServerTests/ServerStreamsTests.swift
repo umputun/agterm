@@ -529,6 +529,28 @@ struct ServerStreamsTests {
         #expect(session.remoteOverlays.slot(nil)?.page?.overlay.clicked == true)
     }
 
+    @Test func aClickToSaveIsOfferedItsFileWhateverItsSizeOrTypeAndNeverAPage() async throws {
+        let session = try clickSession()
+        let viewer = try await presenter(for: session)
+        defer { viewer.disconnect() }
+        let size = MarkdownPage.maxBytes + 1
+        _ = try write("long.md", String(repeating: "a", count: size))
+        let huge = try write("huge.zip")
+        #expect(truncate(huge, off_t(LinkPolicy.saveBytes + 1)) == 0)
+        let save = { (raw: String) in
+            try viewer.send(.linkClick(PresentationLinkClick(raw: raw, pane: session.paneIdentity, mode: .overlay, click: UUID(), save: true)))
+        }
+
+        try save("./long.md")
+        let body = await offPool { viewer.first { if case .linkSnapshot = $0 { true } else { false } } }
+        guard case .linkSnapshot(let snapshot)? = body else { Issue.record("no file offered"); return }
+        #expect(snapshot.name == "long.md")
+        #expect(snapshot.size == size)
+        try save("./huge.zip")
+        #expect(await refusal(from: viewer) == .tooLarge)
+        #expect(session.remoteOverlays.slot(nil)?.page == nil)
+    }
+
     final class LogClient: @unchecked Sendable {
         enum Answer: Equatable, Sendable {
             case tail(BoundedFile.TailRead)

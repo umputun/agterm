@@ -98,7 +98,7 @@ public final class PresentationHub {
                                         pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
                                         jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind, pickSearchKind,
-                                        statusRestoredKind, pageReviewKind]
+                                        statusRestoredKind, pageReviewKind, linkSaveKind]
                                         + pageKinds + pickKinds
     /// nameKind is the capability of taking the session's manual name and of sending `rename`, answered by
     /// `rename.result`.
@@ -213,6 +213,9 @@ public final class PresentationHub {
     /// linkSnapshotKind advertises snapshots: a forwarded click carrying an id and `open` selectors may be answered with
     /// the file instead of a page.
     public static let linkSnapshotKind = "link.snapshot"
+    /// linkSaveKind advertises saves: a forwarded click asking to save its file is answered with that file as a
+    /// `link.snapshot`, or with a refusal, never with a page.
+    public static let linkSaveKind = "link.save"
 
     private let staleTimeout: TimeInterval
     private let now: () -> Date

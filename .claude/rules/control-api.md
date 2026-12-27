@@ -1067,8 +1067,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   that refusal panel is already up (`openHud` would replace it), a cover or zoom would hide it, or a hidden page of this
   Mac's own holds the slot (only a hidden replica page is the origin's to replace); the click itself refuses on the
   same terms before anything is sent, except a click booked for a snapshot (below). A mirrored HUD replaces that panel while it is still the
-  one the refusal opened (`remoteLinkRefusalHuds`), since nothing would show it again. ⌘⌥ refuses before anything is
-  sent. The click is a
+  one the refusal opened (`remoteLinkRefusalHuds`), since nothing would show it again. The click is a
   gesture with no control command: its page reads back as the replica page on the session node.
 - A forwarded click an `open` rule may take is booked: it carries `click` and the matching `openers`, only to an
   origin listing `link.snapshot`. The origin offers `link.snapshot {click, token, name, size}` to that viewer
@@ -1082,6 +1081,15 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   file no page shows. The last two also share the name check, `LinkPolicy.isSnapshotName`.
   `OpenerStaging.stage` puts `com.apple.quarantine` on a copy no page shows, and one that cannot be quarantined is
   reported as a failed copy and runs no rule.
+- ⌘⌥ on a path in a remote pane, detected or OSC 8, saves the file (`ControlServer+RemoteSave`). The click goes as
+  `link.click` with `save`, only to an origin listing `link.save`; the Mac refuses for an older one itself. The origin
+  answers with `link.snapshot` for any regular file up to `LinkPolicy.saveBytes` (64 MB), else with `link.refused`,
+  never with a page. `RemoteOpeners` books it beside the rule clicks and takes one offer on the same terms. The copy is
+  staged as a rule's is, then `NSSavePanel` opens as a sheet on the clicked window, showing the path as clicked and the
+  host; nothing is written outside the staging folder before Save, and Cancel removes the copy. The staged copy and the
+  saved file always get `com.apple.quarantine`, whatever the type; without it nothing is saved. A progress panel stays
+  until the copy ends. A failure always names its reason: a panel over the row, a sheet where a cover, zoom or another
+  panel would hide it, or a notification when the window is gone.
 - A web link to a loopback host (`HtmlSource.namesLoopback`: an exact host or a `*.localhost` name),
   clicked in a program running on another host (a remote pane, a scratch on
   its origin, an overlay running an origin job: `linkClickRemoteSession`), opens the local end of a forward to that
@@ -1144,7 +1152,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   of the release's position report while the button is down. A dragged ⌘⇧ release stays normalized, Shift setting no
   shape. Accepted: a ⌘⌥ click that sends any drag event reveals nothing, and when the program captures Shift it
   receives ⌘⇧ for a ⌘⌥⇧ click, since the Option strip is not undone. The chord is a gesture modifier with no control
-  twin: `overlay open --text` and Finder reveal are already reachable. `wantsBrowser` stays public for the
+  twin: `overlay open --text` and Finder reveal are already reachable, and a script saves a remote file with `scp`. `wantsBrowser` stays public for the
   agterm-linux fork's caller.
 - An image page (`HtmlSource.image`, `--image`) is an about:blank HTML string whose picture its own
   `StagedPageSource` serves once through the page's scheme handler, at an address that names the load, so it gets no

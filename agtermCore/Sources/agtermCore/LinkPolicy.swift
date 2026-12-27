@@ -353,7 +353,10 @@ public enum LinkPolicy {
     }
 
     /// snapshotBytes is the byte cap of a file named `name` copied from another host for an `open` rule.
-    static func snapshotBytes(forFileName name: String) -> Int { previewBytes(forFileName: name) ?? 64 << 20 }
+    static func snapshotBytes(forFileName name: String) -> Int { previewBytes(forFileName: name) ?? saveBytes }
+
+    /// saveBytes is the byte cap of a file copied from another host to be saved, whatever its type.
+    static let saveBytes = 64 << 20
 
     /// isSnapshotName says whether `name`, another host's word, can name a copied file: a plain path component with no
     /// line break or other control character.

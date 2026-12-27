@@ -319,8 +319,9 @@ extension ServerStreams {
     /// receiveLinkClick opens the page a path clicked on viewer `sender` names, on that viewer, the way a Mac origin
     /// does: the path resolves against the pane's directory here, and only page routes open. A click asking for a
     /// snapshot whose file one of its selectors takes is answered with a claim on that file instead, and one that
-    /// forbids a page gets nothing else. Every other click is answered with one refusal to that viewer, naming the
-    /// click when it carried an id; a click whose viewer left meanwhile is dropped.
+    /// forbids a page gets nothing else. A click asking to save its file is offered that file and never a page. Every
+    /// other click is answered with one refusal to that viewer, naming the click when it carried an id; a click whose
+    /// viewer left meanwhile is dropped.
     func receiveLinkClick(_ click: PresentationLinkClick, forSession id: UUID, from sender: Int) {
         let clickID = click.click
         guard let target = store.forwardedClickPane(id, pane: click.pane) else {
@@ -331,9 +332,9 @@ extension ServerStreams {
         let check = checkPage
         let liveText = presentationHub.supports(PresentationHub.pageTextKind, owner: sender)
         let selectors = presentationHub.snapshotSelectors(click, from: sender)
-        let pageless = click.snapshotOnly == true
+        let pageless = click.snapshotOnly == true || click.saves
         Task { @MainActor [weak self] in
-            let (route, present, snapshot, opening) = await Task.detached(priority: .userInitiated) {
+            let (route, present, snapshot, saved, opening) = await Task.detached(priority: .userInitiated) {
                 let exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
                 let route = LinkPolicy.resolvedRoute(for: click.raw, candidates: candidates, mode: click.mode, origin: origin,
                                                      exists: exists)
@@ -341,7 +342,7 @@ extension ServerStreams {
                 let snapshot = present ? SnapshotCandidate.find(route, selectors: selectors) : nil
                 let opening = present && snapshot == nil && !pageless
                     ? Self.clickedPage(route, logs: liveText, from: sender).map { ($0.source, check($0.source, $0.options)) } : nil
-                return (route, present, snapshot, opening)
+                return (route, present, snapshot, click.saves ? SnapshotCandidate.save(route) : nil, opening)
             }.value
             guard let self, presentationHub.isConnected(owner: sender) else { return }
             // a location nobody found routes as typed, and a relative one then has nothing to open
@@ -352,6 +353,7 @@ extension ServerStreams {
             default:
                 break
             }
+            if let saved, let clickID { return presentationHub.answerSave(saved, click: clickID, book: snapshotBook, to: sender) }
             if let snapshot, let clickID, store.session(withID: id) != nil {
                 return presentationHub.offerSnapshot(snapshot, click: clickID, book: snapshotBook, to: sender)
             }

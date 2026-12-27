@@ -34,6 +34,27 @@ struct OpenerStagingTests {
         }
     }
 
+    @Test func aSavedCopyIsQuarantinedAndReplacesAFileButNotAFolder() throws {
+        let dir = try PasteFixture()
+        defer { dir.cleanUp() }
+        let staging = OpenerStaging(root: dir.root.appendingPathComponent("open"))
+        let copy = try staging.stage(name: "run.sh", data: Data("new".utf8), size: 3, save: true)
+        let created = dir.root.appendingPathComponent("created.sh")
+        let replaced = try dir.file("replaced.sh", "old")
+
+        for target in [created, replaced] {
+            try staging.save(copy, to: target)
+            #expect(try String(contentsOf: target, encoding: .utf8) == "new")
+        }
+        #expect(throws: OpenerStaging.Failure.self) { try staging.save(copy, to: dir.root) }
+
+        #if os(macOS)
+        for path in [copy, created.path, replaced.path] {
+            #expect(getxattr(path, "com.apple.quarantine", nil, 0, 0, 0) > 0, "\(path)")
+        }
+        #endif
+    }
+
     @Test func sweepAndRemoveLeaveEverythingUnderARootThatIsNotPrivate() throws {
         let dir = try PasteFixture()
         defer { dir.cleanUp() }

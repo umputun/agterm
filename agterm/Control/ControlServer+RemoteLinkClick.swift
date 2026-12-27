@@ -2,13 +2,14 @@ import Foundation
 import agtermCore
 
 extension ControlServer {
-    /// installRemoteLinkClicks points the link opener's forward, refuse and loopback hooks at this server.
+    /// installRemoteLinkClicks points the link opener's forward, save, refuse and loopback hooks at this server.
     func installRemoteLinkClicks() {
         // optional chaining would fold a sent click's nil into the missing-server case
         LinkOpener.shared.forward = { [weak self] click, surface in
             guard let self else { return .notOpened }
             return forwardRemoteLinkClick(click, surface: surface)
         }
+        LinkOpener.shared.save = { [weak self] click, surface in self?.saveRemoteLinkClick(click, surface: surface) }
         LinkOpener.shared.refuse = { [weak self] session, reason in self?.refuseRemoteLinkClick(reason, session: session) }
         LinkOpener.shared.loopback = { [weak self] page, row, done in
             guard let self else { return done(nil) }
@@ -68,11 +69,17 @@ extension ControlServer {
     }
 
     /// remoteLinkPageHidden says whether this Mac would hide a page or panel over `id`: a HUD already up, which a new
-    /// one would replace, other than a refusal panel the page replaces anyway; a shown cover; a hidden one of this Mac's
-    /// own, which only a hidden replica page the origin replaces would not be; or a zoomed terminal in its window.
+    /// one would replace, other than a refusal panel the page replaces anyway, or what `remotePanelCovered` names.
     private func remoteLinkPageHidden(_ id: UUID) -> Bool {
         guard let session = library.store(forSession: id)?.session(withID: id) else { return true }
         if session.hudActive, !showsRemoteLinkRefusal(id) { return true }
+        return remotePanelCovered(id)
+    }
+
+    /// remotePanelCovered says whether a panel over `id` would not be seen: a shown cover; a hidden one of this Mac's
+    /// own, which only a hidden replica page the origin replaces would not be; or a zoomed terminal in its window.
+    func remotePanelCovered(_ id: UUID) -> Bool {
+        guard let session = library.store(forSession: id)?.session(withID: id) else { return true }
         if session.coverOverlayVisible { return true }
         if session.coverOverlayActive, session.htmlOverlay?.replicaOf == nil { return true }
         guard let windowID = library.windowID(forSession: id) else { return false }

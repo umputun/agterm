@@ -136,6 +136,8 @@ struct PresentationFramesTests {
             markdownLinks: MarkdownLinkGrant(path: "/tmp/notes/README.md", root: "/tmp/notes")))),
         PresentationFrame(gen: 1, rev: 52, body: .linkClick(PresentationLinkClick(
             raw: "src/main.py:42", pane: UUID(), mode: .overlay75))),
+        PresentationFrame(gen: 1, rev: 52, body: .linkClick(PresentationLinkClick(
+            raw: "report.xlsx", pane: UUID(), mode: .overlay, click: UUID(), save: true))),
         PresentationFrame(gen: 1, rev: 53, body: .linkRefused(PresentationLinkRefusal(reason: .notFound))),
         PresentationFrame(gen: 1, rev: 55, body: .pageRequest(PresentationPage(
             page: "p10", token: "t10", source: .text(path: "/tmp/app.log", line: nil), identity: "app.log",

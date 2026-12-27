@@ -215,6 +215,26 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         XCTAssertTrue(followed.revealed.isEmpty && followed.opened.isEmpty)
     }
 
+    func testARevealClickInARemotePaneSavesTheFileWhateverPrintedItsPath() {
+        let session = Session(initialCwd: NSTemporaryDirectory(), remoteHost: "buildbox")
+        let pane = bareSurface()
+        pane.session = session
+        let followed = recordLinks(mode: .overlay, overlayOpens: true)
+        let forwarded = recordForwards(answer: nil)
+        var saved: [String] = []
+        LinkOpener.shared.save = { click, surface in
+            XCTAssertTrue(surface === pane)
+            saved.append(click.raw)
+        }
+
+        pane.openLink("./report.xlsx", intent: .reveal, source: .detected)
+        pane.openLink("file:///srv/report.xlsx", intent: .reveal, source: .osc8)
+
+        XCTAssertEqual(saved, ["./report.xlsx", "file:///srv/report.xlsx"])
+        XCTAssertTrue(forwarded.clicks.isEmpty && forwarded.refusals.isEmpty)
+        XCTAssertTrue(followed.revealed.isEmpty && followed.opened.isEmpty)
+    }
+
     // pins libghostty's click kinds: a GHOSTTY_REV that relabels a detected link or an OSC 8 one fails here.
     func testARealCommandClickOnADetectedPathRunsTheRuleAndAnOSC8LinkDoesNot() throws {
         let name = "agterm-opener-pin-\(UUID().uuidString.prefix(8)).md"
