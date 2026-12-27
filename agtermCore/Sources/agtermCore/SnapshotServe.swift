@@ -80,7 +80,11 @@ public final class SnapshotOfferBook {
         prune()
         let token = UUID().uuidString
         offers[token] = Offer(candidate: candidate, created: clock())
-        afterClaimWindow { [weak self] in self?.prune() }
+        afterClaimWindow { [weak self] in
+            // the clock can be set back meanwhile, and prune could then keep this offer indefinitely
+            self?.offers[token] = nil
+            self?.prune()
+        }
         return token
     }
 
