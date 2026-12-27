@@ -891,14 +891,14 @@ struct WorkspaceSidebar: NSViewRepresentable {
 
         /// Returns keyboard focus to the active session's terminal after a sidebar interaction, mirroring
         /// macterm's `FocusRestoration`: the target surface may not be attached to the window yet (a
-        /// just-selected session's view is still materializing), so retry on the run loop with a bounded
-        /// cap. Skipped while a rename field is first responder or an edit is in progress.
+        /// just-selected session's view is still materializing), so retry on the run loop with a bounded cap.
+        /// the sidebar can mount behind an open dashboard, whose grid owns the keyboard.
         ///
         /// Targets `topmostSurface` (overlay, else scratch, else the active pane), not the main `surface`: a
         /// cover owns the keyboard and hides the pane, so focusing a pane would starve the overlay/scratch
         /// program of input and send keystrokes to a surface the user can't see.
         func focusActiveTerminal(attempt: Int = 0) {
-            if renameController.isRenameInFlight { return }
+            if renameController.isRenameInFlight || DashboardControllerRegistry.shared.controller(for: actions.library.windowID(for: store))?.isOpen == true { return }
             let window = outlineView?.window
             if KeyboardMonitor.editsText(window?.firstResponder) || GhosttySurfaceView.paletteOwnsFocus(in: window) { return }
             if let session = store.activeSession, HtmlOverlayRegistry.shared.focusCover(of: session) { return }
