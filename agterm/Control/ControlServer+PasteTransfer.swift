@@ -51,7 +51,9 @@ extension ControlServer {
 
     private func pasteHud(row: UUID?) -> RemoteAttachHud {
         let window = row.flatMap { library.store(forSession: $0) }.flatMap { library.windowID(for: $0) }
-        return RemoteAttachHud(attacher: self, session: row?.uuidString, window: window?.uuidString ?? "", action: "Paste")
+        // a backstop only, since the paste ends its own panel: reading the files to copy has no time limit
+        return RemoteAttachHud(attacher: self, session: row?.uuidString, window: window?.uuidString ?? "", action: "Paste",
+                               progressSeconds: 600)
     }
 
     private func stageImage(_ offer: PasteOffer) async -> Result<String, PasteFailure> {
