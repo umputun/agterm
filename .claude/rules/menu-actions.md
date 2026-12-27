@@ -69,7 +69,8 @@ paths:
   a partial group attach moves the failure to the new parent row, and a window with no session or a parent
   row already gone falls back to `notifyCommandFailure`. `RemoteAttachHud` opens only into an empty slot, its own
   panel, or an error panel an earlier one left: another operation's progress or a script's HUD stays, and the
-  failure goes to the notification. Paste reuses it for its copy panel.
+  failure goes to the notification. Paste reuses it for its copy panel
+  with a longer time, since a copy may outlast an attach.
 - File ▸ Edit Remotes… (palette row, cannot be bound) follows Reload Config and opens `remotes.conf` in the
   editor overlay through `AppActions.editRemotes`, writing `ConfigPaths.starterRemotesConf` only then: a launch never
   creates the file. It has no Reload twin, since `RemotesWatcher` follows the file, and no control command, by the

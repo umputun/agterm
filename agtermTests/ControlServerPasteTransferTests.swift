@@ -146,6 +146,8 @@ final class ControlServerPasteTransferTests: XCTestCase {
             return XCTFail("the paste should be copying")
         }
         await waitFor("the copy reaches the runner") { runner.waiting }
+        let longestCopy = 15 + Double(PasteBundle.Limits.standard.totalBytes) / 1_000_000
+        XCTAssertGreaterThan(session.hudSpec?.effectiveHideAfter ?? 0, longestCopy)
         cover(session.paneIdentity)
         runner.release()
 

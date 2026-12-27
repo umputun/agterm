@@ -357,16 +357,19 @@ final class RemoteAttachHud {
     private var session: String?
     private let window: String
     private let action: String
+    private let progressSeconds: Double
     /// owned is the HUD this attach opened; one another caller posted meanwhile is not its to close.
     private var owned: Int?
     /// failed is the error panel a RemoteAttachHud last opened over each session, which a later one may replace.
     private static var failed: [String: Int] = [:]
 
-    init(attacher: any RemoteAttaching, session: String?, window: String, action: String = "Attach Remote") {
+    init(attacher: any RemoteAttaching, session: String?, window: String, action: String = "Attach Remote",
+         progressSeconds: Double = AppActions.remoteAttachProgressSeconds) {
         self.attacher = attacher
         self.session = session
         self.window = window
         self.action = action
+        self.progressSeconds = progressSeconds
     }
 
     private var progressWidth: Int?
@@ -382,7 +385,7 @@ final class RemoteAttachHud {
     }
 
     private func progressSpec(_ text: String, width: Int? = nil) -> HudSpec {
-        HudSpec(message: message(text), spinner: .bar, sizePercent: width, hideAfter: AppActions.remoteAttachProgressSeconds,
+        HudSpec(message: message(text), spinner: .bar, sizePercent: width, hideAfter: progressSeconds,
                 alignLeading: width != nil, reservedRows: width == nil ? 0 : progressRows)
     }
 
