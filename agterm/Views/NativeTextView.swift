@@ -88,7 +88,7 @@ final class NativeTextView: NSView, OverlayPageView {
     init(theme: NativeTextTheme, gutter showsGutter: Bool) {
         self.theme = theme
         let storage = NSTextStorage()
-        let layout = NSLayoutManager()
+        let layout = NativeTextLayout()
         layout.allowsNonContiguousLayout = true
         layout.usesFontLeading = false
         storage.addLayoutManager(layout)
@@ -579,14 +579,21 @@ final class NativeTextView: NSView, OverlayPageView {
 
     /// pieces are the vertical stretches shown lines `rows` take, cut where cards sit between them.
     func pieces(_ rows: ClosedRange<Int>) -> [ClosedRange<CGFloat>] {
-        var pieces: [ClosedRange<CGFloat>] = [], first = rows.lowerBound
+        runs(rows).map { run in
+            let top = rowTop(run.lowerBound)
+            return top...max(top, rowBottom(run.upperBound))
+        }
+    }
+
+    /// runs are the shown lines of `rows` with no card between them.
+    func runs(_ rows: ClosedRange<Int>) -> [ClosedRange<Int>] {
+        var runs: [ClosedRange<Int>] = [], first = rows.lowerBound
         for line in (cards?.lines ?? []) + [rows.upperBound] where line >= first && line <= rows.upperBound {
-            let top = rowTop(first)
-            pieces.append(top...max(top, rowBottom(line)))
+            runs.append(first...line)
             first = line + 1
             if first > rows.upperBound { break }
         }
-        return pieces
+        return runs
     }
 
     /// rect is the box around `range` in the text view, its first row's when it spans several.
@@ -885,14 +892,13 @@ final class NativeTextBody: NSTextView {
         var paints = page.bands
         if let target = page.target { paints.append((target, page.theme.targetBand)) }
         if let change = page.change { paints.append((change, page.theme.changeBand)) }
-        if let cursor = page.cursor { paints.append((cursor, page.theme.cursorBand)) }
-        for (rows, color) in paints where rows.upperBound >= first && rows.lowerBound <= last {
+        // a translucent band filled in one go, so pieces that touch never overlap
+        func fill(_ pieces: [ClosedRange<CGFloat>], _ color: NSColor) {
             color.setFill()
-            // a translucent band filled in one go, so pieces that touch never overlap
-            for piece in page.pieces(rows) {
-                NSRect(x: rect.minX, y: piece.lowerBound, width: rect.width, height: piece.upperBound - piece.lowerBound).fill()
-            }
+            for piece in pieces { NSRect(x: rect.minX, y: piece.lowerBound, width: rect.width, height: piece.upperBound - piece.lowerBound).fill() }
         }
+        for (rows, color) in paints where rows.upperBound >= first && rows.lowerBound <= last { fill(page.pieces(rows), color) }
+        if let cursor = page.cursor, cursor.upperBound >= first, cursor.lowerBound <= last { fill(page.cursorPieces(cursor), page.theme.cursorBand) }
     }
 
     // matches are sorted, so only the visible slice is walked, each drawn per line fragment when wrapped

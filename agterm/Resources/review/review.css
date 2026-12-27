@@ -94,7 +94,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .item .text > :first-child { margin-top: 0; }
 .item .text > :last-child { margin-bottom: 0; }
 .item .text :is(p, ul, ol, blockquote, table, pre, h1, h2, h3, h4, h5, h6) { margin: 0.5em 0; }
-.item .text :is(h1, h2, h3, h4, h5, h6) { font-size: 1.05em; padding: 0; border: 0; color: inherit; }
+.item .text :is(h1, h2, h3, h4, h5, h6) { font-size: 1.05em; color: inherit; }
 .item code { font-size: 0.93em; }
 .item img { display: block; max-width: 100%; max-height: 70vh; margin: 4px 0; }
 .item .mine { white-space: pre-wrap; }

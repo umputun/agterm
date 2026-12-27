@@ -97,6 +97,19 @@ extension NSAttributedString.Key {
     static let reviewFrame = Self("reviewFrame")
 }
 
+/// NativeTextLayout keeps the box behind inline code to the text: AppKit fills it through the line spacing below.
+final class NativeTextLayout: NSLayoutManager {
+    override func fillBackgroundRectArray(_ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
+        var boxes = Array(UnsafeBufferPointer(start: rects, count: count))
+        // a selection comes through here too and keeps its full rows
+        if let textStorage, textStorage.attribute(.backgroundColor, at: range.location, effectiveRange: nil) as? NSColor == color,
+           let style = textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle {
+            for at in boxes.indices { boxes[at].size.height -= style.lineSpacing }
+        }
+        super.fillBackgroundRectArray(boxes, count: count, forCharacterRange: range, color: color)
+    }
+}
+
 /// NativeReviewTextLayout rounds the box behind inline code and draws the frame around a tag.
 private final class NativeReviewTextLayout: NSLayoutManager {
     override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) {

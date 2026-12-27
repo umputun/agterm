@@ -588,10 +588,11 @@ private struct Styler {
         style.tabStops = [NSTextTab(textAlignment: .left, location: indent)]
         style.defaultTabInterval = em(2)
         style.lineSpacing = spacing(body, height: leading)
+        let between = em(compact ? 0.5 : 0.9)
         let before: CGFloat = switch block.spacing {
         case .none: 0
         case .item: em(0.3)
-        case .block: em(compact ? 0.5 : 0.9)
+        case .block: between
         }
         style.paragraphSpacingBefore = before
         var font = body, color = block.quotes.isEmpty ? theme.textColor : theme.mutedColor
@@ -609,14 +610,13 @@ private struct Styler {
         case .paragraph:
             break
         case .heading(let level):
-            let scale: CGFloat = [1.7, 1.35, 1.15][safe: level - 1] ?? 1
+            let scale: CGFloat = [1.4, 1.2, 1.08][safe: level - 1] ?? 1
             font = compact ? bold(body, size: size * 1.08) : NSFont.boldSystemFont(ofSize: size * scale)
             color = theme.headingColor
             if compact { break }
             style.lineSpacing = spacing(font, height: 1.3)
             style.paragraphSpacingBefore = block.spacing == .none ? 0 : font.pointSize * (level == 1 ? 0.4 : 1.6)
-            style.paragraphSpacing = font.pointSize * 0.6
-            if level <= 2 { blocks.append(rule(below: font.pointSize * (level == 1 ? 0.25 : 0.2))) }
+            // no spacing below: TextKit would add it to the next block's, where a browser keeps only the larger one
         case .code(let language):
             font = compact ? body : theme.mono(13.5)
             style.lineSpacing = spacing(font, height: 1.45)
@@ -633,8 +633,9 @@ private struct Styler {
             font = NSFont.systemFont(ofSize: 1)
             style.lineSpacing = 0
             style.paragraphSpacingBefore = em(1.6)
-            style.paragraphSpacing = em(1.6)
-            blocks.append(rule(below: 0))
+            // the next block adds its own
+            style.paragraphSpacing = em(1.6) - between
+            blocks.append(rule())
         case .cell(let cell):
             style.alignment = cell.alignment
             style.paragraphSpacingBefore = 0
@@ -722,11 +723,10 @@ private struct Styler {
         return box
     }
 
-    private func rule(below padding: CGFloat) -> NSTextBlock {
+    private func rule() -> NSTextBlock {
         let rule = Self.block()
         rule.setWidth(1, type: .absoluteValueType, for: .border, edge: .maxY)
         rule.setBorderColor(theme.ruleColor, for: .maxY)
-        rule.setWidth(padding, type: .absoluteValueType, for: .padding, edge: .maxY)
         return rule
     }
 
