@@ -159,6 +159,23 @@ final class ControlServerRemoteOpenerTests: XCTestCase {
         XCTAssertTrue(fix.server.remoteOpeners.isIdle)
     }
 
+    // the panel closed by itself in a minimized or hidden window, so the failure was never seen
+    func testAFailedSaveInAWindowNobodySeesSkipsThePanel() throws {
+        let fix = try connected(files: [:])
+        var told: [String] = []
+        fix.server.remoteOpeners.alert = { _, text in told.append(text); return true }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(fix.surface)
+        defer { fix.surface.removeFromSuperview() }
+
+        let click = try save(fix, "./huge.zip")
+        try fix.transport.feed(.linkRefused(PresentationLinkRefusal(reason: .tooLarge, click: click)))
+
+        XCTAssertEqual(told, [RemoteLinkRefusal.tooLarge.message(host: "buildbox")])
+        XCTAssertFalse(fix.session.hudActive)
+    }
+
     func testAHostTooOldToSaveIsNamedAndSentNothing() throws {
         let fix = try connected(files: [:], saves: false)
 
