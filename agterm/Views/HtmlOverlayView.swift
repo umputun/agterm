@@ -193,7 +193,7 @@ struct HtmlOverlayView: View {
     private func fitControls() {
         let bare = controlsBelow ? leftWidth : max(0, leftWidth - controlsWidth - 10)
         let full = controlsBelow ? leftWidth + controlsWidth + (leftWidth > 0 ? 10 : 0) : leftWidth
-        let title = hasTitle ? 80 + 2 * StripLayout.spacing : StripLayout.spacing
+        let title = overlay.isUntitledDiff ? StripLayout.spacing : 80 + 2 * StripLayout.spacing
         func room(beside left: CGFloat) -> CGFloat { stripWidth - left - rightWidth - title }
         let icons = overlay.source.reviewID == nil ? 0 : actionsWidths[.icons] ?? 0
         let below = NativeTextPage.shows(overlay) && room(beside: full) < icons
@@ -226,16 +226,10 @@ struct HtmlOverlayView: View {
                         .foregroundStyle(foreground.opacity(0.4))
                     source.foregroundStyle(foreground.opacity(0.55))
                 }
-            } else if hasTitle {
+            } else if !overlay.isUntitledDiff {
                 source
             }
         }
-    }
-
-    // a diff opened without a title has none worth the room: its files are named beside the controls
-    private var hasTitle: Bool {
-        if case .review(_, let title, .diff) = overlay.source { return title != Review.diffTitle }
-        return true
     }
 
     private var source: some View {

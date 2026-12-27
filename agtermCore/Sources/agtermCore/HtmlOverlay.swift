@@ -485,6 +485,12 @@ extension HtmlOverlay {
         return page
     }
 
+    /// isUntitledDiff is a diff review opened without a title. Its files are named beside the text, so bars leave the title out.
+    public var isUntitledDiff: Bool {
+        if case .review(_, Review.diffTitle, .diff) = source { return true }
+        return false
+    }
+
     /// identity names what the panel shows from what the app loaded, never from the page's title, which the
     /// page writes and could dress as a prompt: the file shown, the origin a URL page is confined to, or
     /// for a browsing page the origin of the document it shows now. A browsing page on a document with no

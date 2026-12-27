@@ -95,7 +95,7 @@ struct PaneView: View {
         .navigationBarBackButtonHidden(compose != nil)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                if pageBar.covering != nil {
+                if let page = pageBar.covering, !page.overlay.isUntitledDiff {
                     pageBar.title
                 } else {
                     VStack(spacing: 0) {
