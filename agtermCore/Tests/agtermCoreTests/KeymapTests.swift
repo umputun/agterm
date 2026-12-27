@@ -95,7 +95,12 @@ struct KeymapTests {
         let rule = try #require(parseKeymap("open *.xlsx view").keymap.opener(forFile: "real.xlsx"))
 
         #expect(["real.xlsx", "copy.xlsx"].allSatisfy { rule.takesTarget(ofPath: path($0)) })
-        #expect(!["trap.xlsx", "chain.xlsx", "gone.xlsx"].contains { rule.takesTarget(ofPath: path($0)) })
+        #expect(!["trap.xlsx", "chain.xlsx", "gone.xlsx", "missing.xlsx"].contains { rule.takesTarget(ofPath: path($0)) })
+        #if os(macOS)
+        // only macOS gives a link its own permissions, and one that cannot be read is still followed by open()
+        #expect(lchmod(path("trap.xlsx"), 0) == 0)
+        #expect(!rule.takesTarget(ofPath: path("trap.xlsx")))
+        #endif
     }
 
     @Test func hashInsideSingleQuotedShellArgIsKept() {

@@ -354,7 +354,13 @@ public enum LinkPolicy {
 
     /// snapshotBytes is the byte cap of a file named `name` copied from another host for an `open` rule: its page's cap,
     /// or 64 MB when no page shows it.
-    public static func snapshotBytes(forFileName name: String) -> Int { previewBytes(forFileName: name) ?? 64 << 20 }
+    static func snapshotBytes(forFileName name: String) -> Int { previewBytes(forFileName: name) ?? 64 << 20 }
+
+    /// isSnapshotName says whether `name`, another host's word, can name a copied file: a plain path component with no
+    /// line break or other control character.
+    static func isSnapshotName(_ name: String) -> Bool {
+        PasteBundle.isSafeComponent(name) && !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+    }
 
     /// trailingPunctuation ends a sentence after a printed path; libghostty's path rule keeps it in the link.
     /// A comma or a closing bracket already ends the link, and a detected one never ends in a colon.

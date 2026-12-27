@@ -101,6 +101,6 @@ public struct PresentationLinkSnapshot: Codable, Equatable, Sendable {
     /// isAcceptable says whether the offer names a plain file within `LinkPolicy.snapshotBytes`, judged before any byte
     /// is fetched: the name and size are another host's word.
     public var isAcceptable: Bool {
-        PasteBundle.isSafeComponent(name) && size >= 0 && size <= LinkPolicy.snapshotBytes(forFileName: name)
+        LinkPolicy.isSnapshotName(name) && size >= 0 && size <= LinkPolicy.snapshotBytes(forFileName: name)
     }
 }

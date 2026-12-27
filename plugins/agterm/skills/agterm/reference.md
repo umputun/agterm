@@ -2616,7 +2616,8 @@ Key Mapping). Four verbs, line-based; blank lines and `#` comments ignored:
   `agterm/open` in the cache folder, swept after an hour at launch and on the next copy, so an edited copy belongs
   elsewhere) and the rule runs on the copy, quarantined like a download when its type has no page; an
   over-limit file and an older origin follow the built-in page rules, and a click sent under a panel can only
-  take the copy. The path is untrusted output:
+  take the copy. A type with no page needs both sides updated: an older host answers that it "cannot show this
+  file as a page". The path is untrusted output:
   a renderer must not feed the file's HTML unescaped to `overlay open --html`, whose page drives agterm
   through `data-agterm` tags; show the file itself with `--markdown` or `--text`.
 

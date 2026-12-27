@@ -110,20 +110,27 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         XCTAssertTrue(runs.runs.isEmpty)
     }
 
-    func testARuleTakesAFileNoPageShowsFromAPaneAndNothingFromTheQuickTerminal() {
+    func testARuleTakesAFileNoPageShowsFromAPaneButNoLinkToAnotherTypeAndNothingFromTheQuickTerminal() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("opener-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let path = { (name: String) in directory.appendingPathComponent(name).path }
+        for name in ["report.xlsx", "quick.xlsx", "run.command"] { try Data("x".utf8).write(to: URL(fileURLWithPath: path(name))) }
+        try FileManager.default.createSymbolicLink(atPath: path("trap.xlsx"), withDestinationPath: "run.command")
         let session = Session(initialCwd: NSTemporaryDirectory())
         let pane = bareSurface()
         pane.session = session
         let quick = bareSurface()
         let followed = recordLinks(mode: .overlay, overlayOpens: true)
-        let runs = recordOpeners()
+        let runs = recordOpeners(regular: nil)
 
-        quick.openLink("/tmp/notes.md", intent: .normal, source: .detected)
-        pane.openLink("/tmp/report.xlsx", intent: .normal, source: .detected)
-        spin { !runs.runs.isEmpty && !followed.revealed.isEmpty }
+        quick.openLink(path("quick.xlsx"), intent: .normal, source: .detected)
+        pane.openLink(path("trap.xlsx"), intent: .normal, source: .detected)
+        pane.openLink(path("report.xlsx"), intent: .normal, source: .detected)
+        spin { runs.runs.count + followed.revealed.count == 3 }
 
-        XCTAssertEqual(runs.runs.map(\.1.path), ["/tmp/report.xlsx"])
-        XCTAssertEqual(followed.revealed.map(\.path), ["/tmp/notes.md"])
+        XCTAssertEqual(runs.runs.map(\.1.path), [path("report.xlsx")])
+        XCTAssertEqual(Set(followed.revealed.map(\.path)), [path("quick.xlsx"), path("trap.xlsx")])
     }
 
     func testARelativeLocationIsResolvedOffTheMainActorAgainstThePaneDirectory() async throws {

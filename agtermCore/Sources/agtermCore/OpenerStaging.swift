@@ -39,11 +39,11 @@ public struct OpenerStaging: Sendable {
     }
 
     /// stage writes `data`, received for a file offered as `name` of `size` bytes, and returns the copy's path. The
-    /// name and size are another host's word: a name that is not a plain component, a size past
-    /// `LinkPolicy.snapshotBytes`, or bytes of another length stage nothing. A copy no page shows is quarantined, so
+    /// name and size are another host's word: a name `LinkPolicy.isSnapshotName` refuses, a size
+    /// past `LinkPolicy.snapshotBytes`, or bytes of another length stage nothing. A copy no page shows is quarantined, so
     /// macOS checks a script or an app package from the other host before running it.
     public func stage(name: String, data: Data, size: Int) throws -> String {
-        guard PasteBundle.isSafeComponent(name) else { throw Failure.unsafeName }
+        guard LinkPolicy.isSnapshotName(name) else { throw Failure.unsafeName }
         guard size >= 0, size <= LinkPolicy.snapshotBytes(forFileName: name) else { throw Failure.tooLarge }
         guard data.count == size else { throw Failure.sizeMismatch }
         do {

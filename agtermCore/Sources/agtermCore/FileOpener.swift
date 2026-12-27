@@ -37,8 +37,8 @@ public enum OpenerSelector: Equatable, Hashable, Sendable {
 }
 
 /// FileOpener is one `open` line: the files it takes and the command a ⌘-click on one of them runs instead of the
-/// built-in page. `command` carries the shell text and failure-panel options; its name is the selector list as
-/// written, which is what a failure notice names.
+/// built-in page or, for a file no page shows, the reveal in Finder. `command` carries the shell text and failure-panel
+/// options; its name is the selector list as written, which is what a failure notice names.
 public struct FileOpener: Equatable, Sendable {
     public let selectors: [OpenerSelector]
     public let command: CustomCommand
@@ -51,10 +51,13 @@ public struct FileOpener: Equatable, Sendable {
     }
 
     /// takesTarget says whether the rule also takes the file a symlink at `path` ends at, true when `path` is no symlink:
-    /// a program opening `report.xlsx` follows the link, so one ending at a `.command` script would run it. It reads the
+    /// a program opening `report.xlsx` follows the link, so one ending at a `.command` script would run it. A
+    /// path that cannot be examined or resolved is not taken: a link without read permission still opens. It reads the
     /// filesystem, so the caller runs it off the main actor.
     public func takesTarget(ofPath path: String) -> Bool {
-        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil else { return true }
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return false }
+        guard info.st_mode & S_IFMT == S_IFLNK else { return true }
         guard let resolved = realpath(path, nil) else { return false }
         defer { free(resolved) }
         let name = (String(cString: resolved) as NSString).lastPathComponent

@@ -3,7 +3,7 @@ import Testing
 @testable import agtermCore
 
 struct OpenerStagingTests {
-    @Test(arguments: ["", ".", "..", "a/b.md", "a\0.md"])
+    @Test(arguments: ["", ".", "..", "a/b.md", "a\0.md", "a\n.xlsx", "a\u{1b}.xlsx"])
     func anUnsafeNameStagesNothing(name: String) throws {
         let dir = try PasteFixture()
         defer { dir.cleanUp() }
@@ -11,6 +11,7 @@ struct OpenerStagingTests {
 
         #expect(throws: OpenerStaging.Failure.unsafeName) { try staging.stage(name: name, data: Data("x".utf8), size: 1) }
         #expect(try stagedFolders(staging).isEmpty)
+        #expect(!PresentationLinkSnapshot(click: UUID(), token: "tok", name: name, size: 1).isAcceptable)
     }
 
     @Test func onlyACopyNoPageShowsIsQuarantinedAndItsSizeIsCapped() throws {
