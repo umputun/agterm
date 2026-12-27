@@ -174,11 +174,13 @@ struct NativeTextControls: View {
             .accessibilityLabel(help)
     }
 
+    // a reviewed diff gives the name alone, since a long path would push the review's buttons to a second row
     private func fileButton(_ file: (path: String, place: String)) -> some View {
-        Button { model.page?.toggleList(.parts) } label: {
+        let listed = !model.files.isEmpty
+        return Button { model.page?.toggleList(.parts) } label: {
             HStack(spacing: 6) {
                 CappedTextLayout {
-                    Text(file.path).lineLimit(1).truncationMode(model.parts == "Headings" ? .tail : .head)
+                    Text(listed ? URL(fileURLWithPath: file.path).lastPathComponent : file.path).lineLimit(1).truncationMode(model.parts == "Headings" ? .tail : .head)
                 }
                 Text(file.place).opacity(0.7)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
@@ -186,7 +188,7 @@ struct NativeTextControls: View {
         }
         .buttonStyle(HtmlToolbarButtonStyle(tint: model.foreground, width: nil))
         .focusable(false)
-        .toolTip("\(model.parts) (f)", isShown: toolTipsShown)
+        .toolTip(listed ? "\(file.path)\n\(model.parts) (f)" : "\(model.parts) (f)", isShown: toolTipsShown)
         .layoutPriority(-1)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { model.partsX = $0 }
     }
