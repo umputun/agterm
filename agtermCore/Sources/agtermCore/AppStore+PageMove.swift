@@ -278,7 +278,7 @@ extension AppStore {
     }
 
     /// takeLocalPage empties the slot here that shows page `job` without recording an outcome, for a page moving to a
-    /// viewer.
+    /// viewer or a review that leaves the slot still open.
     @discardableResult
     func takeLocalPage(_ job: String, in session: Session) -> Bool {
         if session.htmlOverlayActive, let overlay = session.htmlOverlay, overlay.id.uuidString == job {

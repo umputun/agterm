@@ -56,20 +56,27 @@ final class ReviewScreens {
 extension ReviewScreen {
     /// answer is what this screen says to a flush, a refusal once `limit` has passed.
     public func answer(within limit: Duration) async -> ReviewFlush {
-        await withCheckedContinuation { continuation in
-            var waiting: CheckedContinuation<ReviewFlush, Never>? = continuation
-            var timer: Task<Void, Never>?
-            func finish(_ answer: ReviewFlush) {
-                waiting?.resume(returning: answer)
-                waiting = nil
-                timer?.cancel()
-            }
-            flush { finish($0) }
-            guard waiting != nil else { return }
-            timer = Task {
-                try? await Task.sleep(for: limit)
-                finish(.refused("it did not answer in time"))
-            }
+        await firstAnswer(within: limit, orElse: .refused("it did not answer in time")) { flush($0) }
+    }
+}
+
+/// firstAnswer is what `ask` answers, or `late` once `limit` has passed. What was asked goes on, and its answer is then dropped.
+@MainActor
+public func firstAnswer<Answer: Sendable>(within limit: Duration, orElse late: Answer,
+                                          _ ask: (@escaping @MainActor (Answer) -> Void) -> Void) async -> Answer {
+    await withCheckedContinuation { continuation in
+        var waiting: CheckedContinuation<Answer, Never>? = continuation
+        var timer: Task<Void, Never>?
+        func finish(_ answer: Answer) {
+            waiting?.resume(returning: answer)
+            waiting = nil
+            timer?.cancel()
+        }
+        ask { finish($0) }
+        guard waiting != nil else { return }
+        timer = Task {
+            try? await Task.sleep(for: limit)
+            finish(late)
         }
     }
 }

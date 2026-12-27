@@ -27,8 +27,11 @@ extension AppStore {
 
     /// putReviewAside marks review `id` as one for later, and brings it home when it is over another session.
     public func putReviewAside(_ id: UUID) async -> ReviewFailure? {
-        scheduleTreeChanged()
-        guard let entry = ReviewRegistry.shared.entry(id), entry.visit != nil else { return ReviewRegistry.shared.setLater(of: id, Date()) }
+        guard let entry = ReviewRegistry.shared.entry(id), entry.visit != nil else {
+            let failure = ReviewRegistry.shared.setLater(of: id, Date())
+            if failure == nil { scheduleTreeChanged() }
+            return failure
+        }
         return await leavingSlot(of: entry, orElse: "not put aside") { endVisit(of: id, later: true) }
     }
 
@@ -149,17 +152,21 @@ extension AppStore {
     }
 
     private func unhideReview(_ id: UUID) {
-        guard let entry = ReviewRegistry.shared.entry(id), entry.shownAt.hidden else { return }
+        guard let entry = ReviewRegistry.shared.entry(id) else { return }
+        let session = shownSession(entry.shownAt.session)
+        let remote = session?.remoteOverlays.slots.first { $0.page?.overlay.source.reviewID == id }
+        // a viewer asked to hide it may not have said yet that it did
+        guard entry.shownAt.hidden || remote?.page?.effectiveHidden == true else { return }
         ReviewRegistry.shared.setPanel(of: id) { $0.hidden = false }
         scheduleTreeChanged()
-        guard let session = shownSession(entry.shownAt.session) else { return }
+        guard let session else { return }
         if let pane = htmlOverlaySlot(reviewing: id, in: session) { return writeOverlaysHidden(session, slots: [pane], hidden: false) }
         // one that waits for its slot or for a viewer comes back shown
-        guard let slot = session.remoteOverlays.slots.first(where: { $0.page?.overlay.source.reviewID == id }) else { return }
-        if slot.owner == nil {
-            session.remoteOverlays.updatePage(slot.job) { $0.hidden = false }
+        guard let remote else { return }
+        if remote.owner == nil {
+            session.remoteOverlays.updatePage(remote.job) { $0.show() }
         } else {
-            sendRemotePageCommand(session.id, pane: slot.pane, action: .show)
+            sendRemotePageCommand(session.id, pane: remote.pane, action: .show)
         }
     }
 }

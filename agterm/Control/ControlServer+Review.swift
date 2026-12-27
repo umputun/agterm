@@ -63,7 +63,15 @@ extension ControlServer {
         guard let review = replicaPages[page.id]?.review, review.state != nil else {
             return ControlResponse(ok: false, error: "the review is still loading")
         }
-        return await review.exit(.close).map { ControlResponse(ok: false, error: $0.message) } ?? ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        let host = session.remoteHost ?? "the other host"
+        let late = ControlResponse(ok: false, error: "session.overlay.close: \(host) did not answer", unanswered: true)
+        // the exit goes on after that, since the link may come back with text still open here
+        return await firstAnswer(within: .seconds(Self.remoteTreeDeadline), orElse: late) { answer in
+            Task {
+                let failure = await review.exit(.close)
+                answer(failure.map { ControlResponse(ok: false, error: $0.message) } ?? ControlResponse(ok: true, result: ControlResult(id: id.uuidString)))
+            }
+        }
     }
 
     /// soundBlocked plays the default blocked sound where the user looks at `session`, as a hook's block does.

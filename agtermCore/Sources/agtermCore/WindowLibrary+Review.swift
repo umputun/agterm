@@ -58,7 +58,8 @@ extension WindowLibrary {
 
     /// moveReview shows review `id` over session `target` of the window that holds it.
     public func moveReview(_ id: UUID, to target: UUID) async -> ReviewFailure? {
-        guard let store = reviewStore(id) else { return ReviewRegistry.shared.entry(id) == nil ? .unknown : .refused("the window of the review is closed") }
+        let registry = ReviewRegistry.shared
+        guard let store = reviewStore(id) else { return registry.entry(id) == nil ? registry.missing(id) : .refused("the window of the review is closed") }
         return await store.moveReview(id, to: target)
     }
 

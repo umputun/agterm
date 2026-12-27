@@ -1799,13 +1799,13 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - A review ends in four ways only: a submit, a cancel, its session or pane gone for good, its window deleted. Hidden,
   moved, unclaimed, a closed window, a detached row, a quit and a lost viewer keep it open. Its place names its window, by
   which it is restored, cancelled and found. A viewer's `pageClosed` never ends it.
-  `overlay close` cancels, `overlay submit` is refused.
+  `overlay close` cancels one over its own session, `overlay submit` is refused.
 - **Over another session** (`review.move`): `Entry.place` stays the owner's, and `Entry.visit`, in memory only, is where it shows.
   Whoever places, sizes or hides a review reads `shownAt`; whoever asks whose it is reads `place`.
   Everything that takes the visited slot away brings the review home still open (`bringHome`), and nothing there cancels it but the
   user's Cancel. Visitors are found by session, never by slot, since one may still be on its way.
-  A command closes a visit through `closeVisit`, which asks the screen for its text and is refused without it; every other end is
-  forced and only records the loss.
+  `review move`, `review later`, `overlay close` (`closeVisit`) and a viewer's Later or close ask the screen for its text and are
+  refused without it. Only a slot or session taken away is forced, and that records the loss.
   On a viewer it leaves through the page's own channel (`ReviewRequest.later`, `.close`), which names no session. The origin's
   word to take the page down can overtake its answer there, so a closing page waits for its own request first.
 - A view can still draw an overlay that has left its slot. It gets its page from `viewPage`, which keeps none for such an overlay:
@@ -1831,13 +1831,15 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   (`ReviewScreen.part`). An edit not yet
   confirmed may be lost when its screen disconnects; the next one warns unless the one before said all its text was sent.
   The device it was typed on remembers that too (`ReviewLosses`), since the host's mark may be used up before it reconnects.
-- Commands on a viewing Mac that name a review it showed go to the origin (`runRemoteReview`), after its end too.
+- Commands on a viewing Mac that name a review it showed go to the origin (`runRemoteReview`), after its end too, except
+  `review.move`, which is refused.
 - **Security.** A review page has no general page bridge, and that bridge refuses `review.*` and an overlay submit or
   close aimed at a review. The bundled page's script runs in its own content world with page JavaScript off, and messages count
   from the main frame only. A rendered page loads once into a sandboxed frame: no script, no nested frame, every
   network load blocked by rule (embedded data still shows), every later navigation refused; without the rules it is not shown. Card text and markdown are escaped.
 - `by` tells a screen's submit from `review submit`. It is no proof: a program on the socket can imitate a viewer.
-- A size set with `overlay resize`, and whether it is hidden, are saved with the review (`ReviewRegistry.setPlace`).
+- A size set with `overlay resize`, and whether it is hidden, are written with `ReviewRegistry.setPanel`: saved with a
+  review over its own session, kept in memory for one over another.
 
 ## Status, notifications, and flags
 

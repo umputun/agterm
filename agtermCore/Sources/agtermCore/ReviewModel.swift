@@ -363,7 +363,11 @@ public final class ReviewModel {
 
     /// later puts the review aside for its own session, which shows it again; only one over another session can go there.
     public func later() {
-        guard holder.isAway, leave() else { return }
+        guard holder.isAway else { return }
+        guard leave() else {
+            onChange?()
+            return
+        }
         end(.later)
     }
 
