@@ -47,8 +47,8 @@ public protocol PageServeHost: AnyObject, SendableMetatype {
     func pageCandidateFailed(_ page: UUID, token: String) -> Bool
     /// endReview ends review `id` for the viewer showing it; nil when it ended.
     func endReview(_ id: UUID, _ outcome: ReviewOutcome) -> ReviewFailure?
-    /// snapshotOffers are the files this host offered for viewers' `open` rules, claimed through the same command;
-    /// nil for a host that offers none.
+    /// snapshotOffers are the files this host offered for viewers' `open` rules and saves, claimed through the same
+    /// command; nil for a host that offers none.
     var snapshotOffers: SnapshotOfferBook? { get }
 }
 

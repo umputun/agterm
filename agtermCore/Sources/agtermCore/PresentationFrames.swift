@@ -715,7 +715,8 @@ public struct PresentationFrame: Equatable, Sendable {
         case linkClick(PresentationLinkClick)
         /// linkRefused: the origin did not open a forwarded click.
         case linkRefused(PresentationLinkRefusal)
-        /// linkSnapshot: the origin offers the file a forwarded click resolved to, for an `open` rule on the viewer.
+        /// linkSnapshot: the origin offers the file a forwarded click resolved to, for an `open` rule or a save on the
+        /// viewer.
         case linkSnapshot(PresentationLinkSnapshot)
         /// statusClear and statusSeen: the presenter saw what may end the origin's status or unseen badge.
         case statusClear(PresentationStatusClear)

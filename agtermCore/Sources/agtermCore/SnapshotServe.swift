@@ -130,6 +130,9 @@ public final class SnapshotOfferBook {
 /// other request by id. The reader thread never waits: a cancel applies at once and the file is read and sent on a
 /// queue of its own. The viewer closes the channel once it has drained the read; a frame no viewer sends closes it.
 public final class SnapshotServeStream: Sendable {
+    /// unreadable answers a read of a file that can no longer be read, by which the viewer names the reason.
+    public static let unreadable = "file cannot be read"
+
     private struct State {
         var served = false
         var active: Int?
@@ -200,7 +203,7 @@ public final class SnapshotServeStream: Sendable {
         switch BoundedFile.readPrefix(path: file, count: size) {
         case .success(let read?): data = read
         case .success(nil), .failure(.tooLarge): return _ = send(.failure(id: id, error: "file changed since it was offered"))
-        case .failure(.unreadable): return _ = send(.failure(id: id, error: "file cannot be read"))
+        case .failure(.unreadable): return _ = send(.failure(id: id, error: Self.unreadable))
         }
         guard !cancelled() else { return _ = send(.failure(id: id, error: PageServeFrame.cancelled)) }
         guard send(.head(id: id, mimeType: "application/octet-stream")) else { return }

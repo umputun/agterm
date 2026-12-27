@@ -128,6 +128,34 @@ final class ControlServerRemoteOpenerTests: XCTestCase {
         XCTAssertTrue(shown().contains("copying notes.md"), shown())
         fix.server.renewOpenerConnection(fix.session.id)
         XCTAssertTrue(shown().hasSuffix(RemoteLinkRefusal.connectionLost.message(host: "buildbox")), shown())
+        XCTAssertTrue(fix.server.showsRemoteLinkRefusal(fix.session.id))
+        XCTAssertTrue(fix.server.remoteOpeners.isIdle)
+
+        fix.server.refuseRemoteLinkClick(.notFound, session: fix.session.id)
+        try offer(fix, click: try save(fix, "./notes.md"), name: "notes.md", size: 8)
+        XCTAssertTrue(shown().contains("copying notes.md"), shown())
+        try await waitUntil { fix.launcher.origins.count == 2 }
+        fix.launcher.origins.last?.close()
+        try await waitUntil { shown().hasSuffix(RemoteLinkRefusal.connectionLost.message(host: "buildbox")) }
+    }
+
+    func testAFailedSaveOfASessionOffScreenIsToldInASheetAndOfAClosedOneInNeither() throws {
+        let fix = try connected(files: [:])
+        var told: [String] = []
+        fix.server.remoteOpeners.alert = { _, text in told.append(text); return true }
+        let store = try XCTUnwrap(fix.server.library.store(forSession: fix.session.id))
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        let click = try save(fix, "./huge.zip")
+        XCTAssertNotNil(store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory()))
+
+        try fix.transport.feed(.linkRefused(PresentationLinkRefusal(reason: .tooLarge, click: click)))
+        XCTAssertEqual(told, [RemoteLinkRefusal.tooLarge.message(host: "buildbox")])
+
+        store.selectSession(fix.session.id)
+        _ = try save(fix, "./notes.md")
+        fix.server.stopRemotePresentation(fix.session.id)
+        XCTAssertEqual(told.count, 1)
+        XCTAssertFalse(fix.session.hudActive)
         XCTAssertTrue(fix.server.remoteOpeners.isIdle)
     }
 

@@ -72,7 +72,8 @@ extension ControlServer {
         let save = RemoteSave(host: host, raw: click.raw, session: click.session, hud: hud, window: surface?.window)
         switch row.remotePresentation?.connection {
         case .connecting, .failed: return reportSave(save, .connectionLost)
-        case .connected, .unsupported, nil: break
+        case .unsupported: return reportSave(save, .saveUnsupported)
+        case .connected, nil: break
         }
         let client = remoteClients[click.session]
         switch store.linkClickRequest(click, originSupportsClick: client?.originSupports(PresentationHub.linkSaveKind) == true,
@@ -94,8 +95,9 @@ extension ControlServer {
         return true
     }
 
-    /// showSaveProgress shows that the file of `save` is being copied, until the copy ends.
+    /// showSaveProgress shows that the file of `save` is being copied, until the copy ends, in place of a refusal panel.
     func showSaveProgress(_ save: RemoteSave, name: String) {
+        if showsRemoteLinkRefusal(save.session) { _ = closeHud(save.session.uuidString, window: nil) }
         save.hud.progress("copying \(name) from \(save.host)")
     }
 
@@ -119,9 +121,15 @@ extension ControlServer {
     }
 
     /// reportSave says why a save failed: in a panel over the row, in a sheet when that panel would not be seen, and as
-    /// a notification when the window is gone too.
+    /// a notification when the window is gone too. The panel counts as a refusal panel, so a page or a mirrored HUD
+    /// replaces it.
     private func reportSave(_ save: RemoteSave, text: String) {
-        if !remotePanelCovered(save.session), save.hud.failPanel(text) { return }
+        let id = save.session
+        if let store = library.store(forSession: id), let windowID = library.windowID(for: store),
+           guiTargetShown(id, in: store, windowID: windowID), !remotePanelCovered(id), save.hud.failPanel(text) {
+            remoteLinkRefusalHuds[id] = hudGeneration(session: id.uuidString)
+            return
+        }
         save.hud.close()
         if !remoteOpeners.alert(save, text) { save.hud.notify(text) }
     }

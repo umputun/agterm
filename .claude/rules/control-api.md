@@ -1088,8 +1088,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   staged as a rule's is, then `NSSavePanel` opens as a sheet on the clicked window, showing the path as clicked and the
   host; nothing is written outside the staging folder before Save, and Cancel removes the copy. The staged copy and the
   saved file always get `com.apple.quarantine`, whatever the type; without it nothing is saved. A progress panel stays
-  until the copy ends. A failure always names its reason: a panel over the row, a sheet where a cover, zoom or another
-  panel would hide it, or a notification when the window is gone.
+  until the copy ends. A failure always names its reason: a panel over the row, recorded in `remoteLinkRefusalHuds`,
+  a sheet where the row is not on screen or a cover, zoom or another panel would hide it, or a notification when the
+  window or the row is gone. Quit says nothing.
 - A web link to a loopback host (`HtmlSource.namesLoopback`: an exact host or a `*.localhost` name),
   clicked in a program running on another host (a remote pane, a scratch on
   its origin, an overlay running an origin job: `linkClickRemoteSession`), opens the local end of a forward to that

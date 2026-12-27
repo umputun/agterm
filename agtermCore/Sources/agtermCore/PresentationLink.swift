@@ -90,8 +90,9 @@ public struct PresentationLinkRefusal: Codable, Equatable, Sendable {
     }
 }
 
-/// PresentationLinkSnapshot answers a click whose resolved file an `open` selector matched: `token` claims one read of
-/// that file through `session.overlay.page.serve`, `name` is its basename and `size` its length when offered.
+/// PresentationLinkSnapshot answers a click whose resolved file an `open` selector matched or that asked to save it:
+/// `token` claims one read of that file through `session.overlay.page.serve`, `name` is its basename and `size` its
+/// length when offered.
 public struct PresentationLinkSnapshot: Codable, Equatable, Sendable {
     public var click: UUID
     public var token: String

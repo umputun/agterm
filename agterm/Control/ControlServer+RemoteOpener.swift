@@ -61,7 +61,12 @@ extension ControlServer {
             guard data.count == snapshot.size else { throw OpenerStaging.Failure.sizeMismatch }
         } catch {
             openerLogger.notice("snapshot of \(snapshot.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
-            return failOpener(click)
+            let reason: RemoteLinkRefusal = switch error as? PageServeClient.Failure {
+            case .closed: .connectionLost
+            case .refused(SnapshotServeStream.unreadable): .unreadable
+            default: .snapshotFailed
+            }
+            return failOpener(click, saving: reason)
         }
         guard openers.transfers(click, on: channel) else { return }
         openers.endTransfer(click)
@@ -109,12 +114,13 @@ extension ControlServer {
     }
 
     /// endOpenerConnection ends the clicks of a row that goes away. Only a save is reported, since its user still waits
-    /// for the file, and not when every row stops with the app (`quietly`).
+    /// for the file, as a notification, since a panel would go with the row; and not when every row stops with the app
+    /// (`quietly`).
     func endOpenerConnection(_ id: UUID, quietly: Bool = false) {
         guard let connection = remoteConnectionIDs.removeValue(forKey: id) else { return }
         for entry in remoteOpeners.teardown(connection: connection) {
             guard let save = remoteOpeners.takeSave(entry.click), !quietly else { continue }
-            reportSave(save, .connectionLost)
+            save.hud.notify(RemoteLinkRefusal.connectionLost.message(host: save.host))
         }
     }
 }

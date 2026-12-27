@@ -37,7 +37,7 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     /// catalogRecent is the server's Recent Closed list as the catalog carries it.
     var catalogRecent: @MainActor () -> [ControlRecentItem]? = { nil }
     var catalogVersions = CatalogVersions(server: "", protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version)
-    /// snapshotBook holds the files offered for viewers' `open` rules.
+    /// snapshotBook holds the files offered for viewers' `open` rules and saves.
     lazy var snapshotBook = SnapshotOfferBook(clock: { [unowned self] in now() })
     var snapshotOffers: SnapshotOfferBook? { snapshotBook }
     /// pageAttachments are the server's page rows handed to the Macs that attach them.

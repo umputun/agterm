@@ -159,14 +159,14 @@ final class ControlServer {
     var replicaPages: [UUID: ReplicaPageRecord] = [:]
     /// reviewHosts are the hosts that keep the reviews shown here since launch, for `review.*` about one, its answer included.
     var reviewHosts: [UUID: String] = [:]
-    /// remoteLinkRefusalHuds are the slot generations of the refusal panels a forwarded click opened, which a mirrored
-    /// HUD may replace; `ControlServer+RemoteLinkClick` owns them.
+    /// remoteLinkRefusalHuds are the slot generations of the refusal panels a forwarded click or a failed save opened,
+    /// which a mirrored HUD may replace; `ControlServer+RemoteLinkClick` owns them.
     var remoteLinkRefusalHuds: [UUID: Int] = [:]
-    /// remoteOpeners are the `open` rules this Mac runs on files another host offers, by the stream each click was
-    /// made on (`remoteConnectionIDs`); `ControlServer+RemoteOpener` owns them.
+    /// remoteOpeners are the `open` rules this Mac runs on files another host offers and the saves of such files, by the
+    /// stream each click was made on (`remoteConnectionIDs`); `ControlServer+RemoteOpener` owns them.
     lazy var remoteOpeners = RemoteOpeners()
     var remoteConnectionIDs: [UUID: UUID] = [:]
-    /// snapshotBook holds the files this Mac offered for viewers' `open` rules.
+    /// snapshotBook holds the files this Mac offered for viewers' `open` rules and saves.
     lazy var snapshotBook = SnapshotOfferBook(clock: { [unowned self] in hudClock() })
     /// pageLauncher and forwardLauncher start a page's channel helper and port forward; injectable so a hosted test needs no ssh.
     var pageLauncher: RemotePageLauncher = RemotePageProcess()
@@ -463,8 +463,9 @@ final class ControlServer {
         shutdownCatalogStreams()
         pageAttachments.shutdown()
         snapshotBook.shutdown()
-        stopRemoteCatalogs()
+        // first, since a catalog stops its rows one by one, each reporting a save it cuts off
         stopRemotePresentations()
+        stopRemoteCatalogs()
         guard let loop = listener else { return }
         loop.stop()
         listener = nil
