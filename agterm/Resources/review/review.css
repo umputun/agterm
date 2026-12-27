@@ -226,6 +226,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .floats.dark { color-scheme: dark; --agterm-background: #1e1e1e; --agterm-foreground: #d4d4d4; }
 .floats .slot { position: absolute; width: min(460px, calc(100% - 16px)); color: var(--fg); pointer-events: auto; }
 .floats .slot.front { z-index: 1; }
+.floats .slot.gone { visibility: hidden; }
 .floats .slot.off:not(.writing), .notes-off .floats .slot:not(.writing) { display: none; }
 .floats .slot-head { display: none; width: fit-content; margin-bottom: 2px; padding: 0 6px; border-radius: 3px; font-size: 12px; color: var(--muted); background: var(--page); }
 .floats .slot:is(.loose, .file) > .slot-head { display: block; }

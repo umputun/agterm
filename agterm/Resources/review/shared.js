@@ -302,7 +302,17 @@ const enter = (el, last) => {
   const count = choicesIn(el);
   return count ? {el, choice: last ? count - 1 : 0} : {el};
 };
-const firstOnScreen = () => setStop({el: view.lines().find((el) => view.isShown(el))}, false);
+// the first or last line on screen of what is being read, one that nothing covers when there is one
+const readLine = (find) => {
+  let covered;
+  return view.lines()[find]((el) => {
+    if (!view.isShown(el) || !view.isRead(el)) return false;
+    if (!view.isCovered(el)) return true;
+    covered ??= el;
+    return false;
+  }) ?? covered;
+};
+const firstOnScreen = () => setStop({el: readLine('find') ?? view.lines().find((el) => view.isShown(el))}, false);
 // a place scrolled out of sight gives way to the first line on screen
 const settleStop = () => {
   if (stop?.el && view.isShown(stop.el)) return true;
@@ -322,10 +332,8 @@ const step = (by) => {
 // the current line follows the page, and goes to its end once there is nothing left to turn
 const turn = (by) => {
   const moved = view.page(by);
-  if (moved && Number.isFinite(by)) return firstOnScreen();
-  const lines = view.lines(), isShown = (el) => view.isShown(el);
   // the first or last line can be far from the edge of a rendered page
-  setStop({el: by < 0 ? lines.find(isShown) : lines.findLast(isShown)}, false);
+  setStop({el: readLine(by < 0 || (moved && Number.isFinite(by)) ? 'find' : 'findLast')}, false);
 };
 // from is where a step to the next of `all` starts: the current one, or the one before the current place
 const from = (all, by) => {
@@ -706,6 +714,8 @@ const flow = (sheet, lineSelector, {topOf, part = () => document} = {}) => {
       scrollBy({top: part.el.getBoundingClientRect().top - visibleTop() - 8, behavior: 'instant'});
     },
     isExact: () => false,
+    isRead: () => true,
+    isCovered: () => false,
   };
 };
 // a click on a line is a note on it, unless it ends a selection or belongs to something on the line

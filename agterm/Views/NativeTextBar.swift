@@ -277,14 +277,14 @@ struct NativeTextFileList: View {
             if let edge = entry.edge { Capsule().fill(Color(nsColor: edge)).frame(width: 3).padding(.vertical, 3) }
             Text(entry.label).lineLimit(1)
                 .frame(minWidth: 34, alignment: .trailing)
-                .foregroundStyle(picked ? Color.white.opacity(0.85) : model.foreground.opacity(0.55))
+                .foregroundStyle(model.foreground.opacity(picked ? 0.85 : 0.55))
             Text(entry.text).lineLimit(1).truncationMode(model.list == .parts ? .head : .tail)
-                .foregroundStyle(picked ? Color.white : model.foreground.opacity(entry.isDone ? 0.55 : 1))
+                .foregroundStyle(model.foreground.opacity(entry.isDone && !picked ? 0.55 : 1))
         }
         .padding(.horizontal, 8)
         .frame(height: 22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(picked ? Color.accentColor : hovered == row ? model.foreground.opacity(0.08) : Color.clear,
+        .background(picked ? model.accent.opacity(0.38) : hovered == row ? model.foreground.opacity(0.08) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 4))
         .contentShape(Rectangle())
         .onHover { hovered = $0 ? row : hovered == row ? nil : hovered }
