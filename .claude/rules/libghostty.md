@@ -109,6 +109,10 @@ paths:
 
 ## Resources and lifecycle
 
+- libghostty catches a crash of the app itself, so macOS writes no crash report and launchd logs a plain exit
+  whose code is the Mach exception type (1 is `EXC_BAD_ACCESS`).
+  The next launch writes the dump to `~/.local/state/ghostty/crash/*.ghosttycrash`: JSON header lines, each followed
+  by a body of its `length`; the body that starts with `MDMP` opens with `lldb -c <file>`.
 - `GHOSTTY_RESOURCES_DIR` points to `Contents/Resources/ghostty`; terminfo must be its sibling at
   `Contents/Resources/terminfo`. Never set `TERMINFO`; libghostty derives and overwrites it at spawn.
 - Sessions own surfaces. The eager detail deck mounts every session once in a ZStack and toggles only
