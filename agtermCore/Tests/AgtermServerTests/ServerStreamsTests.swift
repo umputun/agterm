@@ -551,9 +551,48 @@ struct ServerStreamsTests {
         #expect(session.remoteOverlays.slot(nil)?.page == nil)
     }
 
+    // a file replaced by a larger one after its offer was saved cut off at the offered size
+    @Test func anOfferedFileReplacedBeforeItsReadIsRefusedAndAGrownOneIsCutAtItsOffer() async throws {
+        let session = try clickSession()
+        let viewer = try await presenter(for: session)
+        defer { viewer.disconnect() }
+        let replaced = try write("build.zip", "old build")
+        let grown = try write("app.log", "one\n")
+
+        let build = try await offeredFile("./build.zip", on: session, to: viewer)
+        try Data("a new and larger build".utf8).write(to: URL(fileURLWithPath: replaced), options: .atomic)
+        #expect(try await copied(build) == .failure("file changed since it was offered"))
+
+        let log = try await offeredFile("./app.log", on: session, to: viewer)
+        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: grown))
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("two\n".utf8))
+        try handle.close()
+        #expect(try await copied(log) == .file(Data("one\n".utf8)))
+    }
+
+    private func offeredFile(_ raw: String, on session: Session, to viewer: Viewer) async throws -> PresentationLinkSnapshot {
+        let click = UUID()
+        try viewer.send(.linkClick(PresentationLinkClick(raw: raw, pane: session.paneIdentity, mode: .overlay, click: click, save: true)))
+        let body = await offPool { viewer.first { if case .linkSnapshot(let offer) = $0 { offer.click == click } else { false } } }
+        guard case .linkSnapshot(let offer)? = body else { throw POSIXError(.ENOENT) }
+        return offer
+    }
+
+    private func copied(_ offer: PresentationLinkSnapshot) async throws -> LogClient.Answer {
+        let claim = try #require(streams.claimPageStream(offer.token).result?.id.flatMap(UUID.init(uuidString:)))
+        var pair: [Int32] = [-1, -1]
+        #expect(socketpair(AF_UNIX, UnixSocket.streamType, 0, &pair) == 0)
+        let client = LogClient(fd: pair[1])
+        streams.adoptPageServeStream(descriptor: pair[0], page: claim, token: offer.token)
+        try client.send(.resource(id: 1, path: offer.name))
+        return await offPool { client.answer(1) }
+    }
+
     final class LogClient: @unchecked Sendable {
         enum Answer: Equatable, Sendable {
             case tail(BoundedFile.TailRead)
+            case file(Data)
             case unchanged
             case failure(String)
             case closed
@@ -597,7 +636,7 @@ struct ServerStreamsTests {
                 case .logUnchanged(id): return .unchanged
                 case .logHead(id, let stamp, let offset): head = (stamp, offset)
                 case .chunk(id, let bytes): data.append(bytes)
-                case .end(id): return head.map { .tail(BoundedFile.TailRead(data: data, offset: $0.offset, stamp: $0.stamp)) } ?? .closed
+                case .end(id): return head.map { .tail(BoundedFile.TailRead(data: data, offset: $0.offset, stamp: $0.stamp)) } ?? .file(data)
                 case .failure(id, let error): return .failure(error)
                 default: continue
                 }

@@ -1079,6 +1079,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `snapshotOnly`, which forbids a page fallback, so the click cannot replace the panel. The origin, the viewer's
   offer check and `OpenerStaging` share one size limit, `LinkPolicy.snapshotBytes`: the page's cap, or 64 MB for a
   file no page shows. The last two also share the name check, `LinkPolicy.isSnapshotName`.
+  The read is refused when another file took the offered one's place (device and inode, on the descriptor it reads);
+  one that grew is cut at its offered size.
   `OpenerStaging.stage` puts `com.apple.quarantine` on a copy no page shows, and one that cannot be quarantined is
   reported as a failed copy and runs no rule.
 - ⌘⌥ on a path in a remote pane, detected or OSC 8, saves the file (`ControlServer+RemoteSave`). The click goes as

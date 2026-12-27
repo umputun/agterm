@@ -5,7 +5,9 @@ import Foundation
 public struct SnapshotCandidate: Sendable, Equatable {
     public let file: String
     public let name: String
-    public let size: Int
+    /// stamp is the file as measured, by which the read tells that another file took its place.
+    let stamp: BoundedFile.FileStamp
+    public var size: Int { stamp.size }
 
     /// find is the file a resolved route names when a selector takes its name and it is a regular file within
     /// `LinkPolicy.snapshotBytes`; nil sends the click on to its page. The viewer asks only for a click a rule may take,
@@ -16,8 +18,8 @@ public struct SnapshotCandidate: Sendable, Equatable {
         let name = file.lastPathComponent
         let path = file.path(percentEncoded: false)
         guard selectors.contains(where: { $0.matches(name) }),
-              case .success(let size) = BoundedFile.size(path: path, maxBytes: LinkPolicy.snapshotBytes(forFileName: name)) else { return nil }
-        return SnapshotCandidate(file: path, name: name, size: size)
+              case .success(let stamp) = BoundedFile.stamp(path: path, maxBytes: LinkPolicy.snapshotBytes(forFileName: name)) else { return nil }
+        return SnapshotCandidate(file: path, name: name, stamp: stamp)
     }
 
     /// save is the file a resolved route names for a click asking to save it: any regular file within
@@ -25,8 +27,8 @@ public struct SnapshotCandidate: Sendable, Equatable {
     public static func save(_ route: LinkPolicy.Route) -> Result<SnapshotCandidate, RemoteLinkRefusal> {
         guard let file = route.localFile else { return .failure(.unreadable) }
         let path = file.path(percentEncoded: false)
-        switch BoundedFile.size(path: path, maxBytes: LinkPolicy.saveBytes) {
-        case .success(let size): return .success(SnapshotCandidate(file: path, name: file.lastPathComponent, size: size))
+        switch BoundedFile.stamp(path: path, maxBytes: LinkPolicy.saveBytes) {
+        case .success(let stamp): return .success(SnapshotCandidate(file: path, name: file.lastPathComponent, stamp: stamp))
         case .failure(.tooLarge): return .failure(.tooLarge)
         case .failure(.unreadable): return .failure(.unreadable)
         }
@@ -42,7 +44,7 @@ extension PresentationHub {
 
     /// offerSnapshot answers click `click` from viewer `sender` with a one-time claim on `candidate` from `book`.
     public func offerSnapshot(_ candidate: SnapshotCandidate, click: UUID, book: SnapshotOfferBook, to sender: Int) {
-        let token = book.offer(file: candidate.file, name: candidate.name, size: candidate.size)
+        let token = book.offer(candidate)
         send(.linkSnapshot(PresentationLinkSnapshot(click: click, token: token, name: candidate.name, size: candidate.size)),
              toOwner: sender)
     }
@@ -61,9 +63,7 @@ extension PresentationHub {
 @MainActor
 public final class SnapshotOfferBook {
     private struct Offer {
-        let file: String
-        let name: String
-        let size: Int
+        let candidate: SnapshotCandidate
         let created: Date
     }
 
@@ -76,11 +76,11 @@ public final class SnapshotOfferBook {
         self.clock = clock
     }
 
-    /// offer registers `file`, offered as `name` of `size` bytes, and returns the token that claims it.
-    public func offer(file: String, name: String, size: Int) -> String {
+    /// offer registers `candidate` and returns the token that claims it.
+    public func offer(_ candidate: SnapshotCandidate) -> String {
         prune()
         let token = UUID().uuidString
-        offers[token] = Offer(file: file, name: name, size: size, created: clock())
+        offers[token] = Offer(candidate: candidate, created: clock())
         return token
     }
 
@@ -96,7 +96,7 @@ public final class SnapshotOfferBook {
     /// adopt starts the channel of `claim` on `descriptor`; false for a claim this book does not hold.
     public func adopt(descriptor: Int32, claim: UUID) -> Bool {
         guard let offer = claimed.removeValue(forKey: claim) else { return false }
-        let stream = SnapshotServeStream(descriptor: descriptor, file: offer.file, name: offer.name, size: offer.size) { [weak self] in
+        let stream = SnapshotServeStream(descriptor: descriptor, candidate: offer.candidate) { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.streams[claim] = nil } }
         }
         streams[claim] = stream
@@ -140,19 +140,15 @@ public final class SnapshotServeStream: Sendable {
     }
 
     private let owner: ControlStreamOwner
-    private let file: String
-    private let name: String
-    private let size: Int
+    private let candidate: SnapshotCandidate
     private let onClose: @Sendable () -> Void
     private let state = Locked(State())
     private let queue = DispatchQueue(label: "com.umputun.agterm.snapshot.serve")
 
     @MainActor
-    init(descriptor: Int32, file: String, name: String, size: Int, onClose: @escaping @Sendable () -> Void) {
+    init(descriptor: Int32, candidate: SnapshotCandidate, onClose: @escaping @Sendable () -> Void) {
         owner = ControlStreamOwner(descriptor: descriptor, limits: PageServeStream.limits)
-        self.file = file
-        self.name = name
-        self.size = size
+        self.candidate = candidate
         self.onClose = onClose
     }
 
@@ -171,7 +167,7 @@ public final class SnapshotServeStream: Sendable {
             state.withLock { if $0.active == id { $0.cancelled = true } }
         case .resource(let id, let path):
             let admitted = state.withLock { state -> Bool in
-                guard !state.served, path == name else { return false }
+                guard !state.served, path == candidate.name else { return false }
                 state.served = true
                 state.active = id
                 return true
@@ -200,7 +196,7 @@ public final class SnapshotServeStream: Sendable {
         }
         let data: Data
         // a log keeps growing after the offer measured it, so the offered prefix is the snapshot
-        switch BoundedFile.readPrefix(path: file, count: size) {
+        switch BoundedFile.readPrefix(path: candidate.file, stamp: candidate.stamp) {
         case .success(let read?): data = read
         case .success(nil), .failure(.tooLarge): return _ = send(.failure(id: id, error: "file changed since it was offered"))
         case .failure(.unreadable): return _ = send(.failure(id: id, error: Self.unreadable))
