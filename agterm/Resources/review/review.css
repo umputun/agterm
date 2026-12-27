@@ -6,7 +6,10 @@
   --row: 13px/20px var(--mono);
   --warn: var(--agterm-color-3, #c99a1e);
   --bad: var(--agterm-color-1, #c8463c);
+  --on-accent: var(--page);
 }
+/* missing on iOS before 26 */
+@supports (color: contrast-color(#000)) { :root { --on-accent: contrast-color(var(--accent)); } }
 body { -webkit-text-size-adjust: 100%; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:disabled { opacity: 0.35; cursor: default; }
@@ -128,7 +131,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .editor textarea::placeholder { color: var(--muted); }
 .editor .buttons { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 .editor .buttons button { height: 26px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 4px; font: 13px/24px var(--mono); }
-.editor .buttons .primary { border-color: var(--accent); color: contrast-color(var(--accent)); background: var(--accent); }
+.editor .buttons .primary { border-color: var(--accent); color: var(--on-accent); background: var(--accent); }
 .editor .buttons .danger { color: var(--bad); }
 .editor .hint { white-space: pre; margin-left: auto; font-size: 12px; color: var(--muted); }
 @media (hover: hover) {
@@ -169,7 +172,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .bar .problem:empty { display: none; }
 .bar .again { display: flex; width: 100%; height: 34px; margin-top: -4px; color: var(--agterm-color-1, #c8463c); }
 .bar :is(.later, .cancel, .submit) { flex: 0 0 auto; padding: 0 9px; }
-.bar .submit { gap: 6px; height: 30px; margin-right: 4px; border-radius: 6px; line-height: 30px; font-weight: 600; color: contrast-color(var(--accent)); background: var(--accent); }
+.bar .submit { gap: 6px; height: 30px; margin-right: 4px; border-radius: 6px; line-height: 30px; font-weight: 600; color: var(--on-accent); background: var(--accent); }
 .bar .submit.held { color: var(--fg); background: color-mix(in srgb, var(--accent) 30%, var(--page)); }
 .bar .open { min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 12px; line-height: 18px; text-align: center; color: #fff; background: var(--bad); }
 .bar[data-alert="cancel"] button:not(.cancel), .bar[data-alert="submit"] button:not(.submit) { display: none; }

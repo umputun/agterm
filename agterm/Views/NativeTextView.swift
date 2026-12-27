@@ -384,6 +384,8 @@ final class NativeTextView: NSView, OverlayPageView {
         body.selectedTextAttributes = [.backgroundColor: theme.foreground.nsColor(alpha: 0.25)]
         scrollView.backgroundColor = theme.backgroundColor
         fitEdges()
+        // placeholders and cursors take the system's colors, which need not fit the terminal theme
+        appearance = NSAppearance(named: theme.syntax.isDark ? .darkAqua : .aqua)
         scrollView.scrollerKnobStyle = theme.syntax.isDark ? .light : .dark
         fitGutter()
         markCurrent()
