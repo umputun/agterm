@@ -132,6 +132,34 @@ struct TerminalViewTests {
         #expect(arrows.isEmpty)
     }
 
+    @Test func aLinkActionUsesTheAddressOutputChangedWhileItsMenuWasOpen() throws {
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        let screen = TerminalScreen(cols: 40, rows: 5)
+        screen.feed(Data("https://example.org/old".utf8))
+        let host = TerminalHost(pasteboard: pasteboard)
+        var opened: [URL] = []
+        host.openLink = { opened.append($0) }
+        host.frame = CGRect(x: 0, y: 0, width: 640, height: 200)
+        host.attach(screen)
+        host.canvas.terminal = screen.terminal
+        host.layoutIfNeeded()
+        let part = TerminalSelection(anchor: .init(x: 8, y: 0), end: .init(x: 14, y: 0))
+
+        for title in ["Copy Link", "Open Link"] {
+            screen.feed(Data("\u{1b}[1;21Hold".utf8))
+            host.canvas.select(part)
+            let menu = host.editMenuInteraction(UIEditMenuInteraction(delegate: host), menuFor: UIEditMenuConfiguration(identifier: nil, sourcePoint: .zero),
+                                                suggestedActions: [])
+            let action = try #require(menu?.children.first { $0.title == title } as? UIAction)
+            screen.feed(Data("\u{1b}[1;21Hnew".utf8))
+            #expect(host.canvas.current() == part)
+            action.performWithSender(nil, target: nil)
+        }
+        #expect(pasteboard.string == "https://example.org/new")
+        #expect(opened.map(\.absoluteString) == ["https://example.org/new"])
+    }
+
     // a real pan reports zero translation at .began, which read every sideways start as vertical
     @Test(arguments: [("kept", -200.0, 0.0, 10.0, 0), ("kept split", -10.0, -3000.0, 10.0, 0), ("kept split", -100.0, -3000.0, 10.0, 1),
                       ("kept split", -100.0, -3000.0, 600.0, 0), ("fitted split", -100.0, 0.0, 10.0, 0), ("fitted split", -100.0, -3000.0, 10.0, 1),
