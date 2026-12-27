@@ -2598,10 +2598,10 @@ instead of the terminal: one page zoom shared by every HTML overlay, kept across
 ## Invoking by name
 
 `agtermctl act NAME` sends `action.run` with only `args.name`. It runs a built-in action in the Mac app's
-current UI. The same action from a trusted HTML page is `agterm.request('action.run', {args: {name: 'toggle_split'}})`.
-Unknown and disabled actions fail immediately. Success means the app queued the action. At execution time
-the palette uses the current selection and skips an action that has become disabled. Use a targeted command
-when the session must stay fixed. A headless server and a phone sidebar panel refuse `action.run`.
+current UI. The HTML bridge and headless server refuse `action.run`.
+Unknown and disabled actions fail immediately, as do actions sent while an app-modal dialog is open.
+Success means the app queued the action. At execution time the palette uses the current selection and
+skips an action that has become disabled. Use a targeted command when the session must stay fixed.
 
 `agtermctl call COMMAND [--target T] [--args JSON]` sends a protocol request. Supply a JSON object with wire
 field names, including `window` when needed. Use absolute paths. The CLI leaves an omitted target unset, prints

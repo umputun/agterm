@@ -227,6 +227,19 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case debugAppearance = "debug.appearance"
 }
 
+extension Command {
+    /// These commands read the window ID from target instead of args.window.
+    package var takesWindowTarget: Bool {
+        switch self {
+        case .windowClose, .windowSelect, .windowRename, .windowDelete, .windowResize, .windowMove,
+             .windowZoom, .windowFullscreen, .windowMinimize, .windowRemoteDismiss, .windowRemoteReconnect:
+            true
+        default:
+            false
+        }
+    }
+}
+
 /// A bag of optional command parameters. Each command reads only the fields it needs; the rest stay nil and
 /// are omitted from the JSON.
 public struct ControlArgs: Codable, Sendable, Equatable {

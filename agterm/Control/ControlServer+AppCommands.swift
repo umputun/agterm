@@ -8,6 +8,12 @@ import agtermCore
 /// `ControlServer+SessionActions.swift` for the file size limit.
 extension ControlServer {
     func runAction(_ action: Action) -> ControlResponse {
+        guard NSApp.modalWindow == nil else {
+            return ControlResponse(ok: false, error: "modal dialog is open")
+        }
+        if action == .toggleFullscreen, NSApp.keyWindow == nil {
+            return ControlResponse(ok: false, error: "no key window")
+        }
         guard action.isEnabled(in: actions.actionContext) else {
             return ControlResponse(ok: false, error: "action disabled: \(action.rawValue)")
         }

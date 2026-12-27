@@ -79,7 +79,8 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
 public enum HtmlBridge {
     // streams and post-reply work need more than one request and reply; the page read would let a file page shown
     // on another Mac read a page rendered here with this Mac's logins; insert would let a page type into another editor
-    private static let refused: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun, .sessionOverlayPageServe, .zmxReset,
+    // action.run acts on the Mac's current selection even when the page belongs to another session
+    private static let refused: Set<Command> = [.actionRun, .zmxPresent, .catalogSubscribe, .sessionOverlayJobRun, .sessionOverlayPageServe, .zmxReset,
                                                 .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert, .insertSubmit,
                                                 .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult,
                                                 .reviewMove, .reviewLater]
@@ -96,16 +97,12 @@ public enum HtmlBridge {
                                                    .sessionOverlayFiles, .sessionOverlayWrap, .sessionOverlayExpand]
     // these read `args.targets` in place of `target`
     private static let batched: Set<Command> = [.sessionClose, .sessionTerminate, .sessionMove, .sessionDetach]
-    // these take their window as `target`, not as `args.window`
-    private static let windowTargeted: Set<Command> = [.windowClose, .windowSelect, .windowRename, .windowDelete,
-                                                       .windowResize, .windowMove, .windowZoom, .windowFullscreen,
-                                                       .windowMinimize]
     // these take their window only as `args.window`
     private static let windowScoped: Set<Command> = [.sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse,
                                                      .sidebarPanelExpand, .sidebarPanelHeight, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
                                                      .workspaceNew, .workspaceFilter, .sessionNew, .sessionRemoteNew, .tree]
     // app-global commands that refuse any window
-    private static let windowless: Set<Command> = [.actionRun, .hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks,
+    private static let windowless: Set<Command> = [.hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks,
                                                    .recentList, .recentClear, .updateCheck]
     // they act on the frontmost window unless the page names one, so a page keeps driving the window in front
     private static let frontmost: Set<Command> = [.sidebarMode]
@@ -162,7 +159,6 @@ public enum HtmlBridge {
     private static func phoneRefusal(_ request: ControlRequest) -> HtmlBridgeError? {
         if misplacesWindow(request) { return .unnamedWindow }
         switch request.cmd {
-        case .actionRun: return .unnamedWindow
         // both ignore any target
         case .sessionGo, .workspaceGo: return .relativeStep
         case .recentOpen: return request.target.map(isNamed) == true ? nil : .unnamedClosed
@@ -191,7 +187,7 @@ public enum HtmlBridge {
         guard addressed(request) else { return false }
         // they read no window at all
         if [.sidebar, .windowGo].contains(request.cmd) { return true }
-        if windowTargeted.contains(request.cmd) || [.windowRemoteDismiss, .windowRemoteReconnect].contains(request.cmd) {
+        if request.cmd.takesWindowTarget {
             return request.target?.trimmedOrNil == nil
         }
         if let window = request.args?.window { return window.trimmedOrNil == nil }
@@ -242,7 +238,7 @@ public enum HtmlBridge {
                 guard let session else { return .failure(.noSelectedSession) }
                 request.target = session.uuidString
                 if ownOverlay.contains(request.cmd), args.pane == nil { args.pane = pane?.rawValue }
-            } else if windowTargeted.contains(request.cmd) {
+            } else if request.cmd.takesWindowTarget, request.cmd != .windowRemoteDismiss, request.cmd != .windowRemoteReconnect {
                 request.target = window
             } else {
                 args.window = window

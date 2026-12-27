@@ -26,6 +26,7 @@ struct Act: RequestCommand {
 }
 
 struct Call: RequestCommand {
+    private static let commands = Command.allCases.filter { $0 != .debugAppearance }
     static let configuration = CommandConfiguration(abstract: "Send a control command and print its JSON reply. Streaming commands then relay frames over stdin and stdout.")
     @OptionGroup var options: BasicOptions
     @Argument(help: "Wire command, e.g. session.split.") var command: String?
@@ -36,7 +37,7 @@ struct Call: RequestCommand {
     func run() throws {
         if list {
             guard command == nil, target == nil, args == nil else { throw ValidationError("--list takes no command or arguments") }
-            for cmd in Command.allCases { print(cmd.rawValue) }
+            for cmd in Self.commands { print(cmd.rawValue) }
             return
         }
         let request = try makeRequest()
@@ -58,10 +59,14 @@ struct Call: RequestCommand {
     }
 
     func makeRequest() throws -> ControlRequest {
-        guard let command, let cmd = Command(rawValue: command) else {
+        guard let command, let cmd = Self.commands.first(where: { $0.rawValue == command }) else {
             throw ValidationError("Expected a control command name. See agtermctl call --list.")
         }
-        return ControlRequest(cmd: cmd, target: target, args: try args.map(Self.decodeArgs))
+        let decoded = try args.map(Self.decodeArgs)
+        if cmd.takesWindowTarget, decoded?.window != nil || decoded?.targets != nil {
+            throw ValidationError("\(command) takes its window via --target. Remove window and targets from --args.")
+        }
+        return ControlRequest(cmd: cmd, target: target, args: decoded)
     }
 
     private static func decodeArgs(_ json: String) throws -> ControlArgs {

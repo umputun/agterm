@@ -73,10 +73,16 @@ final class MacCommandJourneyTests: XCTestCase {
         return file.path
     }
 
+    func testFullscreenActionRequiresAKeyWindow() async throws {
+        try XCTSkipUnless(NSApp.keyWindow == nil, "test host has a key window")
+        let rejected = try await agtermctl(["act", "toggle_fullscreen"])
+        XCTAssertEqual(rejected.status, 1, rejected.output)
+        XCTAssertTrue(rejected.output.contains("no key window"), rejected.output)
+    }
+
     func testTreeRespondsWhileRenameActionIsModal() async throws {
         XCTAssertNil(NSApp.modalWindow)
-        // A regression blocks main-queue tasks, including this test. A modal-mode timer
-        // can still dismiss the alert and let the test report the failure.
+        // a modal-mode timer can dismiss the alert even if the main queue stalls
         let watchdog = Timer(timeInterval: 8, repeats: false) { _ in
             MainActor.assumeIsolated {
                 XCTFail("Rename Window stalled the control socket")
@@ -93,6 +99,9 @@ final class MacCommandJourneyTests: XCTestCase {
         }
         let alert = try XCTUnwrap(NSApp.modalWindow)
         defer { if NSApp.modalWindow === alert { NSApp.abortModal() } }
+        let rejected = try await agtermctl(["act", "close_session"])
+        XCTAssertEqual(rejected.status, 1, rejected.output)
+        XCTAssertTrue(rejected.output.contains("modal dialog is open"), rejected.output)
         _ = try await tree()
         XCTAssertTrue(NSApp.modalWindow === alert)
     }

@@ -18,8 +18,7 @@ public struct ControlDispatcher {
             return ControlResponse(ok: false, error: "operation receipts are not taken by this agterm")
         }
         switch request.cmd {
-        case .actionRun:
-            return dispatchAction(request)
+        case .actionRun: return dispatchAction(request)
         case .tree:
             return actions.controlTree(window: request.args?.window)
         case .eventsRead:

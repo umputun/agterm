@@ -22,7 +22,7 @@ struct CommandsTests {
     }
 
     @Test func callUsesWireNamesAndOnlyExplicitTargets() throws {
-        for cmd in Command.allCases {
+        for cmd in Command.allCases where cmd != .debugAppearance {
             #expect(try request(["call", cmd.rawValue]) == ControlRequest(cmd: cmd))
         }
         let page = #"{"html":"/tmp/test.html","javascript":true,"follow":true}"#
@@ -32,11 +32,25 @@ struct CommandsTests {
             ControlRequest(cmd: .keymapRun, target: "abc", args: ControlArgs(name: "my command")))
     }
 
+    @Test func callRejectsMisplacedWindowAddresses() throws {
+        for cmd in ["window.delete", "window.rename", "window.remote.dismiss", "window.remote.reconnect"] {
+            for json in [#"{"window":"W2"}"#, #"{"targets":["W2"]}"#] {
+                let argv = ["call", cmd, "--args", json]
+                #expect(throws: ValidationError.self) { try request(argv) }
+                #expect(throws: ValidationError.self) { try request(argv + ["--target", "W1"]) }
+            }
+        }
+        #expect(try request(["call", "window.delete", "--target", "W2"]) == ControlRequest(cmd: .windowDelete, target: "W2"))
+        #expect(try request(["call", "session.close", "--target", "S2", "--args", #"{"window":"W1"}"#]) ==
+            ControlRequest(cmd: .sessionClose, target: "S2", args: ControlArgs(window: "W1")))
+    }
+
     @Test func callRejectsInvalidInputBeforeConnecting() {
         for json in ["[1]", "{", #"{"mode":1}"#, #"{"mdoe":"on"}"#] {
             #expect(throws: (any Error).self) { try request(["call", "session.split", "--args", json]) }
         }
         #expect(throws: (any Error).self) { try request(["call", "unknown"]) }
+        #expect(throws: ValidationError.self) { try request(["call", "debug.appearance"]) }
     }
 
     @Test func sessionTypeWithPane() throws {

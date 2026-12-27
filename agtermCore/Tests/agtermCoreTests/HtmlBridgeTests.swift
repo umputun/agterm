@@ -45,13 +45,6 @@ struct HtmlBridgeTests {
     }
 
     // a name-only keymap.run from a background page ran against the window's selected session
-    @Test func actionRunsWithoutPageDefaultsAndIsUnavailableToPhonePanels() throws {
-        let json = #"{"cmd":"action.run","args":{"name":"toggle_sidebar"}}"#
-        #expect(try request(json) == ControlRequest(cmd: .actionRun, args: ControlArgs(name: "toggle_sidebar")))
-        let phone = HtmlBridgePanel(window: "W1", session: nil, showsSelection: false)
-        #expect(HtmlBridge.request(from: Data(json.utf8), panel: phone) == .failure(.unnamedWindow))
-    }
-
     @Test func anUntargetedKeymapRunActsOnThePagesSession() throws {
         let built = try request(#"{"cmd":"keymap.run","args":{"name":"Deploy"}}"#)
         #expect(built.target == session.uuidString)
@@ -88,6 +81,15 @@ struct HtmlBridgeTests {
 
     private func panelRequest(_ json: String, selected: UUID?) -> Result<ControlRequest, HtmlBridgeError> {
         HtmlBridge.request(from: Data(json.utf8), panel: HtmlBridgePanel(window: "W1", session: selected))
+    }
+
+    @Test func pagesAndPanelsCannotRunActions() {
+        let json = #"{"cmd":"action.run","args":{"name":"toggle_sidebar"}}"#
+        let refusal = HtmlBridgeError.unsupported("action.run")
+        #expect(build(json) == .failure(refusal))
+        #expect(panelRequest(json, selected: session) == .failure(refusal))
+        let phone = HtmlBridgePanel(window: "W1", session: nil, showsSelection: false)
+        #expect(HtmlBridge.request(from: Data(json.utf8), panel: phone) == .failure(refusal))
     }
 
     @Test func aPanelPageDefaultsToItsWindowsSelectedSessionAndNeverAnother() throws {
