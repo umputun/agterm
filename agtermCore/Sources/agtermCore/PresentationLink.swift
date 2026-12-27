@@ -3,8 +3,8 @@ import Foundation
 /// PresentationLinkClick is a path clicked in a pane the presenter shows, for the origin to open. `pane` is the
 /// origin's identity of that pane. The mode decodes leniently, an unknown one as `overlay`, because a frame that
 /// fails to decode closes the whole stream. `click` and `openers` ask for a snapshot instead of a page when the
-/// resolved file matches one of the `open` selectors, and `snapshotOnly` forbids the page fallback for a viewer that
-/// would hide it; all three decode as absent when malformed.
+/// resolved file matches one of the `open` selectors, `snapshotOnly` forbids the page fallback for a viewer that would
+/// hide it, and `save` asks for the file itself, whatever its type; all four decode as absent when malformed.
 public struct PresentationLinkClick: Codable, Equatable, Sendable {
     public var raw: String
     public var pane: UUID
@@ -12,21 +12,26 @@ public struct PresentationLinkClick: Codable, Equatable, Sendable {
     public var click: UUID?
     public var openers: [String]?
     public var snapshotOnly: Bool?
+    public var save: Bool?
 
-    private enum CodingKeys: String, CodingKey { case raw, pane, mode, click, openers, snapshotOnly }
+    private enum CodingKeys: String, CodingKey { case raw, pane, mode, click, openers, snapshotOnly, save }
 
     /// maxSelectors bounds the selectors a click may carry; each is a file name, so 255 bytes at most.
     public static let maxSelectors = 32
 
     public init(raw: String, pane: UUID, mode: LinkOpenMode, click: UUID? = nil, openers: [String]? = nil,
-                snapshotOnly: Bool? = nil) {
+                snapshotOnly: Bool? = nil, save: Bool? = nil) {
         self.raw = raw
         self.pane = pane
         self.mode = mode
         self.click = click
         self.openers = openers
         self.snapshotOnly = snapshotOnly
+        self.save = save
     }
+
+    /// saves says whether the click asks for the file to save, which needs a click id to answer.
+    public var saves: Bool { click != nil && save == true }
 
     /// selectors are the `open` selectors the click asks a snapshot for, empty without a click id. They are another
     /// host's text, so malformed ones are dropped.
@@ -43,6 +48,7 @@ public struct PresentationLinkClick: Codable, Equatable, Sendable {
         click = try? container.decodeIfPresent(UUID.self, forKey: .click)
         openers = try? container.decodeIfPresent([String].self, forKey: .openers)
         snapshotOnly = try? container.decodeIfPresent(Bool.self, forKey: .snapshotOnly)
+        save = try? container.decodeIfPresent(Bool.self, forKey: .save)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -53,6 +59,7 @@ public struct PresentationLinkClick: Codable, Equatable, Sendable {
         try container.encodeIfPresent(click, forKey: .click)
         try container.encodeIfPresent(openers, forKey: .openers)
         try container.encodeIfPresent(snapshotOnly, forKey: .snapshotOnly)
+        try container.encodeIfPresent(save, forKey: .save)
     }
 }
 
@@ -83,8 +90,9 @@ public struct PresentationLinkRefusal: Codable, Equatable, Sendable {
     }
 }
 
-/// PresentationLinkSnapshot answers a click whose resolved file an `open` selector matched: `token` claims one read of
-/// that file through `session.overlay.page.serve`, `name` is its basename and `size` its length when offered.
+/// PresentationLinkSnapshot answers a click whose resolved file an `open` selector matched or that asked to save it:
+/// `token` claims one read of that file through `session.overlay.page.serve`, `name` is its basename and `size` its
+/// length when offered.
 public struct PresentationLinkSnapshot: Codable, Equatable, Sendable {
     public var click: UUID
     public var token: String
@@ -100,7 +108,7 @@ public struct PresentationLinkSnapshot: Codable, Equatable, Sendable {
 
     /// isAcceptable says whether the offer names a plain file within `LinkPolicy.snapshotBytes`, judged before any byte
     /// is fetched: the name and size are another host's word.
-    public var isAcceptable: Bool {
-        LinkPolicy.isSnapshotName(name) && size >= 0 && size <= LinkPolicy.snapshotBytes(forFileName: name)
-    }
+    public var isAcceptable: Bool { isAcceptable(maxBytes: LinkPolicy.snapshotBytes(forFileName: name)) }
+
+    func isAcceptable(maxBytes: Int) -> Bool { LinkPolicy.isSnapshotName(name) && size >= 0 && size <= maxBytes }
 }

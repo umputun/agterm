@@ -1504,7 +1504,9 @@ error keeps those names for compatibility.
   Wire fields `textFile` and `line`. Opens on a presenting Mac like an image page. Read back `text` in `htmlOverlays`:
   `{file, language?, line?}`, the language its name maps to and the line it was opened at, not the line in view.
   The user's ⌘-click opens the same page on a path or a `path:line[:column]` location, a relative one looked up in
-  the pane's directory, and ⌘⌥-click (⌘⌥⇧ under mouse capture) reveals any local path in Finder.
+  the pane's directory, and ⌘⌥-click (⌘⌥⇧ under mouse capture) reveals any local path in Finder. In a pane running on
+  another host ⌘⌥-click saves the file the path names there to the user's Mac: any regular file up to 64 MB, quarantined,
+  in a save dialog once it is copied. It has no command; a script copies the file with `scp`.
   `--tail N` (1 to 100,000) makes it a log page: the file's last N lines, read from its end within 2 MB, so no file is
   refused for size. `--follow-file` follows the end as it grows, with 5,000 lines unless `--tail` says otherwise; it is
   not `--follow`, which selects the session. The page has a bar with the follow state and no line numbers; a user scroll up pauses,

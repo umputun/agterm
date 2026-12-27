@@ -1,6 +1,7 @@
 import Foundation
 
-/// SnapshotCandidate is a clicked file an `open` selector took, checked and measured on the origin.
+/// SnapshotCandidate is a clicked file an `open` selector took or a click asked to save, checked and measured on the
+/// origin.
 public struct SnapshotCandidate: Sendable, Equatable {
     public let file: String
     public let name: String
@@ -18,6 +19,18 @@ public struct SnapshotCandidate: Sendable, Equatable {
               case .success(let size) = BoundedFile.size(path: path, maxBytes: LinkPolicy.snapshotBytes(forFileName: name)) else { return nil }
         return SnapshotCandidate(file: path, name: name, size: size)
     }
+
+    /// save is the file a resolved route names for a click asking to save it: any regular file within
+    /// `LinkPolicy.saveBytes`, else why not. It runs off the main actor, as `find` does.
+    public static func save(_ route: LinkPolicy.Route) -> Result<SnapshotCandidate, RemoteLinkRefusal> {
+        guard let file = route.localFile else { return .failure(.unreadable) }
+        let path = file.path(percentEncoded: false)
+        switch BoundedFile.size(path: path, maxBytes: LinkPolicy.saveBytes) {
+        case .success(let size): return .success(SnapshotCandidate(file: path, name: file.lastPathComponent, size: size))
+        case .failure(.tooLarge): return .failure(.tooLarge)
+        case .failure(.unreadable): return .failure(.unreadable)
+        }
+    }
 }
 
 extension PresentationHub {
@@ -33,9 +46,17 @@ extension PresentationHub {
         send(.linkSnapshot(PresentationLinkSnapshot(click: click, token: token, name: candidate.name, size: candidate.size)),
              toOwner: sender)
     }
+
+    /// answerSave answers a click asking to save its file with that file, or with why it cannot be saved.
+    public func answerSave(_ file: Result<SnapshotCandidate, RemoteLinkRefusal>, click: UUID, book: SnapshotOfferBook, to sender: Int) {
+        switch file {
+        case .success(let candidate): offerSnapshot(candidate, click: click, book: book, to: sender)
+        case .failure(let reason): send(.linkRefused(PresentationLinkRefusal(reason: reason, click: click)), toOwner: sender)
+        }
+    }
 }
 
-/// SnapshotOfferBook holds the files this host offered for viewers' `open` rules. A claim travels through
+/// SnapshotOfferBook holds the files this host offered for viewers' `open` rules and saves. A claim travels through
 /// `session.overlay.page.serve` but never takes part in page ownership: no reservation, reoffer or page loss.
 @MainActor
 public final class SnapshotOfferBook {
@@ -109,6 +130,9 @@ public final class SnapshotOfferBook {
 /// other request by id. The reader thread never waits: a cancel applies at once and the file is read and sent on a
 /// queue of its own. The viewer closes the channel once it has drained the read; a frame no viewer sends closes it.
 public final class SnapshotServeStream: Sendable {
+    /// unreadable answers a read of a file that can no longer be read, by which the viewer names the reason.
+    public static let unreadable = "file cannot be read"
+
     private struct State {
         var served = false
         var active: Int?
@@ -179,7 +203,7 @@ public final class SnapshotServeStream: Sendable {
         switch BoundedFile.readPrefix(path: file, count: size) {
         case .success(let read?): data = read
         case .success(nil), .failure(.tooLarge): return _ = send(.failure(id: id, error: "file changed since it was offered"))
-        case .failure(.unreadable): return _ = send(.failure(id: id, error: "file cannot be read"))
+        case .failure(.unreadable): return _ = send(.failure(id: id, error: Self.unreadable))
         }
         guard !cancelled() else { return _ = send(.failure(id: id, error: PageServeFrame.cancelled)) }
         guard send(.head(id: id, mimeType: "application/octet-stream")) else { return }

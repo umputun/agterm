@@ -1001,7 +1001,7 @@ It is highlighted when its name maps to a known language, up to 256 KB, and plai
 refused. FILE is taken literally,
 never as `path:line`. The page runs nothing, loads nothing and has no links. Markdown, HTML and SVG are not text
 pages. The user gets the same view by ⌘-clicking a path or a `path:line` location, and reveals a file on their own Mac
-in Finder with ⌘⌥-click. A click in a session attached from another Mac opens the page from the Mac the session runs
+in Finder with ⌘⌥-click, which saves a file from another host instead. A click in a session attached from another Mac opens the page from the Mac the session runs
 on when both run an agterm that forwards clicks; `--text` shows it there with older ones. Read back `text`
 (`{file, language?, line?}`) in `htmlOverlays`.
 

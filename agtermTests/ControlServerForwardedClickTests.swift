@@ -129,11 +129,35 @@ final class ControlServerForwardedClickTests: XCTestCase {
         XCTAssertTrue(presenter.refusals.isEmpty)
     }
 
-    private func clickForSnapshot(_ raw: String, in session: Session, click: UUID, openers: [String], only: Bool? = nil) {
+    func testAClickToSaveIsOfferedItsFileAndNeverAPage() async throws {
+        let (_, session) = try addSession()
+        let presenter = try present(session, snapshots: true)
+        let size = MarkdownPage.maxBytes + 1
+        _ = try write("long.md", String(repeating: "a", count: size))
+        XCTAssertEqual(truncate(try write("huge.zip", ""), 64 << 20 + 1), 0)
+        try FileManager.default.createDirectory(at: stateDir.appendingPathComponent("folder"), withIntermediateDirectories: true)
+        let huge = UUID()
+
+        clickForSnapshot("./long.md", in: session, click: UUID(), save: true)
+        try await waitUntil { !presenter.snapshots.isEmpty }
+        clickForSnapshot("./huge.zip", in: session, click: huge, save: true)
+        try await waitUntil { presenter.answers.count == 1 }
+        clickForSnapshot("./folder", in: session, click: UUID(), save: true)
+        try await waitUntil { presenter.answers.count == 2 }
+
+        XCTAssertEqual(presenter.snapshots.map(\.name), ["long.md"])
+        XCTAssertEqual(presenter.snapshots.map(\.size), [size])
+        XCTAssertEqual(presenter.answers.first?.click, huge)
+        XCTAssertEqual(presenter.refusals, [.tooLarge, .unreadable])
+        XCTAssertTrue(presenter.requests.isEmpty)
+    }
+
+    private func clickForSnapshot(_ raw: String, in session: Session, click: UUID, openers: [String]? = nil, only: Bool? = nil,
+                                  save: Bool? = nil) {
         session.currentCwd = stateDir.path
         let holder = server.presentationHub.presenter(of: session.id) ?? -1
         server.receiveForwardedClick(PresentationLinkClick(raw: raw, pane: session.paneIdentity, mode: .overlay, click: click,
-                                                           openers: openers, snapshotOnly: only),
+                                                           openers: openers, snapshotOnly: only, save: save),
                                      forSession: session.id, from: holder)
     }
 

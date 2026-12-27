@@ -407,8 +407,12 @@ final class RemoteAttachHud {
     }
 
     func fail(_ text: String) {
-        if open(HudSpec(message: message(text), hideAfter: AppActions.remoteAttachErrorSeconds), error: true) { return }
-        notify(text)
+        if !failPanel(text) { notify(text) }
+    }
+
+    /// failPanel shows a failure in a panel alone; false when another panel holds the slot.
+    func failPanel(_ text: String) -> Bool {
+        open(HudSpec(message: message(text), hideAfter: AppActions.remoteAttachErrorSeconds), error: true)
     }
 
     /// notify reports a failure as a banner alone, closing this attach's own panel.

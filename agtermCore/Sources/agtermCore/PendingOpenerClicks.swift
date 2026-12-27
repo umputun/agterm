@@ -3,7 +3,8 @@ import Foundation
 /// PendingOpenerClicks holds the clicks this Mac forwarded asking for a snapshot, each scoped to the presentation
 /// connection and session it was made in and carrying the `open` rules of click time, so a keymap reload
 /// during the transfer cannot change which command runs. An entry stays, in flight, from an accepted snapshot until
-/// the spawn or a failure retires it; one whose origin opened a page instead is never answered and expires.
+/// the spawn or a failure retires it; one whose origin opened a page instead is never answered and expires. A click
+/// that saves its file is booked here too, with no rules, and never expires unreported: `overdue` lists it.
 @MainActor
 public final class PendingOpenerClicks {
     /// window bounds how long a click waits for its snapshot, the origin's own claim window.
@@ -17,6 +18,8 @@ public final class PendingOpenerClicks {
         public let session: UUID
         public let candidates: [LinkPolicy.LinkLocation]
         public let rules: [FileOpener]
+        /// saves marks a click whose file goes to a place the user picks instead of to a rule.
+        public let saves: Bool
         let created: Date
         fileprivate var accepted: Date?
         /// line is the one the click gave the accepted snapshot's name.
@@ -45,7 +48,17 @@ public final class PendingOpenerClicks {
         guard !eligible.isEmpty else { return nil }
         let click = UUID()
         entries[click] = Entry(click: click, connection: connection, session: session, candidates: candidates,
-                               rules: eligible, created: now())
+                               rules: eligible, saves: false, created: now())
+        return click
+    }
+
+    /// recordSave books a click on `raw` whose file is to be saved, and returns its id; nil when `raw` names no file.
+    public func recordSave(raw: String, connection: UUID, session: UUID) -> UUID? {
+        let candidates = LinkPolicy.candidateNames(for: raw)
+        guard !candidates.isEmpty else { return nil }
+        let click = UUID()
+        entries[click] = Entry(click: click, connection: connection, session: session, candidates: candidates,
+                               rules: [], saves: true, created: now())
         return click
     }
 
@@ -65,13 +78,26 @@ public final class PendingOpenerClicks {
     public func accept(_ snapshot: PresentationLinkSnapshot, connection: UUID,
                        session: UUID) -> (entry: Entry, rule: FileOpener)? {
         expire()
-        guard snapshot.isAcceptable, var entry = entries[snapshot.click], !entry.inFlight, entry.connection == connection,
-              entry.session == session, let candidate = entry.candidates.first(where: { $0.path == snapshot.name }),
-              let rule = entry.rules.opener(forFile: snapshot.name) else { return nil }
+        guard snapshot.isAcceptable, let rule = entries[snapshot.click]?.rules.opener(forFile: snapshot.name),
+              let entry = admit(snapshot, connection: connection, session: session) else { return nil }
+        return (entry, rule)
+    }
+
+    /// acceptSave takes the one snapshot a click booked to save may get, on `accept`'s terms with
+    /// `LinkPolicy.saveBytes` as the limit. It returns the entry, now in flight.
+    public func acceptSave(_ snapshot: PresentationLinkSnapshot, connection: UUID, session: UUID) -> Entry? {
+        guard snapshot.isAcceptable(maxBytes: LinkPolicy.saveBytes), let booked = entries[snapshot.click], booked.saves,
+              !isUnanswered(booked) else { return nil }
+        return admit(snapshot, connection: connection, session: session)
+    }
+
+    private func admit(_ snapshot: PresentationLinkSnapshot, connection: UUID, session: UUID) -> Entry? {
+        guard var entry = entries[snapshot.click], !entry.inFlight, entry.connection == connection, entry.session == session,
+              let candidate = entry.candidates.first(where: { $0.path == snapshot.name }) else { return nil }
         entry.accepted = now()
         entry.line = candidate.line
         entries[snapshot.click] = entry
-        return (entry, rule)
+        return entry
     }
 
     /// retire removes a click for its spawn, a failure or a refusal naming it.
@@ -87,15 +113,21 @@ public final class PendingOpenerClicks {
         return gone
     }
 
-    /// expire drops the clicks no snapshot reached within the window.
+    /// expire drops the clicks no snapshot reached within the window, except a save, whose user waits for a word.
     public func expire() {
-        let cutoff = now().addingTimeInterval(-Self.window)
-        entries = entries.filter { $0.value.inFlight || $0.value.created >= cutoff }
+        entries = entries.filter { $0.value.saves || !isUnanswered($0.value) }
     }
 
-    /// overdue lists the in-flight clicks whose transfer outlived `readDeadline`; the caller retires and fails them.
+    /// overdue lists the in-flight clicks whose transfer outlived `readDeadline` and the saves no snapshot reached within
+    /// the window; the caller retires and fails them.
     public func overdue() -> [Entry] {
         let cutoff = now().addingTimeInterval(-Self.readDeadline)
-        return entries.values.filter { $0.accepted.map { $0 < cutoff } ?? false }
+        return entries.values.filter { entry in
+            entry.accepted.map { $0 < cutoff } ?? (entry.saves && isUnanswered(entry))
+        }
+    }
+
+    private func isUnanswered(_ entry: Entry) -> Bool {
+        !entry.inFlight && entry.created < now().addingTimeInterval(-Self.window)
     }
 }

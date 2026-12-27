@@ -37,6 +37,9 @@ struct LinkOpener {
     /// forward hands a path clicked in a remote pane to the Mac it names a file on, with the clicked pane when the click
     /// may run an `open` rule there; nil when sent, else why not.
     var forward: (RemoteLinkClick, GhosttySurfaceView?) -> RemoteLinkRefusal? = { _, _ in .originTooOld }
+    /// save asks the Mac a remote pane's path names a file on for that file, to save it here, and reports its own
+    /// failures; the clicked pane's window gets the dialog.
+    var save: (RemoteLinkClick, GhosttySurfaceView?) -> Void = { _, _ in NSSound.beep() }
     /// refuse reports a remote click that was not carried out.
     var refuse: (UUID, RemoteLinkRefusal) -> Void = { _, _ in NSSound.beep() }
     /// loopback reaches a loopback URL on row `UUID`'s host through a forward from this Mac and reports the local URL
@@ -72,9 +75,9 @@ struct LinkOpener {
     /// identity, which a remote pane's forwarded click names, and `remote` the row whose host runs the clicked program,
     /// whose loopback a web link then names. A link that only the filesystem can resolve is looked up
     /// off the main actor, the first existing candidate winning, and one with no candidate on disk keeps the route it
-    /// has as typed. A reveal intent selects the file a local route names in Finder after that guarded routing, and
-    /// leaves a web link to its web route. `surface` is the clicked pane, held weakly, whose context a user `open`
-    /// rule runs with.
+    /// has as typed. A reveal intent selects the file a local route names in Finder after that guarded routing, saves
+    /// the file a remote pane's path names, and leaves a web link to its web route. `surface` is the clicked pane, held
+    /// weakly, whose context a user `open` rule runs with.
     func follow(_ raw: String, from origin: LinkPolicy.ClickOrigin, pane: UUID?, cwd: String?, gesture: Gesture,
                 remote: UUID? = nil, surface: GhosttySurfaceView? = nil) {
         let intent = gesture.intent
@@ -132,9 +135,10 @@ struct LinkOpener {
             pdf(url, session, percent) { shown in if !shown { reveal(url) } }
         case .reveal(let url): reveal(url)
         case .forwardRemote(let raw, let session):
-            if click.reveals { return refuse(session, .revealIntent) }
+            let remote = RemoteLinkClick(raw: raw, session: session, pane: click.pane, mode: click.mode)
+            if click.reveals { return save(remote, click.surface) }
             let ruleSurface = click.source == .detected && click.intent == .normal ? click.surface : nil
-            if let refusal = forward(RemoteLinkClick(raw: raw, session: session, pane: click.pane, mode: click.mode), ruleSurface) {
+            if let refusal = forward(remote, ruleSurface) {
                 refuse(session, refusal)
             }
         case .ignore: return

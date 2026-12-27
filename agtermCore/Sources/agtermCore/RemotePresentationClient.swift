@@ -64,7 +64,10 @@ public struct RemotePresentationEffects {
     /// linkClickRefused names the forwarded click a refusal answers, when that click carried an id; `linkRefused` still
     /// reports the refusal itself.
     public var linkClickRefused: @MainActor (UUID) -> Void
-    /// linkSnapshot reports the origin offering a forwarded click's file for an `open` rule here.
+    /// linkSaveRefused is asked first about a refusal naming a click; true when that click was a save, whose failure it
+    /// reported, and then neither of the two above is called.
+    public var linkSaveRefused: @MainActor (UUID, RemoteLinkRefusal) -> Bool
+    /// linkSnapshot reports the origin offering a forwarded click's file for an `open` rule or a save here.
     public var linkSnapshot: @MainActor (PresentationLinkSnapshot) -> Void
     /// message reports mail queued on the origin for one of the session's panes, to every viewer alike.
     public var message: @MainActor (PresentationMessage) -> Void
@@ -122,6 +125,7 @@ public struct RemotePresentationEffects {
                 respawns: @escaping @MainActor (PresentationRespawns, Bool) -> Void = { _, _ in },
                 linkRefused: @escaping @MainActor (RemoteLinkRefusal) -> Void = { _ in },
                 linkClickRefused: @escaping @MainActor (UUID) -> Void = { _ in },
+                linkSaveRefused: @escaping @MainActor (UUID, RemoteLinkRefusal) -> Bool = { _, _ in false },
                 linkSnapshot: @escaping @MainActor (PresentationLinkSnapshot) -> Void = { _ in },
                 message: @escaping @MainActor (PresentationMessage) -> Void = { _ in },
                 mail: @escaping @MainActor (PresentationMail?) -> Void = { _ in },
@@ -162,6 +166,7 @@ public struct RemotePresentationEffects {
         self.respawns = respawns
         self.linkRefused = linkRefused
         self.linkClickRefused = linkClickRefused
+        self.linkSaveRefused = linkSaveRefused
         self.linkSnapshot = linkSnapshot
         self.message = message
         self.mail = mail
@@ -520,6 +525,7 @@ public final class RemotePresentationClient {
         case .pageCommand(let command): effects.pageCommand(command)
         case .respawn(let respawns): effects.respawns(respawns, false)
         case .linkRefused(let refusal):
+            if let click = refusal.click, effects.linkSaveRefused(click, refusal.reason) { return }
             refusal.click.map(effects.linkClickRefused)
             effects.linkRefused(refusal.reason)
         case .linkSnapshot(let snapshot): effects.linkSnapshot(snapshot)

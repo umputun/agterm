@@ -119,7 +119,7 @@ extension ControlServer {
     func stopRemotePresentations() {
         for client in remoteClients.values { client.stop() }
         remoteClients.removeAll()
-        for id in Array(remoteConnectionIDs.keys) { endOpenerConnection(id) }
+        for id in Array(remoteConnectionIDs.keys) { endOpenerConnection(id, quietly: true) }
         companionFollow.rows.removeAll()
         linkForwards.stopAll()
         remoteTick?.cancel()
@@ -215,6 +215,7 @@ extension ControlServer {
             respawns: { [weak self] respawns, seed in self?.applyRemoteRespawns(respawns, seed: seed, forSession: id) },
             linkRefused: { [weak self] reason in self?.refuseRemoteLinkClick(reason, session: id) },
             linkClickRefused: { [weak self] click in self?.remoteOpeners.finish(click) },
+            linkSaveRefused: { [weak self] click, reason in self?.refuseSave(click, reason) ?? false },
             linkSnapshot: { [weak self] snapshot in self?.receiveLinkSnapshot(snapshot, forSession: id) },
             message: { [weak self] message in self?.library.store(forSession: id)?.emitRemoteMessage(message, forSession: id) },
             mail: { [weak self] mail in self?.library.store(forSession: id)?.applyRemoteMail(mail, forSession: id) },

@@ -32,8 +32,18 @@ public enum RemoteLinkRefusal: String, Equatable, Sendable, CaseIterable {
     case notOpened
     /// forwardFailed: the port forward a loopback link clicked here needs to its host did not come up. Never sent.
     case forwardFailed
-    /// snapshotFailed: the file an `open` rule was offered could not be copied here. Never sent.
+    /// snapshotFailed: the file an `open` rule or a save was offered could not be copied here. Never sent.
     case snapshotFailed
+    /// tooLarge: the file to save is over `LinkPolicy.saveBytes`.
+    case tooLarge
+    /// unreadable: the path to save names no regular file the other Mac can read.
+    case unreadable
+    /// saveUnsupported: the other Mac's agterm cannot send a file to save. Never sent.
+    case saveUnsupported
+    /// noAnswer: the other Mac did not answer a click asking to save in time. Never sent.
+    case noAnswer
+    /// connectionLost: the connection to the other Mac was down or dropped before the file to save was copied. Never sent.
+    case connectionLost
 
     /// message is the refusal's text for a session attached from `host`.
     public func message(host: String) -> String {
@@ -48,6 +58,11 @@ public enum RemoteLinkRefusal: String, Equatable, Sendable, CaseIterable {
         case .notOpened: return "\(host) could not open the file here"
         case .forwardFailed: return "the port forward to \(host) failed"
         case .snapshotFailed: return "the file from \(host) could not be copied here"
+        case .tooLarge: return "the file on \(host) is over the \(LinkPolicy.saveBytes >> 20) MB limit"
+        case .unreadable: return "\(host) cannot read this as a file"
+        case .saveUnsupported: return "the agterm on \(host) is too old to send a file to save"
+        case .noAnswer: return "\(host) did not answer"
+        case .connectionLost: return "the connection to \(host) is down"
         }
     }
 }

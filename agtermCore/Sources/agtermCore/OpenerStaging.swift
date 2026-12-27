@@ -3,8 +3,8 @@ import Foundation
 import CoreServices
 #endif
 
-/// OpenerStaging keeps the private copies of files an `open` rule runs on when they live on another host:
-/// `<root>/<uuid>/<name>`, root and folder 0700, each copy kept an hour so the rule's program can still read it.
+/// OpenerStaging keeps the private copies of files an `open` rule runs on or the user saves when they live on another
+/// host: `<root>/<uuid>/<name>`, root and folder 0700, each copy kept an hour so the rule's program can still read it.
 public struct OpenerStaging: Sendable {
     public static let retention: TimeInterval = 60 * 60
 
@@ -41,10 +41,11 @@ public struct OpenerStaging: Sendable {
     /// stage writes `data`, received for a file offered as `name` of `size` bytes, and returns the copy's path. The
     /// name and size are another host's word: a name `LinkPolicy.isSnapshotName` refuses, a size
     /// past `LinkPolicy.snapshotBytes`, or bytes of another length stage nothing. A copy no page shows is quarantined, so
-    /// macOS checks a script or an app package from the other host before running it.
-    public func stage(name: String, data: Data, size: Int) throws -> String {
+    /// macOS checks a script or an app package from the other host before running it. A copy to `save` may be up to
+    /// `LinkPolicy.saveBytes` and is always quarantined.
+    public func stage(name: String, data: Data, size: Int, save: Bool = false) throws -> String {
         guard LinkPolicy.isSnapshotName(name) else { throw Failure.unsafeName }
-        guard size >= 0, size <= LinkPolicy.snapshotBytes(forFileName: name) else { throw Failure.tooLarge }
+        guard size >= 0, size <= (save ? LinkPolicy.saveBytes : LinkPolicy.snapshotBytes(forFileName: name)) else { throw Failure.tooLarge }
         guard data.count == size else { throw Failure.sizeMismatch }
         do {
             try PasteStaging.prepareRoot(root)
@@ -64,11 +65,32 @@ public struct OpenerStaging: Sendable {
             } catch {
                 throw Failure.system("cannot write \(path): \(error.localizedDescription)")
             }
-            if LinkPolicy.previewBytes(forFileName: name) == nil { try quarantine(path) }
+            if save || LinkPolicy.previewBytes(forFileName: name) == nil { try quarantine(path) }
             return path
         } catch {
             try? FileManager.default.removeItem(atPath: folder)
             throw error
+        }
+    }
+
+    /// save writes the copy at `path` to `destination`, replacing a file there. The new file is written and quarantined
+    /// beside it first, so a failure leaves `destination` as it was.
+    public func save(_ path: String, to destination: URL) throws {
+        let files = FileManager.default
+        do {
+            let folder = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
+            defer { try? files.removeItem(at: folder) }
+            let file = folder.appendingPathComponent(destination.lastPathComponent)
+            try Data(contentsOf: URL(fileURLWithPath: path)).write(to: file)
+            try quarantine(file.path)
+            // on Linux `replaceItemAt` loses the file it replaces
+            guard rename(file.path, destination.path) == 0 else {
+                throw Failure.system("cannot write \(destination.path): \(PasteStaging.errorText())")
+            }
+        } catch let failure as Failure {
+            throw failure
+        } catch {
+            throw Failure.system(error.localizedDescription)
         }
     }
 
