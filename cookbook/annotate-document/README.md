@@ -4,6 +4,8 @@ Review a plan, a document or a draft as a rendered page over the session, and ha
 
 Author: [@umputun](https://github.com/umputun)
 
+**agterm has its own reviews**, in every version whose `agtermctl` has the `review` command; 0.49.1 does not have it yet. They show documents, drafts, rendered pages and diffs, and need no script: see the [guide](https://agterm.com/docs.html#reviews). This recipe stays here and works as before. For a new setup use the built-in reviews; to change over, see [Moving to the built-in reviews](#moving-to-the-built-in-reviews).
+
 ## What it does
 
 `/webrev docs/plan.md` opens the file as a rendered page in a floating panel over the session. Markdown is rendered with headings, tables and highlighted code; any other file is shown as plain text, and an HTML file can be shown as it looks instead. Click a paragraph, a table row or a code line to attach a note to it, or use the File note button for the whole file, then press Submit. Claude Code gets the notes as annotation records, each block note with its source line range. It answers questions in chat and applies clear edit requests. It reopens the page with cards when there are edits to check, questions to clarify, or declined requests to explain. A cancel or a review with nothing further to show ends the loop.
@@ -163,3 +165,34 @@ A local png, jpg, gif or webp that a card links to is read and embedded in the p
 `--render` leaves out remote images, fonts, stylesheets and frames, and anything a script would have built. It can drop a tag that looks like a load hint even where the page shows it as text, for example inside a `textarea`. A page where dropping one would take other parts of the page with it is refused; reopen it without `--render`. A frame embedded with `srcdoc` shows as an empty box of the default size. Text in the page cannot be selected. A ⌘-click on a link with an absolute http or https address opens it in your browser after agterm asks. Any other ⌘-click does nothing. Page Up/Down, Space, Home and End scroll the window only: on a page whose content scrolls in a box of its own, use the wheel or `j`/`k`.
 
 In a rendered review, making the panel smaller can clip an open editor, and scrolling with the wheel can carry one out of view. Elements a narrow panel hides keep their notes and cards in boxes at the top left, where they can cover each other; `n`, `m`, `u` and `i` bring one to the front.
+
+## Moving to the built-in reviews
+
+1. Submit or cancel every page this recipe has open, and let the agent read the answers. Quitting agterm closes these pages, and the built-in reviews cannot read them.
+2. Update agterm to a version with `agtermctl review`.
+3. Update agterm's own skill with Help ▸ Install Agent Skill…, or your plugin. It teaches the agent to open a review for a plan, a document, a diff or a page.
+4. Remove this recipe's skill, `~/.claude/skills/webrev` or `~/.codex/skills/webrev`, and the `claude-hook` entry from `~/.claude/settings.json` if you added it.
+5. In `~/.claude/CLAUDE.md`, name an agterm review where a line names `/webrev`.
+
+A script of yours changes its commands:
+
+| this recipe | agterm |
+|---|---|
+| `webrev.py review plan.md` | `agtermctl review open plan.md --wait`; add `--size-percent 95` for the same panel, without it the review fills the session |
+| `--notes cards.json` | `--cards cards.json`, with the same cards |
+| `--size 80` | `--size-percent 80` |
+| `--render`, `--fit`, `--title`, `--pane` | the same names; `--fit` is not for `--render` |
+| `webrev.py wait ID`, `webrev.py result ID` | `agtermctl review result ID --wait`, `agtermctl review result ID` |
+| `webrev.py render` | none |
+
+Notes come back in the same records, and with cards as a JSON object that also has `id`, `outcome` and `by`. The exit codes for a submit, a cancel and a failure stay 0, 2 and 1; a malformed command line exits 64.
+
+What else a script would notice:
+
+- `agtermctl` does not read `AGTERM_SOCKET`. Where it is set, pass `--socket "$AGTERM_SOCKET"`.
+- `--output` has no counterpart. `review open --wait` prints the review's id on stderr: keep it, and `review result ID` reads the answer after a lost call. agterm saves notes while you type, brings an open review back after a restart, and keeps the last 32 answers.
+- In Codex the command waits like any other: no exit 3, and no message when you answer. Codex still needs `--no-daemon`, or a review can open over another pane's session.
+- The resume hook has no replacement. After a restart of the agent, ask it to read the review's result.
+- `WEBREV_STYLE` has no counterpart. A review takes its colors from the terminal theme.
+
+A submitted review is feedback, as here: it does not permit the agent to post, push or merge.
