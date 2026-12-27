@@ -1092,9 +1092,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   host; nothing is written outside the staging folder before Save, and Cancel removes the copy. The staged copy and the
   saved file always get `com.apple.quarantine`, whatever the type; without it nothing is saved. A progress panel stays
   until the copy ends. A failure always names its reason: a panel over the row, recorded in `remoteLinkRefusalHuds`,
-  or, when that panel would go unseen (`guiTargetShown`, `remotePanelCovered`, `RemoteSave.showsPanel`), a sheet on the
-  clicked window while that passes `isVisible`, else a notification. A row closed during the copy notifies directly.
-  Quit says nothing.
+  or, when that panel would go unseen (`guiTargetShown`, `remotePanelCovered`, `RemoteSave.showsPanel`, an ask over the
+  row or a window's dialog), a sheet on the clicked window while that passes `isVisible`, else a notification. A row
+  closed during the copy notifies directly. Quit says nothing.
 - A web link to a loopback host (`HtmlSource.namesLoopback`: an exact host or a `*.localhost` name),
   clicked in a program running on another host (a remote pane, a scratch on
   its origin, an overlay running an origin job: `linkClickRemoteSession`), opens the local end of a forward to that

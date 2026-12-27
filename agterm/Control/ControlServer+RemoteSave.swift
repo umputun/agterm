@@ -134,6 +134,8 @@ extension ControlServer {
         let id = save.session
         if let store = library.store(forSession: id), let windowID = library.windowID(for: store),
            guiTargetShown(id, in: store, windowID: windowID), !remotePanelCovered(id), save.showsPanel,
+           store.session(withID: id)?.askCoversAnyPane != true,
+           PickRegistry.shared.controller(for: windowID)?.modalPending != true,
            save.hud.failPanel(text) {
             remoteLinkRefusalHuds[id] = hudGeneration(session: id.uuidString)
             return
