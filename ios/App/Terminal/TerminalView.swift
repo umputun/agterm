@@ -607,18 +607,26 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let selection = canvas.current(), let terminal = canvas.terminal else { return nil }
         let copy = UIAction(title: "Copy") { [weak self] _ in self?.copySelection() }
-        guard let link = TerminalLink.url(in: selection, of: terminal) else { return UIMenu(children: [copy]) }
+        guard TerminalLink.url(in: selection, of: terminal) != nil else { return UIMenu(children: [copy]) }
         return UIMenu(children: [
             copy,
             UIAction(title: "Open Link") { [weak self] _ in
-                self?.deselect()
-                self?.openLink(link)
+                guard let self, let link = takeLink() else { return }
+                openLink(link)
             },
             UIAction(title: "Copy Link") { [weak self] _ in
-                self?.pasteboard.string = link.absoluteString
-                self?.deselect()
+                guard let self, let link = takeLink() else { return }
+                pasteboard.string = link.absoluteString
             },
         ])
+    }
+
+    /// takeLink reads the selection's link again, since output can change the rest of its address behind an open menu, and
+    /// clears the selection.
+    private func takeLink() -> URL? {
+        defer { deselect() }
+        guard let selection = canvas.current(), let terminal = canvas.terminal else { return nil }
+        return TerminalLink.url(in: selection, of: terminal)
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
