@@ -552,16 +552,22 @@ struct ServerStreamsTests {
     }
 
     // a file replaced by a larger one after its offer was saved cut off at the offered size
-    @Test func anOfferedFileReplacedBeforeItsReadIsRefusedAndAGrownOneIsCutAtItsOffer() async throws {
+    @Test func anOfferedFileIsCopiedAsMeasuredThoughItWasReplacedRecreatedOrGrew() async throws {
         let session = try clickSession()
         let viewer = try await presenter(for: session)
         defer { viewer.disconnect() }
-        let replaced = try write("build.zip", "old build")
+        let replaced = URL(fileURLWithPath: try write("build.zip", "old build"))
+        let recreated = URL(fileURLWithPath: try write("dist.zip", "old dist"))
         let grown = try write("app.log", "one\n")
 
         let build = try await offeredFile("./build.zip", on: session, to: viewer)
-        try Data("a new and larger build".utf8).write(to: URL(fileURLWithPath: replaced), options: .atomic)
-        #expect(try await copied(build) == .failure("file changed since it was offered"))
+        try Data("a new and larger build".utf8).write(to: replaced, options: .atomic)
+        #expect(try await copied(build) == .file(Data("old build".utf8)))
+
+        let dist = try await offeredFile("./dist.zip", on: session, to: viewer)
+        try FileManager.default.removeItem(at: recreated)
+        try Data("a new and larger dist".utf8).write(to: recreated)
+        #expect(try await copied(dist) == .file(Data("old dist".utf8)))
 
         let log = try await offeredFile("./app.log", on: session, to: viewer)
         let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: grown))

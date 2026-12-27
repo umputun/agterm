@@ -25,16 +25,6 @@ public enum BoundedFile {
             self.modifiedSeconds = modifiedSeconds
             self.modifiedNanoseconds = modifiedNanoseconds
         }
-
-        fileprivate init(_ info: stat) {
-            #if canImport(Darwin)
-            let modified = info.st_mtimespec
-            #else
-            let modified = info.st_mtim
-            #endif
-            self.init(device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(info.st_ino), size: Int(info.st_size),
-                      modifiedSeconds: Int(modified.tv_sec), modifiedNanoseconds: Int(modified.tv_nsec))
-        }
     }
 
     /// TailRead is the end of a file: its bytes, the file offset they start at, and its stamp.
@@ -50,14 +40,37 @@ public enum BoundedFile {
         }
     }
 
+    /// OpenFile keeps a judged file open, so a read gets that file even after its path was renamed over or removed.
+    /// The descriptor closes with the last reference.
+    public final class OpenFile: Sendable {
+        public let size: Int
+        private let fd: Int32
+
+        fileprivate init(fd: Int32, size: Int) {
+            self.fd = fd
+            self.size = size
+        }
+
+        deinit { close(fd) }
+
+        /// read returns the first `size` bytes, so a file that grew is cut there; nil when it is shorter now or the
+        /// read fails.
+        func read() -> Data? {
+            withExtendedLifetime(self) { BoundedFile.readFully(fd, offset: 0, count: size) }
+        }
+    }
+
     /// check opens `path` and judges it without reading, for a caller deciding only whether a page can open.
     public static func check(path: String, maxBytes: Int) -> Result<Void, Failure> {
         withDescriptor(path: path, maxBytes: maxBytes) { _, _ in .success(()) }
     }
 
-    /// stamp judges `path` as `check` does and returns its stamp.
-    public static func stamp(path: String, maxBytes: Int) -> Result<FileStamp, Failure> {
-        withDescriptor(path: path, maxBytes: maxBytes) { _, info in .success(FileStamp(info)) }
+    /// hold judges `path` as `check` does and keeps the file open.
+    public static func hold(path: String, maxBytes: Int) -> Result<OpenFile, Failure> {
+        withDescriptor(path: path, maxBytes: maxBytes) { fd, info in
+            let held = fcntl(fd, F_DUPFD_CLOEXEC, 0)
+            return held < 0 ? .failure(.unreadable) : .success(OpenFile(fd: held, size: Int(info.st_size)))
+        }
     }
 
     /// read returns the whole regular file at `path`, through the one descriptor it checked.
@@ -73,25 +86,22 @@ public enum BoundedFile {
         withDescriptor(path: path, maxBytes: maxBytes) { fd, _ in .success(readFully(fd, offset: 0, count: count)) }
     }
 
-    /// readPrefix returns the bytes the file at `path` held when `stamp` was taken, for a file that only grew since;
-    /// nil when another file took its place or it is shorter now. A rewrite in place is not noticed.
-    public static func readPrefix(path: String, stamp: FileStamp) -> Result<Data?, Failure> {
-        withDescriptor(path: path, maxBytes: nil) { fd, info in
-            let now = FileStamp(info)
-            guard now.device == stamp.device, now.inode == stamp.inode else { return .success(nil) }
-            return .success(readFully(fd, offset: 0, count: stamp.size))
-        }
-    }
-
     /// readTail returns the last `maxBytes` of the regular file at `path` plus the byte before them, which tells
     /// `LogTail` whether the window opens on a line boundary. Any size is accepted. nil when the file still has
     /// `unchangedFrom`'s stamp: nothing is read then.
     public static func readTail(path: String, maxBytes: Int, unchangedFrom: FileStamp? = nil) -> Result<TailRead?, Failure> {
         withDescriptor(path: path, maxBytes: nil) { fd, info in
-            let stamp = FileStamp(info)
+            let size = Int(info.st_size)
+            #if canImport(Darwin)
+            let modified = info.st_mtimespec
+            #else
+            let modified = info.st_mtim
+            #endif
+            let stamp = FileStamp(device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(info.st_ino), size: size,
+                                  modifiedSeconds: Int(modified.tv_sec), modifiedNanoseconds: Int(modified.tv_nsec))
             if stamp == unchangedFrom { return .success(nil) }
-            let offset = max(0, stamp.size - maxBytes - 1)
-            guard let data = readFully(fd, offset: offset, count: stamp.size - offset) else { return .failure(.unreadable) }
+            let offset = max(0, size - maxBytes - 1)
+            guard let data = readFully(fd, offset: offset, count: size - offset) else { return .failure(.unreadable) }
             return .success(TailRead(data: data, offset: offset, stamp: stamp))
         }
     }
