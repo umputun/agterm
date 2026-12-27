@@ -45,6 +45,30 @@ extension WindowLibrary {
         return store.endReview(id, outcome, by: route, with: answers)
     }
 
+    /// closeReview does what the screen that shows review `id` asked, whether its window is open or closed.
+    public func closeReview(_ id: UUID, _ exit: ReviewExit) -> ReviewFailure? {
+        if let store = reviewStore(id) { return store.closeReview(id, exit) }
+        switch exit {
+        case .submit: return ReviewRegistry.shared.end(id, .submitted, by: .user)
+        case .cancel: return ReviewRegistry.shared.end(id, .cancelled, by: .user)
+        case .close: return ReviewRegistry.shared.end(id, .cancelled, by: .control)
+        case .later: return .refused("the window of the review is closed")
+        }
+    }
+
+    /// moveReview shows review `id` over session `target` of the window that holds it.
+    public func moveReview(_ id: UUID, to target: UUID) async -> ReviewFailure? {
+        let registry = ReviewRegistry.shared
+        guard let store = reviewStore(id) else { return registry.entry(id) == nil ? registry.missing(id) : .refused("the window of the review is closed") }
+        return await store.moveReview(id, to: target)
+    }
+
+    /// putReviewAside marks review `id` as one for later whether its window is open or closed.
+    public func putReviewAside(_ id: UUID) async -> ReviewFailure? {
+        guard let store = reviewStore(id) else { return ReviewRegistry.shared.setLater(of: id, Date()) }
+        return await store.putReviewAside(id)
+    }
+
     func cancelReviews(where matching: (ReviewPlace) -> Bool) {
         for entry in ReviewRegistry.shared.reviews(where: matching) { _ = endReview(entry.review.id, .cancelled, by: .control) }
     }

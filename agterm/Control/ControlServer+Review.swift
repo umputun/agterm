@@ -33,6 +33,15 @@ extension ControlServer {
         return await ReviewRegistry.shared.submit(id, revision: answers?.revision) { library.endReview(id, outcome, by: .control, with: answers) }
     }
 
+    func moveReview(_ id: UUID, to target: String) async -> ReviewFailure? {
+        switch resolver.resolveSessionTarget(target, window: nil) {
+        case .failure(let response): return .refused(response.error ?? "no such session")
+        case .success(let (_, session)): return await library.moveReview(id, to: session)
+        }
+    }
+
+    func putReviewAside(_ id: UUID) async -> ReviewFailure? { await library.putReviewAside(id) }
+
     var remoteReviews: Set<UUID> { Set(reviewHosts.keys) }
 
     func runRemoteReview(_ request: ControlRequest, id: UUID) async -> ControlResponse {
@@ -45,14 +54,24 @@ extension ControlServer {
             ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue): \(host) did not answer", unanswered: true)
     }
 
-    /// cancelReviewKeptElsewhere ends the review a session here shows for another host, where closing its page here would
-    /// leave it open there. nil when the slot holds none.
-    func cancelReviewKeptElsewhere(_ target: String?, window: String?, pane: OverlayPane?) async -> ControlResponse? {
+    /// closeReviewKeptElsewhere closes the review a session here shows for another host, where closing its page here would
+    /// leave it open there: one over another session goes home and any other is cancelled. nil when the slot holds none.
+    func closeReviewKeptElsewhere(_ target: String?, window: String?, pane: OverlayPane?) async -> ControlResponse? {
         guard case .success(let (store, id)) = resolver.resolveSessionTarget(target, window: window), let session = store.session(withID: id),
               let page = pane.map({ session.paneOverlay($0)?.html }) ?? session.htmlOverlay, page.replicaOf != nil,
-              let review = page.source.reviewID else { return nil }
-        let ended = await runRemoteReview(ControlRequest(cmd: .reviewCancel), id: review)
-        return ended.ok ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString)) : ended
+              page.source.reviewID != nil else { return nil }
+        guard let review = replicaPages[page.id]?.review, review.state != nil else {
+            return ControlResponse(ok: false, error: "the review is still loading")
+        }
+        let host = session.remoteHost ?? "the other host"
+        let late = ControlResponse(ok: false, error: "session.overlay.close: \(host) did not answer", unanswered: true)
+        // the exit goes on after that, since the link may come back with text still open here
+        return await firstAnswer(within: .seconds(Self.remoteTreeDeadline), orElse: late) { answer in
+            Task {
+                let failure = await review.exit(.close)
+                answer(failure.map { ControlResponse(ok: false, error: $0.message) } ?? ControlResponse(ok: true, result: ControlResult(id: id.uuidString)))
+            }
+        }
     }
 
     /// soundBlocked plays the default blocked sound where the user looks at `session`, as a hook's block does.

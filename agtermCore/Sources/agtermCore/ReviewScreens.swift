@@ -56,20 +56,27 @@ final class ReviewScreens {
 extension ReviewScreen {
     /// answer is what this screen says to a flush, a refusal once `limit` has passed.
     public func answer(within limit: Duration) async -> ReviewFlush {
-        await withCheckedContinuation { continuation in
-            var waiting: CheckedContinuation<ReviewFlush, Never>? = continuation
-            var timer: Task<Void, Never>?
-            func finish(_ answer: ReviewFlush) {
-                waiting?.resume(returning: answer)
-                waiting = nil
-                timer?.cancel()
-            }
-            flush { finish($0) }
-            guard waiting != nil else { return }
-            timer = Task {
-                try? await Task.sleep(for: limit)
-                finish(.refused("it did not answer in time"))
-            }
+        await firstAnswer(within: limit, orElse: .refused("it did not answer in time")) { flush($0) }
+    }
+}
+
+/// firstAnswer is what `ask` answers, or `late` once `limit` has passed. What was asked goes on, and its answer is then dropped.
+@MainActor
+public func firstAnswer<Answer: Sendable>(within limit: Duration, orElse late: Answer,
+                                          _ ask: (@escaping @MainActor (Answer) -> Void) -> Void) async -> Answer {
+    await withCheckedContinuation { continuation in
+        var waiting: CheckedContinuation<Answer, Never>? = continuation
+        var timer: Task<Void, Never>?
+        func finish(_ answer: Answer) {
+            waiting?.resume(returning: answer)
+            waiting = nil
+            timer?.cancel()
+        }
+        ask { finish($0) }
+        guard waiting != nil else { return }
+        timer = Task {
+            try? await Task.sleep(for: limit)
+            finish(late)
         }
     }
 }
@@ -98,7 +105,7 @@ extension ReviewRegistry {
     func drained(_ id: UUID, from stream: PageServeStream) {
         guard screens.drains[id] === stream else { return }
         screens.setDrain(nil, of: id)
-        entry(id).map { onReady?($0.place) }
+        entry(id).map { onReady?($0.shownAt) }
     }
 
     /// noteLoss records that text typed for review `id` may be missing, which its next screen says once.
@@ -124,7 +131,7 @@ extension ReviewRegistry {
                 return screen.resume()
             }
             screens.moves[id] = .ready
-            if move == .late { entry(id).map { onReady?($0.place) } }
+            if move == .late { entry(id).map { onReady?($0.shownAt) } }
         }
         if screens.moves[id] == .asked { screens.moves[id] = .late }
         return screens.moves[id] == .ready
@@ -138,7 +145,7 @@ extension ReviewRegistry {
 
     /// retryMove looks again at a move of review `id` that its screen called off, after a saved change or once the text it could not save is gone.
     func retryMove(_ id: UUID) {
-        if screens.refused.remove(id) != nil { entry(id).map { onReady?($0.place) } }
+        if screens.refused.remove(id) != nil { entry(id).map { onReady?($0.shownAt) } }
     }
 
     /// submit ends review `id` through `end` for a command, with what is being typed on the screen that shows it. Without
@@ -146,16 +153,23 @@ extension ReviewRegistry {
     /// is already old is refused before the screen is asked, which can close the editor the user types in.
     public func submit(_ id: UUID, revision: Int? = nil, within limit: Duration = .seconds(3), end: () -> ReviewFailure?) async -> ReviewFailure? {
         if let revision, let draft = entry(id)?.draft, draft.revision != revision { return .stale(draft.revision) }
-        guard let screen = screens[id] else {
+        guard screens[id] != nil else {
             return takeLoss(id) ? .refused("not submitted, the last text typed may be missing: submit again to send the review as it is") : end()
         }
+        return await withLastText(of: id, orElse: "not submitted", within: limit, end)
+    }
+
+    /// withLastText runs `act` once the screen that shows review `id` saved all that was typed there. When it could not, or
+    /// `act` fails, the screen takes input again and the answer, which starts with `refusal`, says why.
+    func withLastText(of id: UUID, orElse refusal: String, within limit: Duration = .seconds(3), _ act: () -> ReviewFailure?) async -> ReviewFailure? {
+        guard let screen = screens[id] else { return act() }
         let flush = await screen.answer(within: limit)
         if let problem = flush.problem {
             screen.resume()
-            return .refused("not submitted, the text typed on \(screen.name) is not saved: \(problem)")
+            return .refused("\(refusal), the text typed on \(screen.name) is not saved: \(problem)")
         }
-        guard screens[id].map({ $0 === screen }) ?? true else { return .refused("not submitted, the review just moved to another screen") }
-        guard let failure = end() else { return nil }
+        guard screens[id].map({ $0 === screen }) ?? true else { return .refused("\(refusal), the review just moved to another screen") }
+        guard let failure = act() else { return nil }
         screen.resume()
         return failure
     }

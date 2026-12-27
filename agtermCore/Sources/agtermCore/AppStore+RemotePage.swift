@@ -189,7 +189,7 @@ extension AppStore {
         request.textSeed = slot.page.flatMap { textSeed($0.overlay, owner: owner) }
         // a picture the presenter sizes goes unsized, its point overrides following as the merge resize they were made by
         // unlike a review once resized, which no screen fits any more
-        let fitted = slot.presenterSized && slot.page?.overlay.source.reviewID.flatMap(ReviewRegistry.shared.entry)?.place.fit != false
+        let fitted = slot.presenterSized && slot.page?.overlay.source.reviewID.flatMap(ReviewRegistry.shared.entry)?.shownAt.fit != false
         if !fitted { request.sizePercent = slot.sizePercent }
         request.points = fitted ? OverlayPointSize() : presentablePoints(slot.points, owner: owner)
         return fitted ? slot.points : OverlayPointSize()
@@ -206,7 +206,7 @@ extension AppStore {
             var changed = false
             session.remoteOverlays.updatePage(state.page) { changed = $0.apply(state) }
             if let page = session.remoteOverlays.slot(job: state.page)?.page, let review = page.overlay.source.reviewID {
-                ReviewRegistry.shared.setPlace(of: review) { $0.hidden = page.effectiveHidden }
+                ReviewRegistry.shared.setPanel(of: review) { $0.hidden = page.effectiveHidden }
             }
             if changed { scheduleTreeChanged() }
         case .pageResult(let result):

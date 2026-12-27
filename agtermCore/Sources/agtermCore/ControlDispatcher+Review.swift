@@ -8,7 +8,12 @@ extension ControlDispatcher {
         guard let named = args?.id, let id = registry.resolve(named, among: elsewhere) else {
             return ControlResponse(ok: false, error: "\(request.cmd.rawValue): no such review: \(args?.id ?? "")")
         }
-        if elsewhere.contains(id), registry.entry(id) == nil, registry.answer(id) == nil { return await actions.runRemoteReview(request, id: id) }
+        if elsewhere.contains(id), registry.entry(id) == nil, registry.answer(id) == nil {
+            guard request.cmd != .reviewMove else {
+                return ControlResponse(ok: false, error: "review.move: another host keeps the review, and only its own sessions can show it")
+            }
+            return await actions.runRemoteReview(request, id: id)
+        }
         switch request.cmd {
         case .reviewShow where args?.content == true:
             return await showContent(id)
@@ -30,6 +35,16 @@ extension ControlDispatcher {
                 return ControlResponse(ok: false, error: "\(request.cmd.rawValue): \(failure.message)")
             }
             return Self.reviewReply(id)
+        case .reviewMove, .reviewLater:
+            let failure: ReviewFailure?
+            if request.cmd == .reviewLater {
+                failure = await actions.putReviewAside(id)
+            } else if let target = request.target {
+                failure = await actions.moveReview(id, to: target)
+            } else {
+                return ControlResponse(ok: false, error: "review.move requires a session")
+            }
+            return failure.map { ControlResponse(ok: false, error: "\(request.cmd.rawValue): \($0.message)") } ?? Self.reviewReply(id)
         default:
             preconditionFailure("unexpected review command: \(request.cmd.rawValue)")
         }

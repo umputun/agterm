@@ -50,7 +50,6 @@ final class ReviewOrigin: PageServeHost {
     func endRemotePage(_: UUID) {}
     func dispatchPageBridge(_: ControlRequest) async -> ControlResponse? { nil }
     nonisolated static func pageMimeType(_: String) -> String { "" }
-    func endReview(_ id: UUID, _ outcome: ReviewOutcome) -> ReviewFailure? { ReviewRegistry.shared.end(id, outcome, by: .user) }
 }
 
 @MainActor

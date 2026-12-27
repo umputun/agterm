@@ -98,6 +98,12 @@ public struct RemotePage: Equatable, Sendable {
         return seq
     }
 
+    /// show makes a page that no presenter holds one to be shown by the next.
+    mutating func show() {
+        hidden = false
+        requested = nil
+    }
+
     /// apply takes the presenter's report, true when the reported visibility, a log's following, the search query or
     /// the wrap changed; counts alone never count. A report echoing the pending request's sequence settles it; an
     /// older one leaves the request pending.

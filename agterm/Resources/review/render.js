@@ -210,6 +210,27 @@ formats.html = async () => {
     for (let e = el; e; e = dom.parentElement(e)) if (/^(fixed|sticky)$/.test(win.getComputedStyle(e).position)) return true;
     return false;
   };
+  // what the boxes around an element leave of it, null for nothing; clips says which kinds of overflow count
+  const through = (el, clips) => {
+    const whole = dom.getBoundingClientRect(el);
+    let {left, right, top, bottom} = whole;
+    let {position} = win.getComputedStyle(el);
+    for (let e = dom.parentElement(el); e && !isRoot(e) && position !== 'fixed'; e = dom.parentElement(e)) {
+      const s = win.getComputedStyle(e);
+      if (position === 'absolute' && s.position === 'static') continue;
+      ({position} = s);
+      if (s.display === 'inline' || !(e instanceof win.HTMLElement)) continue;
+      const b = dom.getBoundingClientRect(e);
+      // client sizes are in the box's own pixels, which a transform scales
+      const [sx, sy] = [b.width / dom.offsetWidth(e) || 0, b.height / dom.offsetHeight(e) || 0];
+      const [x, y] = [b.left + dom.clientLeft(e) * sx, b.top + dom.clientTop(e) * sy];
+      if (clips(s.overflowX)) [left, right] = [Math.max(left, x), Math.min(right, x + dom.clientWidth(e) * sx)];
+      if (clips(s.overflowY)) [top, bottom] = [Math.max(top, y), Math.min(bottom, y + dom.clientHeight(e) * sy)];
+    }
+    const isCut = (from, to, size) => (size > 0 ? from >= to : from > to);
+    return isCut(left, right, whole.width) || isCut(top, bottom, whole.height) ? null : {left, right, top, bottom, height: bottom - top};
+  };
+  const canScroll = (overflow) => /(auto|scroll)/.test(overflow);
   const place = () => {
     const w = floats.clientWidth, h = floats.clientHeight;
     const below = dom.scrollHeight(dom.documentElement(doc)) - win.scrollY;
@@ -230,8 +251,12 @@ formats.html = async () => {
       setTall(s);
       // scrolling brings nothing below a pinned element into view
       const floor = el && isPinned(el) ? h : Math.max(h, below);
-      const r = el && dom.getBoundingClientRect(el);
-      if (!el || inView(r, h)) parked.delete(s);
+      const left = el && through(el, canScroll);
+      if (!el || (left && inView(left, h))) parked.delete(s);
+      const r = left || (el && dom.getBoundingClientRect(el));
+      // a box goes with its element when that is scrolled out of a part of the page, unless it is being written in
+      const gone = !!el && !left && !parked.has(s) && !s.querySelector('.editor');
+      s.classList.toggle('gone', gone);
       return {s, el, r, sw: s.offsetWidth, sh: s.offsetHeight, floor};
     });
     const leftOf = (r, sw) => Math.round(Math.max(8, Math.min(r.left, w - sw - 8)));
@@ -247,7 +272,7 @@ formats.html = async () => {
     // stacking never leaves a worse layout than before
     const stacked = new Map(), fixed = [], placed = [], looseTop = new Map();
     const hit = (over, l, sw, t, sh) => over.find((p) => l < p.r && p.l < l + sw && t < p.b && p.t < t + sh);
-    const shown = rows.filter(({s, el}) => el && !parked.has(s) && !isOff(s));
+    const shown = rows.filter(({s, el}) => el && !parked.has(s) && !isOff(s) && !s.classList.contains('gone'));
     // the box of the whole page scrolls with it, so a box it pushes down has no fixed lower bound
     if (fileShown) {
       const l = topEl.offsetLeft + fileSlot.offsetLeft;
@@ -315,6 +340,7 @@ formats.html = async () => {
       const free = stacked.has(s) ? stacked.get(s) : alone(r, sh, floor);
       s.style.top = `${Math.round(parked.has(s) ? Math.max(0, Math.min(r.bottom + 4, h - sh - 8)) : free)}px`;
       s.style.left = `${leftOf(r, sw)}px`;
+      if (s.classList.contains('gone')) continue;
       let m = marks.get(s);
       if (!m) {
         m = rail.appendChild(make('mark'));
@@ -356,6 +382,40 @@ formats.html = async () => {
     if (r.top < top + 3 || r.height > v.bottom - top - 6) box.scrollTop += r.top - top - 3;
     else if (r.bottom > v.bottom - 3) box.scrollTop += r.bottom - v.bottom + 3;
   };
+  const pinnedAt = (x, y) => {
+    let el = dom.elementFromPoint(doc, x, y);
+    while (el && !/^(fixed|sticky)$/.test(win.getComputedStyle(el).position)) el = dom.parentElement(el);
+    return el;
+  };
+  // coverOf is the header pinned over the top of an element, or the bar pinned over its foot, null for none
+  const coverOf = (el, foot) => {
+    const r = through(el, canScroll), h = frame.clientHeight;
+    const over = r && pinnedAt(Math.max(0, r.left) + Math.min(8, (r.right - r.left) / 2), foot ? Math.min(h, r.bottom) - 1 : Math.max(0, r.top) + 1);
+    if (!over || dom.contains(el, over)) return null;
+    // a column pinned sideways covers nothing that scrolling up or down brings out
+    const s = win.getComputedStyle(over), o = dom.getBoundingClientRect(over);
+    const isFoot = s.position === 'fixed' ? o.top > h - o.bottom : s.top === 'auto' && s.bottom !== 'auto';
+    return isFoot === foot && (isFoot || s.top !== 'auto') ? over : null;
+  };
+  const uncover = (el) => {
+    if (isPinned(el)) return;
+    // each time one of the box around it, then one of the page; the top goes last, since it counts more
+    for (const foot of [true, true, false, false]) {
+      const over = coverOf(el, foot);
+      if (!over) continue;
+      const r = dom.getBoundingClientRect(el), o = dom.getBoundingClientRect(over);
+      const by = foot ? r.bottom - o.top : r.top - o.bottom;
+      if (Math.abs(by) > frame.clientHeight / 2 || (foot && r.height > frame.clientHeight / 2)) continue;
+      let from = el;
+      while (!dom.contains(from, over)) from = dom.parentElement(from);
+      scrollAt(from, 0, by);
+    }
+  };
+  const bring = (el, block) => {
+    // instant, since the rects are read right after it, even on a page that scrolls smoothly
+    dom.scrollIntoView(el, {block, behavior: 'instant'});
+    uncover(el);
+  };
   const showAt = (node) => {
     const s = node.closest('.slot');
     if (!s) return;
@@ -365,11 +425,11 @@ formats.html = async () => {
       if (s === fileSlot) win.scrollTo({top: 0, behavior: 'instant'});
       return scrollBox(s, node);
     }
-    // instant, since the rects are read right after it, even on a page that scrolls smoothly
-    dom.scrollIntoView(el, {block: 'nearest', behavior: 'instant'});
+    bring(el, 'nearest');
     place();
     const v = floats.getBoundingClientRect(), b = s.getBoundingClientRect();
-    if (!inView(dom.getBoundingClientRect(el), v.height) && (b.top < v.top || b.bottom > v.bottom)) parked.add(s);
+    const isGone = s.classList.contains('gone');
+    if (isGone || (!inView(dom.getBoundingClientRect(el), v.height) && (b.top < v.top || b.bottom > v.bottom))) parked.add(s);
     if (parked.has(s)) {
       place();
       if (s.classList.contains('tall')) scrollBox(s, node);
@@ -380,6 +440,7 @@ formats.html = async () => {
     const room = dom.getBoundingClientRect(el).top - 8;
     if (over > 0 && room > 0) {
       win.scrollBy({top: Math.min(over, room), behavior: 'instant'});
+      uncover(el);
       place();
     }
     if (s.classList.contains('tall')) scrollBox(s, node);
@@ -444,7 +505,7 @@ formats.html = async () => {
 
   const scrolled = (el, dx, dy) => {
     const s = win.getComputedStyle(el);
-    const by = (overflow, d) => (/(auto|scroll)/.test(overflow) ? d : 0);
+    const by = (overflow, d) => (canScroll(overflow) ? d : 0);
     const [left, top] = [dom.scrollLeft(el), dom.scrollTop(el)];
     dom.scrollBy(el, {left: by(s.overflowX, dx), top: by(s.overflowY, dy), behavior: 'instant'});
     return dom.scrollLeft(el) !== left || dom.scrollTop(el) !== top;
@@ -540,21 +601,9 @@ formats.html = async () => {
 
   // MARK: what the shared part asks
 
-  // an element inside a box can be scrolled or clipped out of it
   const isElementShown = (el) => {
-    const r = dom.getBoundingClientRect(el);
-    let [left, right, top, bottom] = [Math.max(0, r.left), Math.min(frame.clientWidth, r.right), Math.max(0, r.top), Math.min(frame.clientHeight, r.bottom)];
-    for (let e = dom.parentElement(el); e && !isRoot(e) && left < right && top < bottom; e = dom.parentElement(e)) {
-      const s = win.getComputedStyle(e);
-      if (s.display === 'inline' || !(e instanceof win.HTMLElement)) continue;
-      const b = dom.getBoundingClientRect(e);
-      // client sizes are in the box's own pixels, which a transform scales
-      const [sx, sy] = [b.width / dom.offsetWidth(e) || 0, b.height / dom.offsetHeight(e) || 0];
-      const [x, y] = [b.left + dom.clientLeft(e) * sx, b.top + dom.clientTop(e) * sy];
-      if (s.overflowX !== 'visible') [left, right] = [Math.max(left, x), Math.min(right, x + dom.clientWidth(e) * sx)];
-      if (s.overflowY !== 'visible') [top, bottom] = [Math.max(top, y), Math.min(bottom, y + dom.clientHeight(e) * sy)];
-    }
-    return left < right && top < bottom;
+    const r = through(el, (overflow) => overflow !== 'visible');
+    return !!r && Math.max(0, r.left) < Math.min(frame.clientWidth, r.right) && Math.max(0, r.top) < Math.min(frame.clientHeight, r.bottom);
   };
   const elementOfStop = (el) => (isItem(el) ? elementOf(drawn.get(el.dataset.key)?.item) : el);
   // the block a card follows: its own element, the last block inside that, or the one before it
@@ -569,6 +618,18 @@ formats.html = async () => {
       }
     }
     return Array.from(after, ([el, cards]) => (el ? [el, ...cards] : cards)).flat();
+  };
+  let turned = null;
+  // the part the page keys turn when the page itself does not scroll: the one with the current line, the last one
+  // turned, or the largest
+  const partToTurn = () => {
+    const root = dom.documentElement(doc);
+    if (dom.scrollHeight(root) > dom.clientHeight(root) + 1) return null;
+    const turns = (el) => !isRoot(el) && canScroll(win.getComputedStyle(el).overflowY) && dom.scrollHeight(el) > dom.clientHeight(el) + 1;
+    for (let el = stop?.el && elementOfStop(stop.el); el; el = dom.parentElement(el)) if (turns(el)) return el;
+    if (turned && turns(turned) && isElementShown(turned)) return turned;
+    const area = (el) => dom.clientWidth(el) * dom.clientHeight(el);
+    return Array.from(dom.querySelectorAll(doc, 'body, body *')).filter(turns).reduce((best, el) => (!best || area(el) > area(best) ? el : best), null);
   };
   let marked = null;
   const headings = () => navEls().filter((el) => /^H[1-6]$/.test(dom.tagName(el)));
@@ -609,7 +670,7 @@ formats.html = async () => {
       const at = own ? all.indexOf(before(navEls(), own)) : -1;
       return by > 0 ? at : at + 1;
     },
-    isShown: (el) => (isItem(el) ? !isOff(el.closest('.slot')) && inView(el.getBoundingClientRect(), innerHeight) : visible(el) && isElementShown(el)),
+    isShown: (el) => (isItem(el) ? !isOff(el.closest('.slot')) && !el.closest('.slot.gone') && inView(el.getBoundingClientRect(), innerHeight) : visible(el) && isElementShown(el)),
     target,
     fileTarget: () => ({file: 0}),
     unmark() {
@@ -657,7 +718,7 @@ formats.html = async () => {
     relayout: schedule,
     reveal(el, choice) {
       if (isItem(el)) return reveal(choice || el);
-      dom.scrollIntoView(el, {block: 'nearest', behavior: 'instant'});
+      bring(el, 'nearest');
       schedule();
     },
     revealEditor(ed) {
@@ -674,15 +735,24 @@ formats.html = async () => {
       if (el && (r.top < v.top || r.bottom > v.bottom)) lift(ed, el);
     },
     page(by) {
-      const before = win.scrollY;
-      win.scrollBy({top: Number.isFinite(by) ? by * frame.clientHeight * 0.9 : Math.sign(by) * dom.scrollHeight(dom.documentElement(doc)), behavior: 'instant'});
+      turned = partToTurn();
+      const part = turned || dom.documentElement(doc), height = turned ? dom.clientHeight(turned) : frame.clientHeight;
+      const at = () => (turned ? dom.scrollTop(turned) : win.scrollY), before = at();
+      const move = {top: Number.isFinite(by) ? by * height * 0.9 : Math.sign(by) * dom.scrollHeight(part), behavior: 'instant'};
+      if (turned) dom.scrollBy(turned, move); else win.scrollBy(move);
       schedule();
-      return win.scrollY !== before;
+      return at() !== before;
     },
+    // a pinned menu stays as the text turns, so its lines are not the ones being read
+    isRead: (el) => (turned ? dom.contains(turned, el) : !isPinned(el)),
+    isCovered: (el) => !!(coverOf(el, false) || coverOf(el, true)),
     parts: () => headings().map((el) => ({el, text: dom.textContent(el).replace(/\s+/g, ' ').trim(), label: ''})),
-    currentPart: () => headings().findLastIndex((el) => dom.getBoundingClientRect(el).top < 40),
+    currentPart: () => {
+      const header = pinnedAt(frame.clientWidth / 2, 1), from = header ? dom.getBoundingClientRect(header).bottom : 0;
+      return headings().findLastIndex((el) => dom.getBoundingClientRect(el).top < from + 40);
+    },
     goPart(part) {
-      dom.scrollIntoView(part.el, {block: 'start', behavior: 'instant'});
+      bring(part.el, 'start');
       setStop({el: part.el}, false);
       schedule();
     },

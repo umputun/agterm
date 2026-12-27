@@ -2,43 +2,27 @@ import SwiftUI
 import agtermCore
 
 /// NativeReviewActions are the strip's review buttons, in place of the close button of a page: the lists, the note on the
-/// whole file, Cancel and Submit, each with its key while the strip is wide enough.
+/// whole file, Cancel and Submit.
 struct NativeReviewActions: View {
+    /// Form is how much a button says, from its title with its key down to an icon alone.
+    enum Form: CaseIterable { case keys, titles, icons }
+
     let page: any ReviewedPage
-    /// width is the strip's.
-    let width: CGFloat
+    let form: Form
+    /// hasPanel is whether a diff's file panel, where its keys are listed, has room beside the text.
+    let hasPanel: Bool
     let foreground: Color
     let toolTipsShown: Bool
 
-    private var hasKeys: Bool { width > 900 }
-    private var hasTitles: Bool { width > 700 }
+    private var hasKeys: Bool { form == .keys }
+    private var hasTitles: Bool { form != .icons }
 
     var body: some View {
         let status = page.status
         HStack(spacing: 6) {
-            if let bar = page.diffBar {
-                if !bar.files.isEmpty, width > 700 {
-                    button("Keys", symbol: "keyboard", key: "h", isOn: bar.keysShown, help: "The keys of a diff (h)") { bar.keysShown.toggle() }
-                }
-                button("Changes only", symbol: "plusminus", key: "v", isOn: bar.whole == false,
-                       help: !bar.wholeFits ? "The change is too large to show whole files"
-                           : bar.whole == true ? "Show only the changed parts (v)" : "Show whole files (v)") { bar.page?.toggleWhole() }
-                    .disabled(!bar.wholeFits)
-            }
-            if status.hasParts {
-                button("Contents", symbol: "list.bullet", key: "t", help: "The headings (t)") { page.toggleList(.parts) }
-            }
-            if status.cards > 0 {
-                button("Inbox", symbol: "tray", count: status.unanswered, key: "i", help: "Questions and remarks (i)") { page.toggleList(.questions) }
-            }
-            button("Notes", symbol: "text.bubble", count: status.notes, key: "m", help: "Your notes (m)") { page.toggleList(.notes) }
-                .disabled(status.notes == 0)
-            button(status.notesHidden ? "Show notes" : "Hide notes", symbol: status.notesHidden ? "eye.slash" : "eye", key: "s",
-                   help: status.notesHidden ? "Show cards and notes (s)" : "Hide cards and notes (s)") { page.toggleNotes() }
-                .disabled(status.notes + status.cards == 0)
-            button("File note", symbol: "doc.badge.plus", key: "A", help: "Note on the whole file (A)") { page.writeFileNote() }
-                .disabled(!status.ready)
-            Button { page.cancel() } label: { label(status.cancelLabel, key: status.alert == nil ? "esc" : nil) }
+            // a button asking for a second press needs their room for its longer label
+            if status.alert == nil { others(status) }
+            Button { page.cancel() } label: { Text(status.cancelLabel) }
                 .buttonStyle(NativeReviewBarButtonStyle(tint: foreground))
                 .toolTip("Cancel the review (esc)", isShown: toolTipsShown)
                 .accessibilityIdentifier("review.cancel")
@@ -50,6 +34,35 @@ struct NativeReviewActions: View {
         }
         .focusable(false)
         .fixedSize()
+    }
+
+    @ViewBuilder private func others(_ status: ReviewStatus) -> some View {
+        if let bar = page.diffBar {
+            if !bar.files.isEmpty, hasPanel {
+                button("Keys", symbol: "keyboard", key: "h", isOn: bar.keysShown, help: "The keys of a diff (h)") { bar.keysShown.toggle() }
+            }
+            button("Changes", symbol: "plusminus", key: "v", isOn: bar.whole == false,
+                   help: !bar.wholeFits ? "The change is too large to show whole files"
+                       : bar.whole == true ? "Show only the changed parts (v)" : "Show whole files (v)") { bar.page?.toggleWhole() }
+                .disabled(!bar.wholeFits)
+        }
+        if status.hasParts {
+            button("Contents", symbol: "list.bullet", key: "t", help: "The headings (t)") { page.toggleList(.parts) }
+        }
+        if status.cards > 0 {
+            button("Inbox", symbol: "tray", count: status.unanswered, key: "i", help: "Questions and remarks (i)") { page.toggleList(.questions) }
+        }
+        button("Notes", symbol: "text.bubble", count: status.notes, key: "m", help: "Your notes (m)") { page.toggleList(.notes) }
+            .disabled(status.notes == 0)
+        button(status.notesHidden ? "Show notes" : "Hide notes", symbol: status.notesHidden ? "eye.slash" : "eye", key: "s",
+               help: status.notesHidden ? "Show cards and notes (s)" : "Hide cards and notes (s)") { page.toggleNotes() }
+            .disabled(status.notes + status.cards == 0)
+        button("File note", symbol: "doc.badge.plus", key: "A", help: "Note on the whole file (A)") { page.writeFileNote() }
+            .disabled(!status.ready)
+        if status.away {
+            button("Later", symbol: "clock", key: "L", help: "Answer later, back in the review's own session (L)") { page.later() }
+                .accessibilityIdentifier("review.later")
+        }
     }
 
     private func button(_ title: String, symbol: String, count: Int? = nil, key: String, isOn: Bool = false, help: String, action: @escaping () -> Void) -> some View {
@@ -66,24 +79,16 @@ struct NativeReviewActions: View {
         .accessibilityLabel([title, count.map(String.init)].compactMap(\.self).joined(separator: " "))
     }
 
-    private func label(_ title: String, key: String?) -> some View {
-        HStack(spacing: 5) {
-            Text(title)
-            if hasKeys, let key { hint(key) }
-        }
-    }
-
+    // its width stays the same in every form and while Cancel asks, or a second click there could meet Submit
     private func submitLabel(_ status: ReviewStatus) -> some View {
         HStack(spacing: 5) {
             Text(status.submitLabel)
-            if status.open > 0, status.alert == nil {
+            if status.open > 0, status.alert?.button != .submit {
                 Text("\(status.open)").font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(.white)
                     .frame(minWidth: 16, minHeight: 16)
                     .padding(.horizontal, status.open > 9 ? 3 : 0)
                     .background(.red, in: Capsule())
                     .accessibilityLabel("\(status.open) open")
-            } else if hasKeys, status.alert == nil {
-                hint("⌘↵")
             }
         }
     }

@@ -31,6 +31,46 @@ final class NativeReviewTests: HtmlPageTestCase {
         XCTAssertTrue(window.firstResponder === page.textView.body)
     }
 
+    // a view still drawing the old overlay built its page again, which took the review from the page that showed it
+    func testAReviewMovedToAnotherSessionStaysOnThePageThere() async throws {
+        let (_, first, window) = try await openReview("notes.md", "one\ntwo\n")
+        let left = try XCTUnwrap(current)
+        let target = try XCTUnwrap(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/tmp"))
+        let refusal = await store.moveReview(first.review.id, to: target.id)
+        XCTAssertNil(refusal)
+        let page = try XCTUnwrap(registry.viewPage(for: try XCTUnwrap(target.htmlOverlay), store: store, backgroundColor: nil) as? NativeTextPage)
+        window.contentView = page.view
+        try await waitFor("the page loads there") { page.bar.review?.ready == true }
+
+        let stale = registry.viewPage(for: left, store: store, backgroundColor: nil)
+        for _ in 0..<50 { await Task.yield() }
+        withExtendedLifetime(stale) {}
+        XCTAssertNil(registry.existing(left.id))
+        page.review?.write(.note(ReviewAnchor()))
+        page.review?.typed("still here")
+        XCTAssertEqual(page.review?.save(), true)
+        XCTAssertEqual(draft(first)?.notes.map(\.text), ["still here"])
+    }
+
+    // a viewer drops its page once this Mac agrees, and what the disk refused was gone after a restart
+    func testAViewerCannotCloseAReviewWhoseTextTheDiskRefused() async throws {
+        let (_, first, _) = try await openReview("notes.md", "one\ntwo\n")
+        let reviews = ReviewRegistry.shared, id = first.review.id
+        let target = try XCTUnwrap(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/tmp"))
+        let refusal = await store.moveReview(id, to: target.id)
+        XCTAssertNil(refusal)
+        let folder = try XCTUnwrap(reviews.directory).appendingPathComponent(id.uuidString), away = folder.appendingPathExtension("away")
+        try FileManager.default.moveItem(at: folder, to: away)
+        guard case .failure(.notSaved) = reviews.apply(.note(ReviewAnchor(), "typed"), to: id) else { return XCTFail("the disk took it") }
+
+        XCTAssertNotNil(store.closeReview(id, .close))
+        XCTAssertTrue(target.showsReview(id))
+
+        try FileManager.default.moveItem(at: away, to: folder)
+        XCTAssertNil(store.closeReview(id, .close))
+        XCTAssertFalse(target.showsReview(id))
+    }
+
     func testKeysWalkFromTheLinesIntoACardAndPick() async throws {
         let card = ReviewCard(id: "A1", kind: .question, text: "which?", anchor: ReviewAnchor(lines: ReviewLines(1, 1)),
                               options: [.init(label: "one"), .init(label: "two")])

@@ -6,7 +6,7 @@ extension AppStore {
     /// placeReview puts an open review in its slot: here where this machine shows the pane, else reserved for the viewer
     /// that does, which the next placement pass offers it to. nil when it is placed.
     func placeReview(_ entry: ReviewRegistry.Entry, in session: Session, pane: OverlayPane?) -> HtmlOverlayOpenFailure? {
-        let page = HtmlOverlay(source: entry.review.page), place = entry.place
+        let page = HtmlOverlay(source: entry.review.page), place = entry.shownAt
         guard session.remoteOverlays.slot(pane) == nil, !localOverlayHolds(pane, in: session) else { return .alreadyOpen }
         guard waitsForViewer(session, pane: place.pane), let source = Self.presentationSource(page.source) else {
             if let failure = openHtmlOverlay(session.id, pane: pane, overlay: page, sizePercent: place.sizePercent, points: place.points) {
@@ -89,15 +89,11 @@ extension AppStore {
         }
     }
 
-    /// takeBackReviews empties the slots whose reviews viewers show, the reviews still open, for a session that leaves.
+    /// takeBackReviews empties the slots where viewers show the open reviews of `session`, which leaves, and any slot that
+    /// shows one over another session. A page here stays with the session, for an undo.
     func takeBackReviews(of session: Session) {
-        for (job, candidate) in session.remoteOverlays.candidates where candidate.arriving?.page?.overlay.source.reviewID != nil {
-            dropPageCandidate(job, in: session)
-        }
-        for slot in session.remoteOverlays.slots {
-            guard let page = slot.page?.overlay, page.source.reviewID != nil else { continue }
-            withdrawRemotePage(page.id)
-            session.remoteOverlays.remove(job: slot.job)
+        for review in session.openReviews where ReviewRegistry.shared.entry(review.id)?.visit != nil || !session.holdsReviewHere(review.id) {
+            detachReview(review.id)
         }
     }
 }

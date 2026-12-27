@@ -219,6 +219,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case reviewSubmit = "review.submit"
     case reviewCancel = "review.cancel"
     case reviewResult = "review.result"
+    case reviewMove = "review.move"
+    case reviewLater = "review.later"
     /// UI-TEST-ONLY: reads the appearance side the last config feed applied. Refused outside an XCUITest
     /// launch, and EXEMPT from the four-point keep-in-sync: no CLI subcommand, absent from the catalog/skill.
     case debugAppearance = "debug.appearance"

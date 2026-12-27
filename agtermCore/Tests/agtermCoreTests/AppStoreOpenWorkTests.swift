@@ -509,6 +509,23 @@ struct AppStoreOpenWorkTests {
         #expect(session.remoteOverlays.slots.isEmpty && session.htmlOverlay == nil)
     }
 
+    @Test func closingAReviewOverAnotherSessionOnItsViewerSendsItHome() async throws {
+        let (store, session) = try session()
+        let home = try #require(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/tmp"))
+        let viewer = try viewer(session, leads: true, acquire: true)
+        let id = try openReview(store, home)
+        #expect(await store.moveReview(id, to: session.id) == nil)
+        #expect(home.htmlOverlay == nil)
+        store.reconcileOpenWork(forSession: session.id)
+        #expect(viewer.sink.pages.count == 1)
+
+        #expect(store.closeRemoteOverlay(session.id, pane: nil))
+        for _ in 0..<100 where !home.showsReview(id) { await Task.yield() }
+        #expect(home.showsReview(id) && session.remoteOverlays.slots.isEmpty)
+        #expect(viewer.sink.bodies.contains { if case .pageClose = $0 { true } else { false } })
+        #expect(store.endReview(id, .cancelled, by: .control) == nil)
+    }
+
     @Test func aReviewComesHomeAfterItsViewersConnectionBreaksTwice() throws {
         let (store, session) = try session()
         let viewer = try viewer(session, leads: true, acquire: true)

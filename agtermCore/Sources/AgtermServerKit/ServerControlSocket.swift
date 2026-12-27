@@ -14,7 +14,7 @@ public final class ServerControlSocket: @unchecked Sendable {
     static let streamingCommands: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun,
                                                    .sessionOverlayPageServe]
     /// waitingCommands read files or wait for a viewer, so each is answered from a thread of its own.
-    static let waitingCommands: Set<Command> = [.reviewOpen, .reviewShow, .reviewSubmit]
+    static let waitingCommands: Set<Command> = [.reviewOpen, .reviewShow, .reviewSubmit, .reviewMove, .reviewLater, .sessionOverlayClose]
 
     static let readTimeoutSeconds = 5
     static let writeTimeoutSeconds = 5

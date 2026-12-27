@@ -343,7 +343,7 @@ the socket are ready), `message` (mail queued for a pane; carries `paneID`, `fro
 `progress` (a pane's or program overlay's OSC 9;4 progress report or `session progress` write started, paused, errored, resumed or cleared; carries
 `pane` (`left`, `right`, `scratch`, `overlay`, `overlay-left` or `overlay-right`), `transition`,
 `state`, an optional `percent` and a clear's `reason`; a percent-only change and a set/indeterminate switch emit nothing,
-so read `progress` on the tree for those; a clear carries no exit status), `review.opened`, `review.changed` and
+so read `progress` on the tree for those; a clear carries no exit status), `review.opened`, `review.changed`, `review.later` and
 `review.ended` (carry `review`, `title`, `revision`, and at the end `outcome` and `by`); resume with paired `--run RUN --after SEQ`; and set
 page size with `--limit 1...1000`. The app retains 4,096 events for one process run. Cursor run changes,
 expiry, and ahead-of-tail errors are fatal and are never silently rebaselined. Once the stream holds a
@@ -739,7 +739,7 @@ top-level `askPending`. See [reference.md](reference.md#ask) for result formats 
 
 **review**: `review open FILE [--render] | --diff [REV] [-- PATH...]` shows a document, a diff or a rendered page for
 notes and answers, see [Asking for a review](#asking-for-a-review) · `review show|result ID` · `review note|answer ID ...` ·
-`review submit|cancel ID`.
+`review submit|cancel ID` · `review move ID --target SESSION` (show it over another session) · `review later ID`.
 
 **quick** — `quick [show|hide|toggle]` (visibility; read back from the tree's `quickVisible`; a panel YOU open
 with `quick show` stays up when agterm loses focus, unlike one the user summoned by hotkey, so a following

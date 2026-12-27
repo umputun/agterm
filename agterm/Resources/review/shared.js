@@ -302,7 +302,17 @@ const enter = (el, last) => {
   const count = choicesIn(el);
   return count ? {el, choice: last ? count - 1 : 0} : {el};
 };
-const firstOnScreen = () => setStop({el: view.lines().find((el) => view.isShown(el))}, false);
+// the first or last line on screen of what is being read, one that nothing covers when there is one
+const readLine = (find) => {
+  let covered;
+  return view.lines()[find]((el) => {
+    if (!view.isShown(el) || !view.isRead(el)) return false;
+    if (!view.isCovered(el)) return true;
+    covered ??= el;
+    return false;
+  }) ?? covered;
+};
+const firstOnScreen = () => setStop({el: readLine('find') ?? view.lines().find((el) => view.isShown(el))}, false);
 // a place scrolled out of sight gives way to the first line on screen
 const settleStop = () => {
   if (stop?.el && view.isShown(stop.el)) return true;
@@ -322,10 +332,8 @@ const step = (by) => {
 // the current line follows the page, and goes to its end once there is nothing left to turn
 const turn = (by) => {
   const moved = view.page(by);
-  if (moved && Number.isFinite(by)) return firstOnScreen();
-  const lines = view.lines(), isShown = (el) => view.isShown(el);
   // the first or last line can be far from the edge of a rendered page
-  setStop({el: by < 0 ? lines.find(isShown) : lines.findLast(isShown)}, false);
+  setStop({el: readLine(by < 0 || (moved && Number.isFinite(by)) ? 'find' : 'findLast')}, false);
 };
 // from is where a step to the next of `all` starts: the current one, or the one before the current place
 const from = (all, by) => {
@@ -485,7 +493,7 @@ const buildBar = () => {
     b.setAttribute('aria-label', title);
     b.addEventListener('click', act);
     barButtons[name] = b;
-    if (['cancel', 'submit', 'again'].includes(name)) return;
+    if (['later', 'cancel', 'submit', 'again'].includes(name)) return;
     b.append(make('icon', '', 'span'), make('count', '', 'span'));
   };
   add('parts', content.format === 'diff' ? 'Files' : 'Contents', () => openList('parts'));
@@ -493,8 +501,9 @@ const buildBar = () => {
   add('notes', 'Notes', () => openList('notes'));
   add('hide', '', toggleNotes);
   add('file', 'File note', () => write(view.fileTarget()));
-  add('whole', 'Whole files', () => send('whole'));
+  add('whole', 'Changes', () => send('whole'));
   controls.append(make('saving', '', 'span'));
+  add('later', 'Later', () => send('later'));
   add('cancel', 'Cancel', () => send('cancel'));
   add('submit', 'Submit', () => send('submit', {asks: false}));
   bar.append(controls, make('problem'));
@@ -506,7 +515,7 @@ let savingTimer = 0;
 const drawBar = () => {
   if (content.strip) return;
   if (!bar.isConnected) buildBar();
-  const {notes, cards, unanswered, open, alert, problem, unsaved, saving, submit, cancel, whole, wholeFits} = state.bar;
+  const {notes, cards, unanswered, open, alert, problem, unsaved, saving, submit, cancel, away, whole, wholeFits} = state.bar;
   const {parts, file} = barButtons;
   parts.hidden = view.parts().length < 2;
   file.disabled = !!state.pause;
@@ -519,8 +528,10 @@ const drawBar = () => {
   barButtons.hide.setAttribute('aria-label', isHiding ? 'Show notes' : 'Hide notes');
   barButtons.hide.disabled = !notes && !cards;
   barButtons.whole.hidden = !wholeFits;
-  barButtons.whole.classList.toggle('on', !!whole);
+  barButtons.whole.classList.toggle('on', !whole);
   barButtons.again.textContent = 'Not saved, try again';
+  barButtons.later.textContent = 'Later';
+  barButtons.later.hidden = !away;
   // the app's own ✕ is above it until there is something to confirm
   barButtons.cancel.hidden = alert !== 'cancel';
   barButtons.cancel.textContent = cancel;
@@ -588,7 +599,7 @@ document.addEventListener('keydown', (ev) => {
     j: () => step(1), k: () => step(-1), ArrowDown: () => step(1), ArrowUp: () => step(-1),
     a: () => noteAtStop(), A: writeFileNote,
     u: nextOpen, n: () => stepNote(1), p: () => stepNote(-1), '}': () => stepNote(1), '{': () => stepNote(-1),
-    q: () => send('submit', {asks: true}), Q: () => send('cancel'), t: () => openList('parts'),
+    q: () => send('submit', {asks: true}), Q: () => send('cancel'), L: () => send('later'), t: () => openList('parts'),
     m: () => openList('notes'), i: () => openList('questions'), f: () => openList('parts'),
     s: toggleNotes, Tab: () => stepCard(ev.shiftKey ? -1 : 1),
     PageDown: () => turn(1), PageUp: () => turn(-1), Home: () => turn(-Infinity), End: () => turn(Infinity),
@@ -703,6 +714,8 @@ const flow = (sheet, lineSelector, {topOf, part = () => document} = {}) => {
       scrollBy({top: part.el.getBoundingClientRect().top - visibleTop() - 8, behavior: 'instant'});
     },
     isExact: () => false,
+    isRead: () => true,
+    isCovered: () => false,
   };
 };
 // a click on a line is a note on it, unless it ends a selection or belongs to something on the line

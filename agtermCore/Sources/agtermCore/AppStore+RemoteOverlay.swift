@@ -132,9 +132,9 @@ extension AppStore {
     public func closeRemoteOverlay(_ sessionID: UUID, pane: OverlayPane?) -> Bool {
         guard let session = session(withID: sessionID), let slot = session.remoteOverlays.slot(pane) else { return false }
         if let page = slot.page {
-            // ending the review calls this again to empty the slot
-            if let review = page.overlay.source.reviewID, ReviewRegistry.shared.entry(review) != nil {
-                _ = endReview(review, .cancelled, by: .control)
+            if let review = page.overlay.source.reviewID, let entry = ReviewRegistry.shared.entry(review) {
+                // ending the review calls this again to empty the slot
+                if entry.visit != nil { bringHome(review) } else { _ = endReview(review, .cancelled, by: .control) }
                 return true
             }
             if let owner = slot.owner { presentationHub?.send(.pageClose(PresentationPageChange(page: slot.job)), toOwner: owner) }
@@ -186,7 +186,7 @@ extension AppStore {
         // and any other resize replaces the size whole and ends that
         let merge = slot.presenterSized && sizePercent == nil && !points.isEmpty
         session.remoteOverlays.resize(job: slot.job, sizePercent: size, points: merged, presenterSized: merge)
-        if let review = slot.page?.overlay.source.reviewID { ReviewRegistry.shared.setPlace(of: review) { $0.resize(size, merged) } }
+        if let review = slot.page?.overlay.source.reviewID { ReviewRegistry.shared.setPanel(of: review) { $0.resize(size, merged) } }
         let sent = presentablePoints(merge ? points : merged, owner: owner)
         let delivered = slot.page != nil
             ? sendRemotePageCommand(sessionID, pane: nil, action: .resize, sizePercent: size, points: sent, merge: merge ? true : nil)
@@ -288,6 +288,7 @@ extension AppStore {
         disposeMailboxes(of: session)
         clearProgress(of: session, reason: .closed)
         for job in session.remoteOverlays.candidates.keys { dropPageCandidate(job, in: session) }
+        for review in ReviewRegistry.shared.visitors(of: session.id) { bringHome(review) }
         takeBackReviews(of: session)
         for slot in session.remoteOverlays.slots { closeRemoteOverlay(session.id, pane: slot.pane) }
         session.remoteOverlays = RemoteOverlays()
@@ -315,7 +316,7 @@ extension AppStore {
 
     /// Runs `change` and invalidates the tree when it took or freed a slot. Not every call does: a held
     /// `--wait` slot outlives its job, and a slot can already be gone.
-    private func trackingSlots(of session: Session, _ change: () -> Void) {
+    func trackingSlots(of session: Session, _ change: () -> Void) {
         let before = session.remoteOverlays.slots.map(\.job)
         change()
         guard session.remoteOverlays.slots.map(\.job) != before else { return }

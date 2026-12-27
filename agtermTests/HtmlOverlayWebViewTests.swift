@@ -84,6 +84,10 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
 
         view.toolTipsShown = true
         XCTAssertTrue(hasToolTip())
+
+        // an area left behind points at a freed tooltip, and the next pointer move crashes the app
+        view.toolTipsShown = false
+        XCTAssertFalse(hasToolTip())
     }
 
     func testAFailedViewerLeavesMenuChordsToTheMenuAndClosesOnlyOnABareEscape() async throws {

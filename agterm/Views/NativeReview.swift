@@ -61,13 +61,13 @@ final class NativeReview {
             self?.page?.refillReviewList()
         }
         model.onEditorClosed = { [weak self] in self?.editorClosed($0) }
-        model.onEnd = { [weak page] outcome, done in page?.endReview?(outcome, done) }
+        model.onEnd = { [weak page] exit, done in page?.closeReview?(exit, done) }
         model.onLeave = { [weak page] in page?.closePage?() }
     }
 
     func close() {
         guard !closed else { return }
-        model.close()
+        if !model.close() { ReviewRegistry.shared.noteLoss(review.id) }
         closed = true
         ReviewRegistry.shared.removeScreen(self, of: review.id)
         editorBox = nil
@@ -545,8 +545,5 @@ extension NativeReview: ReviewScreen {
 
     func resume() {}
 
-    func part() async {
-        if !closed, model.handOver() != nil { ReviewRegistry.shared.noteLoss(review.id) }
-        close()
-    }
+    func part() async { close() }
 }

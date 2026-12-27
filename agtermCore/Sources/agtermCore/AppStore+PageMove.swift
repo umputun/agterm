@@ -62,7 +62,7 @@ extension AppStore {
         page.hidden = local.hidden
         var arriving = RemoteOverlaySlot(job: job, pane: local.pane, owner: owner, sizePercent: local.sizePercent, page: page)
         arriving.points = local.points
-        if let review = local.overlay.source.reviewID, local.pane == nil, ReviewRegistry.shared.entry(review)?.place.fit == true {
+        if let review = local.overlay.source.reviewID, local.pane == nil, ReviewRegistry.shared.entry(review)?.shownAt.fit == true {
             // fitted here to this screen, and again there to its own
             (arriving.sizePercent, arriving.points, arriving.presenterSized) = (HudLayout.maxSizePercent, OverlayPointSize(), true)
         }
@@ -278,12 +278,13 @@ extension AppStore {
     }
 
     /// takeLocalPage empties the slot here that shows page `job` without recording an outcome, for a page moving to a
-    /// viewer.
-    private func takeLocalPage(_ job: String, in session: Session) -> Bool {
+    /// viewer or a review that leaves the slot still open.
+    @discardableResult
+    func takeLocalPage(_ job: String, in session: Session) -> Bool {
         if session.htmlOverlayActive, let overlay = session.htmlOverlay, overlay.id.uuidString == job {
             session.htmlOverlay = nil
             HtmlOverlayReleases.shared.moved(overlay)
-            closeOverlay(session.id)
+            releaseOverlay(of: session)
             return true
         }
         guard let pane = OverlayPane.allCases.first(where: { session.paneOverlay($0)?.html?.id.uuidString == job }),
@@ -291,7 +292,7 @@ extension AppStore {
         slot.html = nil
         session.setPaneOverlay(slot, pane: pane)
         HtmlOverlayReleases.shared.moved(overlay)
-        closePaneOverlay(session.id, pane: pane)
+        releasePaneOverlay(pane, of: session)
         return true
     }
 }

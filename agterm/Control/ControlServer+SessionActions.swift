@@ -188,7 +188,9 @@ extension ControlServer: ControlActions {
     /// Closes a HUD too, as a courtesy: the slot is shared, so `closeOverlay` tears either occupant down and
     /// discards the HUD state with it.
     func closeSessionOverlay(_ target: String?, window: String?, pane: OverlayPane?) async -> ControlResponse {
-        if let cancelled = await cancelReviewKeptElsewhere(target, window: window, pane: pane) { return cancelled }
+        if let closed = await closeReviewKeptElsewhere(target, window: window, pane: pane) { return closed }
+        if pane == nil, case .success(let (store, id)) = resolver.resolveSessionTarget(target, window: window),
+           let closed = await store.closeVisit(over: id) { return closed }
         return resolver.resolveSession(target, window: window) { store, id in
             // a remote job first: an origin HUD opened during its run shares the slot and must not absorb the close
             guard store.closeRemoteOverlay(id, pane: pane)

@@ -91,7 +91,7 @@ public struct ReviewSource: Sendable {
         } else {
             throw ReviewOpenError(message: "\(request.path) is not a UTF-8 text file")
         }
-        let named = request.kind == .diff ? "git diff" : URL(fileURLWithPath: request.path).lastPathComponent
+        let named = request.kind == .diff ? Review.diffTitle : URL(fileURLWithPath: request.path).lastPathComponent
         let draft = Review(title: request.title ?? named, path: request.path, kind: request.kind)
         let content = content(text, of: draft)
         if case .patch(let patch) = content, patch.files.isEmpty { throw ReviewOpenError(message: "no changes to review") }

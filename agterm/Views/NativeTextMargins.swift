@@ -207,7 +207,7 @@ final class NativeTextGutter: NSView {
             let isAdded = row.kind == .added
             draw(isAdded ? "+" : "-", isAdded ? theme.addedColor : theme.removedColor, theme.font, end: bounds.width - 2 * theme.scale)
         }
-        drawIcon(line, page, x: 5 * theme.scale, baseline: baseline)
+        drawIcon(line, page, x: 5 * theme.scale, middle: baseline - page.theme.gutterFont.capHeight / 2)
     }
 
     private func drawHeader(_ page: NativeTextView) {
@@ -253,12 +253,12 @@ final class NativeTextGutter: NSView {
                 draw(number, page, top: row.minY - visible.minY, height: row.height)
                 continue
             }
-            drawNote(number, line, page, baseline: page.body.baseline(at: min(start, length - 1)) - visible.minY)
+            drawNote(number, line, page, at: min(start, length - 1), baseline: page.body.baseline(at: min(start, length - 1)) - visible.minY)
         }
     }
 
     // on the text's own baseline: a heading's row is taller than its text, with the space above it
-    private func drawNote(_ number: Int?, _ line: Int, _ page: NativeTextView, baseline: CGFloat) {
+    private func drawNote(_ number: Int?, _ line: Int, _ page: NativeTextView, at character: Int, baseline: CGFloat) {
         let theme = page.theme, scale = theme.scale, isCurrent = page.cursor?.lowerBound == line
         if let number {
             let attributes: [NSAttributedString.Key: Any] = [.font: theme.gutterFont, .foregroundColor: isCurrent ? theme.mutedColor : theme.faintColor]
@@ -266,14 +266,14 @@ final class NativeTextGutter: NSView {
             label.draw(at: NSPoint(x: bounds.width - Self.iconRoom * scale - label.size(withAttributes: attributes).width,
                                    y: baseline - theme.gutterFont.ascender), withAttributes: attributes)
         }
-        drawIcon(line, page, x: bounds.width - 21 * scale, baseline: baseline)
+        drawIcon(line, page, x: bounds.width - 21 * scale, middle: baseline - page.body.letters(ofRowAt: character).middle)
     }
 
-    private func drawIcon(_ line: Int, _ page: NativeTextView, x: CGFloat, baseline: CGFloat) {
+    private func drawIcon(_ line: Int, _ page: NativeTextView, x: CGFloat, middle: CGFloat) {
         let theme = page.theme, scale = theme.scale
         guard page.cursor?.lowerBound == line || page.pencils[line] != nil else { return }
         let side = 16 * scale
-        let box = NSRect(x: x, y: baseline - (theme.gutterFont.capHeight + side) / 2, width: side, height: side)
+        let box = NSRect(x: x, y: middle - side / 2, width: side, height: side)
         (page.pencils[line] ?? theme.accentColor).setFill()
         NSBezierPath(roundedRect: box, xRadius: 3 * scale, yRadius: 3 * scale).fill()
         let look = NSImage.SymbolConfiguration(pointSize: 10 * scale, weight: .bold).applying(.init(paletteColors: [theme.backgroundColor]))
@@ -292,5 +292,54 @@ final class NativeTextGutter: NSView {
             if records[mid] < line { low = mid + 1 } else { high = mid }
         }
         return low < records.count - 1 && records[low] == line ? low + 1 : nil
+    }
+}
+
+extension NativeTextView {
+    /// cursorPieces are the stretches the cursor's band takes. On a laid-out page that is a table's whole row, and elsewhere
+    /// the text with its letters in the middle: the rows hold the space around a block too, mostly above it.
+    func cursorPieces(_ rows: ClosedRange<Int>) -> [ClosedRange<CGFloat>] {
+        guard readable, let storage = body.textStorage, storage.length > 0 else { return pieces(rows) }
+        return runs(rows).map { run in
+            let bands = run.map { band(ofLine: $0, in: storage) }
+            return (bands.map(\.lowerBound).min() ?? 0)...(bands.map(\.upperBound).max() ?? 0)
+        }
+    }
+
+    private func band(ofLine line: Int, in storage: NSTextStorage) -> ClosedRange<CGFloat> {
+        let start = min(lines.starts[line], storage.length - 1)
+        let style = storage.attribute(.paragraphStyle, at: start, effectiveRange: nil) as? NSParagraphStyle
+        if let cell = style?.textBlocks.last as? NSTextTableBlock {
+            let padding = cell.width(for: .padding, edge: .minY)
+            return (rowTop(line) - padding)...(rowBottom(line) + padding)
+        }
+        let text = storage.string as NSString, next = min(lines.starts[line + 1], storage.length)
+        let last = max(start, next > 0 && text.character(at: next - 1) == 0x0A ? next - 2 : next - 1)
+        if storage.containsAttachments(in: NSRange(location: start, length: last - start + 1)) {
+            let top = rowTop(line) + (start == 0 ? 0 : style?.paragraphSpacingBefore ?? 0)
+            return top...max(top, rowBottom(line) - (style.map { $0.paragraphSpacing + $0.lineSpacing } ?? 0))
+        }
+        // a horizontal rule's font is one point, so its band takes the size of the line numbers
+        func half(_ size: CGFloat) -> CGFloat { max(size, theme.gutterFont.pointSize) * 0.66 }
+        let first = body.letters(ofRowAt: start), final = body.letters(ofRowAt: last)
+        let top = body.baseline(at: start) - first.middle - half(first.size)
+        return top...max(top, body.baseline(at: last) - final.middle + half(final.size))
+    }
+}
+
+private extension NativeTextBody {
+    /// letters is the largest font size in the row holding `character`, since a heading can start with smaller code, and
+    /// how far above the baseline its letters have their middle, between that of the capitals and of the small ones.
+    func letters(ofRowAt character: Int) -> (middle: CGFloat, size: CGFloat) {
+        guard let layout = layoutManager, let storage = textStorage, character < storage.length else { return (0, 0) }
+        var glyphs = NSRange(), largest: NSFont?
+        layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: character), effectiveRange: &glyphs)
+        var row = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        // a line's end keeps the page's own font
+        if row.length > 1, (storage.string as NSString).character(at: NSMaxRange(row) - 1) == 0x0A { row.length -= 1 }
+        storage.enumerateAttribute(.font, in: row) { font, _, _ in
+            if let font = font as? NSFont, font.pointSize > largest?.pointSize ?? 0 { largest = font }
+        }
+        return largest.map { (($0.capHeight + $0.xHeight) / 4, $0.pointSize) } ?? (0, 0)
     }
 }

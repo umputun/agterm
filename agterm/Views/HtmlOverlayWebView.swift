@@ -70,6 +70,13 @@ final class HtmlOverlayWebView: WKWebView {
         return toolTipsShown ? super.addToolTip(rect, owner: owner, userData: userData) : 0
     }
 
+    // of the tooltip tracking areas WebKit takes away only the one it added last; any other stays with a pointer to the
+    // freed tooltip, and AppKit follows it at the next pointer move
+    override func removeAllToolTips() {
+        super.removeAllToolTips()
+        for area in trackingAreas where (area.owner as? NSObject)?.className == "NSToolTipManager" { removeTrackingArea(area) }
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window == nil else { return }

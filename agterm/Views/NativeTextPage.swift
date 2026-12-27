@@ -82,8 +82,8 @@ final class NativeTextPage: OverlayPage {
 
     /// review is the review the page shows, nil on any other page and until its first read.
     var review: NativeReview?
-    /// endReview ends the review and closes its page, or says why it did not.
-    var endReview: ((ReviewOutcome, @escaping @MainActor (ReviewFailure?) -> Void) -> Void)?
+    /// closeReview lets go of the review and closes its page, or says why it did not.
+    var closeReview: ((ReviewExit, @escaping @MainActor (ReviewFailure?) -> Void) -> Void)?
     /// closePage takes the page off its session.
     var closePage: (() -> Void)?
     /// fitPanel sizes the page's panel to its content.
@@ -209,9 +209,9 @@ final class NativeTextPage: OverlayPage {
         }
         if let review = overlay.source.reviewID {
             let held = replica?.review
-            endReview = { [weak store] outcome, done in
-                guard let held else { return done(store?.endReview(review, outcome, by: .user)) }
-                Task { done(outcome == .submitted ? await held.submit() : await held.cancel()) }
+            closeReview = { [weak store] exit, done in
+                guard let held else { return done(store?.closeReview(review, exit)) }
+                Task { done(await held.exit(exit)) }
             }
             closePage = { [weak store] in store?.closeHtmlOverlay(id) }
             fitPanel = { [weak store] in store?.fitReview(review, points: $0) }

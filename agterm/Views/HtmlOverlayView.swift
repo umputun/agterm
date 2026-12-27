@@ -31,6 +31,8 @@ struct HtmlOverlayView: View {
     @State private var rightWidth: CGFloat = 0
     @State private var stripWidth: CGFloat = 0
     @State private var rowWidth: CGFloat = 0
+    @State private var actionsForm = NativeReviewActions.Form.icons
+    @State private var actionsWidths: [NativeReviewActions.Form: CGFloat] = [:]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -70,12 +72,12 @@ struct HtmlOverlayView: View {
     // a native text page's controls sit in the strip; the page is built here if no view asked for it yet
     private var nativePage: NativeTextPage? {
         guard NativeTextPage.shows(overlay) else { return nil }
-        return HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor) as? NativeTextPage
+        return HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor) as? NativeTextPage
     }
 
     private var reviewedPage: (any ReviewedPage)? {
         guard overlay.source.reviewID != nil else { return nil }
-        return HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor).reviewed
+        return HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor).reviewed
     }
 
     private func strip(_ native: NativeTextPage?) -> some View {
@@ -101,37 +103,16 @@ struct HtmlOverlayView: View {
             }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { leftWidth = $0; fitControls() }
             label
-            HStack(spacing: 10) {
-                if overlay.navigation {
-                    switch overlay.source {
-                    case .file:
-                        browserButton
-                        button("arrow.up.forward.app", "Show in Finder", "htmlOverlay.finder", enabled: true) {
-                            _ = registry.navigate(overlay.id, .finder)
-                        }
-                    case .url:
-                        browserButton
-                        button("link", "Copy Link", "htmlOverlay.copy", enabled: true) {
-                            registry.copyLink(overlay.id)
-                        }
-                    case .replica, .image, .markdown, .text, .document, .pdf, .unreadable, .review:
-                        EmptyView()
-                    }
-                }
-                if hideShown {
-                    button("minus", "Hide", "htmlOverlay.hide", enabled: true) {
-                        store.hideHtmlOverlay(overlay.id)
-                    }
-                }
+            HStack(spacing: 0) {
+                pageButtons
+                    .padding(.trailing, hideShown && overlay.source.reviewID != nil ? 10 : 0)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.width) { rightWidth = $0; fitControls() }
                 if let reviewed = reviewedPage {
-                    NativeReviewActions(page: reviewed, width: stripWidth, foreground: foreground, toolTipsShown: toolTipsShown)
-                } else {
-                    button("xmark", "Close", "htmlOverlay.close", enabled: true) {
-                        if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }
-                    }
+                    NativeReviewActions(page: reviewed, form: actionsForm, hasPanel: hasPanel, foreground: foreground, toolTipsShown: toolTipsShown)
+                        .frame(minWidth: reviewed.status.alert == nil ? nil : actionsWidths[actionsForm], alignment: .trailing)
+                        .background { measuredActions(reviewed) }
                 }
             }
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { rightWidth = $0; fitControls() }
         }
         .font(.system(size: 12))
         .foregroundStyle(foreground)
@@ -140,6 +121,57 @@ struct HtmlOverlayView: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { stripWidth = $0 - 20; fitControls() }
         .background(background)
         .coordinateSpace(.named(NativeTextControls.space))
+    }
+
+    private var pageButtons: some View {
+        HStack(spacing: 10) {
+            if overlay.navigation {
+                switch overlay.source {
+                case .file:
+                    browserButton
+                    button("arrow.up.forward.app", "Show in Finder", "htmlOverlay.finder", enabled: true) {
+                        _ = HtmlOverlayRegistry.shared.navigate(overlay.id, .finder)
+                    }
+                case .url:
+                    browserButton
+                    button("link", "Copy Link", "htmlOverlay.copy", enabled: true) {
+                        HtmlOverlayRegistry.shared.copyLink(overlay.id)
+                    }
+                case .replica, .image, .markdown, .text, .document, .pdf, .unreadable, .review:
+                    EmptyView()
+                }
+            }
+            if hideShown {
+                button("minus", "Hide", "htmlOverlay.hide", enabled: true) {
+                    store.hideHtmlOverlay(overlay.id)
+                }
+            }
+            if overlay.source.reviewID == nil {
+                button("xmark", "Close", "htmlOverlay.close", enabled: true) {
+                    if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }
+                }
+            }
+        }
+    }
+
+    private var hasPanel: Bool { stripWidth + 20 >= NativeTextView.panelRoom }
+
+    // each form's width is measured out of sight, so the choice never depends on the form shown; a button asking for a
+    // second press leaves the widths as they were, so the strip stays still meanwhile
+    private func measuredActions(_ reviewed: any ReviewedPage) -> some View {
+        ZStack {
+            ForEach(NativeReviewActions.Form.allCases, id: \.self) { form in
+                NativeReviewActions(page: reviewed, form: form, hasPanel: hasPanel, foreground: foreground, toolTipsShown: false)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.width) {
+                        guard reviewed.status.alert == nil else { return }
+                        actionsWidths[form] = $0
+                        fitControls()
+                    }
+            }
+        }
+        .hidden()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func controlsRow(_ native: NativeTextPage) -> some View {
@@ -155,14 +187,20 @@ struct HtmlOverlayView: View {
         .coordinateSpace(.named(NativeTextControls.space))
     }
 
-    // the controls leave the strip for a row of their own only when they would leave the title less than 80 points.
-    // Their width is measured where nothing squeezes them and counted back in while they sit below, so both layouts
-    // give the same answer and the choice never flips.
+    // the controls leave the strip for a row of their own only when they would leave the title less than 80 points, a
+    // review's buttons down to icons by then. Their width is measured where nothing squeezes them and counted back in
+    // while they sit below, so both layouts give the same answer and the choice never flips.
     private func fitControls() {
-        guard NativeTextPage.shows(overlay) else { return }
-        let left = controlsBelow ? leftWidth + controlsWidth + (leftWidth > 0 ? 10 : 0) : leftWidth
-        let below = stripWidth - left - rightWidth - 2 * StripLayout.spacing < 80
+        let bare = controlsBelow ? leftWidth : max(0, leftWidth - controlsWidth - 10)
+        let full = controlsBelow ? leftWidth + controlsWidth + (leftWidth > 0 ? 10 : 0) : leftWidth
+        let title = overlay.isUntitledDiff ? StripLayout.spacing : 80 + 2 * StripLayout.spacing
+        func room(beside left: CGFloat) -> CGFloat { stripWidth - left - rightWidth - title }
+        let icons = overlay.source.reviewID == nil ? 0 : actionsWidths[.icons] ?? 0
+        let below = NativeTextPage.shows(overlay) && room(beside: full) < icons
         if below != controlsBelow { controlsBelow = below }
+        let rest = room(beside: below ? bare : full)
+        let form = NativeReviewActions.Form.allCases.first { (actionsWidths[$0] ?? .infinity) <= rest } ?? .icons
+        if form != actionsForm { actionsForm = form }
     }
 
     // below, the controls report their full width only while the row has room to spare; a squeezed row keeps the
@@ -188,7 +226,7 @@ struct HtmlOverlayView: View {
                         .foregroundStyle(foreground.opacity(0.4))
                     source.foregroundStyle(foreground.opacity(0.55))
                 }
-            } else {
+            } else if !overlay.isUntitledDiff {
                 source
             }
         }
@@ -322,7 +360,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context _: Context) -> NSView {
-        HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor).view
+        HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor).view
     }
 
     func updateNSView(_ view: NSView, context: Context) {

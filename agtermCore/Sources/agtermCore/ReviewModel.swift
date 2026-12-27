@@ -59,8 +59,8 @@ public final class ReviewModel {
     public var onChange: (@MainActor () -> Void)?
     /// onEditorClosed is told what the editor that just closed was about.
     public var onEditorClosed: (@MainActor (Target) -> Void)?
-    /// onEnd ends the review, or says why it did not.
-    public var onEnd: (@MainActor (ReviewOutcome, @escaping @MainActor (ReviewFailure?) -> Void) -> Void)?
+    /// onEnd lets go of the review, or says why it did not.
+    public var onEnd: (@MainActor (ReviewExit, @escaping @MainActor (ReviewFailure?) -> Void) -> Void)?
     /// onLeave closes the page here and leaves a review open whose machine does not answer.
     public var onLeave: (@MainActor () -> Void)?
 
@@ -73,13 +73,15 @@ public final class ReviewModel {
         watch()
     }
 
-    /// close saves what is typed and stops following the review.
-    public func close() {
-        guard !closed else { return }
-        store()
+    /// close saves what is typed and stops following the review; false when that text is lost.
+    @discardableResult
+    public func close() -> Bool {
+        guard !closed else { return true }
+        let kept = store()
         closed = true
         alertTask?.cancel()
         editor = nil
+        return kept
     }
 
     /// pause is why the review takes no input now, nil while it does.
@@ -340,7 +342,7 @@ public final class ReviewModel {
             show(Alert(button: .submit, label: "Press ⌘↵ again", confirms: true))
             return .asked
         }
-        end(.submitted)
+        end(.submit)
         return .sent
     }
 
@@ -356,16 +358,26 @@ public final class ReviewModel {
                 : "\(notes + answers) notes and answers"
             return show(Alert(button: .cancel, label: "Discard \(what)?", confirms: true))
         }
-        end(.cancelled)
+        end(.cancel)
+    }
+
+    /// later puts the review aside for its own session, which shows it again; only one over another session can go there.
+    public func later() {
+        guard holder.isAway else { return }
+        guard leave() else {
+            onChange?()
+            return
+        }
+        end(.later)
     }
 
     private func isConfirmed(_ button: Alert.Button) -> Bool { alert?.button == button && alert?.confirms == true }
 
-    private func end(_ outcome: ReviewOutcome) {
+    private func end(_ exit: ReviewExit) {
         guard !ending, let onEnd else { return }
         disarm()
         ending = true
-        onEnd(outcome) { [weak self] failure in
+        onEnd(exit) { [weak self] failure in
             guard let failure else { return }
             self?.ending = false
             self?.report(failure.message)
@@ -395,6 +407,7 @@ public final class ReviewModel {
     public var status: ReviewStatus {
         var status = ReviewStatus()
         status.ready = true
+        status.away = holder.isAway
         status.notes = draft.notes.count
         status.cards = review.cards.count
         status.unanswered = draft.unanswered(in: review).count
@@ -408,6 +421,8 @@ public final class ReviewModel {
 public struct ReviewStatus: Equatable, Sendable {
     /// ready is true once the review is loaded, so Submit can act.
     public var ready = false
+    /// away is true for a review over another session, which Later takes back to its own one.
+    public var away = false
     public var notes = 0
     public var cards = 0
     /// unanswered is how many questions have no answer; open is how many of them hold a submit back, none once there is a

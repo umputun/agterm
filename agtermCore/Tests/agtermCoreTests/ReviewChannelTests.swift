@@ -13,7 +13,10 @@ struct ReviewChannelTests {
         func endRemotePage(_ page: UUID) {}
         func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse? { nil }
         nonisolated static func pageMimeType(_ path: String) -> String { "" }
-        func endReview(_ id: UUID, _ outcome: ReviewOutcome) -> ReviewFailure? { ReviewRegistry.shared.end(id, outcome, by: .user) }
+        func closeReview(_ id: UUID, _ exit: ReviewExit) -> ReviewFailure? {
+            if exit == .later || exit == .close { return nil }
+            return ReviewRegistry.shared.end(id, exit == .submit ? .submitted : .cancelled, by: .user)
+        }
     }
 
     private final class Wire: PageServeTransport {
@@ -293,6 +296,27 @@ struct ReviewChannelTests {
 
     @Test func anotherHostsReviewIsCancelledByItsIDAlone() {
         #expect(ControlRequest(cmd: .reviewCancel).remoteReview(review.id)?.operands == [review.id.uuidString])
+    }
+
+    @Test func aReviewSentHomeByItsViewerTakesWhatWasTypedAlong() async throws {
+        try open()
+        let screen = try await connect()
+        var asked = false
+        screen.saveScreen = { [weak screen, second] in
+            asked = true
+            return screen?.apply(.note(second, "just typed"))?.message
+        }
+        let stream = try #require(host.pageServeStreams[page])
+        // the origin's word to take the page down overtook its answer, which then read as a lost connection
+        let exit = Task { await screen.exit(.later) }
+        try await until { asked }
+        await screen.finish()
+        #expect(await exit.value == nil)
+        #expect(saved == ["just typed"])
+        #expect(registry.screen(of: review.id) == nil)
+        try await until { stream.review.ended }
+        #expect(!registry.takeLoss(review.id))
+        registry.discard(review.id)
     }
 
     @Test func aCommandsSubmitTakesWhatIsBeingTyped() async throws {

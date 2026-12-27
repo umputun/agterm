@@ -24,7 +24,7 @@ final class ReviewChannelState {
     fileprivate var draining = false
     /// finished is true once the viewer said its screen closed; nothing more is taken from it.
     fileprivate var finished = false
-    fileprivate var ended = false
+    fileprivate(set) var ended = false
     fileprivate var timer: Task<Void, Never>?
 }
 
@@ -81,13 +81,14 @@ extension PageServeStream {
             case .success(let revision): answer(id, .done(revision: revision))
             case .failure(let failure): answer(id, .failed(failure))
             }
-        case .submit, .cancel:
-            guard !review.draining else { return answer(id, .failed(.refused("the review is moving to another screen"))) }
-            guard case .submit(let revision) = request else { return end(id, reviewID, .cancelled, host: host) }
+        case .submit(let revision):
             guard let current = registry.version(reviewID)?.revision, current == revision else {
                 return answer(id, .failed(registry.version(reviewID).map { .stale($0.revision) } ?? .unknown))
             }
-            end(id, reviewID, .submitted, host: host)
+            close(id, reviewID, .submit, host: host)
+        case .cancel: close(id, reviewID, .cancel, host: host)
+        case .later: close(id, reviewID, .later, host: host)
+        case .close: close(id, reviewID, .close, host: host)
         case .refusedTextGone:
             answer(id, .done(revision: registry.version(reviewID)?.revision ?? 0))
             registry.retryMove(reviewID)
@@ -101,12 +102,16 @@ extension PageServeStream {
     }
 
     // the page leaves its slot with the review, which would shut this channel before the answer is written
-    private func end(_ id: Int, _ review: UUID, _ outcome: ReviewOutcome, host: any PageServeHost) {
+    private func close(_ id: Int, _ reviewID: UUID, _ exit: ReviewExit, host: any PageServeHost) {
+        guard !review.draining else { return answer(id, .failed(.refused("the review is moving to another screen"))) }
         host.pageServeStreams[page] = nil
-        if let failure = host.endReview(review, outcome) {
+        if let failure = host.closeReview(reviewID, exit) {
             host.pageServeStreams[page] = self
             return answer(id, .failed(failure))
         }
+        // a review that went home is offered there at once, and nothing more is to come from here
+        review.finished = true
+        ReviewRegistry.shared.removeScreen(self, of: reviewID)
         guard let line = try? PageServeCodec.encode(Self.frame(id, .done(revision: 0))), owner.sendFinal(line) else { return shutdown() }
     }
 

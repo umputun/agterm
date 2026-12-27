@@ -6,7 +6,8 @@ struct ReviewCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "review",
         abstract: "Ask the user to review a document or a diff in agterm, and read the notes and answers.",
-        subcommands: [Open.self, Show.self, Note.self, Answer.self, Submit.self, Cancel.self, Result.self])
+        subcommands: [Open.self, Show.self, Note.self, Answer.self, Submit.self, Cancel.self, Result.self, Move.self,
+                      Later.self])
 
     struct Open: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -226,6 +227,35 @@ struct ReviewCommand: ParsableCommand {
         }
     }
 
+    struct Move: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Show an open review over another session of its window, or bring it back to its own one.",
+            discussion: """
+                The review still belongs to the session it was opened on, and its notes and answers go with it. It takes the \
+                other session's whole-session overlay, which must be free. It goes back when that overlay is closed, when \
+                that session closes, and when agterm restarts.
+                """)
+        @Argument(help: "The review's id or a unique prefix of it.") var id: String
+        @Option(name: .long, help: "The session to show it over: its id, a unique prefix, or 'active'. The review's own session brings it back.")
+        var target: String
+        @OptionGroup var options: BasicOptions
+
+        func makeRequest() throws -> ControlRequest {
+            var request = ReviewCommand.request(.reviewMove, ControlReviewArgs(id: id))
+            request.target = target
+            return request
+        }
+    }
+
+    struct Later: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Mark a review as one the user will answer later, and bring it back to its own session.")
+        @Argument(help: "The review's id or a unique prefix of it.") var id: String
+        @OptionGroup var options: BasicOptions
+
+        func makeRequest() throws -> ControlRequest { ReviewCommand.request(.reviewLater, ControlReviewArgs(id: id)) }
+    }
+
     static func request(_ command: Command, _ review: ControlReviewArgs) -> ControlRequest {
         var args = ControlArgs()
         args.review = review
@@ -359,6 +389,8 @@ enum ReviewFormatter {
     static func text(_ review: ControlReview) -> String {
         var lines = ["\(review.title) [\(review.state)]", "id: \(review.id)", "path: \(review.path)", "revision: \(review.revision)"]
         if let tag = review.tag { lines.append("tag: \(tag)") }
+        if let session = review.shownOver { lines.append("shown over: \(session)") }
+        if let later = review.later { lines.append("later: \(Date(timeIntervalSince1970: later).formatted(.iso8601))") }
         if review.unsaved == true { lines.append("not saved: the last change is only in memory") }
         if let answer = review.answer { return (lines + ["", answer.text]).joined(separator: "\n") }
         for card in review.cards ?? [] {

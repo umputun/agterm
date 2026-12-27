@@ -100,7 +100,7 @@ The event kinds and payloads are:
   way as a successful one. The human line reads
   `HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]`. agterm-server emits it only for
   bars set with `session progress`, their expiry and restart included.
-- `review.opened`, `review.changed`, `review.ended`: a review opened, took an edit, or ended. The payload has its id as
+- `review.opened`, `review.changed`, `review.later`, `review.ended`: a review opened, took an edit, was put aside, or ended. The payload has its id as
   `review`, `title` and `revision` (the count of edits), and at the end `outcome` (`submitted` or `cancelled`) and `by`.
   Human line: `HH:MM:SS review.ended NAME TITLE id=ID revision=N [pane=PANE] outcome=OUTCOME by=WHO`.
 
@@ -2260,6 +2260,12 @@ A file in a merge conflict shows no lines in a diff review; `--diff HEAD` compar
   `review submit ID --revision N --answers JSON` answers and submits in one step; refused, it leaves none of these answers behind.
 - `--tag TEXT` is the opener's own word for the review, given back as `tag` by `review show` and `tree`.
 - `review submit ID`, `review cancel ID`: end it. The user ends his own review: submit one only when he asked.
+- `review move ID --target SESSION`: shows an open review over another session of its window, with all that is written so far. It
+  takes that session's whole-session overlay slot. The review still belongs to its own session, which stays `blocked`; name that one as
+  the target to bring it back. It also goes back, still open, when the user presses Later there, on `session overlay close`, when that
+  session closes, and after a restart. Refused: a session with an overlay, a page row, a session or a review of another host.
+- `review later ID`: marks a review as one the user answers later, and brings it back to its own session when it is over another.
+  `later` holds the time as seconds since 1970; moving the review over a session again removes it.
 
 Cards file, a JSON array; the cards get the ids `A1`, `A2`...:
 
@@ -2289,10 +2295,11 @@ the question stayed open (in a diff, a note on that file; `text` is then a fixed
 ended with its session, pane or window; it is the route, no proof. A submit is feedback on the
 text; it approves no push, post or merge.
 
-Read-back: `reviews` on the session node, `{id, title, kind, pane?, open, notes, hidden?, waiting?, tag?}`; the session reads
+Read-back: `reviews` on the session node, `{id, title, kind, pane?, open, notes, hidden?, waiting?, tag?, shownOver?, later?}`, `shownOver` being the session id
+it is moved over (`review show` has these last two as well); the session reads
 `blocked` while one is open, and `reportedStatus` and `reportedStatusPane` hold the status under it, `idle` included. `waiting` is true while no screen shows it, as on agterm-server with nothing attached.
 The review moves by itself to the Mac or iPhone leading its pane (the main pane for a review over the session), with what
-was saved. One opened from a viewing Mac over another host's session stays on that Mac. `overlay close` cancels it at once,
+was saved. One opened from a viewing Mac over another host's session stays on that Mac. `overlay close` cancels it at once, or sends one shown over another session home,
 `overlay submit` is refused.
 
 Errors: `cannot read the cards file`; a card that names a line, file or picture the review does not have; `no such

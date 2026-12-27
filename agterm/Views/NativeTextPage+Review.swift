@@ -41,7 +41,7 @@ extension NativeTextPage {
 
     // a review that cannot be read still opens, without its text, so the notes on it can be sent or thrown away
     private func loadReview() async -> Bool {
-        guard let id = overlay.source.reviewID else { return false }
+        guard !closed, let id = overlay.source.reviewID else { return false }
         if review?.readable == true { return true }
         guard let shown = await ShownReview.read(id, replica: replica?.review, for: review), !closed else { return false }
         if review?.readable == true { return true }

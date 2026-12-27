@@ -6,7 +6,10 @@
   --row: 13px/20px var(--mono);
   --warn: var(--agterm-color-3, #c99a1e);
   --bad: var(--agterm-color-1, #c8463c);
+  --on-accent: var(--page);
 }
+/* missing on iOS before 26 */
+@supports (color: contrast-color(#000)) { :root { --on-accent: contrast-color(var(--accent)); } }
 body { -webkit-text-size-adjust: 100%; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:disabled { opacity: 0.35; cursor: default; }
@@ -94,7 +97,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .item .text > :first-child { margin-top: 0; }
 .item .text > :last-child { margin-bottom: 0; }
 .item .text :is(p, ul, ol, blockquote, table, pre, h1, h2, h3, h4, h5, h6) { margin: 0.5em 0; }
-.item .text :is(h1, h2, h3, h4, h5, h6) { font-size: 1.05em; padding: 0; border: 0; color: inherit; }
+.item .text :is(h1, h2, h3, h4, h5, h6) { font-size: 1.05em; color: inherit; }
 .item code { font-size: 0.93em; }
 .item img { display: block; max-width: 100%; max-height: 70vh; margin: 4px 0; }
 .item .mine { white-space: pre-wrap; }
@@ -128,7 +131,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .editor textarea::placeholder { color: var(--muted); }
 .editor .buttons { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 .editor .buttons button { height: 26px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 4px; font: 13px/24px var(--mono); }
-.editor .buttons .primary { border-color: var(--accent); color: contrast-color(var(--accent)); background: var(--accent); }
+.editor .buttons .primary { border-color: var(--accent); color: var(--on-accent); background: var(--accent); }
 .editor .buttons .danger { color: var(--bad); }
 .editor .hint { white-space: pre; margin-left: auto; font-size: 12px; color: var(--muted); }
 @media (hover: hover) {
@@ -162,14 +165,14 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .bar .hide { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); }
 .bar .hide.on { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.88 9.88a3 3 0 1 0 4.24 4.24'/%3E%3Cpath d='M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68'/%3E%3Cpath d='M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61'/%3E%3Cline x1='2' y1='2' x2='22' y2='22'/%3E%3C/svg%3E"); }
 .bar .file { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M12 12v6M9 15h6'/%3E%3C/svg%3E"); }
-.bar .whole { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v6m0 0L9 6m3 3 3-3M12 21v-6m0 0-3 3m3-3 3 3M4 12h16'/%3E%3C/svg%3E"); }
+.bar .whole { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v10M7 9h10M7 19h10'/%3E%3C/svg%3E"); }
 .bar .whole.on { color: var(--accent); }
 .bar .saving { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .bar .problem { padding: 0 12px 8px; color: var(--agterm-color-1, #c8463c); font-size: 13px; line-height: 18px; }
 .bar .problem:empty { display: none; }
 .bar .again { display: flex; width: 100%; height: 34px; margin-top: -4px; color: var(--agterm-color-1, #c8463c); }
-.bar :is(.cancel, .submit) { flex: 0 0 auto; padding: 0 9px; }
-.bar .submit { gap: 6px; height: 30px; margin-right: 4px; border-radius: 6px; line-height: 30px; font-weight: 600; color: contrast-color(var(--accent)); background: var(--accent); }
+.bar :is(.later, .cancel, .submit) { flex: 0 0 auto; padding: 0 9px; }
+.bar .submit { gap: 6px; height: 30px; margin-right: 4px; border-radius: 6px; line-height: 30px; font-weight: 600; color: var(--on-accent); background: var(--accent); }
 .bar .submit.held { color: var(--fg); background: color-mix(in srgb, var(--accent) 30%, var(--page)); }
 .bar .open { min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 12px; line-height: 18px; text-align: center; color: #fff; background: var(--bad); }
 .bar[data-alert="cancel"] button:not(.cancel), .bar[data-alert="submit"] button:not(.submit) { display: none; }
@@ -226,6 +229,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .floats.dark { color-scheme: dark; --agterm-background: #1e1e1e; --agterm-foreground: #d4d4d4; }
 .floats .slot { position: absolute; width: min(460px, calc(100% - 16px)); color: var(--fg); pointer-events: auto; }
 .floats .slot.front { z-index: 1; }
+.floats .slot.gone { visibility: hidden; }
 .floats .slot.off:not(.writing), .notes-off .floats .slot:not(.writing) { display: none; }
 .floats .slot-head { display: none; width: fit-content; margin-bottom: 2px; padding: 0 6px; border-radius: 3px; font-size: 12px; color: var(--muted); background: var(--page); }
 .floats .slot:is(.loose, .file) > .slot-head { display: block; }

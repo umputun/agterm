@@ -45,8 +45,8 @@ public protocol PageServeHost: AnyObject, SendableMetatype {
     func finishPageMove(_ move: PageMove)
     /// pageCandidateFailed drops the offer `token` names, false when it names none.
     func pageCandidateFailed(_ page: UUID, token: String) -> Bool
-    /// endReview ends review `id` for the viewer showing it; nil when it ended.
-    func endReview(_ id: UUID, _ outcome: ReviewOutcome) -> ReviewFailure?
+    /// closeReview ends review `id` or takes it home, as the viewer showing it asked; nil when that is done.
+    func closeReview(_ id: UUID, _ exit: ReviewExit) -> ReviewFailure?
     /// snapshotOffers are the files this host offered for viewers' `open` rules and saves, claimed through the same
     /// command; nil for a host that offers none.
     var snapshotOffers: SnapshotOfferBook? { get }
@@ -77,7 +77,7 @@ extension PageServeHost {
     public func finishPageMove(_ move: PageMove) {}
     public func pageCandidateFailed(_ page: UUID, token: String) -> Bool { false }
     public func reofferLostPage(_ page: UUID) -> Bool { false }
-    public func endReview(_: UUID, _: ReviewOutcome) -> ReviewFailure? { .refused("reviews are not supported here") }
+    public func closeReview(_: UUID, _: ReviewExit) -> ReviewFailure? { .refused("reviews are not supported here") }
     public var snapshotOffers: SnapshotOfferBook? { nil }
 }
 
