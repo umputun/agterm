@@ -69,6 +69,8 @@ paths:
   to another user's process. The 45-minute cap covers the build plus both watchdog budgets.
   Darwin-only behavior keeps its tests behind
   `#if canImport(Darwin)` beside the code; everything else runs on both platforms.
+- The `linux` job's container, `docker run --rm -v DIR:/src:ro swift:6.3.2-noble swiftc -typecheck /src/x.swift`, also reproduces on this Mac an
+  error that only CI's older Swift reports, for code cut down to need no Apple framework.
 - `build` and `hosted` each restore separate revision-keyed caches for libghostty and zmx, including each
   build stamp, and install xcodegen. A zmx pin change does not rebuild libghostty. A libghostty cache miss
   also runs the teardown patch's Zig tests inside `setup.sh`, and a zmx miss runs zmx's own `zig build test`;
