@@ -367,8 +367,8 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         }
     }
 
-    // opening the dashboard over an open Find gave the keys to a terminal outside the grid
-    func testFindEndingUnderADashboardLeavesTheKeys() throws {
+    // a Find ending or a sidebar appearing under the dashboard gave the keys to a terminal outside the grid
+    func testFindAndTheSidebarUnderADashboardLeaveTheKeys() throws {
         let fixture = try SessionAskTestFixture()
         defer { fixture.close() }
         let dashboard = DashboardController()
@@ -385,12 +385,21 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         agtermApp.wireSearchCallbacks(terminal, store: fixture.store, sessionID: fixture.session.id, actions: fixture.actions)
         fixture.window.makeFirstResponder(grid)
         dashboard.open(members: [DashboardMember(session: UUID(), surface: .primary)], fontMode: .untouched)
+        let outline = SidebarOutlineView()
+        fixture.window.contentView?.addSubview(outline)
+        let sidebar = WorkspaceSidebar.Coordinator(store: fixture.store, actions: fixture.actions)
+        sidebar.outlineView = outline
 
         terminal.onSearchEnd?()
+        XCTAssertTrue(fixture.window.firstResponder === grid)
+        sidebar.focusActiveTerminal()
         XCTAssertTrue(fixture.window.firstResponder === grid)
 
         dashboard.close()
         terminal.onSearchEnd?()
+        XCTAssertTrue(fixture.window.firstResponder === terminal)
+        fixture.window.makeFirstResponder(grid)
+        sidebar.focusActiveTerminal()
         XCTAssertTrue(fixture.window.firstResponder === terminal)
     }
 
