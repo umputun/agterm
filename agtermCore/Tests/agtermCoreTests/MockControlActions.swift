@@ -157,6 +157,8 @@ final class MockControlActions: ControlActions {
     }
 
     var calls: [Call] = []
+    var pageCalls: [PageCall] = []
+    var nextPageCall = PageCallOutcome.value(.null)
     var heldQuestions: HeldQuestions?
     var nextTreeResponse = ControlResponse(ok: false, error: "tree not stubbed")
     var nextEventsReadResponse = ControlResponse(ok: false, error: "events.read not stubbed")
@@ -247,6 +249,11 @@ final class MockControlActions: ControlActions {
     var nextSessionRestoreResponse = ControlResponse(ok: true)
     var nextSessionSwapResponse = ControlResponse(ok: true)
     var nextSessionRestartResponse = ControlResponse(ok: true)
+
+    func callPage(_ call: PageCall) async -> PageCallOutcome {
+        pageCalls.append(call)
+        return nextPageCall
+    }
 
     func controlTree(window: String?) -> ControlResponse {
         calls.append(.tree(window: window))

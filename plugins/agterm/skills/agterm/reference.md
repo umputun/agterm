@@ -1391,7 +1391,7 @@ error keeps those names for compatibility.
   defaults to `--current`. `sidebar` acts on the frontmost window, as does `sidebar.mode` unless the page names a
   window; `sidebar.projection.*` act on the page's window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
-  `session.companion.page.attach`, `sidebar.panel.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
+  `session.companion.page.attach`, `sidebar.panel.attach`, `session.overlay.call`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
   page shown on another Mac), `insert` and `insert.submit` (a page must not type into another field), `action.run` (it acts on the Mac's current selection), every `review.*` command and `session.overlay.close`/`submit` on a slot that
   holds a review (a page must not answer one), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
@@ -2617,6 +2617,52 @@ agtermctl call keymap.run --target active --args '{"name":"my-command"}'
 ```
 
 `act --list` and `call --list` print the names known to this CLI without connecting to the app.
+
+### Call a file page
+
+`agtermctl call PAGE_UUID:group.method [--args JSON]` calls a function registered by a local
+`--html --js` session page or overlay on this Mac. Use the full `result.pageID` from open.
+The call leaves focus alone. Save this as `answer.html` in a trusted directory.
+
+```html
+<!doctype html>
+<title>Loading</title>
+<p id="answer"></p>
+<script type="module">
+const remove = await agterm.expose("comments", {
+    reply({text}) {
+        document.querySelector("#answer").textContent = text
+        return true
+    }
+})
+document.title = "Ready"
+</script>
+```
+
+```sh
+page=$(agtermctl session overlay open --html "$PWD/answer.html" --js --page --follow --json | jq -r .result.pageID)
+# Once the title reads Ready, run this from a terminal on the same Mac.
+agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the map."}'
+```
+
+The handler receives a JSON object (default `{}`) and can return a JSON value or a Promise for one.
+The example returns `{"ok":true,"result":{"value":true}}`. The wire command is `session.overlay.call`,
+with the page UUID in `target` and `{"method":"comments.reply","params":{"text":"Two workers share the map."}}`
+in `args`. With the colon form, omit `--target`. Method names are local to the document.
+`await remove()` unregisters this group of handlers. Reloading clears registrations until the new document
+registers again. Calls from the HTML bridge and calls to URL pages, remote replicas, native reviews
+and sidebar panels are refused. Only enable scripts in a file you trust.
+
+A failed call exits nonzero. For a page call, check the reply's `code` when present.
+
+- `invalid_args` means a malformed call. `no_service` means there is no callable page with that ID.
+  `not_ready` means the page is loading. `no_method` means the method isn't registered.
+- `failed` means the handler threw or its answer wasn't JSON. Return `null` for an empty answer.
+  Pass large integer identifiers as strings to preserve them in JavaScript.
+- `busy` means the page or server has too many calls outstanding (64 per page, 128 across pages).
+  `too_large` means the reply exceeded 1 MiB. The usual 1 MiB request limit applies.
+- `gone` means the document or server went away. `timeout` ends the wait after 30 seconds.
+  A timeout or disconnect can leave the handler running. Check the page state before retrying.
 
 ## keymap
 

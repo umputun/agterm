@@ -222,6 +222,39 @@
 agtermctl call session.page --args '{"html":"/tmp/report.html","follow":true}'
 agtermctl call keymap.run --args '{"name":"my-command"}'</code></pre>
           </div>
+          <div class="cmd">
+            <div class="sig">agtermctl call PAGE_UUID:group.method [--args JSON]</div>
+            <div class="wire">session.overlay.call</div>
+            <p>
+              Call a method on a trusted local <code>--html --js</code> page without selecting it.
+              Use the full <code>result.pageID</code> from open. Save this example as <code>answer.html</code>.
+            </p>
+            <pre><code>&lt;!doctype html&gt;
+&lt;title&gt;Loading&lt;/title&gt;
+&lt;p id="answer"&gt;&lt;/p&gt;
+&lt;script type="module"&gt;
+const remove = await agterm.expose("comments", {
+    reply({text}) {
+        document.querySelector("#answer").textContent = text
+        return true
+    }
+})
+document.title = "Ready"
+&lt;/script&gt;</code></pre>
+            <pre><code>page=$(agtermctl session overlay open --html "$PWD/answer.html" --js --page --follow --json | jq -r .result.pageID)
+# Once the page shows Ready, run this in a terminal on the same Mac.
+agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the map."}'</code></pre>
+            <p>
+              The handler receives an object (default <code>{}</code>) and returns a JSON value or a Promise
+              for one. Read the answer in <code>result.value</code>. Use <code>await remove()</code> to unregister
+              these methods. A reload clears registrations. Only session file pages and overlays on this Mac
+              can answer. A page cannot call another page through its bridge.
+            </p>
+            <p>
+              Allow 64 outstanding calls per page, 1 MiB each for the request and reply and 30 seconds
+              for a result. A timeout can leave a change in place. Check before retrying.
+            </p>
+          </div>
         </section>
 
         <!-- ADDRESSING -->

@@ -14,7 +14,7 @@ public struct ControlDispatcher {
 
     public func dispatch(_ request: ControlRequest) async -> ControlResponse? {
         // a receipt the host never keeps would read as a durable answer
-        if request.args?.opID != nil, !actions.takesOperationReceipts {
+        if request.args?.opID != nil, request.cmd != .sessionOverlayCall, !actions.takesOperationReceipts {
             return ControlResponse(ok: false, error: "operation receipts are not taken by this agterm")
         }
         switch request.cmd {
@@ -47,7 +47,7 @@ public struct ControlDispatcher {
                 .sessionBackground,
                 .sessionText:
             return await dispatchSessionSurfaceCommand(request)
-        case .sessionOverlayJobRun, .sessionOverlayPageServe:
+        case .sessionOverlayJobRun, .sessionOverlayPageServe, .sessionOverlayCall:
             return await dispatchSessionOverlayCommand(request)
         case .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult, .reviewMove, .reviewLater:
             return await dispatchReviewCommand(request)

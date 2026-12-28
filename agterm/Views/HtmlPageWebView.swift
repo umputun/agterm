@@ -62,6 +62,10 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let storageFailure: String?
     let replica: HtmlReplicaLink?
     let staged: StagedPageSource?
+    #if os(macOS)
+    /// calls is set in `prepare` for a page whose methods the control API can call; nil for every other page.
+    var calls: HtmlPageCalls?
+    #endif
     private let revision: HtmlReplicaRevision
     /// usesSavedStore is true for a page built on the saved browser store.
     let usesSavedStore: Bool
@@ -150,6 +154,9 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             controller.addScriptMessageHandler(handler, contentWorld: HtmlOverlayBridge.world, name: HtmlOverlayBridge.handlerName)
             if overlay.javascript {
                 controller.addScriptMessageHandler(handler, contentWorld: .page, name: HtmlOverlayBridge.handlerName)
+                #if os(macOS)
+                if let calls { controller.addScriptMessageHandler(calls, contentWorld: .page, name: HtmlPageCalls.handlerName) }
+                #endif
             }
         }
         webView.navigationDelegate = self
@@ -244,7 +251,12 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         controller.addUserScript(WKUserScript(source: HtmlOverlayBridge.adapterScript, injectionTime: .atDocumentEnd,
                                               forMainFrameOnly: true, in: HtmlOverlayBridge.world))
         if overlay.javascript {
-            controller.addUserScript(WKUserScript(source: HtmlOverlayBridge.helperScript, injectionTime: .atDocumentStart,
+            #if os(macOS)
+            let helper = calls == nil ? HtmlOverlayBridge.helperScript() : HtmlOverlayBridge.helperScript(adding: HtmlPageCalls.members)
+            #else
+            let helper = HtmlOverlayBridge.helperScript()
+            #endif
+            controller.addUserScript(WKUserScript(source: helper, injectionTime: .atDocumentStart,
                                                   forMainFrameOnly: true, in: .page))
             #if os(macOS)
             if let fileDrop = webView.fileDrop { controller.addUserScript(fileDrop.userScript) }
@@ -654,6 +666,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_: WKWebView, didCommit _: WKNavigation!) {
         #if os(macOS)
         webView.fileDrop?.documentChanged()
+        calls?.documentChanged()
         #endif
         committed = true
         shownURL = webView.url
@@ -680,6 +693,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webViewWebContentProcessDidTerminate(_: WKWebView) {
         #if os(macOS)
         webView.fileDrop?.documentChanged()
+        calls?.documentChanged()
         #endif
         builtNavigations.removeAll()
         committed = false

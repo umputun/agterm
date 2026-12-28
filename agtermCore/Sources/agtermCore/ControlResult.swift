@@ -123,6 +123,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var insert: String?
     /// review is the review a `review.*` command opened, changed or read.
     public var review: ControlReview?
+    /// value is what a `session.overlay.call` handler answered; `.null` is an explicit JSON null, nil a missing value.
+    public var value: ControlJSON?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,
                 windows: [ControlWindowNode]? = nil, exitCode: Int? = nil, count: Int? = nil,

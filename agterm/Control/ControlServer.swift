@@ -182,6 +182,11 @@ final class ControlServer {
     var pendingReplicaStates: Set<UUID> = []
     var replicaFlushScheduled = false
     var openWorkTracking = 0
+    /// pageCalls are the `session.overlay.call`s whose sockets are still open; `ControlServer+PageCall` owns them.
+    var pageCalls: [ObjectIdentifier: PendingPageCall] = [:]
+    /// pageCallLimit bounds `pageCalls` across all pages, each holding up to a request and a reply of 1 MiB.
+    var pageCallLimit = 128
+    var pageCallDeadline = Duration.seconds(30)
 
     nonisolated private func cachedWindows() -> [ControlWindowNode] {
         cacheLock.lock(); defer { cacheLock.unlock() }
@@ -461,6 +466,7 @@ final class ControlServer {
         mailRelay.stop()
         shutdownPresentationStreams()
         shutdownCatalogStreams()
+        shutdownPageCalls()
         pageAttachments.shutdown()
         snapshotBook.shutdown()
         // first, since a catalog stops its rows one by one, each reporting a save it cuts off
@@ -645,6 +651,17 @@ final class ControlServer {
             }
             handedOff = true
             runBlocking { await server.adoptPageServeStream(descriptor: conn, page: page, token: token) }
+            return
+        }
+
+        // a page's handler can take its whole deadline and call this socket meanwhile; a malformed call goes on to the
+        // dispatcher below, which refuses it without waiting
+        if request.cmd == .sessionOverlayCall, case .success = PageCall.parse(request) {
+            if let refusal = runBlocking({ await server.adoptPageCall(request, descriptor: conn) }) {
+                _ = server.responseWriter(conn, refusal)
+                return
+            }
+            handedOff = true
             return
         }
 
@@ -843,7 +860,7 @@ final class ControlServer {
                 .sessionPaste, .sessionPasteText, .sessionSelectAll,
                 .sessionSearch, .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize,
                 .sessionOverlayReload, .sessionOverlayNavigate,
-                .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayCopy, .sessionOverlayText, .sessionOverlayPage,
+                .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayCopy, .sessionOverlayText, .sessionOverlayPage, .sessionOverlayCall,
                 .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayFollow, .sessionOverlaySearch,
                 .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap, .sessionOverlayExpand,
                 .sessionBackground, .sessionText, .quick, .quickType, .quickText,

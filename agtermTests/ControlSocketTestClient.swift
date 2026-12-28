@@ -12,9 +12,17 @@ enum ControlSocketTestClient {
     }
 
     static func roundTrip(_ request: ControlRequest, at path: String) -> ControlResponse? {
+        guard let fd = send(request, at: path) else { return nil }
+        defer { close(fd) }
+        return reply(on: fd)
+    }
+
+    /// send returns the connection with `request` written and its reply unread; the caller closes it.
+    static func send(_ request: ControlRequest, at path: String) -> Int32? {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }
-        defer { close(fd) }
+        var sent = false
+        defer { if !sent { close(fd) } }
         var wait = timeval(tv_sec: 15, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
         var addr = sockaddr_un()
@@ -29,6 +37,11 @@ enum ControlSocketTestClient {
         guard connected, var payload = try? JSONEncoder().encode(request) else { return nil }
         payload.append(UInt8(ascii: "\n"))
         guard payload.withUnsafeBytes({ Darwin.write(fd, $0.baseAddress, $0.count) }) == payload.count else { return nil }
+        sent = true
+        return fd
+    }
+
+    static func reply(on fd: Int32) -> ControlResponse? {
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
         while !data.contains(UInt8(ascii: "\n")) {
