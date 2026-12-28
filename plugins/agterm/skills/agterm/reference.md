@@ -1392,7 +1392,7 @@ error keeps those names for compatibility.
   window; `sidebar.projection.*` act on the page's window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
   `session.companion.page.attach`, `sidebar.panel.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
-  page shown on another Mac), `insert` and `insert.submit` (a page must not type into another field), every `review.*` command and `session.overlay.close`/`submit` on a slot that
+  page shown on another Mac), `insert` and `insert.submit` (a page must not type into another field), `action.run` (it acts on the Mac's current selection), every `review.*` command and `session.overlay.close`/`submit` on a slot that
   holds a review (a page must not answer one), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
 - `session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js] [--persistent] [--browse] [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`

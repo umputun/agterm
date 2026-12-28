@@ -99,6 +99,7 @@ struct Call: RequestCommand {
     private static func allowedArgs(for cmd: Command, args: ControlArgs) -> Set<String>? {
         var keys: Set<String>
         switch cmd {
+        case .windowDelete, .windowClose: return []
         case .workspaceDelete, .sessionSplitClose: keys = ["window"]
         case .sessionClose, .sessionTerminate: keys = ["window", "targets", "undoable"]
         case .sessionRestart: keys = ["window", "pane", "paneID", "command", "attachPending"]
@@ -117,7 +118,8 @@ struct Call: RequestCommand {
     private static func unusedArgument(_ key: String, for cmd: Command) -> String {
         let message = "\(cmd.rawValue) does not accept \(key)."
         switch (cmd, key) {
-        case (.workspaceDelete, "workspace"), (.workspaceDelete, "workspaceName"): return message + " Use --target."
+        case (.windowDelete, _), (.windowClose, _), (.workspaceDelete, "workspace"), (.workspaceDelete, "workspaceName"):
+            return message + " Use --target."
         case (.sessionSplitClose, "paneID"): return message + " Use session.split.close.pane."
         case (.sessionClose, "expectCompanions"): return message + " Use session.close.checked."
         case (.zmxKill, "paneID"): return message + " Use zmx.kill.pane."

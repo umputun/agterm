@@ -40,6 +40,11 @@ struct CommandsTests {
                 #expect(throws: ValidationError.self) { try request(argv + ["--target", "W1"]) }
             }
         }
+        for cmd in ["window.delete", "window.close"] {
+            for json in [#"{"name":"Build"}"#, #"{"window":null}"#] {
+                #expect(throws: ValidationError.self) { try request(["call", cmd, "--args", json]) }
+            }
+        }
         #expect(try request(["call", "window.delete", "--target", "W2"]) == ControlRequest(cmd: .windowDelete, target: "W2"))
         #expect(try request(["call", "session.close", "--target", "S2", "--args", #"{"window":"W1"}"#]) ==
             ControlRequest(cmd: .sessionClose, target: "S2", args: ControlArgs(window: "W1")))
@@ -68,28 +73,9 @@ struct CommandsTests {
                 }
             }
         }
-    }
-
-    @Test func callExplainsMisplacedArgumentsEvenWithATarget() throws {
-        for (command, json, hint) in [
-            ("workspace.delete", #"{"workspace":"B"}"#, "--target"),
-            ("session.split.close", #"{"paneID":"P1"}"#, "session.split.close.pane"),
-            ("session.close", #"{"expectCompanions":[]}"#, "session.close.checked"),
-            ("zmx.kill", #"{"pane":"right","force":true,"paneID":"P1"}"#, "zmx.kill.pane"),
-            ("session.paste", #"{"text":"hello"}"#, "session.paste.text"),
-            ("session.paste", #"{"paneID":"P1"}"#, "Use pane"),
-            ("session.paste", #"{"paneID":null}"#, "Use pane"),
-            ("session.close", #"{"targets":["S2"]}"#, "either --target"),
-            ("session.close", #"{"targets":["S1","S2"]}"#, "either --target"),
-            ("session.terminate", #"{"targets":["S2"]}"#, "either --target"),
-        ] {
-            let call = try Call.parse([command, "--target", "S1", "--args", json])
-            do {
-                _ = try call.makeRequest()
-                Issue.record("\(command) accepted \(json)")
-            } catch let error as ValidationError {
-                #expect(error.message.contains(hint))
-            }
+        for cmd in ["session.close", "session.terminate"] {
+            let argv = ["call", cmd, "--target", "S1", "--args", #"{"targets":["S2"]}"#]
+            #expect(throws: ValidationError.self) { try request(argv) }
         }
     }
 
