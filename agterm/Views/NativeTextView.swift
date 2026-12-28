@@ -116,6 +116,8 @@ final class NativeTextView: NSView, OverlayPageView {
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
         scrollView.drawsBackground = true
+        // WebKit's step per mouse wheel line, as HTML pages scroll; AppKit's default is 10
+        scrollView.lineScroll = 40
         scrollView.documentView = body
         addSubview(scrollView)
         header.page = self
