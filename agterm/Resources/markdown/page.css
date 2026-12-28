@@ -36,7 +36,7 @@ pre code { color: var(--fg); background: none; padding: 0; font-size: inherit; }
 pre.agterm-frontmatter { white-space: pre-wrap; overflow-wrap: anywhere; }
 blockquote { margin-left: 0; padding-left: 1em; border-left: 3px solid var(--accent); color: var(--muted); }
 table { border-collapse: collapse; display: block; overflow-x: auto; }
-th, td { border: 1px solid var(--rule); padding: 5px 12px; }
+th, td { border: 1px solid var(--rule); padding: 5px 12px; overflow-wrap: normal; }
 th { font-weight: 600; text-align: left; background: var(--tint); }
 hr { border: 0; border-top: 1px solid var(--rule); margin: 1.6em 0; }
 img { max-width: 100%; }
