@@ -55,6 +55,25 @@ final class ControlServerScratchTests: XCTestCase {
         XCTAssertFalse(background.scratchActive)
     }
 
+    func testActionIsRefusedDuringEventTracking() throws {
+        _ = try twoSessions()
+        let server = try XCTUnwrap(self.server)
+        let timer = Timer(timeInterval: 0, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                let reply = server.runAction(.closeSession)
+                XCTAssertFalse(reply.ok)
+                XCTAssertEqual(reply.error, "event tracking in progress")
+            }
+        }
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        defer { timer.invalidate() }
+        let deadline = Date().addingTimeInterval(1)
+        while timer.isValid && Date() < deadline {
+            RunLoop.main.run(mode: .eventTracking, before: deadline)
+        }
+        XCTAssertFalse(timer.isValid, "event tracking timer never fired")
+    }
+
     func testQueuedActionRechecksEnablementAfterSelectionChanges() async throws {
         let (store, _, selected) = try twoSessions()
         let owner = try XCTUnwrap(store.currentWorkspaceID)

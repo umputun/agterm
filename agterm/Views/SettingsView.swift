@@ -86,7 +86,7 @@ private struct GeneralSettingsView: View {
 
     private var closeSessionHelp: String {
         let keys = model.keymap.glyphHint(for: .closeSession).map { "\($0), " } ?? ""
-        return "Ask first when \(keys)the menu or the sidebar closes a session. agtermctl never asks"
+        return "Ask first when \(keys)the menu or the sidebar closes a session. agtermctl session close never asks"
     }
 
     private var undoCloseHelp: String {

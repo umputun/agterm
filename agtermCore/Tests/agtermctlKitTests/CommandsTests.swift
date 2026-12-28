@@ -45,6 +45,69 @@ struct CommandsTests {
             ControlRequest(cmd: .sessionClose, target: "S2", args: ControlArgs(window: "W1")))
     }
 
+    @Test func callChecksArgumentsBeforeDestructiveCommandsAndPaste() throws {
+        let fields = ["targets": #"["S1"]"#, "workspace": #""B""#, "workspaceName": #""work""#,
+                      "pane": #""right""#, "paneID": #""P1""#, "sessions": #"["S1"]"#, "expectCompanions": "[]",
+                      "name": #""unused""#, "text": #""hello""#, "window": #""W1""#, "undoable": "false",
+                      "force": "true", "command": #""ls""#, "attachPending": "true"]
+        let commands: [String: Set<String>] = [
+            "workspace.delete": [], "session.split.close": [],
+            "session.close": ["targets", "undoable"], "session.terminate": ["targets", "undoable"],
+            "session.restart": ["pane", "paneID", "command", "attachPending"],
+            "session.overlay.close": ["pane"], "zmx.kill": ["pane", "force"], "session.paste": ["pane"],
+        ]
+        for (command, allowed) in commands {
+            for (key, value) in fields {
+                let json = "{\"\(key)\":\(value)}"
+                let call = try Call.parse([command, "--args", json])
+                if key == "window" || allowed.contains(key) {
+                    let expected = try JSONDecoder().decode(ControlArgs.self, from: Data(json.utf8))
+                    #expect(try call.makeRequest().args == expected, "\(command) \(key)")
+                } else {
+                    #expect(throws: ValidationError.self, "\(command) \(key)") { try call.makeRequest() }
+                }
+            }
+        }
+    }
+
+    @Test func callExplainsMisplacedArgumentsEvenWithATarget() throws {
+        for (command, json, hint) in [
+            ("workspace.delete", #"{"workspace":"B"}"#, "--target"),
+            ("session.split.close", #"{"paneID":"P1"}"#, "session.split.close.pane"),
+            ("session.close", #"{"expectCompanions":[]}"#, "session.close.checked"),
+            ("zmx.kill", #"{"pane":"right","force":true,"paneID":"P1"}"#, "zmx.kill.pane"),
+            ("session.paste", #"{"text":"hello"}"#, "session.paste.text"),
+            ("session.paste", #"{"paneID":"P1"}"#, "Use pane"),
+            ("session.paste", #"{"paneID":null}"#, "Use pane"),
+            ("session.close", #"{"targets":["S2"]}"#, "either --target"),
+            ("session.close", #"{"targets":["S1","S2"]}"#, "either --target"),
+            ("session.terminate", #"{"targets":["S2"]}"#, "either --target"),
+        ] {
+            let call = try Call.parse([command, "--target", "S1", "--args", json])
+            do {
+                _ = try call.makeRequest()
+                Issue.record("\(command) accepted \(json)")
+            } catch let error as ValidationError {
+                #expect(error.message.contains(hint))
+            }
+        }
+    }
+
+    @Test func callPreservesCatalogArgumentsOnlyForOperations() throws {
+        let receipt = #"{"opID":"op","epoch":"e"}"#
+        let checked = #"{"opID":"op","epoch":"e","panes":["P1"],"scratch":"none"}"#
+        for cmd in ["workspace.delete", "session.split.close", "session.close", "session.terminate", "session.restart", "zmx.kill"] {
+            let json = cmd == "workspace.delete" ? receipt : checked
+            let call = try Call.parse([cmd, "--target", "id", "--args", json])
+            let expected = try JSONDecoder().decode(ControlArgs.self, from: Data(json.utf8))
+            #expect(try call.makeRequest().args == expected)
+        }
+        for (cmd, json) in [("session.paste", receipt), ("session.overlay.close", receipt), ("workspace.delete", checked),
+                            ("session.close", #"{"panes":["P1"]}"#), ("session.close", #"{"opID":"op","epoch":"e","targets":["S1"],"panes":[]}"#)] {
+            #expect(throws: ValidationError.self) { try Call.parse([cmd, "--args", json]).makeRequest() }
+        }
+    }
+
     @Test func callRejectsInvalidInputBeforeConnecting() {
         for json in ["[1]", "{", #"{"mode":1}"#, #"{"mdoe":"on"}"#] {
             #expect(throws: (any Error).self) { try request(["call", "session.split", "--args", json]) }

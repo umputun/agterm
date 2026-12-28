@@ -11,6 +11,9 @@ extension ControlServer {
         guard NSApp.modalWindow == nil else {
             return ControlResponse(ok: false, error: "modal dialog is open")
         }
+        if RunLoop.main.currentMode == .eventTracking {
+            return ControlResponse(ok: false, error: "event tracking in progress")
+        }
         if action == .toggleFullscreen, NSApp.keyWindow == nil {
             return ControlResponse(ok: false, error: "no key window")
         }

@@ -2599,7 +2599,8 @@ instead of the terminal: one page zoom shared by every HTML overlay, kept across
 
 `agtermctl act NAME` sends `action.run` with only `args.name`. It runs a built-in action in the Mac app's
 current UI. The HTML bridge and headless server refuse `action.run`.
-Unknown and disabled actions fail immediately, as do actions sent while an app-modal dialog is open.
+Unknown and disabled actions fail immediately. The app also refuses actions while an app-modal dialog
+is open or AppKit is tracking an interaction such as a menu selection or drag.
 Success means the app queued the action. At execution time the palette uses the current selection and
 skips an action that has become disabled. Use a targeted command when the session must stay fixed.
 

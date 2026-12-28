@@ -62,14 +62,17 @@ struct Call: RequestCommand {
         guard let command, let cmd = Self.commands.first(where: { $0.rawValue == command }) else {
             throw ValidationError("Expected a control command name. See agtermctl call --list.")
         }
-        let decoded = try args.map(Self.decodeArgs)
+        let decoded = try args.map { try Self.decodeArgs($0, for: cmd) }
         if cmd.takesWindowTarget, decoded?.window != nil || decoded?.targets != nil {
             throw ValidationError("\(command) takes its window via --target. Remove window and targets from --args.")
+        }
+        if cmd == .sessionClose || cmd == .sessionTerminate, target != nil, decoded?.targets != nil {
+            throw ValidationError("\(command) takes either --target or targets in --args, not both.")
         }
         return ControlRequest(cmd: cmd, target: target, args: decoded)
     }
 
-    private static func decodeArgs(_ json: String) throws -> ControlArgs {
+    private static func decodeArgs(_ json: String, for cmd: Command) throws -> ControlArgs {
         let data = Data(json.utf8)
         let args: ControlArgs
         do {
@@ -78,11 +81,49 @@ struct Call: RequestCommand {
             throw ValidationError(ControlWire.invalidRequestMessage(error))
         }
         // Codable ignores unknown keys. A misspelled field could turn an explicit operation into a toggle.
-        let supplied = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let supplied = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+        if let allowed = allowedArgs(for: cmd, args: args) {
+            if let key = supplied.keys.filter({ !allowed.contains($0) }).min() {
+                throw ValidationError(unusedArgument(key, for: cmd))
+            }
+            return args
+        }
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(args)) as? [String: Any]
-        for (key, value) in supplied ?? [:] where encoded?[key] == nil && !(value is NSNull) {
+        for (key, value) in supplied where encoded?[key] == nil && !(value is NSNull) {
             throw ValidationError("Unknown control argument: \(key)")
         }
         return args
+    }
+
+    // Ignoring a field can close the wrong object or paste the clipboard instead of the supplied text.
+    private static func allowedArgs(for cmd: Command, args: ControlArgs) -> Set<String>? {
+        var keys: Set<String>
+        switch cmd {
+        case .workspaceDelete, .sessionSplitClose: keys = ["window"]
+        case .sessionClose, .sessionTerminate: keys = ["window", "targets", "undoable"]
+        case .sessionRestart: keys = ["window", "pane", "paneID", "command", "attachPending"]
+        case .zmxKill: keys = ["window", "pane", "force"]
+        case .sessionOverlayClose, .sessionPaste: return ["window", "pane"]
+        default: return nil
+        }
+        // The catalog checks these before dispatching an operation with a receipt.
+        if args.opID != nil {
+            keys.formUnion(["opID", "epoch"])
+            if cmd != .workspaceDelete, args.targets == nil { keys.formUnion(["panes", "scratch"]) }
+        }
+        return keys
+    }
+
+    private static func unusedArgument(_ key: String, for cmd: Command) -> String {
+        let message = "\(cmd.rawValue) does not accept \(key)."
+        switch (cmd, key) {
+        case (.workspaceDelete, "workspace"), (.workspaceDelete, "workspaceName"): return message + " Use --target."
+        case (.sessionSplitClose, "paneID"): return message + " Use session.split.close.pane."
+        case (.sessionClose, "expectCompanions"): return message + " Use session.close.checked."
+        case (.zmxKill, "paneID"): return message + " Use zmx.kill.pane."
+        case (.sessionPaste, "text"): return message + " Use session.paste.text."
+        case (.sessionPaste, "paneID"): return message + " Use pane for a clipboard paste."
+        default: return message
+        }
     }
 }
