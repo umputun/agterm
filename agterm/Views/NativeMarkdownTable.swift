@@ -12,9 +12,10 @@ final class MarkdownTable: NSTextTable {
 
     var rows = 0
     private let zoom: CGFloat
-    // each column's longest word and longest line
+    // each column's longest word, longest line and widest picture
     private var words: [CGFloat] = []
     private var lines: [CGFloat] = []
+    private var pictures: [CGFloat] = []
     /// left and room are where the page last laid the table out and in what width.
     private(set) var left: CGFloat = 0
     private(set) var room: CGFloat = 0
@@ -64,23 +65,28 @@ final class MarkdownTable: NSTextTable {
         if words.isEmpty {
             words = Array(repeating: 0, count: numberOfColumns)
             lines = words
+            pictures = words
         }
-        let text = cell.string as NSString, line = CTLineCreateWithAttributedString(cell)
+        let text = cell.string as NSString, setter = CTTypesetterCreateWithAttributedString(cell)
+        // a line's own width, since offsets inside one run backwards in Hebrew and Arabic
+        func width(_ from: Int, _ to: Int) -> CGFloat {
+            guard to > from else { return 0 }
+            return ceil(CTLineGetTypographicBounds(CTTypesetterCreateLine(setter, CFRange(location: from, length: to - from)), nil, nil, nil))
+        }
         let whole = CFRange(location: 0, length: text.length)
         let tokens = CFStringTokenizerCreate(nil, text, whole, kCFStringTokenizerUnitLineBreak, nil)
-        var start: CGFloat = 0
+        var start = 0
         while !CFStringTokenizerAdvanceToNextToken(tokens).isEmpty {
-            let token = CFStringTokenizerGetCurrentTokenRange(tokens)
-            let word = text.substring(with: NSRange(location: token.location, length: token.length)) as NSString
-            let bare = word.length - (word as String).reversed().prefix { $0.isWhitespace }.reduce(0) { $0 + String($1).utf16.count }
-            let from = CTLineGetOffsetForStringIndex(line, token.location, nil)
-            let to = CTLineGetOffsetForStringIndex(line, token.location + bare, nil)
-            words[column] = max(words[column], ceil(to - from))
-            lines[column] = max(lines[column], ceil(to - start))
-            if (word as String).last?.isNewline == true { start = CTLineGetOffsetForStringIndex(line, token.location + token.length, nil) }
+            let token = CFStringTokenizerGetCurrentTokenRange(tokens), next = token.location + token.length
+            let word = text.substring(with: NSRange(location: token.location, length: token.length))
+            let end = next - word.reversed().prefix { $0.isWhitespace }.reduce(0) { $0 + String($1).utf16.count }
+            words[column] = max(words[column], width(token.location, end))
+            guard next == text.length || word.last?.isNewline == true else { continue }
+            lines[column] = max(lines[column], width(start, end))
+            start = next
         }
         cell.enumerateAttribute(.attachment, in: NSRange(location: 0, length: cell.length)) { value, _, _ in
-            if let picture = (value as? NSTextAttachment)?.image { lines[column] = max(lines[column], picture.size.width) }
+            if let picture = (value as? NSTextAttachment)?.image { pictures[column] = max(pictures[column], picture.size.width) }
         }
     }
 
@@ -96,9 +102,13 @@ final class MarkdownTable: NSTextTable {
         let count = CGFloat(numberOfColumns)
         guard !words.isEmpty, room > 0 else { return nil }
         // a word this long breaks, or one path would push the rest of the table out of view
-        let words = words.map { min($0, room / 2) }
+        var words = words.map { min($0, room / 2) }
         // appKit gives every column the same whole number of points
-        guard words.contains(where: { $0 > floor(room / count) - 24 * zoom - 2 }) else { return nil }
+        let equal = floor(room / count) - 24 * zoom - 2
+        guard words.contains(where: { $0 > equal }) else { return nil }
+        // a picture shrinks with its column, so it is shown no narrower than equal columns would show it
+        words = zip(words, pictures).map { max($0, min($1, equal)) }
+        let lines = zip(lines, pictures).map { max($0, $1) }
         func edges(_ widths: [CGFloat], _ padding: CGFloat) -> [CGFloat] {
             widths.reduce(into: [0]) { $0.append($0[$0.count - 1] + floor($1) + ceil(2 * padding) + 1) }
         }

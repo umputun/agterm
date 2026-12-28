@@ -97,7 +97,8 @@ extension NSAttributedString.Key {
     static let reviewFrame = Self("reviewFrame")
 }
 
-/// NativeTextLayout keeps the box behind inline code to the text: AppKit fills it through the line spacing below.
+/// NativeTextLayout draws a page's scrolled tables where they show, and keeps the box behind inline code to the text: AppKit
+/// fills it through the line spacing below.
 final class NativeTextLayout: NSLayoutManager {
     var tables: [(table: MarkdownTable, range: NSRange)] = []
 

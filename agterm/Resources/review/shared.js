@@ -636,6 +636,8 @@ const flow = (sheet, lineSelector, {topOf, part = () => document} = {}) => {
     topOf = () => top;
   }
   const visibleTop = () => bar.getBoundingClientRect().bottom;
+  // review.css keeps a card as wide as the visible part of its table; a size container would move the row's mark before iOS 18.4
+  const rooms = new ResizeObserver((all) => all.forEach(({ target }) => target.style.setProperty('--room', `${target.clientWidth}px`)));
   const host = (d, line) => {
     if (line?.tagName !== 'TR') return d.el;
     // a table takes only rows between its rows
@@ -644,6 +646,7 @@ const flow = (sheet, lineSelector, {topOf, part = () => document} = {}) => {
       d.row.append(make('', '', 'td'));
       d.row.firstChild.append(d.el);
     }
+    rooms.observe(line.closest('table'));
     d.row.firstChild.colSpan = line.children.length;
     return d.row;
   };

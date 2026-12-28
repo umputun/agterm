@@ -118,7 +118,8 @@ final class NativeTextPage: OverlayPage {
         default: .local(Self.path(of: overlay.source))
         }
         let markdown = overlay.source.viewer == .markdown
-        textView = NativeTextView(theme: self.theme, gutter: overlay.textLog == nil && (!markdown || overlay.source.reviewID != nil))
+        textView = NativeTextView(theme: self.theme, gutter: overlay.textLog == nil && (!markdown || overlay.source.reviewID != nil),
+                                  isMarkdown: markdown)
         textView.takesNotes = overlay.source.reviewID != nil
         textView.readable = markdown
         textView.setWrap(markdown || overlay.textWrap)

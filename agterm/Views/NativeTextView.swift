@@ -85,7 +85,7 @@ final class NativeTextView: NSView, OverlayPageView {
     // the terminal's own drag types: a page on screen claims every drop the terminal beneath would take
     private static let dropTypes: [NSPasteboard.PasteboardType] = [.fileURL, .string, .URL, .png, .tiff]
 
-    init(theme: NativeTextTheme, gutter showsGutter: Bool) {
+    init(theme: NativeTextTheme, gutter showsGutter: Bool, isMarkdown: Bool = false) {
         self.theme = theme
         let storage = NSTextStorage()
         let layout = NativeTextLayout()
@@ -94,7 +94,7 @@ final class NativeTextView: NSView, OverlayPageView {
         storage.addLayoutManager(layout)
         let container = NativeTableContainer(size: NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude), isPage: true)
         layout.addTextContainer(container)
-        body = NativeTextBody(frame: .zero, textContainer: container)
+        body = isMarkdown ? NativeMarkdownBody(frame: .zero, textContainer: container) : NativeTextBody(frame: .zero, textContainer: container)
         gutter = showsGutter ? NativeTextGutter() : nil
         super.init(frame: .zero)
         // a gutter row scrolled partly off the top would otherwise paint over the overlay's strip above the page
@@ -713,7 +713,7 @@ final class NativeTextView: NSView, OverlayPageView {
 
 /// NativeTextBody is the text view of a native text page: read-only, never a drop target of its own, and the
 /// first responder the page's keys reach.
-final class NativeTextBody: NativeTableText {
+class NativeTextBody: NativeTableText {
     weak var page: NativeTextView?
     var onFocus: (() -> Void)?
     var onClick: (() -> Void)?
@@ -987,7 +987,8 @@ final class NativeTextBody: NativeTableText {
         return top + baseline
     }
 
-    /// trimmed is `rect`, drawn around text of `range`, without the room for cards that TextKit counts as part of the last row.
+    /// trimmed is where `rect`, laid out around text of `range`, shows: moved and cut with its scrolled table, and without the
+    /// room for cards that TextKit counts as part of the last row.
     func trimmed(_ rect: NSRect, of range: NSRange) -> NSRect {
         let rect = onScreen(rect, of: range)
         guard let page, let cards = page.cards else { return rect }

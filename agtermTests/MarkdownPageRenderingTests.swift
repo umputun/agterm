@@ -276,20 +276,37 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
 
     // a card with a wide table hung the review
     func testAWideTableInACardKeepsEveryColumnInside() {
+        let (text, layout, container) = wideTable(of: "implementation", in: NSTextContainer(size: NSSize(width: 600, height: 1000)))
+        let last = layout.boundingRect(forGlyphRange: NSRange(location: text.length - 2, length: 1), in: container)
+        XCTAssertGreaterThan(last.minX, 500)
+        XCTAssertLessThanOrEqual(last.maxX, 600)
+    }
+
+    // right-to-left words measured as nothing, so their columns broke them into letters
+    func testAWideTableKeepsHebrewWordsWhole() {
+        let word = "\u{5D4}\u{5EA}\u{5E7}\u{5D3}\u{5DE}\u{5D5}\u{5EA}"
+        let (text, layout, _) = wideTable(of: word, in: NativeTableContainer(size: NSSize(width: 600, height: 1000), isPage: true))
+        withExtendedLifetime(text) {
+            for column in 0..<14 {
+                let first = layout.glyphIndexForCharacter(at: column * 8), last = layout.glyphIndexForCharacter(at: column * 8 + 6)
+                XCTAssertEqual(layout.lineFragmentRect(forGlyphAt: first, effectiveRange: nil), layout.lineFragmentRect(forGlyphAt: last, effectiveRange: nil))
+            }
+        }
+    }
+
+    private func wideTable(of word: String, in container: NSTextContainer) -> (NSTextStorage, NSLayoutManager, NSTextContainer) {
         let table = MarkdownTable(columns: 14, zoom: 1), text = NSTextStorage()
         for column in 0..<14 {
             let style = NSMutableParagraphStyle()
             style.textBlocks = [NSTextTableBlock(table: table, startingRow: 0, rowSpan: 1, startingColumn: column, columnSpan: 1)]
-            let cell = NSAttributedString(string: "implementation\n", attributes: [.paragraphStyle: style])
+            let cell = NSAttributedString(string: word + "\n", attributes: [.paragraphStyle: style])
             table.measure(cell, column: column)
             text.append(cell)
         }
-        let layout = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: 600, height: 1000))
+        let layout = NSLayoutManager()
         text.addLayoutManager(layout)
         layout.addTextContainer(container)
-        let last = layout.boundingRect(forGlyphRange: NSRange(location: text.length - 2, length: 1), in: container)
-        XCTAssertGreaterThan(last.minX, 500)
-        XCTAssertLessThanOrEqual(last.maxX, 600)
+        return (text, layout, container)
     }
 
     private func drag(from: NSPoint, to: NSPoint, in view: NativeTextView, _ window: NSWindow) throws {

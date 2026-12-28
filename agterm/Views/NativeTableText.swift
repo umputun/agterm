@@ -86,19 +86,23 @@ class NativeTableText: NSTextView {
 
     // MARK: Events and drawing
 
-    override func scrollWheel(with event: NSEvent) {
+    /// scrollTable is true for an event that moves the table under the pointer sideways.
+    func scrollTable(with event: NSEvent) -> Bool {
         let isWheel = event.phase.isEmpty && event.momentumPhase.isEmpty
         if event.phase == .began || isWheel {
             let sideways = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
             moving = sideways ? table(at: inText(convert(event.locationInWindow, from: nil)).y) : nil
         }
-        guard let moving else { return super.scrollWheel(with: event) }
+        guard let moving else { return false }
         let step = event.hasPreciseScrollingDeltas ? 1 : enclosingScrollView?.horizontalLineScroll ?? 1
         scroll(moving, to: moving.offset - event.scrollingDeltaX * step)
         if isWheel { self.moving = nil }
+        return true
     }
 
     override func menu(for event: NSEvent) -> NSMenu? { pointing(event) { super.menu(for: event) } }
+
+    override func quickLook(with event: NSEvent) { pointing(event) { super.quickLook(with: event) } }
 
     override func draw(_ dirty: NSRect) {
         steadily { super.draw(dirty) }
@@ -154,6 +158,14 @@ class NativeTableText: NSTextView {
     }
 
     func isOnBar(_ point: NSPoint) -> Bool { bars.contains { !$0.isHidden && $0.frame.contains(point) } }
+}
+
+/// NativeMarkdownBody is a markdown page's text. Only markdown pages override `scrollWheel`, which turns off AppKit's responsive
+/// scrolling for the whole page.
+final class NativeMarkdownBody: NativeTextBody {
+    override func scrollWheel(with event: NSEvent) {
+        if !scrollTable(with: event) { super.scrollWheel(with: event) }
+    }
 }
 
 /// NativeTableBar is the scroll bar under a table wider than the page.
