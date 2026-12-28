@@ -24,6 +24,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      # PostHog drops every event unless the project has cookieless tracking enabled (Settings > Web analytics).
+      - name: Configure website analytics
+        if: vars.POSTHOG_TOKEN != ''
+        env:
+          TOKEN: ${{ vars.POSTHOG_TOKEN }}
+          REGION: ${{ vars.POSTHOG_REGION }}
+        run: |
+          [[ "$TOKEN" =~ ^phc_[a-zA-Z0-9_-]+$ ]] || { echo "Invalid PostHog project token"; exit 1; }
+          [[ "$REGION" == eu || "$REGION" == us ]] || { echo "Set POSTHOG_REGION to eu or us"; exit 1; }
+          sed -i "s/__POSTHOG_TOKEN__/$TOKEN/;s/__POSTHOG_REGION__/$REGION/" site/analytics.js
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
