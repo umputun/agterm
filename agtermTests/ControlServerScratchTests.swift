@@ -45,6 +45,46 @@ final class ControlServerScratchTests: XCTestCase {
         return (store, background, selected)
     }
 
+    func testActionAcknowledgesBeforeRunningOnSelection() async throws {
+        let (_, background, selected) = try twoSessions()
+        XCTAssertFalse(server.runAction(.closeSplit).ok)
+        XCTAssertTrue(server.runAction(.toggleScratch).ok)
+        XCTAssertFalse(selected.scratchActive)
+        await withCheckedContinuation { continuation in RunLoop.main.perform { continuation.resume() } }
+        XCTAssertTrue(selected.scratchActive)
+        XCTAssertFalse(background.scratchActive)
+    }
+
+    func testActionIsRefusedDuringEventTracking() throws {
+        _ = try twoSessions()
+        let server = try XCTUnwrap(self.server)
+        let timer = Timer(timeInterval: 0, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                let reply = server.runAction(.closeSession)
+                XCTAssertFalse(reply.ok)
+                XCTAssertEqual(reply.error, "event tracking in progress")
+            }
+        }
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        defer { timer.invalidate() }
+        let deadline = Date().addingTimeInterval(1)
+        while timer.isValid && Date() < deadline {
+            RunLoop.main.run(mode: .eventTracking, before: deadline)
+        }
+        XCTAssertFalse(timer.isValid, "event tracking timer never fired")
+    }
+
+    func testQueuedActionRechecksEnablementAfterSelectionChanges() async throws {
+        let (store, _, selected) = try twoSessions()
+        let owner = try XCTUnwrap(store.currentWorkspaceID)
+        XCTAssertTrue(server.runAction(.toggleScratch).ok)
+        let page = try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory(), content: .page))
+        XCTAssertEqual(store.selectedSessionID, page.id)
+        await withCheckedContinuation { continuation in RunLoop.main.perform { continuation.resume() } }
+        XCTAssertFalse(page.scratchActive)
+        XCTAssertFalse(selected.scratchActive)
+    }
+
     func testACommandReplacesARestoredLiveScratchsDaemon() throws {
         let (store, background, _) = try twoSessions()
         let saved = UUID()

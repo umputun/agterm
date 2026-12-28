@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import agterm
 import agtermCore
@@ -70,6 +71,39 @@ final class MacCommandJourneyTests: XCTestCase {
         let file = stateDir.appendingPathComponent(name)
         try text.write(to: file, atomically: true, encoding: .utf8)
         return file.path
+    }
+
+    func testFullscreenActionRequiresAKeyWindow() async throws {
+        try XCTSkipUnless(NSApp.keyWindow == nil, "test host has a key window")
+        let rejected = try await agtermctl(["act", "toggle_fullscreen"])
+        XCTAssertEqual(rejected.status, 1, rejected.output)
+        XCTAssertTrue(rejected.output.contains("no key window"), rejected.output)
+    }
+
+    func testTreeRespondsWhileRenameActionIsModal() async throws {
+        XCTAssertNil(NSApp.modalWindow)
+        // a modal-mode timer can dismiss the alert even if the main queue stalls
+        let watchdog = Timer(timeInterval: 8, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                XCTFail("Rename Window stalled the control socket")
+                NSApp.abortModal()
+            }
+        }
+        RunLoop.main.add(watchdog, forMode: .modalPanel)
+        defer { watchdog.invalidate() }
+
+        try await run("act", "rename_window")
+        let deadline = ContinuousClock.now + .seconds(5)
+        while NSApp.modalWindow == nil && watchdog.isValid && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let alert = try XCTUnwrap(NSApp.modalWindow)
+        defer { if NSApp.modalWindow === alert { NSApp.abortModal() } }
+        let rejected = try await agtermctl(["act", "close_session"])
+        XCTAssertEqual(rejected.status, 1, rejected.output)
+        XCTAssertTrue(rejected.output.contains("modal dialog is open"), rejected.output)
+        _ = try await tree()
+        XCTAssertTrue(NSApp.modalWindow === alert)
     }
 
     func testACommandReachesTheWindowItNames() async throws {

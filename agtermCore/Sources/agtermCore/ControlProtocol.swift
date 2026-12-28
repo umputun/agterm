@@ -1,6 +1,7 @@
 /// A control command name, the `cmd` field of a `ControlRequest`. Raw values are the wire strings the CLI
 /// and the socket server share; an unknown one fails to decode into an "unknown command" error, not a crash.
 public enum Command: String, Codable, Sendable, CaseIterable {
+    case actionRun = "action.run"
     case tree
     case eventsRead = "events.read"
     case workspaceNew = "workspace.new"
@@ -224,6 +225,19 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     /// UI-TEST-ONLY: reads the appearance side the last config feed applied. Refused outside an XCUITest
     /// launch, and EXEMPT from the four-point keep-in-sync: no CLI subcommand, absent from the catalog/skill.
     case debugAppearance = "debug.appearance"
+}
+
+extension Command {
+    /// These commands read the window ID from target instead of args.window.
+    package var takesWindowTarget: Bool {
+        switch self {
+        case .windowClose, .windowSelect, .windowRename, .windowDelete, .windowResize, .windowMove,
+             .windowZoom, .windowFullscreen, .windowMinimize, .windowRemoteDismiss, .windowRemoteReconnect:
+            true
+        default:
+            false
+        }
+    }
 }
 
 /// A bag of optional command parameters. Each command reads only the fields it needs; the rest stay nil and

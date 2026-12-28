@@ -199,6 +199,29 @@
               <code>--json</code> when you need to read ids or values back.
             </p>
           </div>
+          <div class="cmd">
+            <div class="sig">agtermctl act &lt;name&gt; | --list</div>
+            <div class="wire">action.run</div>
+            <p>
+              Run a built-in action in the current Mac window. <code>agtermctl act toggle_split</code> uses the
+              same selection and availability checks as the command palette. An unknown or disabled action fails.
+              Success means the app queued the action. It runs against the selection at execution time and
+              is skipped if it has become disabled. The caller never waits for a dialog to close.
+              <code>act --list</code> prints the names, including actions without shortcuts.
+            </p>
+          </div>
+          <div class="cmd">
+            <div class="sig">agtermctl call &lt;command&gt; [--target T] [--args JSON] | --list</div>
+            <p>
+              Send a command by its wire name and print the JSON reply. Use the protocol field names in a JSON
+              object and absolute paths for files. Omitted targets stay omitted. A refused request exits nonzero.
+              <code>call --list</code> prints the names known to this CLI. For a streaming command, the frames
+              follow the reply on stdout and the caller sends frames on stdin.
+            </p>
+            <pre><code>agtermctl call session.split --target active --args '{"mode":"on"}'
+agtermctl call session.page --args '{"html":"/tmp/report.html","follow":true}'
+agtermctl call keymap.run --args '{"name":"my-command"}'</code></pre>
+          </div>
         </section>
 
         <!-- ADDRESSING -->

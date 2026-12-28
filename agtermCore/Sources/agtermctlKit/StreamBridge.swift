@@ -14,6 +14,12 @@ struct StreamBridge: Sendable {
     /// Sends `request` and reads its reply. Throws the server's error, or a description of a reply that
     /// never came, and in both cases has written nothing to `output`.
     func open(_ request: ControlRequest) throws {
+        let response = try handshake(request).response
+        guard response.ok else { throw SocketClientError(response.error ?? "the app refused the stream") }
+    }
+
+    /// The generic caller also needs the raw reply, including a refusal, before forwarding frames.
+    func handshake(_ request: ControlRequest) throws -> SocketReply {
         var line = try JSONEncoder().encode(request)
         line.append(UInt8(ascii: "\n"))
         guard Self.sendAll(socket, line) else { throw SocketClientError("could not send the request") }
@@ -24,7 +30,7 @@ struct StreamBridge: Sendable {
         } catch {
             throw SocketClientError("could not decode the reply: \(error.localizedDescription)")
         }
-        guard response.ok else { throw SocketClientError(response.error ?? "the app refused the stream") }
+        return SocketReply(response: response, raw: reply)
     }
 
     /// Copies both ways until either side ends. `input` ending shuts the socket down, which is how the app

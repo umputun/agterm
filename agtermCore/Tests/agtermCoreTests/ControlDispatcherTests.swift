@@ -4,6 +4,22 @@ import Testing
 
 @MainActor
 struct ControlDispatcherTests {
+    @Test func actionsUseTheCurrentUIAndRejectExplicitAddresses() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        let args = ControlArgs(name: "toggle_split")
+        let result = await dispatcher.dispatch(ControlRequest(cmd: .actionRun, args: args))
+        #expect(result?.ok == true)
+        for request in [ControlRequest(cmd: .actionRun, target: "abc", args: args),
+                        ControlRequest(cmd: .actionRun, args: ControlArgs(name: "toggle_split", window: "abc")),
+                        ControlRequest(cmd: .actionRun, args: ControlArgs(name: "unknown")),
+                        ControlRequest(cmd: .actionRun)] {
+            let refused = await dispatcher.dispatch(request)
+            #expect(refused?.ok == false)
+        }
+        #expect(actions.calls == [.actionRun(.toggleSplit)])
+    }
+
     @Test func sessionSelectGoCloseAndRenameRouteThroughActions() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)

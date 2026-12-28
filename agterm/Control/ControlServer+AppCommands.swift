@@ -7,6 +7,29 @@ import agtermCore
 /// reload, theme slots, the app-wide quick terminal. Split out of the session-, workspace- and surface-scoped
 /// `ControlServer+SessionActions.swift` for the file size limit.
 extension ControlServer {
+    func runAction(_ action: Action) -> ControlResponse {
+        guard NSApp.modalWindow == nil else {
+            return ControlResponse(ok: false, error: "modal dialog is open")
+        }
+        if RunLoop.main.currentMode == .eventTracking {
+            return ControlResponse(ok: false, error: "event tracking in progress")
+        }
+        if action == .toggleFullscreen, NSApp.keyWindow == nil {
+            return ControlResponse(ok: false, error: "no key window")
+        }
+        guard action.isEnabled(in: actions.actionContext) else {
+            return ControlResponse(ok: false, error: "action disabled: \(action.rawValue)")
+        }
+        // A modal action starts a nested event loop. Run it outside the serial main queue
+        // so that loop can still service control requests and Ghostty ticks.
+        RunLoop.main.perform { [actions] in
+            MainActor.assumeIsolated {
+                _ = actions.runPaletteCommand(action)
+            }
+        }
+        return ControlResponse(ok: true)
+    }
+
     func controlTree(window: String?) -> ControlResponse {
         resolver.resolvePlacementStore(window) { store in
             ControlResponse(ok: true, result: ControlResult(tree: buildTree(in: store)))
