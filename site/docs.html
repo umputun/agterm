@@ -1691,7 +1691,7 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
           <!-- AGTERMCTL -->
           <section id="page-bridge">
 <h2>Page bridge</h2>
-<p>A page shown with <code>session overlay open --html</code> can run any agterm command: read the tree, switch sessions, rename one, set a status, or hand a value back to the script that opened it.</p>
+<p>A page shown with <code>session overlay open --html</code> can run almost any agterm command: read the tree, switch sessions, rename one, set a status, or hand a value back to the script that opened it.</p>
 <ul>
 <li>These are pages you or your agents write, trusted like a program in an overlay, which can already run every command. A <code>--url</code> page gets none of this.</li>
 <li>A page that inserts outside text, such as an issue body, must escape it.</li>
@@ -1797,7 +1797,7 @@ addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
 <pre class="html"><code>&lt;!-- branches.html --&gt;
 &lt;button type=&quot;button&quot; data-agterm=&quot;session.overlay.submit&quot; data-agterm-args=&#39;{&quot;value&quot;:&quot;main&quot;}&#39;&gt;main&lt;/button&gt;
 &lt;form data-agterm=&quot;session.overlay.submit&quot;&gt;&lt;input name=&quot;value&quot; placeholder=&quot;other&quot;&gt;&lt;/form&gt;</code></pre>
-<p><strong>Refused from a page:</strong> commands that stream or finish after their reply (<code>zmx.present</code>, <code>zmx.reset</code>, <code>catalog.subscribe</code>, <code>session.overlay.job.run</code>, <code>session.overlay.page.serve</code>, <code>session.companion.page.attach</code> and <code>sidebar.panel.attach</code>), <code>session.overlay.page</code>, since a page shown on another Mac could otherwise read a page this Mac renders with its logins, <code>insert</code> and <code>insert.submit</code>, so a page cannot type into another field, every <code>review</code> command and a close or submit of an overlay that holds a review, so a page cannot answer one for you, and any request from a frame inside the page. See the <a href="/commands">command reference</a> for <code>submit</code> and <code>result --page</code>.</p>
+<p><strong>Refused from a page:</strong> commands that stream or finish after their reply (<code>zmx.present</code>, <code>zmx.reset</code>, <code>catalog.subscribe</code>, <code>session.overlay.job.run</code>, <code>session.overlay.page.serve</code>, <code>session.companion.page.attach</code> and <code>sidebar.panel.attach</code>), <code>session.overlay.page</code>, since a page shown on another Mac could otherwise read a page this Mac renders with its logins, <code>insert</code> and <code>insert.submit</code>, so a page cannot type into another field, <code>action.run</code>, since it acts on whatever session is selected, every <code>review</code> command and a close or submit of an overlay that holds a review, so a page cannot answer one for you, and any request from a frame inside the page. See the <a href="/commands">command reference</a> for <code>submit</code> and <code>result --page</code>.</p>
 </section>
           <section id="agtermctl">
 <h2>agtermctl</h2>
@@ -1819,6 +1819,19 @@ addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
 <li><code>--json</code> prints the raw response; <code>--socket PATH</code> overrides the socket.</li>
 <li>Exit code 0 on success, non-zero on error.</li>
 </ul>
+<h3 id="agtermctl-by-name">Run an action or a command by name</h3>
+<p><code>agtermctl act</code> runs a <a href="#keymap-actions">built-in action</a>, by the name <code>keymap.conf</code> uses. <code>agtermctl call</code> sends any control command under the name the socket uses, with its arguments as JSON, and prints the JSON reply.</p>
+<pre class="bash"><code>agtermctl act toggle_split
+agtermctl call session.split --target &quot;$AGTERM_SESSION_ID&quot; --args &#39;{&quot;mode&quot;:&quot;on&quot;}&#39;
+agtermctl act --list       # every action name
+agtermctl call --list      # every command name</code></pre>
+<ul>
+<li>An action takes no target. <code>act</code> succeeds once agterm accepts the action, which then acts on what is selected when it runs, and is skipped if it is no longer available. When the session must be the right one, use a command with <code>--target</code>.</li>
+<li><code>act</code> fails when the action is unavailable, while a dialog that blocks the whole app is open, and during a menu or a drag.</li>
+<li><code>call</code> without <code>--target</code> leaves the choice to the command, which usually means <code>active</code>. <code>window.close</code> and <code>window.delete</code> take the window's id in <code>--target</code> and nothing in <code>--args</code>.</li>
+<li>File paths in <code>--args</code> must be absolute.</li>
+</ul>
+<p>The <a href="/commands#overview">command reference</a> has both in full.</p>
 <h3 id="agtermctl-env">Inside a session</h3>
 <p>A shell inside agterm gets these variables, so a script can drive its own window without hard-coded ids:</p>
 <table>
