@@ -72,8 +72,9 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .tight { display: block; }
 .task { display: inline-block; width: 0.95em; height: 0.95em; margin: 0 0.5em 0 0; vertical-align: -0.1em; border: 1px solid var(--muted); border-radius: 3px; }
 .task.done { border-color: var(--done); background: var(--done); }
-[data-format="markdown"] table { display: table; max-width: 100%; }
 .slot > td { padding: 6px; border: 0; }
+/* a card stays in view while its table scrolls */
+.slot > td > .item { position: sticky; left: 6px; width: calc(var(--room) - 12px); }
 
 /* cards and notes */
 .top { max-width: 980px; margin: 0 auto; }

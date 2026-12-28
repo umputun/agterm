@@ -176,8 +176,8 @@ extension NativeTextPage {
         let width = CGFloat(min(max(longest, 60), 100)) * column
         let storage = NSTextStorage(attributedString: head), layout = NSLayoutManager()
         layout.usesFontLeading = false
-        let container = NSTextContainer(size: NSSize(width: textView.wrapped ? width : .greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
+        let container = NativeTableContainer(size: NSSize(width: textView.wrapped ? width : .greatestFiniteMagnitude, height: .greatestFiniteMagnitude),
+                                             isPage: false)
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
         layout.ensureLayout(for: container)

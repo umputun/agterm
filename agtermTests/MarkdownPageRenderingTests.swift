@@ -244,6 +244,82 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
         XCTAssertEqual(fetched, [doc, shot, next])
     }
 
+    // drawing a table inside a quote ended the app
+    func testATableInsideAQuoteDraws() async throws {
+        let overlay = try openMarkdown("quote.md", "> | a | b |\n> |---|---|\n> | c | d |\n")
+        let page = try XCTUnwrap(registry.page(for: overlay, store: store) as? NativeTextPage)
+        _ = try host(page.view)
+        try await waitFor("the page loads") { self.current?.loadState == .loaded }
+        page.view.layoutSubtreeIfNeeded()
+        let picture = try XCTUnwrap(page.view.bitmapImageRepForCachingDisplay(in: page.view.bounds))
+        page.view.cacheDisplay(in: page.view.bounds, to: picture)
+    }
+
+    func testADragInAScrolledTableSelectsTheCellsUnderThePointer() async throws {
+        let columns = (1...14).map { "column\($0)" }, row = { (n: Int) in "| " + columns.map { "\($0)row\(n)" }.joined(separator: " | ") + " |\n" }
+        let text = "| \(columns.joined(separator: " | ")) |\n" + String(repeating: "|---", count: 14) + "|\n" + row(1) + row(2) + "\nafter\n"
+        let page = try XCTUnwrap(registry.page(for: try openMarkdown("wide.md", text), store: store) as? NativeTextPage)
+        let view = page.textView, window = try host(page.view)
+        try await waitFor("the page loads") { self.current?.loadState == .loaded }
+        page.view.layoutSubtreeIfNeeded()
+        func box(_ word: String) -> NSRect { view.rect(of: (view.body.string as NSString).range(of: word)) }
+
+        XCTAssertLessThanOrEqual(view.body.frame.width, view.visibleArea.width, "the page is no wider than its panel")
+        view.reveal((view.body.string as NSString).range(of: "column9row1"))
+        XCTAssertTrue(view.visibleArea.contains(box("column9row1")) && box("column9row1").width > 0)
+
+        try drag(from: NSPoint(x: box("column9row1").minX + 1, y: box("column9row1").midY),
+                 to: NSPoint(x: box("column9row2").maxX - 1, y: box("column9row2").midY), in: view, window)
+        let selected = (view.body.string as NSString).substring(with: view.body.selectedRange())
+        XCTAssertTrue(selected.hasPrefix("column9row1\n") && selected.hasSuffix("\ncolumn9row2"), selected)
+    }
+
+    // a card with a wide table hung the review
+    func testAWideTableInACardKeepsEveryColumnInside() {
+        let (text, layout, container) = wideTable(of: "implementation", in: NSTextContainer(size: NSSize(width: 600, height: 1000)))
+        let last = layout.boundingRect(forGlyphRange: NSRange(location: text.length - 2, length: 1), in: container)
+        XCTAssertGreaterThan(last.minX, 500)
+        XCTAssertLessThanOrEqual(last.maxX, 600)
+    }
+
+    // right-to-left words measured as nothing, so their columns broke them into letters
+    func testAWideTableKeepsHebrewWordsWhole() {
+        let word = "\u{5D4}\u{5EA}\u{5E7}\u{5D3}\u{5DE}\u{5D5}\u{5EA}"
+        let (text, layout, _) = wideTable(of: word, in: NativeTableContainer(size: NSSize(width: 600, height: 1000), isPage: true))
+        withExtendedLifetime(text) {
+            for column in 0..<14 {
+                let first = layout.glyphIndexForCharacter(at: column * 8), last = layout.glyphIndexForCharacter(at: column * 8 + 6)
+                XCTAssertEqual(layout.lineFragmentRect(forGlyphAt: first, effectiveRange: nil), layout.lineFragmentRect(forGlyphAt: last, effectiveRange: nil))
+            }
+        }
+    }
+
+    private func wideTable(of word: String, in container: NSTextContainer) -> (NSTextStorage, NSLayoutManager, NSTextContainer) {
+        let table = MarkdownTable(columns: 14, zoom: 1), text = NSTextStorage()
+        for column in 0..<14 {
+            let style = NSMutableParagraphStyle()
+            style.textBlocks = [NSTextTableBlock(table: table, startingRow: 0, rowSpan: 1, startingColumn: column, columnSpan: 1)]
+            let cell = NSAttributedString(string: word + "\n", attributes: [.paragraphStyle: style])
+            table.measure(cell, column: column)
+            text.append(cell)
+        }
+        let layout = NSLayoutManager()
+        text.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        return (text, layout, container)
+    }
+
+    private func drag(from: NSPoint, to: NSPoint, in view: NativeTextView, _ window: NSWindow) throws {
+        func event(_ type: NSEvent.EventType, _ point: NSPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.body.convert(point, to: nil), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                             eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        NSApp.postEvent(try event(.leftMouseDragged, to), atStart: false)
+        NSApp.postEvent(try event(.leftMouseUp, to), atStart: false)
+        view.body.mouseDown(with: try event(.leftMouseDown, from))
+    }
+
     private func shown(_ view: NativeTextView) -> [String] {
         view.body.string.components(separatedBy: "\n")
     }

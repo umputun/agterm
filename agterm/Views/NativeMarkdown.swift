@@ -114,6 +114,9 @@ struct NativeMarkdown: @unchecked Sendable {
         for (range, section) in summaries {
             text.addAttributes([.markdownSection: section, .cursor: NSCursor.pointingHand], range: range)
         }
+        for case (let range, let block) in blocks {
+            if case .cell(let cell) = block.kind { style.measure(text.attributedSubstring(from: range), in: cell) }
+        }
         return text
     }
 
@@ -559,7 +562,7 @@ private struct Styler {
     private var boxes: [Int: NSTextBlock] = [:]
     private var quotes: [Int: NSTextBlock] = [:]
     private var gaps: [Int: NSTextBlock] = [:]
-    private var tables: [Int: NSTextTable] = [:]
+    private var tables: [Int: MarkdownTable] = [:]
     private let leading: CGFloat
 
     init(theme: NativeTextTheme, face: NSFont?) {
@@ -730,17 +733,17 @@ private struct Styler {
         return rule
     }
 
+    func measure(_ text: NSAttributedString, in cell: Block.Cell) { tables[cell.table]?.measure(text, column: cell.column) }
+
     private mutating func cell(_ cell: Block.Cell, margin: CGFloat, indent: CGFloat) -> NSTextTableBlock {
         let table = tables[cell.table] ?? {
-            let table = NSTextTable()
-            table.numberOfColumns = cell.columns
-            table.collapsesBorders = true
-            table.hidesEmptyCells = false
+            let table = MarkdownTable(columns: cell.columns, zoom: theme.zoom)
             table.setWidth(margin, type: .absoluteValueType, for: .margin, edge: .minY)
             table.setWidth(indent, type: .absoluteValueType, for: .margin, edge: .minX)
             return table
         }()
         tables[cell.table] = table
+        table.rows = max(table.rows, cell.row + 1)
         let block = NSTextTableBlock(table: table, startingRow: cell.row, rowSpan: 1, startingColumn: cell.column, columnSpan: 1)
         block.setWidth(1, type: .absoluteValueType, for: .border)
         block.setBorderColor(theme.ruleColor)

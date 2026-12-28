@@ -1190,6 +1190,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   - `LogFollower` drives a `LogRenderer`. The Mac adds appended lines in place and lays the whole tail out again when it
     cannot (syntax colors, a rewritten file, an unfinished escape). A pause withdraws a tick's update not yet shown.
   - Only user scrolling changes following automatically.
+  - A wide markdown table scrolls in place; `MarkdownTable`, `NativeTableText` and `NativeTableContainer` own how.
+    A table inside a card's own text never scrolls.
+  - Scrolling a table has no control command: it changes nothing but the view, and `session.overlay.search` brings a match
+    in a hidden column into view.
 - A markdown page (`HtmlSource.markdown`, `--markdown`, wire `markdownFile` since `markdown` is the HUD's flag) is
   built from text like an image page: no file grant, no bridge, but it is themed. `MarkdownProbe`
   reads the file through `BoundedFile` (the descriptor check `ImageProbe` shares) and embeds pictures that

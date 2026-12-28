@@ -85,17 +85,16 @@ final class NativeTextView: NSView, OverlayPageView {
     // the terminal's own drag types: a page on screen claims every drop the terminal beneath would take
     private static let dropTypes: [NSPasteboard.PasteboardType] = [.fileURL, .string, .URL, .png, .tiff]
 
-    init(theme: NativeTextTheme, gutter showsGutter: Bool) {
+    init(theme: NativeTextTheme, gutter showsGutter: Bool, isMarkdown: Bool = false) {
         self.theme = theme
         let storage = NSTextStorage()
         let layout = NativeTextLayout()
         layout.allowsNonContiguousLayout = true
         layout.usesFontLeading = false
         storage.addLayoutManager(layout)
-        let container = NSTextContainer(size: NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
+        let container = NativeTableContainer(size: NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude), isPage: true)
         layout.addTextContainer(container)
-        body = NativeTextBody(frame: .zero, textContainer: container)
+        body = isMarkdown ? NativeMarkdownBody(frame: .zero, textContainer: container) : NativeTextBody(frame: .zero, textContainer: container)
         gutter = showsGutter ? NativeTextGutter() : nil
         super.init(frame: .zero)
         // a gutter row scrolled partly off the top would otherwise paint over the overlay's strip above the page
@@ -180,6 +179,7 @@ final class NativeTextView: NSView, OverlayPageView {
         }
         if wrapped { fitWidth() }
         cards?.fit()
+        body.placeBars()
         fitHeader()
         fitEdges()
         if sticksToEnd { showEnd(x: visibleArea.minX) } else if atTop, scrollView.contentView.bounds.minY > 0 { scrollToTop() }
@@ -227,6 +227,7 @@ final class NativeTextView: NSView, OverlayPageView {
         moved = top != lastTop && !placing
         lastTop = top
         cards?.place()
+        body.placeBars()
         fitEdges()
         onScroll?()
         if body.dragging { userScrolled() }
@@ -276,6 +277,7 @@ final class NativeTextView: NSView, OverlayPageView {
     // laying out more of a long text corrects its height and moves the rows below
     @objc private func resized() {
         cards?.place()
+        body.placeBars()
         fitEdges()
     }
 
@@ -342,6 +344,7 @@ final class NativeTextView: NSView, OverlayPageView {
 
     /// show replaces the text and drops the matches and the current change.
     func show(_ content: Content, place: Place) {
+        defer { body.showBars() }
         let top: Anchor? = switch place {
         case .keep: anchor
         case .moved(let lines): moved(anchor, by: lines)
@@ -358,7 +361,7 @@ final class NativeTextView: NSView, OverlayPageView {
         change = nil
         cursor = nil
         cards?.clear()
-        body.textStorage?.setAttributedString(content.text)
+        body.setText(content.text)
         fitGutter()
         if wrapped { fitWidth() }
         cards?.textChanged()
@@ -633,6 +636,7 @@ final class NativeTextView: NSView, OverlayPageView {
     /// header.
     func reveal(_ range: NSRange) {
         layoutSubtreeIfNeeded()
+        body.revealCell(range)
         var box = rect(of: range), area = unhidden
         let far = box.minY < area.minY || box.maxY > area.maxY
         if far {
@@ -709,7 +713,7 @@ final class NativeTextView: NSView, OverlayPageView {
 
 /// NativeTextBody is the text view of a native text page: read-only, never a drop target of its own, and the
 /// first responder the page's keys reach.
-final class NativeTextBody: NSTextView {
+class NativeTextBody: NativeTableText {
     weak var page: NativeTextView?
     var onFocus: (() -> Void)?
     var onClick: (() -> Void)?
@@ -748,6 +752,7 @@ final class NativeTextBody: NSTextView {
     override var textContainerOrigin: NSPoint {
         var origin = super.textContainerOrigin
         origin.y += topRoom
+        origin.x -= shift(from: origin)
         return origin
     }
 
@@ -766,10 +771,10 @@ final class NativeTextBody: NSTextView {
     // the text view would keep its text cursor over a card
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard page?.cards?.covers(point) != true else { return NSCursor.arrow.set() }
+        guard page?.cards?.covers(point) != true, !isOnBar(point) else { return NSCursor.arrow.set() }
         hotStrip = strip(at: point)
         if hotStrip != nil { return NSCursor.pointingHand.set() }
-        super.mouseMoved(with: event)
+        if isBesideTable(point) { NSCursor.iBeam.set() } else { pointing(event) { super.mouseMoved(with: event) } }
         if onHover != nil, let line = line(at: convert(event.locationInWindow, from: nil)) { onHover?(line) }
     }
 
@@ -788,11 +793,14 @@ final class NativeTextBody: NSTextView {
         onUserInput?()
         onFocus?()
         onClick?()
-        if let strip = strip(at: convert(event.locationInWindow, from: nil)) { return onStrip?(strip.line) ?? () }
+        let point = convert(event.locationInWindow, from: nil)
+        if let strip = strip(at: point) { return onStrip?(strip.line) ?? () }
+        // a second click there would select a word out of view
+        if event.clickCount > 1, isBesideTable(point) { return }
         let link = event.clickCount == 1 ? index(.markdownLink, at: event.locationInWindow) : nil
         let section = index(.markdownSection, at: event.locationInWindow)
         dragging = true
-        super.mouseDown(with: event)
+        pointing(event) { super.mouseDown(with: event) }
         dragging = false
         // the text view tracks the press until it ends, and a drag that selected text was no click on the link
         if let link, selectedRange().length == 0 { onLink?(link) }
@@ -808,7 +816,7 @@ final class NativeTextBody: NSTextView {
     /// line is the shown line at `local`, nil in the room for cards and below the text.
     func line(at local: NSPoint) -> Int? {
         guard let page, onLine != nil, let layout = layoutManager, let container = textContainer, page.lines.lineCount > 0 else { return nil }
-        let glyph = layout.glyphIndex(for: NSPoint(x: local.x - textContainerOrigin.x, y: local.y - textContainerOrigin.y), in: container)
+        let glyph = layout.glyphIndex(for: inText(local), in: container)
         let line = page.lines.line(at: layout.characterIndexForGlyph(at: glyph))
         return page.rowTop(line) <= local.y && local.y < page.rowBottom(line) ? line : nil
     }
@@ -817,10 +825,11 @@ final class NativeTextBody: NSTextView {
     private func index(_ key: NSAttributedString.Key, at point: NSPoint) -> Int? {
         guard let layout = layoutManager, let container = textContainer, let storage = textStorage, storage.length > 0 else { return nil }
         let local = convert(point, from: nil)
-        let inContainer = NSPoint(x: local.x - textContainerOrigin.x, y: local.y - textContainerOrigin.y)
-        let glyph = layout.glyphIndex(for: inContainer, in: container)
-        guard layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(inContainer) else { return nil }
-        return storage.attribute(key, at: layout.characterIndexForGlyph(at: glyph), effectiveRange: nil) as? Int
+        let glyph = layout.glyphIndex(for: inText(local), in: container), character = layout.characterIndexForGlyph(at: glyph)
+        let box = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+            .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        guard onScreen(box, of: NSRange(location: character, length: 1)).contains(local) else { return nil }
+        return storage.attribute(key, at: character, effectiveRange: nil) as? Int
     }
 
     // a viewer steps back one layer per press, so a held cancel's repeats close nothing behind it; the hidden-page
@@ -978,8 +987,10 @@ final class NativeTextBody: NSTextView {
         return top + baseline
     }
 
-    /// trimmed is `rect`, drawn around text of `range`, without the room for cards that TextKit counts as part of the last row.
+    /// trimmed is where `rect`, laid out around text of `range`, shows: moved and cut with its scrolled table, and without the
+    /// room for cards that TextKit counts as part of the last row.
     func trimmed(_ rect: NSRect, of range: NSRange) -> NSRect {
+        let rect = onScreen(rect, of: range)
         guard let page, let cards = page.cards else { return rect }
         let line = page.lines.line(at: max(range.location, NSMaxRange(range) - 1))
         guard cards.spacing(below: line) > 0 else { return rect }

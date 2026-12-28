@@ -55,6 +55,7 @@ final class NativeTextPage: OverlayPage {
     // its file marks open
     var folds = MarkdownFolds()
     var painted: NSAttributedString?
+    private var tables: [MarkdownTable] = []
     private var opening: Set<Int>?
     /// folding holds tracking off while the text and its folds change together.
     var folding = false
@@ -117,7 +118,8 @@ final class NativeTextPage: OverlayPage {
         default: .local(Self.path(of: overlay.source))
         }
         let markdown = overlay.source.viewer == .markdown
-        textView = NativeTextView(theme: self.theme, gutter: overlay.textLog == nil && (!markdown || overlay.source.reviewID != nil))
+        textView = NativeTextView(theme: self.theme, gutter: overlay.textLog == nil && (!markdown || overlay.source.reviewID != nil),
+                                  isMarkdown: markdown)
         textView.takesNotes = overlay.source.reviewID != nil
         textView.readable = markdown
         textView.setWrap(markdown || overlay.textWrap)
@@ -463,6 +465,10 @@ final class NativeTextPage: OverlayPage {
             // a match's number means nothing in another file or in a log's replaced text
             let visiting = arriving.map { $0.commit != .replace } ?? (rebuilding && documentLoad != shown?.load && keptFrom == nil)
             if visiting, shown != nil { currentMatch = nil }
+            // the same document in another size or theme keeps its tables scrolled
+            let tables = markdown ? MarkdownTable.all(in: rendered.text).map(\.table) : []
+            if shown?.load == load { for (new, old) in zip(tables, self.tables) { new.keepOffset(of: old) } }
+            self.tables = tables
             show(document, rendered: rendered.text, place: place)
             shown = (document, load)
             if let arriving {
