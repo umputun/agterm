@@ -1,5 +1,47 @@
 # Changelog
 
+## v0.50.0 - 2026-12-28
+
+### New Features
+
+- **Reviews.** `agtermctl review open plan.md` or `review open --diff HEAD~1` shows a document or a git diff over the session to read and comment on, and `--wait` prints the answer. Click a line to write a note, answer the questions an agent pinned to the text, and press Submit: the notes and answers go back to the agent or script that asked. `--render` reviews an HTML page as it renders, without its scripts or anything from the network. Notes are saved as you type and come back after a restart, and the session shows as blocked until you answer. Scripts can read, answer and submit a review, or show it over another session of the window. It also opens on the attached Mac or the iPhone that leads the pane, once both that device and the host have this release #1468 #1479 @umputun
+- **Run an action or a control command by name.** `agtermctl act toggle_split` queues a built-in action by its `keymap.conf` name for the current window, and `agtermctl call session.split --args '{"mode":"on"}'` sends a control command with JSON arguments and prints the JSON reply. `--list` on either shows the names #1464 @quetz #1480 @umputun
+- **Save a file from another host.** ⌘⌥-click on a path in a remote session copies the file, up to 64 MB, and asks where to save it on this Mac. Add ⇧ in a program that captures the mouse. Update both ends #1472 @kdimtriCP #1473 @umputun
+- `open` rules in `keymap.conf` take files agterm has no page for, so `open *.xlsx /usr/bin/open "$AGT_PATH"` opens a spreadsheet on ⌘-click. For a file on another host the rule gets a local copy, up to 64 MB, so edits do not go back. Update both ends for that. When the clicked path is a symlink on this Mac, the rule must also name the file it points to #1465 @kdimtriCP
+- `keymap.conf` can bind Ctrl-1 and Ctrl-2. They still focus the left and right pane when nothing is bound to them. A line with one of them that was refused before now takes effect #1463 @quetz
+- iPhone app: Copy as Paragraph in the selection menu joins consecutive lines with spaces, removes their indentation and keeps the blank lines between paragraphs #1477 @bot-rogerthat
+- `agtermctl workspace new` takes `--after` or `--before` to put the workspace beside another one. For a remote window update the host too, since an older one can put the workspace last without an error #1437 @umputun
+- `agtermctl tree --json` lists the sessions selected in the sidebar as `sidebarSelection`, so a custom command can act on all of them #1435 @umputun
+
+### Improved
+
+- a split opened from this Mac in a session of another Mac is led by this Mac and takes the keyboard, where it used to arrive covered. In a remote window it takes the keyboard too. ⌘D also brings back a pane you closed here #1455 #1457 @maxshevelev
+- a hidden split keeps the pane you chose after a blocked or completed status when you return to the session. A new such status, or going to the session through attention navigation, still shows the pane that set it #1416 @bot-rogerthat
+- holding any direct shortcut for a navigation step or a larger or smaller font repeats it, function keys and secondary shortcuts included #1461 @quetz
+- the bar above a page shows the page's title first and then its address, on the Mac and the iPhone. A titled page on `localhost` or the local network shows only its title #1443 @umputun
+- markdown pages have smaller headings with no line under them #1479 @umputun
+
+### Bug Fixes
+
+- **agterm could start with no window**, showing only the question about update checks, and quit once it was answered. `agtermctl update check` could hang while that question was open #1469 @umputun
+- **Close Split could end the wrong program** in a session of another Mac after Swap Panes. It now ends the pane shown on the right or at the bottom, and is refused when the other Mac runs an older agterm. `agtermctl session split close --pane-id ID` ends either pane and keeps the other #1445 @umputun
+- **Typing could go to the wrong place or nowhere.** The keyboard now stays in Find, in a sidebar rename, in the dashboard and in a zoomed pane when a split, another pane or the sidebar changes around it #1452 #1454 #1456 #1475 @umputun
+- a split opened, hidden or swapped on one Mac took the keyboard from the pane in use on the other. Update both Macs #1436 #1449 @umputun
+- a session attached from an agterm-server host closed here after that host rebooted. It now stays as ended until you close it #1453 @umputun
+- a new pane on another Mac could show as ended here, or stop on both, when this Mac attached before its shell had started #1441 @maxshevelev
+- a split hidden or restarted on another Mac could stay in the wrong state here: never shown again, still on screen, or with its panes swapped after a reconnect #1440 #1446 @maxshevelev #1442 #1448 @umputun
+- `agtermctl session split` in a session of another Mac could hide a split opened there while the connection was down #1459 @umputun
+- a disconnected remote pane accepted `agtermctl session type`, pastes through the menu or API and dropped files that went nowhere, and now refuses them with a reason. `session type --pane scratch` now reaches a scratch another Mac leads #1450 #1474 @umputun
+- a page from another host could come back empty after Undo, or as failed when its window was reopened while it loaded #1450 @umputun
+- a launch that restored many panes left some of them refusing `session restart` and `session lead` #1438 @umputun
+- with the toolbar hidden, split panes started two rows below the top of the window, and dragging in the terminal's top rows moved the window instead of selecting text. The window's top edge and the top of the sidebar still move it #1458 @umputun
+- in a remote window, New Session could still use the previous workspace right after a new one was created, `session split toggle` with the other axis hid the split, and the dashboard dropped a running right pane when the left one ended #1439 #1444 #1447 @umputun
+- a remote window's folds, filter and per-session settings could be lost in a crash soon after the window was reopened #1460 @umputun
+- a file from another host opened by an `open` rule could be cut off when it was replaced there during the copy. The fix is needed on the host that has the file #1473 @umputun
+- the panel shown while files are pasted to another host closed after 30 seconds though the copy went on #1471 @umputun
+- a page's tooltip stayed on screen after a switch to another session #1451 @umputun
+- iPhone app: Copy Link and Open Link could use an old address when the terminal's text changed under an open selection menu #1478 @umputun
+
 ## v0.49.1 - 2026-12-25
 
 ### Improved
