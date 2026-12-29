@@ -92,6 +92,7 @@ public enum OverlayHtmlError {
     /// folderTooBroad: the same bound a file grant has.
     public static let folderTooBroad = "the folder must not be / or the home directory"
     public static func folderMissing(_ path: String) -> String { "no such folder: \(path)" }
+    public static let folderUnread = "the folder cannot be read"
     public static func folderUnreadable(_ path: String) -> String { "unreadable folder: \(path)" }
     /// notFolder: `open-file` picks a file in a tree, which only a folder page has.
     public static let notFolder = "the overlay is not a folder page"

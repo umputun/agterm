@@ -273,6 +273,8 @@ public final class ReviewPage {
     public private(set) var height: Double = 0
     /// canWrite is asked before a note is opened, nil where nothing refuses one.
     public var canWrite: (@MainActor (ReviewAnchor) -> Bool)?
+    /// hides is asked whether the notes on a file wait for its text, nil where none do.
+    public var hides: (@MainActor (String?) -> Bool)?
     private var leave: Int?
     private var targets: [String: ReviewModel.Target] = [:]
 
@@ -442,6 +444,6 @@ public final class ReviewPage {
                           picks: card.map { card in card.options.indices.filter { reply.picks.contains(card.options[$0].label) } } ?? [],
                           none: reply.none, open: card.map { !model.draft.isAnswered($0) } ?? false,
                           missing: card.map { model.missing.contains($0.id) } ?? false, hint: hint, editing: editing,
-                          elsewhere: document.file.map { $0.path != anchor.path } ?? false)
+                          elsewhere: document.file.map { $0.path != anchor.path || hides?($0.path) == true } ?? false)
     }
 }

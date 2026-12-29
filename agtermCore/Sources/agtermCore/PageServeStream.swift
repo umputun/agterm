@@ -262,7 +262,7 @@ public final class PageServeStream {
         shutdown()
     }
 
-    // a folder may take git a while, so its answers wait for neither a file being sent nor one another
+    // git may take a while, so it holds up neither a file being sent nor another question; the answer then waits its turn
     private func serveFolder(id: Int, data: Data) {
         let folder = folder, transfers = transfers
         guard let folder, var request = try? JSONDecoder().decode(FolderRequest.self, from: data) else {

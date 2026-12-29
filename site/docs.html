@@ -634,7 +634,7 @@ agtermctl dashboard --mru --font-size 11     # a fixed cell font size; --auto-si
 <li>Your home folder and <code>/</code> are refused.</li>
 </ul>
 <p>When a whole checkout is open and the repository has several worktrees, the branch name in the bar is a menu that switches between them. A review stays in its folder. Right-click a folder and pick <strong>Show Only This Folder</strong> to see that part alone.</p>
-<p>agterm remembers the open folders and the selected row of each repository, for all its worktrees together, and the width you drag the line to.</p>
+<p>agterm remembers the open folders, the selected row and whether ignored files show of each repository, for all its worktrees together, and the width you drag the line to.</p>
 <h3 id="files-tree">The tree</h3>
 <p>Folders come first. In a git repository a letter marks what changed: <strong>M</strong> modified, <strong>A</strong> added, <strong>U</strong> untracked, <strong>R</strong> renamed, <strong>D</strong> deleted, <strong>!</strong> in a merge conflict, and a dot marks a folder with changes inside. "Changed" means since the branch left the main one, with uncommitted work included. When agterm cannot tell which branch is the main one, from <code>origin</code>, it means since the last commit.</p>
 <p>Files git ignores are hidden until you press <code>.</code> or pick <strong>Show Ignored Files</strong>. A submodule is one entry that does not open. The tree and the shown file follow changes on disk.</p>
@@ -1303,6 +1303,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li><strong>Diff</strong> at the bottom of a file shows its changes. Under the list of a whole checkout, the branch name switches between worktrees; a review stays in its folder.</li>
 <li>In a split, a swipe on the list or a file goes between the panes; from the left edge of a file it goes back to the list.</li>
 <li>In a review, going back to the list saves the note you were writing.</li>
+<li>A link from one markdown file to another does nothing there; pick the file in the list.</li>
 <li>The phone cannot open one by itself: an agent or a script opens it, or you do on the Mac before you take the pane on the phone.</li>
 </ul>
 <h3 id="phone-page-sessions">Page sessions on the phone</h3>
@@ -1541,7 +1542,7 @@ close_session   reopen_recent   undo_close   clear_status
 snooze_1h   snooze_4h   snooze_8h   snooze_1d   snooze_2d   snooze_1w   go_to_snoozed
 increase_font_size   decrease_font_size   reset_font_size
 toggle_split   toggle_horizontal_split   toggle_scratch   toggle_search
-toggle_sidebar   toggle_flag   toggle_flagged_view   toggle_overlay   reload_page
+toggle_sidebar   toggle_flag   toggle_flagged_view   toggle_overlay   reload_page   open_files
 focus_left_pane   focus_right_pane   focus_workspace   toggle_workspace_filter
 toggle_workspace_collapse
 previous_session   next_session   first_session   last_session

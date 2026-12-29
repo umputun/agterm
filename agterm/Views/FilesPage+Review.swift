@@ -95,7 +95,10 @@ extension FilesPage {
     }
 
     /// rereads has the shown file asked for again.
-    func rereads() { showing = nil }
+    func rereads() {
+        showing = nil
+        preview?.keepText()
+    }
 
     /// followPick goes on with what waited for a note to be settled.
     func followPick() {

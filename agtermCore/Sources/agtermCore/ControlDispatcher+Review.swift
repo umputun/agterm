@@ -95,6 +95,7 @@ extension ControlDispatcher {
                 return ControlResponse(ok: false, error: "review.show: \(path) has no text")
             }
             var review = ControlReview(entry)
+            review.pictures = registry.source(id)?.pictures != ReviewPictures() || FileManager.default.fileExists(atPath: ReviewFiles.pictures(beside: copy.content))
             review.content = text
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, review: review))
         }

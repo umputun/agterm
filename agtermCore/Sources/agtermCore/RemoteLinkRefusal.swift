@@ -44,10 +44,15 @@ public enum RemoteLinkRefusal: String, Equatable, Sendable, CaseIterable {
     case foldersUnsupported
     /// folderNotOpened: the other Mac could not open the folder, for a busy slot or one it cannot read.
     case folderNotOpened
+    /// folderTooBroad: the pane works in the other Mac's home folder or at its root.
+    case folderTooBroad
     /// noAnswer: the other Mac did not answer a click asking to save in time. Never sent.
     case noAnswer
     /// connectionLost: the connection to the other Mac was down or dropped before the file to save was copied. Never sent.
     case connectionLost
+
+    /// folder is the refusal for a folder that failed to open with `message`.
+    public static func folder(_ message: String) -> RemoteLinkRefusal { message == OverlayHtmlError.folderTooBroad ? .folderTooBroad : .folderNotOpened }
 
     /// message is the refusal's text for a session attached from `host`.
     public func message(host: String) -> String {
@@ -67,6 +72,7 @@ public enum RemoteLinkRefusal: String, Equatable, Sendable, CaseIterable {
         case .saveUnsupported: return "the agterm on \(host) is too old to send a file to save"
         case .foldersUnsupported: return "the agterm on \(host) is too old to show its folders here"
         case .folderNotOpened: return "\(host) could not open the folder here"
+        case .folderTooBroad: return "the pane is in the home folder of \(host) or at its root, which Files does not open"
         case .noAnswer: return "\(host) did not answer"
         case .connectionLost: return "the connection to \(host) is down"
         }

@@ -146,7 +146,7 @@ public final class ReviewModel {
     }
 
     /// retract takes back a reported `problem` that no longer holds.
-    public func retract(_ problem: String) {
+    func retract(_ problem: String) {
         guard refusal == problem else { return }
         refusal = nil
         onChange?()

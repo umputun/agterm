@@ -9,6 +9,8 @@ protocol ReviewPageFolder: AnyObject {
     /// reviewRead hears of the review once, before anything of it is on the page.
     func reviewRead(_ shown: ShownReview, _ model: ReviewModel)
     func canWrite(_ anchor: ReviewAnchor) -> Bool
+    /// hidesNotes says whether the notes on a file wait for the text they were made on.
+    func hidesNotes(of path: String?) -> Bool
     /// reviewChanged follows a change of the draft, the open editor or the page's own height.
     func reviewChanged()
     /// jump shows the file `target` is about, and the item there; `writes` opens its text.
@@ -159,6 +161,7 @@ final class ReviewPageBridge {
         guard !closed, self.model === model else { return false }
         let page = ReviewPage(model, document: document, wholeFits: shown.wholeFits)
         page.canWrite = { [weak self] in self?.folder?.canWrite($0) != false }
+        page.hides = { [weak self] in self?.folder?.hidesNotes(of: $0) == true }
         self.page = page
         return true
     }
@@ -244,6 +247,7 @@ final class ReviewPageBridge {
                 guard await fill(document) else { continue }
                 source = next
                 shown()
+                push()
                 return true
             }
             return false

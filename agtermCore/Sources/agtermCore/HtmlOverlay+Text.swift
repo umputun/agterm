@@ -65,9 +65,10 @@ extension HtmlOverlay {
         }
     }
 
-    /// isTable marks a static CSV or TSV page opened here, which opens in columns; a replica takes its origin's seed.
+    /// isTable marks a static CSV or TSV page opened here, or picked in a folder, which opens in columns; another replica takes
+    /// its origin's seed.
     var isTable: Bool {
-        guard textLog == nil, replicaOf == nil else { return false }
+        guard textLog == nil, replicaOf == nil || source.folderRoot != nil else { return false }
         return !showsChanges && shown.textFile.map(TextPage.isTable) ?? false
     }
 

@@ -125,7 +125,7 @@ private struct PhoneFilesList: View {
                 .scrollDismissesKeyboard(.immediately)
                 .onChange(of: files.scrollRequest, initial: true) { if let path = files.tree.selected { proxy.scrollTo(path, anchor: .center) } }
             }
-            if let footer = files.refusal ?? files.tree.matchesText ?? files.note {
+            if let footer {
                 Text(footer)
                     .font(.footnote)
                     .foregroundStyle(foreground.opacity(0.6))
@@ -138,6 +138,12 @@ private struct PhoneFilesList: View {
         .foregroundStyle(foreground)
         .background(background)
         .environment(\.colorScheme, theme.dark ? .dark : .light)
+    }
+
+    private var footer: String? {
+        if let refusal = files.refusal { return refusal }
+        let notes = [files.tree.matchesText, files.note].compactMap(\.self)
+        return notes.isEmpty ? nil : notes.joined(separator: ", ")
     }
 
     private var filter: some View {

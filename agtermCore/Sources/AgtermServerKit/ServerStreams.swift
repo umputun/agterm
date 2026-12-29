@@ -384,6 +384,7 @@ extension ServerStreams {
                 return folders.shell.map { FileTreeReader.start(from: $0, programs: folders.programs) }
             }.value
             guard let self, presentationHub.isConnected(owner: sender) else { return }
+            if case .failure(let failure)? = start { return refuseLinkClick(.folder(failure.message), to: sender, click: nil) }
             guard case .success(let start)? = start, let session = store.session(withID: id), !session.hudActive, !session.overlayHidden(nil)
             else { return refuseLinkClick(.folderNotOpened, to: sender, click: nil) }
             let options = ControlSessionOverlayOpenOptions.folder(start, sizePercent: open.sizePercent, forwardedTo: sender)

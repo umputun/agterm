@@ -40,6 +40,8 @@ final class FilesPage: OverlayPage {
     /// listing counts the reads of the folder, so an older answer is dropped.
     private var listing = 0
     private var listed = false
+    /// isRead is true once the tree is the folder's, not a review's copies alone.
+    private var isRead = false
     /// version is the owner's number of the listing shown, which a refresh names; next is that refresh.
     private var version: Int?
     private var next: Task<Void, Never>?
@@ -49,7 +51,7 @@ final class FilesPage: OverlayPage {
     private var reading: Task<Void, Never>?
     /// opening is what is on its way to the screen, ended when something else is wanted there.
     private var opening: (showing: Showing, task: Task<Void, Never>)?
-    private(set) var preview: FilePreview?
+    private(set) var preview: FilePreview? { didSet { if oldValue !== preview { oldValue?.release() } } }
     /// parked is the picked file's own page while its changes stand in its place, kept for its scroll position, folds and Find.
     private var parked: FilePreview?
     /// shownFile is the shown file's path on the folder's machine.
@@ -79,7 +81,7 @@ final class FilesPage: OverlayPage {
         model.page = self
         model.message = Self.nothingPicked
         wire(to: store)
-        locate(nil)
+        locate(overlay.folderState?.root)
     }
 
     // a page shown for another machine never reads this one's disk, whatever became of its link
@@ -92,7 +94,7 @@ final class FilesPage: OverlayPage {
                 } catch PageServeClient.Failure.refused(let reason) {
                     return .failed(reason)
                 } catch {
-                    return .failed("the folder cannot be read")
+                    return .failed(OverlayHtmlError.folderUnread)
                 }
             }
         }
@@ -138,7 +140,7 @@ final class FilesPage: OverlayPage {
         model.cards?.setZoom(HtmlOverlayRegistry.shared.zoom(of: overlay))
         guard overlay.reloadRevision != appliedRevision else { return }
         appliedRevision = overlay.reloadRevision
-        locate(started ? root : nil)
+        locate(started ? root : overlay.folderState?.root)
     }
 
     // MARK: - the folder
@@ -152,7 +154,11 @@ final class FilesPage: OverlayPage {
             guard await self?.loadReview() != false else { return }
             let answer = await ask(.open(root: wanted))
             guard let self, listing == self.listing, !closed else { return }
-            guard case .opened(let opened) = answer else { return failed(answer, after: .zero) }
+            guard case .opened(let opened) = answer else {
+                // the worktree shown last can be gone
+                if !started, wanted != nil { return locate(nil) }
+                return failed(answer, after: .zero)
+            }
             if !started { start(opened) }
             self.opened = opened
             model.worktrees = opened.worktrees
@@ -195,7 +201,7 @@ final class FilesPage: OverlayPage {
         reading = Task { [weak self, ask, root] in
             let began = ContinuousClock.now
             let answer = await ask(.list(root: root, scope: scope, known: version, shown: shown))
-            guard case .listed(let newest, let found, let stamp) = answer else {
+            guard case .listed(let newest, let found, let stamp) = answer, answer.unread(listed: self?.isRead == true) == nil else {
                 guard let self, listing == self.listing, !closed else { return }
                 return failed(answer, after: ContinuousClock.now - began)
             }
@@ -213,7 +219,7 @@ final class FilesPage: OverlayPage {
                 if !model.showsDiff, !isRead, review == nil, let preview { preview.reload(at: stamp) } else { showing = nil }
             }
             if let found, let nodes {
-                self.version = newest
+                (self.version, isRead) = (newest, newest > 0)
                 take(found, nodes)
                 if isCut, !model.isGit || model.showsIgnored { model.note = "too many open folders, some are shown empty" }
             } else if store?.htmlOverlay(withID: id)?.loadState == .loaded, !changed || showing != nil {
@@ -250,7 +256,7 @@ final class FilesPage: OverlayPage {
     }
 
     private func failed(_ answer: FolderAnswer, after spent: Duration) {
-        let message = if case .failed(let message) = answer { message } else { "the folder cannot be read" }
+        let message = answer.unread(listed: isRead) ?? OverlayHtmlError.folderUnread
         guard listed else { return store?.setHtmlLoadState(id, state: .failed, error: message) ?? () }
         refresh(after: spent)
         // the next listing that works replaces the line
@@ -339,7 +345,7 @@ final class FilesPage: OverlayPage {
         model.tree.openParents(of: path)
         let showsMore = model.isGit && found.isIgnored && !model.showsIgnored
         if showsMore { model.showsIgnored = true }
-        if model.tree.entry(path) == nil {
+        if model.tree.entry(path)?.kind != found.kind {
             list()
             await finishReading()
             guard pick == picks, !closed else { return OverlayHtmlError.folderMoved }
@@ -559,9 +565,11 @@ final class FilesPage: OverlayPage {
         opening = (wanted, task)
     }
 
-    // a refresh may put another reading in the place of the one waited for
+    // a refresh may put another reading in the place of the one waited for, and the next command is for the text itself
     private func finishOpening() async {
-        while !closed, let task = opening?.task { await task.value }
+        while !closed {
+            if let task = opening?.task { await task.value } else if await preview?.ready() != true { return }
+        }
     }
 
     /// setDiff shows what changed in the picked file and in each one picked after it, or the files again.
@@ -578,14 +586,17 @@ final class FilesPage: OverlayPage {
         if !listed { await finishReading() }
         guard !closed else { return .failure(.init(message: OverlayHtmlError.folderMoved)) }
         guard model.isGit else { return .failure(.init(message: OverlayHtmlError.folderWithoutGit)) }
-        let on = mode.desiredValue(current: model.showsDiff)
+        let on = mode.desiredValue(current: model.showsDiff), before = (picks, target)
         if on != model.showsDiff, let review {
             guard !model.isWriting else { return .failure(.init(message: "a note is being written, save or cancel it first")) }
             guard await review.versions.settle() else { return .failure(.init(message: TextChangesFailure.unsaved.message)) }
         }
+        guard before == (picks, target), !closed else { return .failure(.init(message: OverlayHtmlError.folderMoved)) }
         setDiff(on)
+        // a refresh can move the selection too, when the file goes
+        let shown = (picks, target)
         await finishOpening()
-        return closed || model.showsDiff != on ? .failure(.init(message: OverlayHtmlError.folderMoved)) : .success(on)
+        return closed || shown != (picks, target) || model.showsDiff != on ? .failure(.init(message: OverlayHtmlError.folderMoved)) : .success(on)
     }
 
     func refusal(_ path: String) -> String? { model.tree.entry(path)?.refusal }

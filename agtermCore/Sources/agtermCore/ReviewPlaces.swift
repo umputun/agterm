@@ -103,6 +103,8 @@ public struct ReviewPlaces: Sendable {
 
     // a line that draws nothing, such as a fence or a table's separator, belongs to the block it touches
     private static func find(_ lines: ReviewLines, in blocks: [ReviewLines?], source: [Bool]) -> ClosedRange<Int>? {
+        // a note made on a newer text can come before that text does
+        guard lines.last <= source.count else { return nil }
         let first = blocks.firstIndex { $0.map { $0.first <= lines.last && $0.last >= lines.first } == true }
         let last = blocks.lastIndex { $0.map { $0.first <= lines.last && $0.last >= lines.first } == true }
         if let first, let last { return first...last }

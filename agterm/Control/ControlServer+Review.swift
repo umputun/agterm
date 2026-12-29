@@ -17,6 +17,7 @@ extension ControlServer {
             return ControlResponse(ok: false, error: "review.open: \((error as? ReviewOpenError)?.message ?? error.localizedDescription)")
         }
         guard library.windowID(for: store) != nil, let session = store.session(withID: id) else {
+            source.discard()
             return ControlResponse(ok: false, error: "no such session: \(target ?? "active")")
         }
         let wasBlocked = session.agentIndicator.status == .blocked

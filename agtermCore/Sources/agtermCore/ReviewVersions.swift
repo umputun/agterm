@@ -16,6 +16,10 @@ public final class ReviewVersions {
     /// asked is the number of the reading the last request for a file went with.
     private var asked = 0
     private var closed = false
+    /// awaited is the shown file while the text a note from elsewhere was made on is still on its way.
+    private var awaited: String?
+    private var noted: Set<String> = []
+    private var wasHeld = false
 
     public init(_ model: ReviewModel, in holder: any ReviewHolder, ask: @escaping @MainActor (FolderRequest) async -> FolderAnswer) {
         (self.model, self.holder, self.ask) = (model, holder, ask)
@@ -25,6 +29,20 @@ public final class ReviewVersions {
 
     /// isHeld is true while the text on screen has to stay: a note on it is being written, on its way, or came back refused.
     public var isHeld: Bool { model.editor != nil || model.isSaving || !holder.returned.isEmpty }
+
+    /// follow takes a change of the review, `noted` being the files with a card or a note now. True once nothing holds the
+    /// shown text any more.
+    public func follow(_ noted: Set<String>) -> Bool {
+        let isNew = shown.map { noted.contains($0.path) && !self.noted.contains($0.path) } == true, isFree = wasHeld && !isHeld
+        // a note of this screen was made on the text it shows
+        if isNew, !wasHeld, !isHeld { awaited = shown?.path }
+        if let path = awaited, !noted.contains(path) { awaited = nil }
+        (self.noted, wasHeld) = (noted, isHeld)
+        return isFree
+    }
+
+    /// hides is true for the notes on `path` while the page shows another text of it than they were made on.
+    public func hides(_ path: String?) -> Bool { awaited != nil && awaited == path }
 
     /// settle waits until the owner answered every note sent; false while one still holds the file on screen.
     public func settle() async -> Bool {
@@ -74,12 +92,13 @@ public final class ReviewVersions {
         if holder.file?.path != path || holder.file?.version != copied.file.version {
             show(ReviewShownFile(path: path, version: copied.file.version, refusal: copied.refusal))
         }
+        if copied.isCopy || awaited != path { awaited = nil }
         report()
     }
 
     /// fileGone follows the shown file leaving the screen.
     public func fileGone() {
-        current = nil
+        (current, awaited) = (nil, nil)
         show(nil)
     }
 

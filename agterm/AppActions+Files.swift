@@ -75,6 +75,7 @@ extension ControlServer: FilesOpening {
         Task { @MainActor [weak self] in
             let start = await self?.folderStart(of: target.pane, in: session)
             guard let self, forwardIsCurrent(sender) else { return }
+            if case .failure(let failure) = start { return refuseForwardedClick(.folder(failure.message), to: sender, click: nil) }
             guard case .success(let start) = start, store.session(withID: id)?.overlayHidden(nil) == false,
                   openHtmlOverlay(in: store, sessionID: id, page: .files(root: start.root),
                                   options: .folder(start, sizePercent: open.sizePercent, forwardedTo: sender)).ok

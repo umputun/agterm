@@ -359,11 +359,11 @@ final class NativeTextPage: OverlayPage {
         return fragment.isEmpty ? 0 : document.markdown?.anchor(fragment)
     }
 
-    // a failed first load fails the page; a later one keeps the document, its history and the loaded state
+    // a failed first load, and any of a file in a folder, fails the page; else the document, its history and the state stay
     private func visitFailed(_ message: String) {
         visit = nil
         pending = nil
-        guard shown != nil else {
+        guard shown != nil, overlay.folder == nil else {
             sink?.setHtmlLoadState(id, state: .failed, error: message)
             return
         }

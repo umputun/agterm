@@ -72,7 +72,8 @@ final class PhoneFiles {
     @ObservationIgnored private var review: ReviewModel?
     @ObservationIgnored private var source: ReviewSource?
     @ObservationIgnored private var versions: ReviewVersions?
-    @ObservationIgnored private var wasHeld = false
+    /// isRead is true once the tree is the folder's, not a review's copies alone.
+    @ObservationIgnored private var isRead = false
     @ObservationIgnored private var appliedRevision: Int
     @ObservationIgnored private var opened: FolderAnswer.Opened?
     @ObservationIgnored private var started = false
@@ -166,7 +167,7 @@ final class PhoneFiles {
         } catch PageServeClient.Failure.refused(let reason) {
             return .failed(reason)
         } catch {
-            return .failed("the folder cannot be read")
+            return .failed(OverlayHtmlError.folderUnread)
         }
     }
 
@@ -221,7 +222,7 @@ final class PhoneFiles {
         reading = Task { [weak self] in
             let began = ContinuousClock.now
             guard let answer = await self?.ask(request) else { return }
-            guard case .listed(let newest, let found, let stamp) = answer else {
+            guard case .listed(let newest, let found, let stamp) = answer, answer.unread(listed: self?.isRead == true) == nil else {
                 guard let self, listing == self.listing, !closed else { return }
                 return failed(answer, after: ContinuousClock.now - began)
             }
@@ -230,12 +231,13 @@ final class PhoneFiles {
             refresh(after: ContinuousClock.now - began)
             // the text a note is being written on stays, and so does its row
             if versions?.isHeld == true { return }
-            if shown != nil, shown == front?.path, !showsCopy, stamp != self.stamp {
+            // one still opening has no text yet that could be old
+            if shown != nil, shown == front?.path, showing?.path == shown, !showsCopy, stamp != self.stamp {
                 if opening != nil { endOpening() }
                 showing = nil
             }
             if let found, let nodes {
-                version = newest
+                (version, isRead) = (newest, newest > 0)
                 take(found, nodes)
                 if isCut, !isGit || showsIgnored { note = "too many open folders, some are shown empty" }
             }
@@ -270,7 +272,7 @@ final class PhoneFiles {
     }
 
     private func failed(_ answer: FolderAnswer, after spent: Duration) {
-        let message = if case .failed(let message) = answer { message } else { "the folder cannot be read" }
+        let message = answer.unread(listed: isRead) ?? OverlayHtmlError.folderUnread
         guard listed else { return host?.setHtmlLoadState(id, state: .failed, error: message) ?? () }
         refresh(after: spent)
         // the next listing that works replaces the line
@@ -451,7 +453,7 @@ final class PhoneFiles {
         tree.openParents(of: path)
         let showsMore = isGit && found.isIgnored && !showsIgnored
         if showsMore { showsIgnored = true }
-        if tree.entry(path) == nil {
+        if tree.entry(path)?.kind != found.kind {
             list()
             await finishReading()
             guard pick == picks, !closed else { return OverlayHtmlError.folderMoved }
@@ -693,14 +695,15 @@ extension PhoneFiles: ReviewPageFolder {
 
     func canWrite(_ anchor: ReviewAnchor) -> Bool { versions?.canWrite(anchor) ?? false }
 
+    func hidesNotes(of path: String?) -> Bool { versions?.hides(path) == true }
+
     func reviewChanged() {
         guard !closed, let review, let versions else { return }
         let counts = review.draft.notes.reduce(into: [String: Int]()) { counts, note in note.anchor.path.map { counts[$0, default: 0] += 1 } }
         if counts != notes { notes = counts }
         if isWriting != (review.editor != nil) { isWriting = review.editor != nil }
+        let isFree = versions.follow(noted)
         versions.report()
-        let isFree = wasHeld && !versions.isHeld
-        wasHeld = versions.isHeld
         guard isFree || showing.map({ $0.isNoted != noted.contains($0.path) }) == true else { return }
         read()
         if isFree { list() }
@@ -735,14 +738,16 @@ extension PhoneFiles: FolderPageSteps {
         if !listed { await finishReading() }
         guard !closed else { return refused(OverlayHtmlError.folderMoved) }
         guard isGit else { return refused(OverlayHtmlError.folderWithoutGit) }
-        let on = mode.desiredValue(current: showsDiff)
+        let on = mode.desiredValue(current: showsDiff), before = picks
         if on != showsDiff, let versions {
             guard !isWriting else { return refused("a note is being written, save or cancel it first") }
             guard await versions.settle() else { return refused(TextChangesFailure.unsaved.message) }
         }
+        guard before == picks, !closed else { return refused(OverlayHtmlError.folderMoved) }
         setDiff(on)
+        let pick = picks
         await finishOpening()
-        guard !closed, showsDiff == on else { return refused(OverlayHtmlError.folderMoved) }
+        guard pick == picks, !closed, showsDiff == on else { return refused(OverlayHtmlError.folderMoved) }
         return isSettled ? .success(on) : refused(note ?? ReviewPageBridge.unreadable)
     }
 }

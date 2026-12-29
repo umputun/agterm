@@ -35,7 +35,7 @@ public struct ReviewReading: Codable, Equatable, Sendable {
 /// ReviewFiles are the versions of files one folder review has on disk, each in a numbered folder. One is kept while a
 /// page shows it or a card or a note is about it: then it is the file's copy, and the only version the review shows.
 public final class ReviewFiles: Sendable {
-    /// maxBytes bounds the copies together, with the versions on a page: a note on what the user sees never lacks room.
+    /// maxBytes bounds the copies together, with the versions on a page. One shown while they are full takes no note.
     static let maxBytes = 64 << 20
 
     private struct Version {
@@ -257,6 +257,12 @@ public final class ReviewFiles: Sendable {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    /// discard is `end` for a review that never opened, whose own folder has nothing else in it.
+    func discard() {
+        end()
+        rmdir(directory.deletingLastPathComponent().path)
+    }
+
     @discardableResult
     private func change<T>(_ change: (inout State) -> T) -> T {
         let (result, gone) = state.withLock { state in (change(&state), state.sweep()) }
@@ -267,6 +273,17 @@ public final class ReviewFiles: Sendable {
 
 #if !os(iOS)
 extension ReviewFiles {
+    static func notShown(_ path: String) -> String { "no file \(path) in the folder's tree" }
+
+    /// noted is `copy` for a command's note, which goes only on a file the tree shows.
+    func noted(_ path: String, from root: String, by reader: UUID) -> Result<ReviewFile, ReviewEditError> {
+        switch FileTreeReader(root: root).files([path]) {
+        case .failure(let failure): .failure(ReviewEditError(message: failure.message))
+        case .success([]): .failure(ReviewEditError(message: Self.notShown(path)))
+        case .success: copy(path, from: root, by: reader)
+        }
+    }
+
     /// copy reads `path` as it is now in the folder at `root` for `reader`, or says why it cannot.
     func copy(_ path: String, from root: String, by reader: UUID) -> Result<ReviewFile, ReviewEditError> {
         func failed(_ message: String) -> Result<ReviewFile, ReviewEditError> { .failure(ReviewEditError(message: message)) }
@@ -303,6 +320,6 @@ extension ReviewFiles {
 }
 #else
 extension ReviewFiles {
-    func copy(_: String, from _: String, by _: UUID) -> Result<ReviewFile, ReviewEditError> { .failure(ReviewEditError(message: "no folders here")) }
+    func noted(_: String, from _: String, by _: UUID) -> Result<ReviewFile, ReviewEditError> { .failure(ReviewEditError(message: "no folders here")) }
 }
 #endif

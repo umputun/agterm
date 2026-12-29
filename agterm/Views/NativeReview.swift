@@ -386,7 +386,7 @@ final class NativeReview {
 
     private func spot(of anchor: ReviewAnchor) -> NativeReviewLayout.Spot {
         if diff != nil, file(of: anchor) != page?.file { return .hidden }
-        if let place, place.noted != anchor.path { return .hidden }
+        if let place, place.noted != anchor.path || place.review.versions.hides(place.noted) { return .hidden }
         guard let found = lines(of: anchor) else { return .top }
         let rows = places.group(of: found.upperBound)
         guard let first = shown(rows.lowerBound), let last = shown(rows.upperBound) else { return .hidden }

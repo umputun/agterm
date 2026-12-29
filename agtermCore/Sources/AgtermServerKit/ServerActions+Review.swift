@@ -18,7 +18,10 @@ extension ServerActions {
         case .failure(let error):
             return ControlResponse(ok: false, error: "review.open: \((error as? ReviewOpenError)?.message ?? error.localizedDescription)")
         }
-        guard let session = store.session(withID: id) else { return ControlResponse(ok: false, error: "no such session: \(target ?? "active")") }
+        guard let session = store.session(withID: id) else {
+            source.discard()
+            return ControlResponse(ok: false, error: "no such session: \(target ?? "active")")
+        }
         let wasBlocked = session.agentIndicator.status == .blocked
         switch store.openReview(source, in: id, pane: options.pane, sizePercent: options.sizePercent) {
         case .failure(let error): return ControlResponse(ok: false, error: "review.open: \(error.message)")

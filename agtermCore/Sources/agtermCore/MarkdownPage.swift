@@ -112,6 +112,11 @@ public enum MarkdownPage {
         references(sources) { isMarkdown($0) ? nil : FileTree.picture($0, in: document, root: root).map { root + "/" + $0 } }
     }
 
+    /// remoteImageReferences is the same for a caller with the whole markdown text.
+    public static func remoteImageReferences(in markdown: String, document: String, root: String) -> [Image] {
+        remoteImageReferences(sources: imageSources(in: markdown), document: document, root: root)
+    }
+
     /// linkGrant is what a page opened on `path` may follow links within, nil when its links stay text: a relative
     /// path, a target that is not markdown, or a folder that is `/` or `home`, all judged with symlinks resolved.
     public static func linkGrant(for path: String, home: String = NSHomeDirectory()) -> MarkdownLinkGrant? {

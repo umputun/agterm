@@ -429,8 +429,9 @@ done</code></pre>
               for session-wide placement, <code>remote</code> is true on an origin while the Mac presenting the session
               draws it, and <code>replica</code> is true on that Mac for its copy), <code>reviews</code> (the session's open
               <a href="#review">reviews</a>, oldest first, each as
-              <code>{id, title, kind, pane?, open, notes, hidden?, waiting?, tag?, shownOver?, later?}</code>: <code>kind</code> is
-              <code>document</code>, <code>diff</code> or <code>html</code>, <code>open</code> counts the questions
+              <code>{id, title, kind, folder?, pane?, open, notes, hidden?, waiting?, tag?, shownOver?, later?}</code>: <code>kind</code> is
+              <code>document</code>, <code>diff</code> or <code>html</code>, <code>folder</code> is true for a review of a
+              folder, whose kind reads <code>document</code> here, <code>open</code> counts the questions
               without an answer, <code>notes</code> the notes, and <code>waiting</code> is true while no screen shows
               it, <code>shownOver</code> is the session it was moved over, and <code>later</code> the time it was put
               aside, in seconds since 1970), <code>reportedStatus</code> and <code>reportedStatusPane</code> (while a review is open, the status

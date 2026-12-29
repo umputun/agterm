@@ -5,7 +5,7 @@ import Foundation
 struct ReviewCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "review",
-        abstract: "Ask the user to review a document or a diff in agterm, and read the notes and answers.",
+        abstract: "Ask the user to review a document, a diff or a folder's files in agterm, and read the notes and answers.",
         subcommands: [Open.self, Show.self, Note.self, Answer.self, Submit.self, Cancel.self, Result.self, Move.self,
                       Later.self])
 

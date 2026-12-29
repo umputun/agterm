@@ -13,6 +13,9 @@ final class FilePreview: HtmlPageSink {
     private(set) var stamp: BoundedFile.FileStamp?
     private var error: String?
     private var reloads = 0
+    /// isReady is true once the page read the file, or could not, since the last reload.
+    private var isReady = false
+    private var waits: [CheckedContinuation<Void, Never>] = []
     // a parked page keeps quiet, since the one in its place answers to the same id
     private var live: AppStore? { files?.holds(self) == true ? store : nil }
 
@@ -22,19 +25,41 @@ final class FilePreview: HtmlPageSink {
         self.stamp = stamp
     }
 
-    /// apply passes on the part of the folder page's state that is this file's.
-    func apply(_ overlay: HtmlOverlay) {
+    /// apply passes on the part of the folder page's state that is this file's, and returns false when that is another file's.
+    @discardableResult
+    func apply(_ overlay: HtmlOverlay) -> Bool {
         guard let page, var picked = overlay.pickedPage(state: state, error: error), picked.source == page.overlay.source,
-              picked.showsChanges == page.overlay.showsChanges else { return }
+              picked.showsChanges == page.overlay.showsChanges else { return false }
         picked.reloadRevision += reloads
         page.apply(picked)
+        return true
     }
 
     /// reload reads the file, now at `stamp`, again and keeps the place in it.
     func reload(at stamp: BoundedFile.FileStamp?) {
         self.stamp = stamp
         reloads += 1
-        if let files { apply(files.overlay) }
+        if let files, apply(files.overlay) { isReady = false }
+    }
+
+    /// ready waits until the page takes steps through its text, and returns true when it had to. A web page takes none.
+    func ready() async -> Bool {
+        guard !isReady, page?.nativeText != nil else { return false }
+        await withCheckedContinuation { waits.append($0) }
+        return true
+    }
+
+    /// keepText follows the page having the text it stays with, a newer one given up included.
+    func keepText() {
+        isReady = true
+        release()
+    }
+
+    /// release lets go of what waits for a page that left.
+    func release() {
+        let waits = waits
+        self.waits = []
+        for wait in waits { wait.resume() }
     }
 
     func setHtmlLoadState(_: UUID, state: HtmlLoadState, error: String?) {
@@ -42,6 +67,7 @@ final class FilePreview: HtmlPageSink {
         if state == .loading { return }
         self.state = state
         self.error = error
+        keepText()
         files?.fileLoaded(self, error: error)
     }
 

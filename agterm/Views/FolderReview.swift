@@ -14,7 +14,6 @@ final class FolderReview {
     /// notesHidden leaves the cards and notes out of every file.
     var notesHidden = false
     private var ranks: (paths: Set<String>, order: [String]) = ([], [])
-    private var wasHeld = false
     private var closed = false
 
     init(_ shown: ShownReview, id: UUID, page: FilesPage, replica: ReviewReplica?) {
@@ -57,11 +56,10 @@ final class FolderReview {
     /// changed follows a change of the model, or an editor opened on it.
     func changed() {
         guard !closed, let page else { return }
+        let isFree = versions.follow(noted)
         page.reviewText?.review?.changed()
         page.markNoted()
         versions.report()
-        let isFree = wasHeld && !versions.isHeld
-        wasHeld = versions.isHeld
         if isFree { page.followPick() }
     }
 

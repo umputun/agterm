@@ -731,7 +731,7 @@ public struct ControlFileTreeNode: Codable, Sendable, Equatable {
     public let narrowed: String?
     /// ignored is true while files git ignores are shown, omitted otherwise.
     public let ignored: Bool?
-    /// diff is true while the page shows what changed in the picked file, omitted otherwise.
+    /// diff is true while the Diff switch is on, for a file without changes too, omitted otherwise.
     public let diff: Bool?
     /// base is what the marks and the diff compare with: the main branch's name, or `HEAD` for the last commit; omitted
     /// outside git and with no commits.

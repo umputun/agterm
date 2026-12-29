@@ -108,4 +108,11 @@ struct ReviewAnchorsTests {
         }
         #expect(content.order(old, new) && !content.order(new, old))
     }
+
+    @Test func aNoteOnANewerLongerTextHasNoPlaceInTheOldOne() {
+        let places = ReviewPlaces(blocks: [ReviewLines(1, 2), nil], source: ["a", "b", "c"])
+        #expect(places.lines(of: ReviewAnchor(lines: ReviewLines(2, 2))) == 0...0)
+        #expect(places.lines(of: ReviewAnchor(lines: ReviewLines(2, 9))) == nil)
+        #expect(places.lines(of: ReviewAnchor(lines: ReviewLines(9, 9))) == nil)
+    }
 }

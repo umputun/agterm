@@ -1272,7 +1272,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   - The next refresh starts 2 s after the last one ended, or ten times its duration when longer, and only while the page is on screen.
   - The preview's reports are the page's own, so `search`, `wrap`, `files`, `changes` and `expand` act on it unchanged. A command
     that finds the user has picked another file meanwhile answers `the page was changed meanwhile`.
-  - `<state>/files.json` keeps the open folders and the selected row by repository, for the newest 100, written after a user's change only.
+  - `<state>/files.json` keeps the open folders, the selected row and whether ignored files show by repository, for the newest 100, written after a user's change only.
   - Used on an attached session, `open_files` sends `folder.open` over the presentation stream under a clicked file's rule: this
     Mac presents the session or leads the pane. `page.folder` covers it and the page, `page.review.folder` a folder review.
     A viewer without them is never sent either; a review waits for one that has it.

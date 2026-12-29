@@ -28,6 +28,17 @@ public enum FolderAnswer: Codable, Sendable {
     case kept(refusal: String?)
     case failed(String)
 
+    /// unread is why the folder could not be read, nil for any answer made from it. A review's copies listed alone count as
+    /// unread once a page has `listed` the folder.
+    public func unread(listed: Bool) -> String? {
+        switch self {
+        case .listed(version: 0, let found?, _): listed ? found.note ?? OverlayHtmlError.folderUnread : nil
+        case .listed: nil
+        case .failed(let message): message
+        default: OverlayHtmlError.folderUnread
+        }
+    }
+
     public struct Copied: Codable, Sendable {
         public let file: ReviewFile
         /// isCopy is a version with a card or a note, which the review shows whatever the file holds now.

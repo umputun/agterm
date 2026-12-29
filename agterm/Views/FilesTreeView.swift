@@ -94,7 +94,8 @@ struct FilesTreeView: View {
 
     private var footer: String? {
         if let refusal = model.refusal { return refusal }
-        return model.tree.matchesText ?? model.note
+        let notes = [model.tree.matchesText, model.note].compactMap(\.self)
+        return notes.isEmpty ? nil : notes.joined(separator: ", ")
     }
 
     // narrowing hides the rest of the tree, so the way back stays in sight

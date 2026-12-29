@@ -80,12 +80,16 @@ public final class FolderOwner: Sendable {
         return opened.worktrees().contains { FileTreeReader.resolved($0.path) == asked }
     }
 
-    private func list(_ root: String, _ scope: FileTreeListing.Scope, _ known: Int?, _ shown: String?) -> FolderAnswer {
-        let (found, reading) = state.withLock { state in
+    private func list(_ root: String, _ scope: FileTreeListing.Scope, _ version: Int?, _ shown: String?) -> FolderAnswer {
+        let (known, reading) = state.withLock { state in
             state.readings += 1
             return (state.roots[root], state.readings)
         }
-        guard let found else { return copiesAlone(OverlayHtmlError.folderMissing(root)) }
+        let found: Root
+        switch known.map(Result.success) ?? reviewed(root) {
+        case .success(let root): found = root
+        case .failure(let failure): return copiesAlone(failure.message)
+        }
         let stamp = shown.flatMap(found.reader.locate).flatMap(BoundedFile.stamp)
         switch found.reader.list(found.place, scope) {
         case .failure(let failure): return copiesAlone(failure.message)
@@ -99,12 +103,26 @@ public final class FolderOwner: Sendable {
                     if kept.listing != listing { (kept.listing, kept.version) = (listing, reading) }
                     state.roots[root] = kept
                 }
-                return .listed(version: kept.version, listing: kept.version == known ? nil : kept.listing, stamp: stamp)
+                return .listed(version: kept.version, listing: kept.version == version ? nil : kept.listing, stamp: stamp)
             }
         }
     }
 
-    /// copiesAlone lists a review's copies when the folder itself cannot be read, `reason` being why.
+    // a review opens on its copies when its folder could not be read, which is tried again with each listing
+    private func reviewed(_ root: String) -> Result<Root, FileTreeReader.Failure> {
+        guard files != nil, root == folder else { return .failure(.init(message: OverlayHtmlError.folderMissing(root))) }
+        let reader = FileTreeReader(root: root)
+        return reader.place().map { place in
+            state.withLock { state in
+                let found = state.roots[root] ?? Root(reader: reader, place: place)
+                state.roots[root] = found
+                return found
+            }
+        }
+    }
+
+    /// copiesAlone lists a review's copies when the folder itself cannot be read, `reason` being why. The version is 0, so a
+    /// page that has a real listing keeps it.
     private func copiesAlone(_ reason: String) -> FolderAnswer {
         guard let files else { return .failed(reason) }
         let entries = files.copies.map { FileTreeListing.Entry(path: $0.path, mark: .deleted) }
@@ -125,7 +143,8 @@ public final class FolderOwner: Sendable {
             return files == nil ? .failed(OverlayHtmlError.folderMissing(root)) : .found(copy)
         }
         guard found.reader.locate(path) != nil else { return .found(copy) }
-        if let entry = found.listing?.entries.first(where: { $0.path == path }) { return .found(entry) }
+        // a deleted file can have a folder in its place
+        if let entry = found.listing?.entries.first(where: { $0.path == path && $0.mark != .deleted }) { return .found(entry) }
         let scope = FileTreeListing.Scope(open: Set(FileTree.parents(of: path)), ignored: true)
         return .found((try? found.reader.list(found.place, scope).get()).flatMap { FileTree.Nodes($0).entry(path) } ?? copy)
     }

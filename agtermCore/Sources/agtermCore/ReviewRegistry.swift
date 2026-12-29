@@ -211,11 +211,12 @@ public final class ReviewRegistry {
             return apply(.note(anchor, text), to: id)
         }
         let edit = ReviewEdit.note(ReviewAnchor(path: path, side: anchor.side == .new ? nil : anchor.side, lines: anchor.lines), text)
-        if files.copy(path) != nil { return apply(edit, to: id) }
+        // with no copy there is no note a blank one could take away
+        if files.copy(path) != nil || edit.isBlankNote { return apply(edit, to: id) }
         if let version = files.edited(path) { return apply(edit, to: id, version: version) }
         let reader = UUID(), root = entry.review.path
         defer { files.finish(reader) }
-        switch await Task.detached(operation: { files.copy(path, from: root, by: reader) }).value {
+        switch await Task.detached(operation: { files.noted(path, from: root, by: reader) }).value {
         case .failure(let error): return .failure(.refused(error.message))
         // one adopted, or an editor opened, while the file was read comes first
         case .success(let read): return apply(edit, to: id, version: files.copy(path)?.version ?? files.edited(path) ?? read.version)

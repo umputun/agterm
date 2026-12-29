@@ -171,7 +171,7 @@ public struct FileTree: Sendable {
     }()
 
     /// maxMatches bounds the rows a filter shows.
-    public static let maxMatches = 500
+    static let maxMatches = 500
 
     private var nodes = Nodes(FileTreeListing(entries: [], isGit: true))
     public private(set) var open: Set<String> = []

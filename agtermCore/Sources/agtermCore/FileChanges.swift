@@ -55,7 +55,7 @@ public struct FileChanges: Codable, Sendable {
 
 extension FileTreeReader {
     /// changes reads what `entry` changed since `base`, which is nil when git could not compare the folder.
-    public func changes(of entry: FileTreeListing.Entry, since base: FileTreeListing.Base?) -> FileChanges {
+    func changes(of entry: FileTreeListing.Entry, since base: FileTreeListing.Base?) -> FileChanges {
         if entry.isIgnored { return FileChanges(note: "ignored by git") }
         let failed = FileChanges(note: "git could not compare it"), tooLarge = FileChanges(note: "too large to compare")
         guard let base else { return failed }

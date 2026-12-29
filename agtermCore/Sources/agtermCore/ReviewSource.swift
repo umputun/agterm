@@ -185,6 +185,9 @@ public struct ReviewSource: Sendable {
 // MARK: - a folder
 
 extension ReviewSource {
+    /// discard removes what was copied for a review that is not opened.
+    public func discard() { files?.discard() }
+
     #if os(iOS)
     private static func readFolder(_: ReviewOpenRequest, in _: URL?) throws -> ReviewSource { throw ReviewOpenError(message: "no folders here") }
     #else
@@ -203,8 +206,10 @@ extension ReviewSource {
             var cards: [ReviewCard] = [], pictures = ReviewPictures()
             if let path = request.cards {
                 cards = try ReviewCards.read(file(path, maxBytes: ReviewCards.maxBytes, what: "the cards file"))
+                let shown = try FileTreeReader(root: root).files(Set(cards.compactMap(\.anchor.path))).mapError { ReviewOpenError(message: $0.message) }.get()
                 for card in cards {
                     guard let path = card.anchor.path, files.copy(path) == nil else { continue }
+                    guard shown.contains(path) else { throw ReviewCardsError(message: "\(card.id): \(ReviewFiles.notShown(path))") }
                     let reader = UUID()
                     defer { files.finish(reader) }
                     switch files.copy(path, from: root, by: reader) {
@@ -215,11 +220,11 @@ extension ReviewSource {
                 try ReviewCards.check(cards, in: .folder(files))
                 pictures.cards = try cardPictures(cards, folder: folder(of: path))
             }
-            let review = Review(id: id, title: request.title ?? URL(fileURLWithPath: root).lastPathComponent, path: request.path, kind: .folder,
+            let review = Review(id: id, title: request.title ?? URL(fileURLWithPath: root).lastPathComponent, path: root, kind: .folder,
                                 cards: cards, tag: request.tag)
             return ReviewSource(review: review, text: "", content: .folder(files), pictures: pictures)
         } catch {
-            files.end()
+            files.discard()
             throw (error as? ReviewCardsError).map { ReviewOpenError(message: $0.message) } ?? error
         }
     }

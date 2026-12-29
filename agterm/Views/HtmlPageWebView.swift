@@ -538,7 +538,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             let fetch: @Sendable (String, Int) async -> Data? = { [weak self] path, limit in
                 try? await self?.fetchReplica(path, limit: limit, local: ("", "")).get()
             }
-            return await MarkdownPageSource.replica(markdown: data, path: path, fetch: fetch)
+            return await MarkdownPageSource.replica(markdown: data, path: path, root: overlay.folder, fetch: fetch)
                 .mapError { ReplicaContentFailure(message: $0.description) }
         case .document:
             let fetched = await fetchReplica(path, limit: DocumentPage.maxBytes, local: (DocumentProbe.Failure.tooLarge(path).description, DocumentProbe.Failure.unreadable(path).description))

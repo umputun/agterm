@@ -27,6 +27,8 @@ let frozen = 0;
 let kept = null;
 // parted is the file of a folder last taken off the page, with its place, which its changes give back
 let parted = null;
+// returning is the place a file comes back to once its cards are drawn, which move its lines
+let returning = null;
 const drawn = new Map();
 const itemEls = new WeakSet();
 // a reviewed page's elements reach here too, and one can name a field of its form after any property read off it
@@ -700,6 +702,14 @@ const flow = (sheet, lineSelector, {topOf, part = () => document} = {}) => {
     },
     remove: (d) => (d.row || d.el).remove(),
     relayout() {},
+    place() {
+      const el = this.lines().find((line) => this.isShown(line));
+      return el && {line: el.dataset.ls, top: el.getBoundingClientRect().top};
+    },
+    restore({line, top}) {
+      const el = this.lines().find((other) => Number(other.dataset.ls) >= Number(line));
+      if (el) scrollBy({top: el.getBoundingClientRect().top - top, behavior: 'instant'});
+    },
     isShown: (el) => {
       const r = el.getBoundingClientRect();
       return r.height > 0 && r.bottom > visibleTop() && r.top < innerHeight;
@@ -773,14 +783,17 @@ globalThis.agtermReview = {
     document.body.dataset.format = content.format;
     return Promise.resolve(formats[content.format]()).then((made) => {
       view = made;
-      const back = !isMoved ? place : parted?.path === content.path ? parted.place : null;
-      if (back) view.restore?.(back);
+      const isDiff = content.format === 'diff';
+      if (isDiff && !isMoved && place) view.restore(place);
+      returning = !isDiff && isMoved && parted?.path === content.path ? parted.place : null;
       tellShown();
     });
   },
   state(next) {
     state = next;
     draw();
+    if (returning) view.restore?.(returning);
+    returning = null;
   },
   // last is the text in the open editor, if there is one, which takes no more until the app has dealt with `flush`, if any
   last(flush) {

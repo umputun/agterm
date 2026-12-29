@@ -45,8 +45,9 @@ enum MarkdownPageSource {
     }
 
     /// replica builds the page for `markdown`, the file at `path` on another Mac; `fetch` reads one of its pictures
-    /// there under a byte limit, nil when it cannot.
-    static func replica(markdown data: Data, path: String, fetch: @escaping @Sendable (String, Int) async -> Data?,
+    /// there under a byte limit, nil when it cannot. `root` is the folder a page shows the file of, whose pictures may lie
+    /// anywhere in it.
+    static func replica(markdown data: Data, path: String, root: String? = nil, fetch: @escaping @Sendable (String, Int) async -> Data?,
                         links: Bool = false) async -> Result<String, Failure> {
         let style = MarkdownAssets.shared.style
         // parsing, probing, embedding and escaping run detached as the local page's do; only fetches hop back
@@ -55,8 +56,10 @@ enum MarkdownPageSource {
                 return .failure(Failure(description: MarkdownFile.Failure.notText(path).description))
             }
             var embedding = MarkdownEmbedding()
-            let folder = URL(fileURLWithPath: path).deletingLastPathComponent().path
-            for image in MarkdownPage.remoteImageReferences(in: MarkdownPage.frontmatter(markdown).body, folder: folder) {
+            let folder = URL(fileURLWithPath: path).deletingLastPathComponent().path, body = MarkdownPage.frontmatter(markdown).body
+            let images = root.map { MarkdownPage.remoteImageReferences(in: body, document: path, root: $0) }
+                ?? MarkdownPage.remoteImageReferences(in: body, folder: folder)
+            for image in images {
                 guard let room = embedding.room(for: image) else { continue }
                 let bytes = await fetch(image.path, room)
                 embedding.add(image, bytes.flatMap { bytes in (try? ImageProbe.probe(bytes, path: image.path).get()).map { ($0, bytes) } })

@@ -125,7 +125,10 @@ public struct ControlReview: Codable, Sendable, Equatable {
 public struct ControlReviewNode: Codable, Sendable, Equatable {
     public let id: String
     public let title: String
+    /// kind is `document` for a review of a folder, which an `agtermctl` before folders could not read the tree with.
     public let kind: ReviewKind
+    /// folder is true for a review of a folder, omitted otherwise.
+    public let folder: Bool?
     /// pane is the pane role the review covers, omitted for the whole session.
     public let pane: String?
     /// open counts the questions with no answer, notes the notes written so far.
@@ -147,7 +150,8 @@ extension AppStore {
         let nodes = session.openReviews.compactMap { review -> ControlReviewNode? in
             guard let entry = ReviewRegistry.shared.entry(review.id) else { return nil }
             let host = entry.visit.map { self.session(withID: $0.session) } ?? session
-            return ControlReviewNode(id: review.id.uuidString, title: entry.review.title, kind: entry.review.kind,
+            return ControlReviewNode(id: review.id.uuidString, title: entry.review.title,
+                                     kind: entry.review.kind == .folder ? .document : entry.review.kind, folder: entry.review.kind == .folder ? true : nil,
                                      pane: session.reviewSlot(review.pane)??.rawValue,
                                      open: entry.draft.unanswered(in: entry.review).count, notes: entry.draft.notes.count,
                                      hidden: entry.shownAt.hidden ? true : nil, waiting: host?.showsReview(review.id) == true ? nil : true,
