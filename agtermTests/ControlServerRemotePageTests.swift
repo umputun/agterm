@@ -141,13 +141,14 @@ final class ControlServerRemotePageTests: XCTestCase {
         XCTAssertTrue(bridged[0].contains(#""cmd":"tree""#))
     }
 
-    func testReplicaCanExposeAndRemoveWithoutRegisteringOrForwardingCalls() async throws {
+    func testReplicaForwardsOnlyEmitAndWaitsForTheOrigin() async throws {
         let fix = try fixture(files: [
             "/docs/index.html": html("""
                 <title>Loading</title><script type=module>
                 const remove = await agterm.expose('comments', {reply: () => true});
                 await remove();
                 await remove();
+                await agterm.emit('comments.changed', {revision: 1});
                 document.title = 'Initialized';
                 </script>
                 """),
@@ -155,7 +156,38 @@ final class ControlServerRemotePageTests: XCTestCase {
         let shown = try present(fix, page(.file(path: "/docs/index.html", grantRoot: nil)))
         try await waitFor("initialization after expose") { shown.webView.title == "Initialized" }
         XCTAssertNil(shown.calls)
-        XCTAssertFalse(fix.launcher.origins[0].received.contains { if case .bridge = $0 { true } else { false } })
+        let messages = fix.launcher.origins[0].received.compactMap { if case .bridge(_, let request) = $0 { request } else { nil } }
+        XCTAssertEqual(messages.count, 1)
+        let request = try XCTUnwrap(messages.first)
+        let body = try JSONSerialization.jsonObject(with: Data(request.utf8)) as? NSDictionary
+        XCTAssertEqual(body, ["cmd": "page.emit", "args": ["event": "comments.changed", "data": #"{"revision":1}"#]])
+    }
+
+    func testReplicaCanEmitAgainWhenAnInterruptedNavigationKeepsTheDocument() async throws {
+        let fix = try fixture(files: ["/docs/index.html": html("<title>Original</title>")])
+        let shown = try present(fix, page(.file(path: "/docs/index.html", grantRoot: nil)))
+        try await waitFor("initial load") { fix.session.htmlOverlay?.loadState == .loaded }
+        let view = shown.webView
+        let send = "agterm.emit('task.done').then(() => document.title += 'Sent', () => document.title += 'Refused'); void 0"
+        shown.webView(view, didStartProvisionalNavigation: nil)
+        _ = try await view.evaluateJavaScript(send)
+        try await waitFor("emit refused during navigation") { view.title == "OriginalRefused" }
+
+        shown.webView(view, didFailProvisionalNavigation: nil, withError: NSError(domain: "WebKitErrorDomain", code: 102))
+        XCTAssertEqual(fix.session.htmlOverlay?.loadState, .loaded)
+        _ = try await view.evaluateJavaScript(send)
+        try await waitFor("emit settled after interruption") { view.title != "OriginalRefused" }
+        XCTAssertEqual(view.title, "OriginalRefusedSent")
+    }
+
+    func testReplicaRejectsEmitWhenTheOriginRefusesIt() async throws {
+        let fix = try fixture(files: [
+            "/docs/index.html": html("""
+                <script>agterm.emit('task.done').then(() => document.title = 'Sent', () => document.title = 'Refused')</script>
+                """),
+        ], reply: #"{"ok":false,"error":"unknown command"}"#)
+        let shown = try present(fix, page(.file(path: "/docs/index.html", grantRoot: nil)))
+        try await waitFor("emit refused") { shown.webView.title == "Refused" }
     }
 
     func testALocalhostNameSentAsAPlainUrlIsRefused() throws {

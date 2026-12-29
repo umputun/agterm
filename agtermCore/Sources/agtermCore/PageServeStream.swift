@@ -25,6 +25,8 @@ public protocol PageServeHost: AnyObject, SendableMetatype {
     func reofferLostPage(_ page: UUID) -> Bool
     /// isCurrentPageClaim is whether `token` is still the claim page `page` is offered under.
     func isCurrentPageClaim(_ page: UUID, token: String) -> Bool
+    /// Returns true only once the origin has recorded the event.
+    func emitPageEvent(_ event: PageEvent, from stream: PageServeStream) -> Bool
     /// dispatchPageBridge runs one bridge request as a local page's would run; nil when control is unavailable.
     func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse?
     /// pageMimeType names a served file's type, read off the main actor.
@@ -65,6 +67,7 @@ extension PageServeHost {
         guard !reofferLostPage(page) else { return }
         endRemotePage(page)
     }
+    public func emitPageEvent(_: PageEvent, from _: PageServeStream) -> Bool { false }
     public func isCurrentPageClaim(_: UUID, token _: String) -> Bool { true }
     public func claimPageAttachment(_ token: String) -> ControlResponse? { nil }
     public func adoptPageAttachment(descriptor: Int32, claim: UUID) -> Bool { false }
@@ -134,6 +137,8 @@ public final class PageServeStream {
         var cancelled: Set<Int> = []
     }
 
+    /// The origin assigns one instance per connection, including when a viewer reconnects to the same page.
+    public let instanceID = UUID()
     public let page: UUID
     public let attachment: Attachment?
     public let resourceSlots = PageServeAdmission(limit: PageServeStream.resourceLimit)
@@ -446,6 +451,18 @@ public final class PageServeStream {
         replies.async { _ = Self.sendWaiting(frame, owner) }
     }
 
+    private func emit(id: Int, args: Any?, host: any PageServeHost) -> PageServeFrame {
+        guard !ending, case .file = source else { return .failure(id: id, error: "page unavailable") }
+        guard let args = args as? [String: Any], let name = args["event"] as? String,
+              args["data"] == nil || args["data"] is String else { return .failure(id: id, error: "invalid page event") }
+        switch PageEvent.parse(name: name, json: args["data"] as? String) {
+        case .failure(let refusal): return .failure(id: id, error: refusal.message)
+        case .success(let event):
+            guard host.emitPageEvent(event, from: self) else { return .failure(id: id, error: "page unavailable") }
+            return .reply(id: id, response: #"{"ok":true}"#)
+        }
+    }
+
     /// answer resolves the page where it sits now and dispatches in the same main-actor turn, so a request
     /// queued before its page closed or moved never runs against the old place.
     private func answer(id: Int, request: String) async -> PageServeFrame {
@@ -456,16 +473,21 @@ public final class PageServeStream {
         // a retired channel's queued request must not act on the page its replacement now serves
         if attachment == nil, host?.pageServeStreams[page] !== self || ending { return .failure(id: id, error: "page closed") }
         guard let host else { return .failure(id: id, error: "page closed") }
+        let bytes = Data(request.utf8)
+        // page.emit is private to this channel. Only the channel identifies the page and its instance.
+        if let body = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any], body["cmd"] as? String == "page.emit" {
+            return emit(id: id, args: body["args"], host: host)
+        }
         let built: ControlRequest
         let requested: Result<ControlRequest, HtmlBridgeError>
         if let attachment, let panel = host.pageAttachmentPanel(attachment, page: page) {
-            requested = HtmlBridge.request(from: Data(request.utf8), panel: panel)
+            requested = HtmlBridge.request(from: bytes, panel: panel)
         } else {
             guard let place = attachment.map({ host.pageAttachmentPlace($0, page: page) }) ?? host.remotePagePlace(page) else {
                 return .failure(id: id, error: "page closed")
             }
             let origin = HtmlBridgePage(window: place.window?.uuidString, session: place.session, pane: place.pane)
-            requested = HtmlBridge.request(from: Data(request.utf8), page: origin)
+            requested = HtmlBridge.request(from: bytes, page: origin)
         }
         switch requested {
         case .success(let value): built = value

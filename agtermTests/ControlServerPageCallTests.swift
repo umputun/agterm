@@ -6,12 +6,13 @@ import os
 @MainActor
 final class ControlServerPageCallTests: HtmlPageTestCase {
     private var server: ControlServer!
+    private var library: WindowLibrary!
     private var socketPath: String!
 
     private func startServer(writer: @escaping ControlServer.ResponseWriter = ControlServer.writeResponse) throws {
         socketPath = "/tmp/agterm-test-\(UUID().uuidString.prefix(8)).sock"
         let state = directory.appendingPathComponent("library")
-        let library = WindowLibrary(directory: state)
+        library = WindowLibrary(directory: state)
         store = try XCTUnwrap(library.activeStore)
         session = try XCTUnwrap(store.addSession(toWorkspace: XCTUnwrap(store.currentWorkspaceID), cwd: "/tmp"))
         let settings = SettingsModel(library: library, settingsStore: SettingsStore(directory: state))
@@ -24,6 +25,7 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
     override func afterSessionClose() async throws {
         server.stop()
         server = nil
+        library = nil
         unlink(socketPath + ".lock")
     }
 
@@ -172,6 +174,110 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
             let raced = await onlyReply(on: fd)
             XCTAssertTrue(raced?.ok == true || raced?.code == .timeout, "\(String(describing: raced))")
         }
+    }
+
+    func testEmittedEventsReachReadersAndHooksWithTheirNativeIdentity() async throws {
+        try startServer()
+        let hooked = directory.appendingPathComponent("hooked")
+        let hooks = HookScheduler(launcher: HookProcessRunner(socketProvider: { "" }))
+        hooks.apply(parseHooksConf("on page cat >> '\(hooked.path)'").hooks)
+        library.onControlEvent = { hooks.dispatch($0) }
+        let start = try await readEvents(after: nil)
+        let page = try await openScript(#"""
+            const loop = {}; loop.self = loop;
+            const bad = [[undefined], ['comments'], ['a.b', loop], ['a.b', 1n], ['a.b', () => 1], ['a.b', 'x'.repeat(16384)]];
+            window.accepted = [];
+            for (const [i, [name, data]] of bad.entries()) await agterm.emit(name, data).then(() => accepted.push(i), () => {});
+            await agterm.emit('comments.changed', {revision: 3, page: 'forged', at: new Date(0), skipped: undefined, tags: [NaN, {text: '"é"\n/'}]});
+            await agterm.emit('comments.none');
+            await agterm.emit('comments.null', null);
+            """#)
+        let accepted = try await page.webView.evaluateJavaScript("accepted.join()") as? String
+        XCTAssertEqual(accepted, "")
+
+        let events = try await readEvents(after: start).items
+        XCTAssertEqual(events.map(\.payload.event), ["comments.changed", "comments.none", "comments.null"])
+        XCTAssertEqual(events.map(\.payload.pageData), [
+            .object(["revision": .integer(3), "page": .string("forged"), "at": .string("1970-01-01T00:00:00.000Z"),
+                     "tags": .array([.null, .object(["text": .string("\"é\"\n/")])])]),
+            nil, .null,
+        ])
+        for event in events {
+            XCTAssertEqual(event.payload.page, page.id.uuidString)
+            XCTAssertEqual(event.payload.name, session.displayName)
+            XCTAssertEqual(event.payload.instance, page.instanceID.uuidString)
+            XCTAssertEqual(event.session, session.id.uuidString)
+            XCTAssertEqual(event.workspace, store.currentWorkspaceID?.uuidString)
+            XCTAssertEqual(event.window, library.activeWindowID?.uuidString)
+        }
+
+        try await waitFor("hooks to run") { (try? String(contentsOf: hooked, encoding: .utf8))?.filter { $0 == "\n" }.count == 3 }
+        let lines = try String(contentsOf: hooked, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(try lines.map { try JSONDecoder().decode(ControlEvent.self, from: Data($0.utf8)) }, events)
+    }
+
+    func testPageEventsFollowTheSessionToAnotherWorkspace() async throws {
+        try startServer()
+        let start = try await readEvents(after: nil)
+        let original = try XCTUnwrap(store.workspace(forSession: session.id))
+        let page = try await openScript("await agterm.emit('comments.before')")
+        let target = store.addWorkspace(name: "target")
+        XCTAssertTrue(store.moveSession(session.id, toWorkspace: target.id))
+        _ = try await page.webView.callAsyncJavaScript("await agterm.emit('comments.after')", arguments: [:], in: nil, in: .page)
+
+        let events = try await readEvents(after: start).items
+        XCTAssertEqual(events.map(\.workspace), [original.id.uuidString, target.id.uuidString])
+        XCTAssertEqual(events.map(\.payload.page), [page.id.uuidString, page.id.uuidString])
+    }
+
+    func testAFrameOrAReplacedDocumentCannotEmit() async throws {
+        try startServer()
+        let start = try await readEvents(after: nil)
+        let page = try await openScript("""
+            window.send = name => { agterm.emit(name).then(() => { document.title = 'Sent' }, () => { document.title = 'Refused' }); return 0 };
+            const frame = document.createElement('iframe');
+            frame.srcdoc = `<script>webkit.messageHandlers.agtermCalls.postMessage({event: 'from.frame'})
+              .then(() => { parent.framed = 'taken' }, () => { parent.framed = 'refused' })</` + `script>`;
+            document.body.append(frame);
+            await agterm.emit('page.started');
+            """)
+        try await waitForScript("window.framed", in: page.webView) { $0 == "refused" }
+        try await waitFor("page load") { self.current?.loadState == .loaded }
+
+        let url = pages.appendingPathComponent("emit.html")
+        let html = try String(contentsOf: url, encoding: .utf8)
+        try FileManager.default.removeItem(at: url)
+        XCTAssertNil(store.reloadHtmlOverlay(session.id, pane: nil))
+        _ = try await page.webView.evaluateJavaScript("send('while.reloading')")
+        try await waitForScript("document.title", in: page.webView) { $0 == "Refused" }
+        page.apply(try XCTUnwrap(current))
+        try await waitFor("missing file") { self.current?.loadState == .failed }
+        _ = try await page.webView.evaluateJavaScript("document.title = 'Failed'; send('after.failure')")
+        try await waitForScript("document.title", in: page.webView) { $0 == "Refused" }
+
+        try html.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertNil(store.reloadHtmlOverlay(session.id, pane: nil))
+        page.apply(try XCTUnwrap(current))
+        try await waitForScript("document.title", in: page.webView) { $0 == "Ready" }
+        let events = try await readEvents(after: start).items
+        XCTAssertEqual(events.map(\.payload.event), ["page.started", "page.started"])
+    }
+
+    private func readEvents(after batch: ControlEventBatch?) async throws -> ControlEventBatch {
+        let args = batch.map { ControlArgs(after: String($0.next), run: $0.run.uuidString, kinds: ["page"]) }
+        let reply = await send(ControlRequest(cmd: .eventsRead, args: args))
+        return try XCTUnwrap(reply?.result?.events)
+    }
+
+    private func openScript(_ script: String) async throws -> HtmlOverlayPage {
+        let url = pages.appendingPathComponent("emit.html")
+        try "<!doctype html><meta charset=utf-8><title>Loading</title><body><script type=module>\(script)\ndocument.title = 'Ready';</script>"
+            .write(to: url, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let page = try registry.webPage(for: overlay, store: store)
+        try await waitForScript("document.title", in: page.webView) { $0 == "Ready" }
+        return page
     }
 
     private struct Listed: Equatable {

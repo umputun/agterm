@@ -102,6 +102,7 @@ extension ControlServer {
     /// originEvent republishes the window an event came from, rereads the inventory when the window's panes or
     /// their attachments changed, and ends the window's streams once its store is gone.
     func originEvent(_ event: ControlEvent) {
+        guard event.kind != .page else { return }
         guard let id = event.window.flatMap(UUID.init(uuidString:)), let catalog = originCatalogs[id],
               let store = catalog.store else { return }
         guard library.store(for: id) === store else {

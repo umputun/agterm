@@ -2,12 +2,14 @@ import agtermCore
 import Foundation
 import Testing
 import UIKit
+import WebKit
 @testable import agterm
 
 @MainActor
 struct PageSessionTests {
     final class Channel: PageServeTransport {
         private(set) var paths: [String] = []
+        private(set) var requests: [String] = []
         private var onLine: (@MainActor (Data) -> Void)?
         private var onClose: (@MainActor () -> Void)?
 
@@ -17,7 +19,13 @@ struct PageSessionTests {
 
         func send(_ line: Data) -> Bool {
             guard onLine != nil else { return false }
-            guard case .resource(let id, let path)? = try? PageServeCodec.decode(line.dropLast()) else { return true }
+            let frame = try? PageServeCodec.decode(line.dropLast())
+            if case .bridge(let id, let request) = frame {
+                requests.append(request)
+                Task { deliver(.reply(id: id, response: #"{"ok":true}"#)) }
+                return true
+            }
+            guard case .resource(let id, let path)? = frame else { return true }
             paths.append(path)
             Task {
                 deliver(.head(id: id, mimeType: "text/html"))
@@ -41,6 +49,44 @@ struct PageSessionTests {
         }
     }
 
+    private func waitForPage(_ session: PageSession) async -> Bool {
+        await eventually(30) {
+            guard let page = session.pages.covering, let web = page.view?.webView else { return false }
+            if web.window == nil {
+                guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return false }
+                web.frame = window.bounds
+                window.addSubview(web)
+            }
+            return page.overlay.loadState == .loaded
+        }
+    }
+
+    @Test func aPageCanEmitUntilItsChannelDrops() async throws {
+        let offered = PresentationPage(page: UUID().uuidString, token: "token", source: .file(path: "/docs/index.html", grantRoot: "/docs"),
+                                       identity: "index.html", chromeless: false, javascript: true, navigation: true, browse: false,
+                                       persistent: false, backgroundColor: nil, pane: nil, sizePercent: nil, follow: false)
+        let response = ControlResponse(ok: true, result: ControlResult(companionPage: offered))
+        let reply = String(decoding: try JSONEncoder().encode(response), as: UTF8.self)
+        let channel = Channel()
+        let host = PageHost(channel: { _ in channel }, forward: { _, _ in nil }, upgradeKey: { .current })
+        let session = PageSession(session: CatalogFixture.session("docs"), window: nil, host: .init(name: "studio", address: "127.0.0.1"),
+                                  environment: .init(run: { _ in (0, reply) }, pageHost: host, sleep: ManualSleep().sleep))
+        defer { session.close() }
+        session.open()
+        try #require(await waitForPage(session))
+        let view = try #require(session.pages.covering?.view)
+        func send() {
+            let script = "agterm.emit('task.done').then(() => document.title = 'sent', () => document.title = 'refused')"
+            view.webView.evaluateJavaScript(script, completionHandler: nil)
+        }
+        send()
+        try #require(await eventually { view.webView.title == "sent" })
+        channel.drop()
+        send()
+        try #require(await eventually { view.webView.title == "refused" })
+        #expect(channel.requests.count == 1)
+    }
+
     @Test func aHostRestartKeepsThePageAndLoadsAgainWhatFailedMeanwhile() async throws {
         var asks = 0
         let reply = { () -> (Int32, String) in
@@ -61,15 +107,7 @@ struct PageSessionTests {
                                                      sleep: sleep.sleep))
         defer { session.close() }
         session.open()
-        let loaded = await eventually(30) {
-            guard let page = session.pages.covering, let web = page.view?.webView else { return false }
-            if web.window == nil {
-                guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return false }
-                web.frame = window.bounds
-                window.addSubview(web)
-            }
-            return page.overlay.loadState == .loaded
-        }
+        let loaded = await waitForPage(session)
         try #require(loaded, "phase \(session.phase), requests \(channels.first?.paths ?? []), load \(String(describing: session.pages.covering?.overlay.loadState))")
         let page = try #require(session.pages.covering)
         let view = try #require(page.view)

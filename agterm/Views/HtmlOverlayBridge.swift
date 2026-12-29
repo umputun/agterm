@@ -90,8 +90,25 @@ enum HtmlOverlayBridge {
         })();
         """
 
-    // lets a page finish starting up after it moves to a viewer; no handlers leave the page or stay registered
-    static let replicaMembers = "{expose: async () => async () => {}}"
+    // Send JSON text so WebKit carries explicit null and deeply nested values just as it does locally.
+    static func emitScript(_ send: String) -> String {
+        """
+        async (event, data) => {
+            if (typeof event !== 'string') throw new TypeError('emit: pass an event name, such as comments.changed');
+            const body = {event};
+            if (data !== undefined) {
+              body.data = JSON.stringify(data);
+              if (body.data === undefined) throw new TypeError('emit: the data is not JSON');
+              if (body.data.length > \(PageEvent.maxBytes)) throw new Error('\(PageEventError.tooLarge.message)');
+            }
+            await \(send);
+        }
+        """
+    }
+
+    static let replicaMembers = """
+        {expose: async () => async () => {}, emit: \(emitScript("request('page.emit', {args: body})"))}
+        """
 
     // the page's own entry point; the second argument is the request envelope, not the arguments themselves
     // `members` is a script expression for an object whose functions join `request`

@@ -388,6 +388,7 @@ extension ControlServer {
         channel.start(serve, launcher: pageLauncher)
         if select, store === library.activeStore { actions.focusActiveSession() }
         return ControlResponse(ok: true, result: ControlResult(id: row.id.uuidString, pageID: local.uuidString,
+                                                               originPageID: origin.uuidString,
                                                                parent: parent?.uuidString))
     }
 

@@ -938,6 +938,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   a caller's program. `overlay.text` validates `--all`/`--lines` through the same `parseBufferExtent` as
   `session.text`, before the pane, so identical flags produce the identical first error. These are reads,
   so they add no read-back field.
+- `agterm.emit` sends only the `page` kind from a trusted session file page's main frame. A remote viewer
+  uses `page.emit` inside a bridge frame. Acknowledge only after the origin records the event. Take the
+  page and instance IDs from the local view or origin's stream and the location from the current slot.
+  Keep page-authored names and data in the payload.
+  The data must round-trip inside an entire `events.read` batch, including explicit null.
 - `session.overlay.call` addresses a registered method by full page UUID in `target`. Accept only `method`
   and `params` in the envelope. Missing or null `params` becomes `{}`. Keys inside `params` are application data, even `opID`,
   `window` and `targets`. The shortcut is `agtermctl call "${page}:group.method" --args JSON`. A successful

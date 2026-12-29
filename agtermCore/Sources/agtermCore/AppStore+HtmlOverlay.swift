@@ -400,12 +400,16 @@ extension AppStore {
         if changed { scheduleTreeChanged() }
     }
 
+    public typealias HtmlOverlaySlot = (session: Session, pane: OverlayPane?, workspaceID: UUID)
+
     /// htmlOverlaySlot finds the slot holding page `id` in a visible session, nil once the page left it.
-    public func htmlOverlaySlot(_ id: UUID) -> (session: Session, pane: OverlayPane?)? {
-        for session in workspaces.flatMap(\.sessions) {
-            if session.htmlOverlayActive, session.htmlOverlay?.id == id { return (session, nil) }
-            if let pane = OverlayPane.allCases.first(where: { session.paneOverlay($0)?.html?.id == id }) {
-                return (session, pane)
+    public func htmlOverlaySlot(_ id: UUID) -> HtmlOverlaySlot? {
+        for workspace in workspaces {
+            for session in workspace.sessions {
+                if session.htmlOverlayActive, session.htmlOverlay?.id == id { return (session, nil, workspace.id) }
+                if let pane = OverlayPane.allCases.first(where: { session.paneOverlay($0)?.html?.id == id }) {
+                    return (session, pane, workspace.id)
+                }
             }
         }
         return nil
@@ -414,8 +418,12 @@ extension AppStore {
     /// htmlOverlay(withID:) is page `id` as its slot holds it now, nil once the page left it.
     public func htmlOverlay(withID id: UUID) -> HtmlOverlay? {
         if let panel = sidebarPanel?.overlay, panel.id == id { return panel }
-        guard let slot = htmlOverlaySlot(id) else { return nil }
-        return slot.pane.map { slot.session.paneOverlay($0)?.html } ?? slot.session.htmlOverlay
+        return htmlOverlaySlot(id).flatMap { Self.htmlOverlay(in: $0) }
+    }
+
+    /// htmlOverlay(in:) reads a resolved slot without searching all sessions again.
+    public static func htmlOverlay(in slot: HtmlOverlaySlot) -> HtmlOverlay? {
+        slot.pane.map { slot.session.paneOverlay($0)?.html } ?? slot.session.htmlOverlay
     }
 
     /// closeHtmlOverlay closes page `id` wherever its slot now is: the toolbar's close button, whose view

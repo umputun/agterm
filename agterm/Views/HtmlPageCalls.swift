@@ -2,7 +2,8 @@ import Observation
 import WebKit
 import agtermCore
 
-/// HtmlPageCalls is what a local session page's document offers through `agterm.expose`, and the calls waiting on it.
+/// HtmlPageCalls is what a local session page's document offers through `agterm.expose`, the calls waiting on it, and the
+/// events it sends through `agterm.emit`.
 /// It holds the page weakly, so a waiting call never keeps a closed page's view.
 @MainActor
 final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
@@ -11,23 +12,28 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
     /// maxValueBytes bounds a handler's answer as JSON text, before it leaves the page.
     static let maxValueBytes = 1 << 20
 
-    static func accepts(_ overlay: HtmlOverlay) -> Bool {
-        guard case .file = overlay.source else { return false }
-        return overlay.javascript && overlay.replicaOf == nil
-    }
+    typealias Slot = AppStore.HtmlOverlaySlot
 
     private weak var page: HtmlOverlayPage?
-    // the page as its slot holds it; nil during an undoable close, when the document still lives in the registry
-    private let shown: @MainActor () -> HtmlOverlay?
+    // the session slot holding the page; nil for a panel, and during an undoable close, when the document still lives in
+    // the registry
+    private let slot: @MainActor () -> Slot?
     // method to the token of the registration that owns it, for the current document only
     private var methods: [String: String] = [:]
     private var waiting: [ObjectIdentifier: Waiter] = [:]
     private var watching = false
+    private let emit: @MainActor (PageEvent, Slot) -> Void
+    // the reload revision a document committed at, nil once another load starts: while the page reads as loading, this
+    // tells the arriving document from the one being replaced
+    private var committedRevision: Int?
 
-    init(page: HtmlOverlayPage, shown: @escaping @MainActor () -> HtmlOverlay?) {
+    init(page: HtmlOverlayPage, slot: @escaping @MainActor () -> Slot?, emit: @escaping @MainActor (PageEvent, Slot) -> Void) {
         self.page = page
-        self.shown = shown
+        self.slot = slot
+        self.emit = emit
     }
+
+    private func shown() -> HtmlOverlay? { slot().flatMap { AppStore.htmlOverlay(in: $0) } }
 
     /// offered lists the current document's registered names in sorted order.
     var offered: [String]? {
@@ -60,8 +66,18 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
 
     /// documentChanged forgets the document that is gone and answers every call waiting on it.
     func documentChanged() {
+        committedRevision = nil
         methods.removeAll()
         settleAll()
+    }
+
+    func loadStarted() {
+        committedRevision = nil
+    }
+
+    func documentCommitted() {
+        documentChanged()
+        committedRevision = page?.overlay.reloadRevision
     }
 
     private func settleAll() {
@@ -82,6 +98,10 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame else { return replyHandler(nil, OverlayCallError.subframe) }
         let body = message.body as? [String: Any]
+        if let body, let event = body["event"] {
+            let refusal = send(event, data: body["data"])
+            return replyHandler(refusal == nil ? true : nil, refusal)
+        }
         guard let token = body?["token"] as? String, let names = body?["names"] as? [String] else {
             return replyHandler(nil, OverlayCallError.invalidRegistration)
         }
@@ -96,6 +116,28 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
         }
         for name in names { methods[name] = token }
         replyHandler(true, nil)
+    }
+
+    // answers why nothing was emitted, nil once the event is out
+    private func send(_ event: Any, data: Any?) -> String? {
+        guard let slot = slot(), let overlay = AppStore.htmlOverlay(in: slot), isCurrent(overlay) else { return OverlayCallError.gone }
+        guard let name = event as? String else { return PageEventError.invalidName.message }
+        guard data == nil || data is String else { return PageEventError.invalidData.message }
+        switch PageEvent.parse(name: name, json: data as? String) {
+        case .failure(let refusal): return refusal.message
+        case .success(let event):
+            emit(event, slot)
+            return nil
+        }
+    }
+
+    // a page may emit while it still loads, but a document a reload is replacing, or left by a failed one, may not
+    private func isCurrent(_ overlay: HtmlOverlay) -> Bool {
+        switch overlay.loadState {
+        case .loaded: true
+        case .loading: committedRevision == overlay.reloadRevision
+        case .failed: false
+        }
     }
 
     private enum Answer {
@@ -152,8 +194,8 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
 }
 
 extension HtmlPageCalls {
-    /// members is the `expose` the helper script adds to `window.agterm`, with the dispatcher `invoke` calls. The token keeps
-    /// a late call from a replaced handler; `encode` bounds the answer and rejects what JSON cannot carry, except undefined.
+    /// members is the `expose` and `emit` the helper script adds to `window.agterm`, with the dispatcher `invoke` calls. The
+    /// token keeps a late call from a replaced handler; `encode` bounds the answer and rejects what JSON cannot carry, except undefined.
     static let members = """
         (() => {
           const handler = window.webkit.messageHandlers.\(handlerName);
@@ -234,6 +276,7 @@ extension HtmlPageCalls {
             if (new TextEncoder().encode(json).length > \(maxValueBytes)) throw oversized;
             return json;
           };
+          const emit = \(HtmlOverlayBridge.emitScript("handler.postMessage(body)"));
           const describe = (error) => {
             try {
               return String(error instanceof Error ? error.message : error).slice(0, 1000);
@@ -262,7 +305,7 @@ extension HtmlPageCalls {
             answer.then(done, done);
             return answer;
           }});
-          return {expose};
+          return {expose, emit};
         })()
         """
 }

@@ -207,12 +207,11 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     }
 
     func remotePagePlace(_ page: UUID) -> (session: UUID, pane: OverlayPane?, window: UUID?)? {
-        for session in store.workspaces.flatMap(\.sessions) {
-            guard let slot = session.remoteOverlays.slot(job: page.uuidString), slot.page != nil,
-                  let owner = slot.owner, presentationHub.isConnected(owner: owner) else { continue }
-            return (session.id, slot.pane, catalogID)
-        }
-        return nil
+        store.presentedPageSlot(page).map { ($0.session.id, $0.pane, catalogID) }
+    }
+
+    func emitPageEvent(_ event: PageEvent, from stream: PageServeStream) -> Bool {
+        store.emitRemotePageEvent(event, from: stream, attachments: pageAttachments)
     }
 
     func pageChannelLost(_ page: UUID) {

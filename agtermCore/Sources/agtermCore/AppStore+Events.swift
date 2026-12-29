@@ -23,6 +23,38 @@ extension AppStore {
                                                       path: path, selector: selector))
     }
 
+    /// emitPageEvent records a script's event in the session that currently holds the page.
+    public func emitPageEvent(_ event: PageEvent, from id: UUID, instance: UUID, in slot: HtmlOverlaySlot) {
+        var payload = ControlEventPayload(name: slot.session.displayName)
+        payload.instance = instance.uuidString
+        payload.page = id.uuidString
+        payload.event = event.name
+        payload.data = event.data
+        emitControlEvent(.page, workspace: slot.workspaceID, session: slot.session.id, payload: payload)
+    }
+
+    /// A page row can have several attached viewers. A handed-over overlay has one connected presenter.
+    public func emitRemotePageEvent(_ event: PageEvent, from stream: PageServeStream, attachments: PageAttachmentBook) -> Bool {
+        guard controlEventSink != nil else { return false }
+        let slot: HtmlOverlaySlot
+        let overlay: HtmlOverlay
+        if let attachment = stream.attachment {
+            guard attachments.streams[attachment.claim] === stream, let current = htmlOverlaySlot(stream.page),
+                  current.session.id == attachment.session, current.session.content == .page,
+                  let page = Self.htmlOverlay(in: current) else { return false }
+            slot = current
+            overlay = page
+        } else {
+            guard let current = presentedPageSlot(stream.page),
+                  let page = current.session.remoteOverlays.slot(job: stream.page.uuidString)?.page?.overlay else { return false }
+            slot = current
+            overlay = page
+        }
+        guard overlay.supportsPageCallsAndEvents else { return false }
+        emitPageEvent(event, from: stream.page, instance: stream.instanceID, in: slot)
+        return true
+    }
+
     func scheduleTreeChanged() {
         emitControlEvent(.treeChanged)
         scheduleCompanionsFlush()

@@ -56,14 +56,15 @@ public enum ControlJSON: Codable, Sendable, Equatable {
     }
 
     /// An encoding failure would close the socket without a reply.
-    var isEncodable: Bool { isEncodable(depth: 0) }
+    var isEncodable: Bool { isEncodable(within: Self.maxDepth) }
 
-    private func isEncodable(depth: Int) -> Bool {
-        guard depth <= Self.maxDepth else { return false }
+    /// isEncodable(within:) also refuses a value nested more than `depth` levels.
+    func isEncodable(within depth: Int) -> Bool {
+        guard depth >= 0 else { return false }
         return switch self {
         case .number(let value): value.isFinite
-        case .array(let values): values.allSatisfy { $0.isEncodable(depth: depth + 1) }
-        case .object(let values): values.values.allSatisfy { $0.isEncodable(depth: depth + 1) }
+        case .array(let values): values.allSatisfy { $0.isEncodable(within: depth - 1) }
+        case .object(let values): values.values.allSatisfy { $0.isEncodable(within: depth - 1) }
         case .null, .bool, .integer, .unsigned, .string: true
         }
     }

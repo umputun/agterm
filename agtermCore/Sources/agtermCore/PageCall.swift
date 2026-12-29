@@ -31,7 +31,7 @@ public struct PageCall: Equatable, Sendable {
         text.utf8.count == 36 ? UUID(uuidString: text) : nil
     }
 
-    private static func isMethod(_ method: String) -> Bool {
+    static func isMethod(_ method: String) -> Bool {
         let parts = method.split(separator: ".", omittingEmptySubsequences: false)
         let excluded = CharacterSet.whitespacesAndNewlines.union(.controlCharacters).union(CharacterSet(charactersIn: ":"))
         return parts.count == 2 && parts.allSatisfy { !$0.isEmpty } && method.rangeOfCharacter(from: excluded) == nil

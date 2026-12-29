@@ -42,6 +42,9 @@ struct ControlEventProtocolTests {
                                                       percent: 42)),
             ControlEvent(seq: 17, ts: 17.5, kind: .progress, window: "win", workspace: "work", session: "sess",
                          payload: ControlEventPayload(name: "api", pane: "right", transition: "cleared", reason: "expired")),
+            pageEvent(seq: 18, data: .object(["revision": .integer(3), "tags": .array([.object(["ok": .bool(true)]), .null])])),
+            pageEvent(seq: 19, data: nil),
+            pageEvent(seq: 20, data: .null),
         ]
         let expected = [
             ##"{"kind":"status","payload":{"blink":true,"color":"#aabbcc","name":"api","pane":"right","##
@@ -64,9 +67,25 @@ struct ControlEventProtocolTests {
                 + ##""seq":16,"session":"sess","ts":16.5,"window":"win","workspace":"work"}"##,
             ##"{"kind":"progress","payload":{"name":"api","pane":"right","reason":"expired","transition":"cleared"},"##
                 + ##""seq":17,"session":"sess","ts":17.5,"window":"win","workspace":"work"}"##,
+            ##"{"kind":"page","payload":{"data":{"revision":3,"tags":[{"ok":true},null]},"event":"comments.changed","instance":"i1","page":"p1"},"##
+                + ##""seq":18,"session":"sess","ts":1.5,"window":"win","workspace":"work"}"##,
+            ##"{"kind":"page","payload":{"event":"comments.changed","instance":"i1","page":"p1"},"seq":19,"session":"sess","ts":1.5,"window":"win","workspace":"work"}"##,
+            ##"{"kind":"page","payload":{"data":null,"event":"comments.changed","instance":"i1","page":"p1"},"##
+                + ##""seq":20,"session":"sess","ts":1.5,"window":"win","workspace":"work"}"##,
         ]
 
         #expect(try events.map(canonicalJSON) == expected)
+        // `events --json` prints what it decoded, so a null must not come back as no data
+        #expect(try expected.suffix(3).map { try JSONDecoder().decode(ControlEvent.self, from: Data($0.utf8)) } == Array(events.suffix(3)))
+    }
+
+    private func pageEvent(seq: UInt64, data: ControlJSON?) -> ControlEvent {
+        var payload = ControlEventPayload()
+        payload.page = "p1"
+        payload.instance = "i1"
+        payload.event = "comments.changed"
+        payload.data = data.map(PageEventData.decoded)
+        return ControlEvent(seq: seq, ts: 1.5, kind: .page, window: "win", workspace: "work", session: "sess", payload: payload)
     }
 
     @Test func errorResponseCanCarryCurrentEventAnchor() throws {
