@@ -90,8 +90,10 @@ extension FilesPage {
         let version = copied.file.version, isNew = place.copied?.file.version != version || place.read.map { $0.file.version != version } == true
         place.copied = copied
         if isNew || review.versions.shown?.path == path && review.versions.shown?.version != version { return preview?.reload(at: stamp) ?? () }
-        // back from its changes the page is not painted again
-        if let read = place.read { review.painted(read, of: path) }
+        // back from its changes the page is not painted again, and the review may have changed meanwhile
+        guard place.read != nil else { return }
+        review.painted(copied, of: path)
+        model.text?.review?.changed()
     }
 
     /// rereads has the shown file asked for again.
