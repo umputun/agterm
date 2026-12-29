@@ -21,11 +21,35 @@ public final class FilePlaces {
         }
     }
 
+    /// Change is one thing the user did, with paths as his page sees them. Two pages may show one repository, so each hands
+    /// over only what it changed, never its whole state.
+    public struct Change: Codable, Equatable, Sendable {
+        var opened: Set<String> = []
+        var closed: Set<String> = []
+        var selected: String?
+        var ignored: Bool?
+
+        public init(opened: Set<String> = [], closed: Set<String> = [], selected: String? = nil, ignored: Bool? = nil) {
+            self.opened = opened
+            self.closed = closed
+            self.selected = selected
+            self.ignored = ignored
+        }
+
+        /// then is this change with a later one made after it.
+        func then(_ later: Change) -> Change {
+            Change(opened: opened.subtracting(later.closed).union(later.opened), closed: closed.subtracting(later.opened).union(later.closed),
+                   selected: later.selected ?? selected, ignored: later.ignored ?? ignored)
+        }
+    }
+
     private struct Entry: Codable {
         let root: String
         var place: Place
     }
 
+    /// shared is this app's or server's, nil until it names its state directory.
+    public static var shared: FilePlaces?
     static let maxPlaces = 100
     private let file: URL
     private lazy var entries: [Entry] = load()
@@ -35,12 +59,14 @@ public final class FilePlaces {
 
     public func place(of key: String) -> Place { entries.first { $0.root == key }?.place ?? Place() }
 
-    /// change records one thing the user did. Two pages may show one repository, so each hands over only what it changed,
-    /// never its whole state.
-    public func change(_ key: String, _ change: (inout Place) -> Void) {
-        let old = place(of: key)
+    /// take records what the user changed under `folder`.
+    public func take(_ change: Change, at folder: FolderPlace) {
+        let key = folder.key, old = place(of: key)
         var place = old
-        change(&place)
+        place.open.formUnion(change.opened.map { folder.prefix + $0 })
+        place.open.subtract(change.closed.map { folder.prefix + $0 })
+        if let selected = change.selected { place.selected = folder.prefix + selected }
+        if let ignored = change.ignored { place.ignored = ignored }
         guard place != old else { return }
         entries.removeAll { $0.root == key }
         entries.insert(Entry(root: key, place: place), at: 0)

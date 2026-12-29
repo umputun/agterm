@@ -441,7 +441,7 @@ final class PanePages {
                                           sink: self) { pageID in self.pages.first { $0.id == pageID }?.view?.textPage }
             let response = await actions.run(action)
             guard let after = pages.first(where: { $0.id == id }) else { return nil }
-            return (response, AppStore.textState(after.overlay))
+            return (response, Self.state(of: after))
         }, answer: { [weak self] result in
             if !result.ok { Self.logger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(result.error ?? "", privacy: .public)") }
             self?.env.answer(.pageResult(result))
@@ -530,16 +530,20 @@ final class PanePages {
         let ids = pendingStates
         pendingStates.removeAll()
         for page in pages where ids.contains(page.id) {
-            let overlay = page.overlay
-            guard let origin = overlay.replicaOf, let record = page.record else { continue }
-            let state = PresentationPageState(page: origin.uuidString, title: overlay.current?.title, address: overlay.current?.page,
-                                              load: overlay.loadState, error: overlay.loadError,
-                                              canGoBack: overlay.current?.canGoBack ?? false,
-                                              canGoForward: overlay.current?.canGoForward ?? false,
-                                              hidden: page.hidden, appliedSeq: record.appliedSeq,
-                                              text: AppStore.textState(overlay))
+            guard let record = page.record, let state = Self.state(of: page) else { continue }
             env.answer(.pageState(record.stamped(state)))
         }
+    }
+
+    private static func state(of page: PhonePage) -> PresentationPageState? {
+        let overlay = page.overlay
+        guard let origin = overlay.replicaOf, let record = page.record else { return nil }
+        return PresentationPageState(page: origin.uuidString, title: overlay.current?.title, address: overlay.current?.page,
+                                     load: overlay.loadState, error: overlay.loadError,
+                                     canGoBack: overlay.current?.canGoBack ?? false,
+                                     canGoForward: overlay.current?.canGoForward ?? false,
+                                     hidden: page.hidden, appliedSeq: record.appliedSeq,
+                                     text: AppStore.textState(overlay))
     }
 
     /// update changes page `id`'s model value, hands it to the web view on the next turn, as the Mac's view update does,

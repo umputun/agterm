@@ -99,8 +99,7 @@ public enum OverlayHtmlError {
     /// folderMoved: the user picked something else, or closed the page, before the command was done.
     public static let folderMoved = "the page was changed meanwhile"
     public static let folderWithoutGit = "the folder is not in a git repository"
-    /// folderRemote: a viewer has no way to list a folder of another machine.
-    public static let folderRemote = "a folder cannot be shown on another Mac or phone"
+    public static let folderRemote = "the Mac or phone showing this session cannot show a folder (update agterm there)"
     public static let lineWithoutText = "session.overlay.open: --line requires --text"
     public static let lineNotPositive = "session.overlay.open: --line must be 1 or more"
     public static let tailWithoutText = "session.overlay.open: --tail and --follow-file require --text"

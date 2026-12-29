@@ -61,6 +61,10 @@ public final class ServerActions: ControlActions {
         wireAskOwners()
         wireHeldQuestions(phonePush)
         streams.catalogVersions = catalogVersions
+        streams.paneShell = { [panes] identity in
+            let shells = panes.daemonShells() ?? [:]
+            return shells[ZmxSupport.daemonName(for: identity)] ?? shells[ZmxSupport.scratchDaemonName(for: identity)]
+        }
         streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
     }

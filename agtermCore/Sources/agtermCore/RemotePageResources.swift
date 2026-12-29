@@ -55,6 +55,11 @@ public enum RemotePageResources {
         }
     }
 
+    /// whole is the file at `path` read as its own page reads it, by its extension.
+    static func whole(_ path: String) -> ContentResource? {
+        content(path, source: HtmlSource.viewing(path))
+    }
+
     private static func linkContent(_ requested: String, grant: MarkdownLinkGrant) -> ContentResource? {
         guard !MarkdownPage.isMarkdown(requested) else {
             return MarkdownPage.linkedDocument(requested, grant: grant).map { ContentResource(path: $0, maxBytes: MarkdownPage.maxBytes, check: .text) }

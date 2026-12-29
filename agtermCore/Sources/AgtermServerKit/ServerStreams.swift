@@ -74,6 +74,9 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
                         workspaces: catalogWorkspaces(activity), recent: catalogRecent())
     }
 
+    /// paneShell is the shell pid behind a pane's or scratch's identity.
+    var paneShell: (UUID) -> Int32? = { _ in nil }
+
     init(store: AppStore, catalogID: UUID, overlayJobs: OverlayJobs) {
         self.store = store
         self.catalogID = catalogID
@@ -173,6 +176,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
             store.receiveRemotePageFrame(body, forSession: sessionID, from: sender)
         case .linkClick(let click):
             receiveLinkClick(click, forSession: sessionID, from: sender)
+        case .folderOpen(let open):
+            receiveFolderOpen(open, forSession: sessionID, from: sender)
         case .statusClear(let clear):
             store.applyPresenterClear(clear, forSession: sessionID, reset: ServerActions.macDefaults.effectiveStatusReset)
         case .statusSeen(let seen):
@@ -192,6 +197,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
         if result == .opened, overlay.source.kind != .url { schedulePageClaimExpiry(after: AppStore.pageClaimWindow) }
         return result
     }
+
+    func folderStore(_: UUID) -> AppStore? { store }
 
     func claimRemotePage(token: String) -> (page: UUID, served: PageServeClaim)? {
         store.claimRemotePage(token: token, now: now()).map {
@@ -363,6 +370,25 @@ extension ServerStreams {
                   !session.overlayHidden(nil),
                   handOver(ServerActions.pageOverlay(source, options: options), in: session, options: options) == .opened
             else { return refuseLinkClick(.notOpened, to: sender, click: clickID) }
+        }
+    }
+
+    /// receiveFolderOpen shows viewer `sender` the checkout the pane it named works in, as a Mac origin does.
+    private func receiveFolderOpen(_ open: PresentationFolderOpen, forSession id: UUID, from sender: Int) {
+        guard let target = store.forwardedClickPane(id, pane: open.pane) else { return refuseLinkClick(.paneNotAttached, to: sender, click: nil) }
+        let shell = paneShell(open.pane)
+        Task { @MainActor [weak self] in
+            let start = await Task.detached(priority: .userInitiated) {
+                // a running shell whose folder is gone opens nothing, never the folder it was in before
+                let folders = shell.map(ProcCwd.folders) ?? (shell: target.cwd, programs: [])
+                return folders.shell.map { FileTreeReader.start(from: $0, programs: folders.programs) }
+            }.value
+            guard let self, presentationHub.isConnected(owner: sender) else { return }
+            guard case .success(let start)? = start, let session = store.session(withID: id), !session.hudActive, !session.overlayHidden(nil)
+            else { return refuseLinkClick(.folderNotOpened, to: sender, click: nil) }
+            let options = ControlSessionOverlayOpenOptions.folder(start, sizePercent: open.sizePercent, forwardedTo: sender)
+            guard handOver(ServerActions.pageOverlay(.files(root: start.root), options: options), in: session, options: options) == .opened
+            else { return refuseLinkClick(.folderNotOpened, to: sender, click: nil) }
         }
     }
 

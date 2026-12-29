@@ -540,7 +540,7 @@ public final class RemotePresentationClient {
                 }
             }
         case .ack: effects.acked()
-        case .presenterAcquire, .leadReport, .viewReport, .handBack, .linkClick, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
+        case .presenterAcquire, .leadReport, .viewReport, .handBack, .linkClick, .folderOpen, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
              .rename,
              .overlayClosed, .unknown,
              .pageRejected, .pageClosed, .pageState, .pageResult:

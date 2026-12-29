@@ -26,8 +26,6 @@ final class HtmlOverlayRegistry {
     /// from the one before.
     var profile: BrowserProfile? { didSet { persistentStore = nil } }
     private var persistentStore: WKWebsiteDataStore?
-    /// places remembers where folder pages were left, in this state directory.
-    var places: FilePlaces?
     /// removeWebsiteData empties a store and returns once WebKit is done.
     var removeWebsiteData: @MainActor (WKWebsiteDataStore) async -> Void = {
         await $0.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
@@ -56,7 +54,8 @@ final class HtmlOverlayRegistry {
               replica: HtmlReplicaLink? = nil) -> any OverlayPage {
         if let page = pages[overlay.id] { return page }
         if case .files(let root) = overlay.source {
-            let page = FilesPage(overlay: overlay, root: root, store: store, backgroundColor: backgroundColor, theme: theme(backgroundColor: backgroundColor))
+            let page = FilesPage(overlay: overlay, root: root, store: store, backgroundColor: backgroundColor, theme: theme(backgroundColor: backgroundColor),
+                                 replica: replica)
             pages[overlay.id] = page
             return page
         }
@@ -88,15 +87,16 @@ final class HtmlOverlayRegistry {
     /// pickedPage builds the page of the file picked on a Files page. It is that page's own: never registered here, and
     /// closed by it.
     func pickedPage(for overlay: HtmlOverlay, sink: any HtmlPageSink, store: AppStore, backgroundColor: String?,
-                    theme: HtmlOverlayTheme) -> any OverlayPage {
+                    replica: HtmlReplicaLink?) -> any OverlayPage {
+        let theme = theme(backgroundColor: backgroundColor)
         if NativeTextPage.shows(overlay) {
             let page = NativeTextPage(overlay: overlay, sink: sink, backgroundColor: backgroundColor, theme: theme, zoom: viewerZoom,
-                                      replica: nil, browser: browser)
+                                      replica: replica, browser: browser)
             page.wire(to: store)
             return page
         }
         let page = HtmlOverlayPage(overlay: overlay, sink: sink, backgroundColor: backgroundColor, theme: theme, browser: browser,
-                                   sharing: sharing, storage: .ready(.nonPersistent())) { $0.wire(to: store) }
+                                   sharing: sharing, storage: .ready(.nonPersistent()), replica: replica) { $0.wire(to: store) }
         page.setZoom(zoom)
         return page
     }

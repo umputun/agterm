@@ -31,6 +31,9 @@ public enum PageServeFrame: Equatable, Sendable {
     case review(id: Int, data: Data)
     /// reviewPush carries a `ReviewPush` and answers no request.
     case reviewPush(data: Data)
+    /// folder carries a `FolderRequest`, answered as a resource is with its `FolderAnswer`. Sent only on the channel of a
+    /// Files page, which an older app never gets.
+    case folder(id: Int, data: Data)
 
     /// busy is the failure a request gets when the origin already runs as many of its kind as it takes.
     public static let busy = "too many requests in flight"
@@ -41,7 +44,7 @@ public enum PageServeFrame: Equatable, Sendable {
         switch self {
         case .resource(let id, _), .head(let id, _), .chunk(let id, _), .end(let id), .failure(let id, _),
              .cancel(let id), .bridge(let id, _), .reply(let id, _), .logTail(let id, _), .logHead(let id, _, _),
-             .logUnchanged(let id), .review(let id, _):
+             .logUnchanged(let id), .review(let id, _), .folder(let id, _):
             return id
         case .reviewPush: return 0
         }
@@ -73,6 +76,7 @@ extension PageServeFrame: Codable {
                             offset: try container.decode(Int.self, forKey: .offset))
         case "log.unchanged": self = .logUnchanged(id: id)
         case "review": self = .review(id: id, data: try container.decode(Data.self, forKey: .data))
+        case "folder": self = .folder(id: id, data: try container.decode(Data.self, forKey: .data))
         case "review.push": self = .reviewPush(data: try container.decode(Data.self, forKey: .data))
         default:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown kind \(kind)")
@@ -116,6 +120,9 @@ extension PageServeFrame: Codable {
             try container.encode("log.unchanged", forKey: .kind)
         case .review(_, let data):
             try container.encode("review", forKey: .kind)
+            try container.encode(data, forKey: .data)
+        case .folder(_, let data):
+            try container.encode("folder", forKey: .kind)
             try container.encode(data, forKey: .data)
         case .reviewPush(let data):
             try container.encode("review.push", forKey: .kind)

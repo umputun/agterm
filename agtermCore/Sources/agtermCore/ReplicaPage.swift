@@ -43,7 +43,7 @@ public struct ReplicaPage {
     /// which is refused rather than acted on in its successor.
     @MainActor
     public mutating func queueText(_ command: PresentationPageCommand,
-                                   perform: @escaping @MainActor (TextPageAction) async -> (ControlResponse, PresentationTextState?)?,
+                                   perform: @escaping @MainActor (TextPageAction) async -> (ControlResponse, PresentationPageState?)?,
                                    answer: @escaping @MainActor (PresentationPageResult) -> Void) {
         guard let action = TextPageAction(command) else { return answer(Self.refusal(command, error: "invalid text page action")) }
         let previous = textActions, offer = offer
@@ -51,7 +51,7 @@ public struct ReplicaPage {
             await previous?.value
             guard let (response, state) = await perform(action) else { return answer(Self.refusal(command, error: "page not shown")) }
             answer(PresentationPageResult(page: command.page, seq: command.seq, ok: response.ok, text: response.result?.text,
-                                          error: response.error, state: state, offer: offer))
+                                          error: response.error, state: state?.text, folder: state?.folder, offer: offer))
         }
     }
 }

@@ -170,6 +170,26 @@ enum ProcCwd {
         #endif
     }
 
+    /// folders are where the shell `leader` and the running programs of its terminal's foreground job work, parents before
+    /// their children.
+    static func folders(leader: Int32) -> (shell: String?, programs: [String]) {
+        #if os(Linux)
+        let shell = link("/proc/\(leader)/cwd")
+        guard let group = foregroundGroup(of: leader), group != leader,
+              let entries = try? FileManager.default.contentsOfDirectory(atPath: "/proc") else { return (shell, []) }
+        let job = entries.compactMap { entry -> (pid: Int32, parent: Int32)? in
+            guard let pid = Int32(entry), let stat = ProcFile.text(atPath: "/proc/\(pid)/stat"), let close = stat.lastIndex(of: ")") else { return nil }
+            // after the name: state, ppid, pgrp
+            let fields = stat[stat.index(after: close)...].split(separator: " ")
+            guard fields.count > 2, Int32(fields[2]) == group, let parent = Int32(fields[1]) else { return nil }
+            return (pid, parent)
+        }
+        return (shell, FileTreeReader.parentsFirst(job).compactMap { link("/proc/\($0)/cwd") })
+        #else
+        return (nil, [])
+        #endif
+    }
+
     /// foregroundGroup is field 8 of `/proc/<pid>/stat`, the terminal's foreground process group; the fields are
     /// counted after the command name's closing parenthesis, since the name itself may hold spaces.
     static func foregroundGroup(of pid: Int32) -> Int32? {

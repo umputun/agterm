@@ -276,7 +276,7 @@ Rejected:
 ### Task 4: Another Mac and a Linux host
 
 **Files:**
-- Create: `agtermCore/Sources/agtermCore/FolderRequest.swift`
+- Create: `agtermCore/Sources/agtermCore/{FolderRequest,FolderOwner,PresentationFolder}.swift`, `agterm/Views/{FilesView,FilePreview}.swift`
 - Modify: `agtermCore/Sources/agtermCore/{PresentationPageFrames,PresentationHub,ZmxLead,AppStore+RemotePage,AppStore+ReplicaPage,AppStore+PageMove}.swift`
 - Modify: `agtermCore/Sources/agtermCore/{RemotePageResources,PageServeFrames,PageServeStream,PageServeClient}.swift`
 - Modify: `agtermCore/Sources/agtermCore/{PresentationFrames,PresentationFrame+Codable,RemotePresentationClient}.swift`
@@ -284,17 +284,17 @@ Rejected:
 - Modify: `agterm/Control/{RemotePageChannel,ControlServer+RemotePage,ControlServer+ForwardedClick,ControlServer+RemoteLinkClick}.swift`
 - Modify: `agterm/Control/{ControlServer+Ask,ControlServer+RemotePresentation}.swift`, `agterm/AppActions.swift`
 - Modify: `agtermCore/Sources/AgtermServerKit/{ServerActions+Overlay,ServerStreams,ServerCommandPolicy,AgtermServer,PaneObserver}.swift`
-- Test: `agtermCore/Tests/agtermCoreTests/{RemotePageResourcesTests,AppStoreRemotePageTests}.swift`
+- Test: `agtermCore/Tests/agtermCoreTests/{FolderOwnerTests,AppStorePageMoveTests}.swift`
 
-- [ ] the key and the action on an attached session open the owner's folder on that screen, or say there why not;
+- [x] the key and the action on an attached session open the owner's folder on that screen, or say there why not;
       checked with a Mac owner and a Linux host, and with the split and the main pane led from different screens
-- [ ] a command run on the owner, by an agent or a script, opens its folder on the screen that leads the session
-- [ ] listing, reading, refresh, ignored files, worktrees, the Diff switch and the remembered place work for a Mac and a Linux host
-- [ ] the key opens the agent's worktree on both, with the agent started directly and through a wrapper script
-- [ ] the page moves with the lead to another Mac and keeps its folder and file; a dropped link reconnects to the same file
-- [ ] with an older app on either side nothing new is sent, the user is told, and the session stays connected
-- [ ] test: a symlink inside the root that leads out of it is refused for a file and a markdown picture
-- [ ] test: a presenter without `page.folder` is never sent the source, a second offer after a reconnect included
+- [x] a command run on the owner, by an agent or a script, opens its folder on the screen that leads the session
+- [x] listing, reading, refresh, ignored files, worktrees, the Diff switch and the remembered place work for a Mac and a Linux host
+- [x] the key opens the agent's worktree on both, with the agent started directly and through a wrapper script
+- [x] the page moves with the lead to another Mac and keeps its folder and file; a dropped link reconnects to the same file
+- [x] with an older app on either side nothing new is sent, the user is told, and the session stays connected
+- [x] test: a symlink inside the root that leads out of it is refused for a file and a markdown picture
+- [x] test: a presenter without `page.folder` is never sent the source, a second offer after a reconnect included
 
 ### Task 5: Folder reviews on the Mac and the server
 

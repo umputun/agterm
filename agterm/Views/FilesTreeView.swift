@@ -12,7 +12,7 @@ final class FilesModel {
     /// refusal says why a link was not followed, until the selection moves.
     var refusal: String?
     /// worktrees are the checkouts the page can move to, the shown one with the page's root as its path.
-    var worktrees: [FileTreeReader.Worktree] = []
+    var worktrees: [FileTreeListing.Worktree] = []
     var showsIgnored = false
     /// isGit is false where every file is listed, git's ignored ones too, one open folder at a time.
     var isGit = true
@@ -28,7 +28,7 @@ final class FilesModel {
     /// text is the shown file's own page when it is a text or markdown file.
     var text: NativeTextPage?
     /// focused is true while the tree or its filter has the keyboard.
-    var focused = false { didSet { if !focused { page?.treeLostKeys() } } }
+    var focused = false { didSet { page?.treeTook(keys: focused) } }
     var filterRequest = 0
     /// scrollRequest brings the selected row into view when the rows changed around it.
     var scrollRequest = 0

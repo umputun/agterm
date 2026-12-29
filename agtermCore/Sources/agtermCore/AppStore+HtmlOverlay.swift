@@ -340,11 +340,22 @@ extension AppStore {
         return htmlOverlay(withID: id)
     }
 
-    /// setFileTree records what Files page `id` shows of its tree.
-    public func setFileTree(_ id: UUID, _ tree: ControlFileTreeNode) {
-        guard let page = htmlOverlay(withID: id), page.fileTree != tree else { return }
-        updateHtmlOverlay(id) { $0.fileTree = tree }
+    /// setFolderState records what Files page `id` shows.
+    public func setFolderState(_ id: UUID, _ state: FolderState) {
+        guard let page = htmlOverlay(withID: id), page.folderState != state else { return }
+        updateHtmlOverlay(id) { $0.folderState = state }
         scheduleTreeChanged()
+    }
+
+    /// folderChanged keeps what the user changed on Files page `id`, shown for another machine, for that one to remember.
+    public func folderChanged(_ id: UUID, _ change: FilePlaces.Change) {
+        updateHtmlOverlay(id) { $0.folderChange = $0.folderChange?.then(change) ?? change }
+    }
+
+    /// seedText gives the file just picked on Files page `id` the text state it had on the screen the page came from.
+    public func seedText(_ id: UUID, _ text: PresentationTextState) -> HtmlOverlay? {
+        updateHtmlOverlay(id) { $0 = Self.seeded($0, text, markdown: true) }
+        return htmlOverlay(withID: id)
     }
 
     /// setTextWrap applies `mode` to the text page in the slot `pane` addresses, with the slot refusals of
@@ -508,7 +519,7 @@ extension AppStore {
                                       persistent: page.persistent, browse: page.browse, esc: page.esc?.rawValue, hidden: hidden ? true : nil,
                                       remote: remote ? true : nil, replica: page.replicaOf == nil ? nil : true,
                                       clicked: page.clicked ? true : nil, review: page.source.reviewID?.uuidString, methods: methods,
-                                      fileTree: page.fileTree ?? page.filesRoot.map { ControlFileTreeNode(root: $0) })
+                                      fileTree: page.folderState?.node ?? page.filesRoot.map { ControlFileTreeNode(root: $0) })
     }
 
     /// htmlOverlay is the page in the slot `pane` addresses, or why that slot holds none.

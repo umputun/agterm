@@ -185,7 +185,7 @@ extension ControlServer {
         case .browser: refusal = registry.navigate(local, .browser)
         case .resize: store.resizeReplicaPage(command.page, forSession: id, sizePercent: command.sizePercent,
                                               points: command.points, merge: command.merge == true)
-        case .follow, .search, .wrap, .expand, .changes, .files: return
+        case .follow, .search, .wrap, .expand, .changes, .files, .openFile, .diff: return
         }
         if let refusal {
             replicaLogger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(refusal, privacy: .public)")
@@ -203,7 +203,7 @@ extension ControlServer {
             guard let self, let store = library.store(forSession: id), let slot = store.replicaPage(command.page, forSession: id),
                   slot.page.id == local else { return nil }
             let response = await runTextPageAction(action, in: store, sessionID: id, pane: slot.pane)
-            return (response, store.replicaPageState(local, appliedSeq: replicaPages[local]?.page.appliedSeq ?? 0)?.text)
+            return (response, store.replicaPageState(local, appliedSeq: replicaPages[local]?.page.appliedSeq ?? 0))
         }, answer: { [weak self] result in
             if !result.ok { replicaLogger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(result.error ?? "", privacy: .public)") }
             self?.remoteClients[id]?.answer(.pageResult(result))
@@ -231,7 +231,8 @@ extension ControlServer {
         pendingReplicaStates.removeAll()
         for local in pages {
             guard let record = replicaPages[local], let store = library.store(forSession: record.page.session),
-                  let state = store.replicaPageState(local, appliedSeq: record.page.appliedSeq) else { continue }
+                  var state = store.replicaPageState(local, appliedSeq: record.page.appliedSeq) else { continue }
+            state.folderChange = store.takeFolderChange(local)
             remoteClients[record.page.session]?.answer(.pageState(record.page.stamped(state)))
         }
     }

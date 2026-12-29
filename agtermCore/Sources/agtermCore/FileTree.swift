@@ -1,9 +1,9 @@
 import Foundation
 
 /// FileTreeListing is what a folder held when it was read, every path relative to it.
-public struct FileTreeListing: Equatable, Sendable {
+public struct FileTreeListing: Codable, Equatable, Sendable {
     /// Base is the commit everything in the folder is compared with: where the branch left the main one.
-    public struct Base: Equatable, Sendable {
+    public struct Base: Codable, Equatable, Sendable {
         /// commit is nil in a repository with no commits yet, where every file is new.
         public let commit: String?
         /// main is the main branch's name, nil when it is not known and `commit` is the last one.
@@ -13,14 +13,14 @@ public struct FileTreeListing: Equatable, Sendable {
     }
 
     /// Mark is what git says of a file that differs from the `Base`.
-    public enum Mark: String, Sendable {
+    public enum Mark: String, Codable, Sendable {
         case modified = "M", added = "A", deleted = "D", renamed = "R", untracked = "U", conflict = "!"
     }
 
     /// Kind tells a repository of its own, which is listed as one entry and never read into, from a folder.
-    public enum Kind: Sendable { case file, folder, repository }
+    public enum Kind: String, Codable, Sendable { case file, folder, repository }
 
-    public struct Entry: Equatable, Sendable {
+    public struct Entry: Codable, Equatable, Sendable {
         public let path: String
         public let kind: Kind
         public let mark: Mark?
@@ -36,6 +36,29 @@ public struct FileTreeListing: Equatable, Sendable {
             self.from = from
             self.isIgnored = isIgnored
         }
+    }
+
+    /// Scope is what a listing takes in.
+    public struct Scope: Codable, Equatable, Sendable {
+        /// open are the folders to read where only opened ones are: outside git, and in an ignored folder.
+        public let open: Set<String>
+        /// whole reads everything below the root outside git, for the filter.
+        public let whole: Bool
+        public let ignored: Bool
+
+        public init(open: Set<String>, whole: Bool = false, ignored: Bool = false) {
+            self.open = open
+            self.whole = whole
+            self.ignored = ignored
+        }
+    }
+
+    /// Worktree is one checkout of the root's repository.
+    public struct Worktree: Codable, Equatable, Sendable {
+        public let path: String
+        /// branch is nil for a detached head.
+        public let branch: String?
+        public let isMain: Bool
     }
 
     public let entries: [Entry]
@@ -161,11 +184,28 @@ public struct FileTree: Sendable {
         entry(path) == nil && (nodes.isGit || !filter.isEmpty || open.isSuperset(of: Self.parents(of: path)))
     }
 
-    /// restore is the place a page opens at, set before its first listing; `folder` is shown open whatever was remembered.
-    public mutating func restore(_ place: FilePlaces.Place, folder: String?) {
+    /// relative is the path under `root` of a `file` named by its absolute path, judged by the names alone; nil when it is outside.
+    public static func relative(_ file: String, to root: String) -> String? {
+        let base = LinkPolicy.lexicallyNormalizedAbsolutePath(root) + "/", file = LinkPolicy.lexicallyNormalizedAbsolutePath(file)
+        return file.hasPrefix(base) ? String(file.dropFirst(base.count)) : nil
+    }
+
+    /// picture is the path under `root` a picture reference in `document` names, judged as in `relative`.
+    static func picture(_ reference: String, in document: String, root: String) -> String? {
+        guard !reference.hasPrefix("/"), !reference.hasPrefix("~"), !reference.utf8.contains(0) else { return nil }
+        return relative(URL(fileURLWithPath: document).deletingLastPathComponent().path + "/" + reference, to: root)
+    }
+
+    /// restore is the place a page opens at, set before its first listing; `folder` is shown open whatever was remembered,
+    /// and `narrowed` alone.
+    public mutating func restore(_ place: FilePlaces.Place, folder: String? = nil, narrowed: String? = nil) {
         open = place.open
         for path in [place.selected, folder].compactMap({ $0 }) { open.formUnion(Self.parents(of: path)) }
         if let folder { open.insert(folder) }
+        if let narrowed {
+            base = narrowed
+            open.formUnion([narrowed] + Self.parents(of: narrowed))
+        }
         selected = place.selected ?? folder
     }
 

@@ -44,21 +44,6 @@ public struct FileTreeReader: Sendable {
         public var hasWorktrees: Bool { isGit && prefix.isEmpty }
     }
 
-    /// Scope is what a listing takes in.
-    public struct Scope: Equatable, Sendable {
-        /// open are the folders to read where only opened ones are: outside git, and in an ignored folder.
-        public let open: Set<String>
-        /// whole reads everything below the root outside git, for the filter.
-        public let whole: Bool
-        public let ignored: Bool
-
-        public init(open: Set<String>, whole: Bool = false, ignored: Bool = false) {
-            self.open = open
-            self.whole = whole
-            self.ignored = ignored
-        }
-    }
-
     public func place() -> Result<Place, Failure> {
         func plain(_ note: String?) -> Place { Place(isGit: false, key: Self.resolved(root), prefix: "", note: note) }
         guard Self.hasGit else { return .success(plain("git is not installed")) }
@@ -77,7 +62,7 @@ public struct FileTreeReader: Sendable {
     }
 
     /// list reads the folder `place` was found for.
-    public func list(_ place: Place, _ scope: Scope) -> Result<FileTreeListing, Failure> {
+    public func list(_ place: Place, _ scope: FileTreeListing.Scope) -> Result<FileTreeListing, Failure> {
         guard place.isGit else { return .success(plain(scope, note: place.note)) }
         guard let listed = git(["ls-files", "-z", "--stage", "--cached", "--others", "--deleted", "--exclude-standard"]) else {
             return .failure(Failure(message: "git did not list the files in time"))
@@ -154,24 +139,16 @@ public struct FileTreeReader: Sendable {
         return (entries, isCut)
     }
 
-    /// Worktree is one checkout of the root's repository.
-    public struct Worktree: Equatable, Sendable {
-        public let path: String
-        /// branch is nil for a detached head.
-        public let branch: String?
-        public let isMain: Bool
-    }
-
     /// worktrees are the repository's checkouts that exist, the main one first; the one shown has the root as its path.
-    public func worktrees() -> [Worktree] {
+    public func worktrees() -> [FileTreeListing.Worktree] {
         guard Self.hasGit, let listed = git(["worktree", "list", "--porcelain"]), listed.status == 0 else { return [] }
         let own = Self.resolved(root)
         return Self.worktrees(Self.text(listed.stdout)).map {
-            Self.resolved($0.path) == own ? Worktree(path: root, branch: $0.branch, isMain: $0.isMain) : $0
+            Self.resolved($0.path) == own ? .init(path: root, branch: $0.branch, isMain: $0.isMain) : $0
         }
     }
 
-    static func worktrees(_ text: String) -> [Worktree] {
+    static func worktrees(_ text: String) -> [FileTreeListing.Worktree] {
         text.components(separatedBy: "\n\n").enumerated().compactMap { index, record in
             var fields: [Substring: Substring] = [:]
             for line in record.split(separator: "\n") {
@@ -180,7 +157,7 @@ public struct FileTreeReader: Sendable {
             }
             guard let path = fields["worktree"], fields["bare"] == nil, fields["prunable"] == nil else { return nil }
             let branch = fields["branch"].map { $0.hasPrefix("refs/heads/") ? String($0.dropFirst(11)) : String($0) }
-            return Worktree(path: String(path), branch: branch, isMain: index == 0)
+            return .init(path: String(path), branch: branch, isMain: index == 0)
         }
     }
 
@@ -190,10 +167,27 @@ public struct FileTreeReader: Sendable {
         public let folder: String?
     }
 
+    /// parentsFirst orders the processes of one job, each given with its parent, for `start`.
+    public static func parentsFirst(_ members: [(pid: Int32, parent: Int32)]) -> [Int32] {
+        let parents = Dictionary(members.map { ($0.pid, $0.parent) }) { first, _ in first }
+        func depth(_ pid: Int32) -> Int {
+            var depth = 0, at = pid
+            while let parent = parents[at], parents[parent] != nil, depth < members.count { (at, depth) = (parent, depth + 1) }
+            return depth
+        }
+        return members.map { (depth($0.pid), $0.pid) }.sorted { $0 < $1 }.map(\.1)
+    }
+
     /// start is the checkout `directory`, a shell's, is in, or `directory` itself outside git. A program working in another
     /// linked worktree of the repository wins, since an agent that moved to one leaves its shell behind. `programs` are the
     /// running ones' directories, parents before their children.
     public static func start(from directory: String, programs: [String]) -> Result<Start, Failure> {
+        found(from: directory, programs: programs).flatMap { start in
+            refusal(for: start.root).map { .failure(Failure(message: $0)) } ?? .success(start)
+        }
+    }
+
+    private static func found(from directory: String, programs: [String]) -> Result<Start, Failure> {
         let here = FileTreeReader(root: directory)
         switch here.place() {
         case .failure(let failure): return .failure(failure)
@@ -201,7 +195,7 @@ public struct FileTreeReader: Sendable {
         case .success: break
         }
         let known = here.worktrees().map { ($0, resolved($0.path)) }, own = resolved(directory)
-        func checkout(of folder: String) -> (Worktree, String)? {
+        func checkout(of folder: String) -> (FileTreeListing.Worktree, String)? {
             known.filter { folder == $0.1 || folder.hasPrefix($0.1 + "/") }.max { $0.1.utf8.count < $1.1.utf8.count }
         }
         // a repository of its own inside a checkout, a submodule included, is not in the list
@@ -229,27 +223,9 @@ public struct FileTreeReader: Sendable {
     /// once links are followed, or git's own.
     public func locate(_ path: String) -> String? { Self.locate(path, in: root) }
 
-    /// source is how the file at `path` is shown, by its extension: anything but a picture, a PDF or markdown is read as text.
-    public static func source(for path: String) -> HtmlSource {
-        let type = URL(fileURLWithPath: path).pathExtension.lowercased()
-        if LinkPolicy.imageExtensions.contains(type) { return .image(path: path) }
-        if LinkPolicy.markdownExtensions.contains(type) { return .markdown(path: path) }
-        return PdfPage.extensions.contains(type) ? .pdf(path: path) : .text(path: path, line: nil)
-    }
-
     /// picture is the file a picture reference in `document` names, under the rule of `locate`.
     public static func picture(_ reference: String, in document: String, root: String) -> String? {
-        let folder = URL(fileURLWithPath: document).deletingLastPathComponent().path
-        guard !reference.hasPrefix("/"), !reference.hasPrefix("~"), !reference.utf8.contains(0) else { return nil }
-        return relative(folder + "/" + reference, to: root).flatMap { locate($0, in: root) }.map(resolved)
-    }
-
-    /// relative is the path in the folder of a `file` named by its absolute path, nil when it is outside.
-    public func relative(_ file: String) -> String? { Self.relative(file, to: root) }
-
-    private static func relative(_ file: String, to root: String) -> String? {
-        let base = LinkPolicy.lexicallyNormalizedAbsolutePath(root) + "/", file = LinkPolicy.lexicallyNormalizedAbsolutePath(file)
-        return file.hasPrefix(base) ? String(file.dropFirst(base.count)) : nil
+        FileTree.picture(reference, in: document, root: root).flatMap { locate($0, in: root) }.map(resolved)
     }
 
     private static func locate(_ path: String, in root: String) -> String? {
@@ -271,11 +247,12 @@ public struct FileTreeReader: Sendable {
 
     // MARK: - git
 
+    // asked for each page, since a server outlives an install of git
     #if os(macOS)
     // without the developer tools `/usr/bin/git` opens an install dialog
-    private static let hasGit = HostIdentity.runBounded(["/usr/bin/xcode-select", "-p"])?.status == 0
+    private static var hasGit: Bool { HostIdentity.runBounded(["/usr/bin/xcode-select", "-p"])?.status == 0 }
     #else
-    private static let hasGit = HostIdentity.runBounded(["git", "--version"])?.status == 0
+    private static var hasGit: Bool { HostIdentity.runBounded(["git", "--version"])?.status == 0 }
     #endif
 
     func git(_ arguments: [String]) -> HostIdentity.Output? {
@@ -330,7 +307,7 @@ public struct FileTreeReader: Sendable {
 
     // MARK: - plain folders
 
-    private func plain(_ scope: Scope, note: String?) -> FileTreeListing {
+    private func plain(_ scope: FileTreeListing.Scope, note: String?) -> FileTreeListing {
         let (entries, cut) = walk(from: "", room: Self.maxEntries) { scope.whole || scope.open.contains($0) }
         let notes = [note, cut ? "only the first \(Self.maxEntries) entries are shown" : nil].compactMap { $0 }
         return FileTreeListing(entries: entries, isGit: false, note: notes.isEmpty ? nil : notes.joined(separator: ", "))

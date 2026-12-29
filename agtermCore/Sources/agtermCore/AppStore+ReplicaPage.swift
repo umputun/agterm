@@ -36,7 +36,7 @@ extension AppStore {
     // page or a review takes its query only where `markdown` says this viewer searches it.
     public static func seeded(_ overlay: HtmlOverlay, _ seed: PresentationTextState?, markdown: Bool = false) -> HtmlOverlay {
         guard let seed else { return overlay }
-        let kind = markdown ? overlay.source.viewer : overlay.source.kind
+        let kind = markdown ? overlay.shown.viewer : overlay.shown.kind
         if markdown, kind == .markdown {
             var page = overlay
             page.searchRevision = seed.revision
@@ -63,6 +63,7 @@ extension AppStore {
         case .document(let path): return .replica(path: path, content: .document)
         case .pdf(let path): return .replica(path: path, content: .pdf)
         case .review(let id, let title, let format): return .review(id, title: title, format: format)
+        case .folder(let root): return .files(root: root)
         // the presenter's own forward decides the URL, so a forwarded source is rewritten before it gets here
         case .forwarded: return nil
         }
@@ -212,13 +213,22 @@ extension AppStore {
                                      canGoBack: page.current?.canGoBack ?? false,
                                      canGoForward: page.current?.canGoForward ?? false,
                                      hidden: slot.session.overlayHidden(slot.pane),
-                                     appliedSeq: appliedSeq, text: Self.textState(page, markdown: Self.searchesMarkdown))
+                                     appliedSeq: appliedSeq, text: Self.textState(page, markdown: Self.searchesMarkdown),
+                                     folder: page.folderState?.bounded)
+    }
+
+    /// takeFolderChange returns what the user changed on Files page `id` since the last call, for the report that tells it.
+    public func takeFolderChange(_ id: UUID) -> FilePlaces.Change? {
+        guard let session = htmlOverlaySlot(id)?.session else { return nil }
+        var change: FilePlaces.Change?
+        _ = session.updateHtmlOverlay(id) { (change, $0.folderChange) = ($0.folderChange, nil) }
+        return change
     }
 
     /// textState is what a page's viewer reports of its text state; a markdown page or a review has one only where
     /// `markdown` says this viewer searches it and lists its places.
     public static func textState(_ page: HtmlOverlay, markdown: Bool = false) -> PresentationTextState? {
-        let kind = markdown ? page.source.viewer : page.source.kind
+        let kind = markdown ? page.shown.viewer : page.shown.kind
         if markdown, kind == .markdown {
             return PresentationTextState(following: nil, log: nil, query: page.textSearch?.query, revision: page.searchRevision,
                                          matches: page.textSearch?.matches, current: page.textSearch?.current, wrap: false,

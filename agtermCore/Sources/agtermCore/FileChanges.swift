@@ -1,19 +1,38 @@
-#if !os(iOS)
 import Foundation
 
 /// FileChanges is what one file of a Files page changed since the `FileTreeListing.Base`.
-public struct FileChanges: Sendable {
+public struct FileChanges: Codable, Sendable {
     /// diff is the whole file with its old and new lines, nil when no line changed or it could not be read.
     public let diff: ReviewDiff?
     /// note says what the lines do not: that the file is new, renamed, binary or unchanged, or why there is no diff.
     public let note: String?
     /// isDeletion holds for a file with no lines to show too.
     let isDeletion: Bool
+    // the page that draws the lines may be on another machine, and reads them from git's own text
+    private let patch: Data?
 
-    init(diff: ReviewDiff? = nil, note: String?, isDeletion: Bool = false) {
+    private enum CodingKeys: CodingKey { case patch, note }
+
+    init(diff: ReviewDiff? = nil, note: String?, isDeletion: Bool = false, patch: Data? = nil) {
         self.diff = diff
         self.note = note
         self.isDeletion = isDeletion
+        self.patch = patch
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let patch = try container.decodeIfPresent(Data.self, forKey: .patch) {
+            self.init(patch)
+        } else {
+            self.init(note: try container.decodeIfPresent(String.self, forKey: .note))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(patch, forKey: .patch)
+        if patch == nil { try container.encodeIfPresent(note, forKey: .note) }
     }
 
     init(_ patch: Data) {
@@ -28,9 +47,11 @@ public struct FileChanges: Sendable {
         // git prints a file that became a link, or the reverse, as one removed and one added
         let notes = (diff.files.count > 1 ? ["changed its type"] : kinds.compactMap { $0 }) + diff.files.flatMap(\.facts)
         self.init(diff: diff.layout.rows.isEmpty ? nil : diff, note: notes.isEmpty ? diff.files.isEmpty ? "no changes" : nil : notes.joined(separator: ", "),
-                  isDeletion: diff.files.map(\.status) == [.deleted])
+                  isDeletion: diff.files.map(\.status) == [.deleted], patch: patch)
     }
 }
+
+#if !os(iOS)
 
 extension FileTreeReader {
     /// changes reads what `entry` changed since `base`, which is nil when git could not compare the folder.

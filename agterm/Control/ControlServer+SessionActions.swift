@@ -104,7 +104,7 @@ extension ControlServer: ControlActions {
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: overlay.id.uuidString))
         case .slotTaken: return ControlResponse(ok: false, error: alreadyOpen)
         case .paneMissing: return ControlResponse(ok: false, error: PaneOverlayError.paneNotVisible)
-        case .unsupported: return ControlResponse(ok: false, error: OverlayHtmlError.presenter)
+        case .unsupported: return ControlResponse(ok: false, error: page.kind == .files ? OverlayHtmlError.folderRemote : OverlayHtmlError.presenter)
         case .loopback: return ControlResponse(ok: false, error: OverlayHtmlError.remoteLoopback)
         case .tooLarge: return ControlResponse(ok: false, error: OverlayHtmlError.remoteTooLarge)
         case .pointsUnsupported: return ControlResponse(ok: false, error: OverlayPointError.remote)
@@ -118,8 +118,7 @@ extension ControlServer: ControlActions {
         }
         if let failure = store.openHtmlOverlay(id, pane: options.pane, overlay: overlay, sizePercent: options.sizePercent,
                                                points: options.points, backgroundColor: options.backgroundColor) {
-            let folder = failure == .presenter && page.kind == .files
-            return ControlResponse(ok: false, error: folder ? OverlayHtmlError.folderRemote : failure.message(pane: options.pane))
+            return ControlResponse(ok: false, error: failure.message(pane: options.pane))
         }
         // a page exists only once a view asks for it; built here, an accepted persistent page already
         // counts as open to browser.clear, which would otherwise leave it failed for good

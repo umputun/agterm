@@ -3,7 +3,7 @@ import Foundation
 extension PresentationFrame: Codable {
     private enum CodingKeys: String, CodingKey {
         case kind, gen, rev, hello, snapshot, status, context, info, layout, hud, notify, message, mail, companions, progress, sound, ask, pick, overlay, page, respawn, link,
-             pending, lead, devices, view, held, handback, name, rename, appearance, statusSince
+             folder, pending, lead, devices, view, held, handback, name, rename, appearance, statusSince
     }
 
     public init(from decoder: Decoder) throws {
@@ -64,6 +64,7 @@ extension PresentationFrame: Codable {
         case "pane.respawn": body = .respawn(try container.decode(PresentationRespawns.self, forKey: .respawn))
         case "link.click": body = .linkClick(try container.decode(PresentationLinkClick.self, forKey: .link))
         case "link.refused": body = .linkRefused(try container.decode(PresentationLinkRefusal.self, forKey: .link))
+        case "folder.open": body = .folderOpen(try container.decode(PresentationFolderOpen.self, forKey: .folder))
         case "link.snapshot": body = .linkSnapshot(try container.decode(PresentationLinkSnapshot.self, forKey: .link))
         case "status.clear": body = .statusClear(try container.decode(PresentationStatusClear.self, forKey: .status))
         case "status.seen": body = .statusSeen(try container.decode(PresentationSeen.self, forKey: .status))
@@ -119,6 +120,7 @@ extension PresentationFrame: Codable {
         case .respawn(let respawns): try container.encode(respawns, forKey: .respawn)
         case .linkClick(let click): try container.encode(click, forKey: .link)
         case .linkRefused(let refusal): try container.encode(refusal, forKey: .link)
+        case .folderOpen(let open): try container.encode(open, forKey: .folder)
         case .linkSnapshot(let snapshot): try container.encode(snapshot, forKey: .link)
         case .statusClear(let clear): try container.encode(clear, forKey: .status)
         case .statusSeen(let seen): try container.encode(seen, forKey: .status)

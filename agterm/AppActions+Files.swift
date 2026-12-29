@@ -24,8 +24,24 @@ extension AppActions {
 extension ControlServer: FilesOpening {
     func openFiles(over id: UUID, in store: AppStore) async -> String? {
         guard let session = store.session(withID: id) else { return nil }
-        guard session.remoteHost == nil else { return OverlayHtmlError.folderRemote }
         let pane: CommandContext.Pane = session.scratchActive ? .scratch : session.focusedPane == .right ? .right : .left
+        let size = LinkOpener.shared.mode().pageSizePercent
+        // a scratch of a remote session runs here unless its host said otherwise
+        if session.remoteHost != nil, pane != .scratch || session.originScratch != nil {
+            askForFolder(of: pane, in: session, sizePercent: size, store: store)
+            return nil
+        }
+        switch await folderStart(of: pane, in: session) {
+        case .failure(let failure): return failure.message
+        case .success(let start):
+            // the session may have changed meanwhile
+            guard let session = store.session(withID: id), !session.coverOverlayActive else { return nil }
+            let options = ControlSessionOverlayOpenOptions.folder(start, sizePercent: size)
+            return openHtmlOverlay(in: store, sessionID: id, page: .files(root: start.root), options: options).error
+        }
+    }
+
+    private func folderStart(of pane: CommandContext.Pane, in session: Session) async -> Result<FileTreeReader.Start, FileTreeReader.Failure> {
         let surface = switch pane {
         case .scratch: session.scratchSurface
         case .right: session.splitSurface
@@ -37,21 +53,32 @@ extension ControlServer: FilesOpening {
             if view.backedByZmx, let zmxClient { zmxForegroundResolver?.acceptLeaderSnapshot(zmxClient.sessionLeaderPIDs()) }
             programs = ForegroundProcess.directories(for: view, zmxResolver: zmxForegroundResolver)
         }
-        let found = await Task.detached(priority: .userInitiated) { [programs] in
-            FileTreeReader.start(from: directory, programs: programs).flatMap { start in
-                FileTreeReader.refusal(for: start.root).map { .failure(.init(message: $0)) } ?? .success(start)
-            }
-        }.value
-        switch found {
-        case .failure(let failure): return failure.message
-        case .success(let start):
-            // the session may have changed meanwhile
-            guard let session = store.session(withID: id), !session.coverOverlayActive else { return nil }
-            let page = HtmlSource.files(root: start.root)
-            var options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: LinkOpener.shared.mode().pageSizePercent,
-                                                           backgroundColor: nil, page: page)
-            options.openedFolder = start.folder
-            return openHtmlOverlay(in: store, sessionID: id, page: page, options: options).error
+        return await Task.detached(priority: .userInitiated) { [programs] in FileTreeReader.start(from: directory, programs: programs) }.value
+    }
+
+    // the host opens the page here, as it does for a clicked path
+    private func askForFolder(of pane: CommandContext.Pane, in session: Session, sizePercent: Int?, store: AppStore) {
+        let client = remoteClients[session.id]
+        let identity = pane == .scratch ? session.originScratch : pane == .right ? session.splitPaneIdentity : session.paneIdentity
+        switch store.folderOpenRequest(session.id, pane: identity, sizePercent: sizePercent,
+                                       originOpensFolders: client?.originSupports(PresentationHub.pageFolderKind) == true,
+                                       hidden: remoteLinkPageHidden(session.id), originTakesLeads: client?.claimsLead == true) {
+        case .failure(let reason): refuseRemoteLinkClick(reason, session: session.id)
+        case .success(let open): client?.answer(.folderOpen(open))
+        }
+    }
+
+    /// receiveFolderOpen shows viewer `sender` the folder the pane it named works in, never on this Mac.
+    func receiveFolderOpen(_ open: PresentationFolderOpen, forSession id: UUID, from sender: Int) {
+        guard let store = library.store(forSession: id), let session = store.session(withID: id),
+              let target = store.forwardedClickPane(id, pane: open.pane) else { return refuseForwardedClick(.paneNotAttached, to: sender, click: nil) }
+        Task { @MainActor [weak self] in
+            let start = await self?.folderStart(of: target.pane, in: session)
+            guard let self, forwardIsCurrent(sender) else { return }
+            guard case .success(let start) = start, store.session(withID: id)?.overlayHidden(nil) == false,
+                  openHtmlOverlay(in: store, sessionID: id, page: .files(root: start.root),
+                                  options: .folder(start, sizePercent: open.sizePercent, forwardedTo: sender)).ok
+            else { return refuseForwardedClick(.folderNotOpened, to: sender, click: nil) }
         }
     }
 }

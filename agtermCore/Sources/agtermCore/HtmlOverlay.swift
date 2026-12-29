@@ -115,6 +115,26 @@ public enum HtmlSource: Equatable, Sendable {
         return nil
     }
 
+    /// viewing is how the file at `path` is shown, by its extension: anything but a picture, a PDF or markdown is read as text.
+    public static func viewing(_ path: String) -> HtmlSource {
+        let type = URL(fileURLWithPath: path).pathExtension.lowercased()
+        if LinkPolicy.imageExtensions.contains(type) { return .image(path: path) }
+        if LinkPolicy.markdownExtensions.contains(type) { return .markdown(path: path) }
+        return PdfPage.extensions.contains(type) ? .pdf(path: path) : .text(path: path, line: nil)
+    }
+
+    /// replicated is the same file on the machine a Files page's folder is on; nil for a page no file has. A picture's size
+    /// is only for sizing a panel, which a picked one never does.
+    public var replicated: HtmlSource? {
+        switch self {
+        case .text(let path, let line): .replica(path: path, content: .text(line: line))
+        case .markdown(let path): .replica(path: path, content: .markdown)
+        case .image(let path): .replica(path: path, content: .image(width: 0, height: 0))
+        case .pdf(let path): .replica(path: path, content: .pdf)
+        default: nil
+        }
+    }
+
     /// webURL parses `--url`: an absolute http or https URL with a host, nil for anything else.
     public static func webURL(_ text: String) -> URL? {
         guard let url = URL(string: text), HtmlOrigin(url) != nil else { return nil }
@@ -329,12 +349,16 @@ public struct HtmlOverlay: Equatable, Sendable {
     public internal(set) var folder: String?
     /// openedFolder is the folder a Files page opens in its tree, relative to the root.
     public var openedFolder: String?
-    /// fileTree is what a Files page last reported of its tree, nil until it does.
-    public internal(set) var fileTree: ControlFileTreeNode?
+    /// folderState is what a Files page shows, nil until its folder was read.
+    public internal(set) var folderState: FolderState?
+    /// folderChange is what the user changed that the machine with the folder is still to be told.
+    public internal(set) var folderChange: FilePlaces.Change?
+    /// folderPlace is where the changes reported from another screen are remembered.
+    var folderPlace: FolderPlace?
     /// filesRoot is the folder a Files page shows now, nil on any other page.
     public var filesRoot: String? {
         guard case .files(let root) = source else { return nil }
-        return fileTree?.root ?? root
+        return folderState?.root ?? root
     }
     /// shown is the file the page's keys, search and text size act on: the picked one of a Files page.
     public var shown: HtmlSource { picked ?? source }
@@ -462,6 +486,17 @@ public struct HtmlOverlay: Equatable, Sendable {
         textChanges = text.changes
         textFiles = text.files
         return before != (logState?.following, textSearch?.query, textWrap, textExpand)
+    }
+
+    /// mirror takes what the presenting screen's Files page shows, then its file's own state; true when either changed.
+    mutating func mirror(_ folder: FolderState, _ text: PresentationTextState?) -> Bool {
+        let changed = folder != folderState
+        folderState = folder
+        pick(folder.shown.map {
+            let file = folder.root + "/" + $0
+            return folder.showsChanges ? .text(path: file, line: nil) : .viewing(file)
+        }, changes: folder.showsChanges)
+        return text.map { mirror($0) } == true || changed
     }
 
     /// dropViewerReports marks a markdown page or a review whose presenter reports no text state, so read-back never keeps

@@ -38,6 +38,8 @@ extension ControlServer: PageServeHost {
         for store in openStores where store.closeLostPage(page) { return }
     }
 
+    func folderStore(_ page: UUID) -> AppStore? { openStores.first { $0.remotePageClaimToken(page) != nil } }
+
     func closeReview(_ id: UUID, _ exit: ReviewExit) -> ReviewFailure? { library.closeReview(id, exit) }
 
     func reofferLostPage(_ page: UUID) -> Bool { openStores.contains { $0.remotePageLost(page) } }

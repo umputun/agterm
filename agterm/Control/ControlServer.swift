@@ -722,11 +722,12 @@ final class ControlServer {
         // update.check waits on the feed, session.paste may copy files to an origin, session.rename may wait on
         // an origin's answer, remote.list on a self check that runs ssh -G, a review's open on slow storage, its other
         // commands on the host that keeps it, and closing a window or an overlay on a review saved there
-        // a page handler can call this socket itself while its caller waits
+        // a page handler can call this socket itself while its caller waits, and a text page may be on another screen
         [.zmxTree, .zmxAttach, .zmxAttachGroup, .sessionRestart, .sessionRename, .sessionCompanionNew, .sessionCompanionDuplicate,
          .sessionCompanionPage, .sessionRemoteNew, .windowRemoteOpen, .updateCheck, .sessionPaste, .remoteList,
          .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult, .reviewMove, .reviewLater,
-         .windowClose, .sessionOverlayClose, .sessionOverlayCall].contains(cmd)
+         .windowClose, .sessionOverlayClose, .sessionOverlayCall, .sessionOverlayOpenFile, .sessionOverlayDiff, .sessionOverlayFollow,
+         .sessionOverlaySearch, .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap, .sessionOverlayExpand].contains(cmd)
     }
 
     // these polling reads cannot change window nodes; skip the AppKit rebuild
