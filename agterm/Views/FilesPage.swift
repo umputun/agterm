@@ -216,7 +216,8 @@ final class FilesPage: OverlayPage {
                 // a read of it under way may have begun before the change
                 let isRead = opening?.showing.path == model.shownPath
                 if isRead { endOpening() }
-                if !model.showsDiff, !isRead, review == nil, let preview { preview.reload(at: stamp) } else { showing = nil }
+                // without a stamp the path may be a link out of the folder now, which only the owner checks
+                if !model.showsDiff, !isRead, review == nil, stamp != nil, let preview { preview.reload(at: stamp) } else { showing = nil }
             }
             if let found, let nodes {
                 (self.version, isRead) = (newest, newest > 0)

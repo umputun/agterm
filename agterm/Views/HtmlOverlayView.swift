@@ -267,12 +267,22 @@ struct HtmlOverlayView: View {
         }
     }
 
-    // the folder gives up width first, so the name of the file stays readable
+    // the folder gives up width first, in whole steps: a folder squeezed to one letter reads as part of the name
     private func fileName(_ path: String) -> some View {
         let name = FileTree.shown((path as NSString).lastPathComponent), folder = FileTree.shown((path as NSString).deletingLastPathComponent)
+        func title(_ folder: String) -> some View {
+            HStack(spacing: 0) {
+                Text(verbatim: folder).foregroundStyle(foreground.opacity(0.5))
+                Text(verbatim: name).truncationMode(.middle)
+            }
+            .lineLimit(1)
+        }
         return HStack(spacing: 0) {
-            if !folder.isEmpty { Text(folder + "/").lineLimit(1).truncationMode(.head).foregroundStyle(foreground.opacity(0.5)) }
-            Text(name).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+            ViewThatFits(in: .horizontal) {
+                if !folder.isEmpty { title(folder + "/") }
+                if folder.contains("/") { title("…/" + (folder as NSString).lastPathComponent + "/") }
+                title("")
+            }
             if filesPage?.model.isCopy == true { Text("copy").lineLimit(1).foregroundStyle(foreground.opacity(0.5)).padding(.leading, 6).layoutPriority(2) }
         }
         .toolTip(overlay.current?.page ?? path, isShown: toolTipsShown)
