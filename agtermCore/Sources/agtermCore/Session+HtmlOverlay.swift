@@ -24,11 +24,11 @@ extension Session {
         return paneOverlayIsHtml(pane)
     }
 
-    /// htmlHidesTerminal says whether a page covers the terminal a `--pane` font command addresses: the
-    /// session-wide page covers both split panes and a shown scratch, a pane page only its own pane.
+    /// htmlHidesTerminal says whether a page covers `pane`'s terminal; it stays for agterm-linux, whose font command calls it.
     public func htmlHidesTerminal(_ pane: StatusPane?) -> Bool { htmlOverlay(over: pane) != nil }
 
-    /// htmlOverlay is the page `htmlHidesTerminal` finds over `pane`.
+    /// htmlOverlay is the page covering the terminal a `--pane` font command addresses: the session-wide page
+    /// covers both split panes and a shown scratch, a pane page only its own pane.
     public func htmlOverlay(over pane: StatusPane?) -> HtmlOverlay? {
         if htmlOverlayVisible { return pane != .scratch || scratchActive ? htmlOverlay : nil }
         guard pane != .scratch else { return nil }

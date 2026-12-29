@@ -208,7 +208,8 @@ struct NativeReviewItemView: View {
         VStack(alignment: .leading, spacing: 10 * scale) {
             if let box = review.editorBox {
                 AskTextEditor(mode: .multiline, text: text, placeholder: nil, placeholderColor: .clear, style: .terminal, font: item.font,
-                              foreground: item.theme.textColor, box: box, onText: { review.typed($0) }, onKey: { review.editorKey($0) })
+                              foreground: item.theme.textColor, box: box, onText: { review.typed($0) }, onKey: { review.editorKey($0) },
+                              onFocus: { review.selectPane() })
                     .id(ObjectIdentifier(box))
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty { Text(hint).font(font).foregroundStyle(muted).padding(.leading, 5).allowsHitTesting(false) }

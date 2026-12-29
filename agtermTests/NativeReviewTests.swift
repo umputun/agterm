@@ -88,7 +88,7 @@ final class NativeReviewTests: HtmlPageTestCase {
     func testSelectingTextInACardSelectsItsPane() async throws {
         let card = ReviewCard(id: "A1", kind: .question, text: "which?", anchor: ReviewAnchor(lines: ReviewLines(1, 1)), options: [.init(label: "one")])
         store.toggleSplit(session.id)
-        let (page, _, window) = try await openReview("notes.txt", "one\ntwo\n", cards: [card], pane: .right)
+        let (page, review, window) = try await openReview("notes.txt", "one\ntwo\n", cards: [card], pane: .right)
         session.splitFocused = false
         func texts(in view: NSView) -> [NativeReviewTextView] { view.subviews.flatMap { ($0 as? NativeReviewTextView).map { [$0] } ?? texts(in: $0) } }
         try await waitFor("the card draws") { texts(in: page.view).count == 2 }
@@ -97,6 +97,14 @@ final class NativeReviewTests: HtmlPageTestCase {
             XCTAssertTrue(window.makeFirstResponder(text))
             XCTAssertTrue(session.splitFocused)
         }
+
+        review.write(.card("A1"))
+        try await waitFor("the editor takes the keyboard") { review.editorBox?.owns(window.firstResponder) == true }
+        let editor = window.firstResponder
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        session.splitFocused = false
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        XCTAssertTrue(session.splitFocused)
     }
 
     // an answer typed over a pick was refused with the pick still in it, and closing the editor lost the text
