@@ -9,7 +9,7 @@ public struct FileChanges: Codable, Sendable {
     /// isDeletion holds for a file with no lines to show too.
     let isDeletion: Bool
     // the page that draws the lines may be on another machine, and reads them from git's own text
-    private let patch: Data?
+    public let patch: Data?
 
     private enum CodingKeys: CodingKey { case patch, note }
 

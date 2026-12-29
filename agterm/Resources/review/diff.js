@@ -48,11 +48,8 @@ formats.diff = () => {
     view?.put(state.items.map((item) => drawn.get(item.key)).filter(Boolean));
   };
   sheet.replaceChildren(...sections);
-  if (!sheet.wired) {
-    writeOnClick(sheet, '.row');
-    sheet.addEventListener('click', (ev) => { if (ev.target.closest('.gap')) send('whole'); });
-    sheet.wired = true;
-  }
+  writeOnClick(sheet, '.row');
+  sheet.addEventListener('click', (ev) => { if (ev.target.closest('.gap')) send('whole'); });
   // git prints a path that changed its type twice, and a note on the whole of it goes with the one that is open
   const sectionOf = (item) => (!item.lines && files[item.file].path === files[current].path ? current : item.file);
   const base = flow(sheet, '.row', {topOf: (item) => sections[sectionOf(item)].querySelector('.top'), part: () => sections[current]});

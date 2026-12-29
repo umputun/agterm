@@ -1,3 +1,5 @@
+/* iOS enlarges long lines past the numbers beside them */
+body { -webkit-text-size-adjust: 100%; }
 #agterm-page { display: flex; position: relative; max-width: none; min-width: max-content; margin: 0; padding: 0; }
 .agterm-gutter, #agterm-page pre {
   margin: 0; padding: 12px 16px; font: 13px/20px var(--mono); white-space: pre; border-radius: 0; background: none;

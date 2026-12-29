@@ -726,6 +726,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     func fail(_ message: String) {
         loadPending = false
         staged?.clear()
+        reviewPage?.loadFailed()
         sink?.setHtmlLoadState(id, state: .failed, error: message)
     }
 

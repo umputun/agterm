@@ -37,7 +37,7 @@ public final class FilePlaces {
         }
 
         /// then is this change with a later one made after it.
-        func then(_ later: Change) -> Change {
+        public func then(_ later: Change) -> Change {
             Change(opened: opened.subtracting(later.closed).union(later.opened), closed: closed.subtracting(later.opened).union(later.closed),
                    selected: later.selected ?? selected, ignored: later.ignored ?? ignored)
         }

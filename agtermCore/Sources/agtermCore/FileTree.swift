@@ -36,6 +36,12 @@ public struct FileTreeListing: Codable, Equatable, Sendable {
             self.from = from
             self.isIgnored = isIgnored
         }
+
+        /// refusal is why there is nothing of the entry to show, nil for a file on disk.
+        public var refusal: String? {
+            if kind == .repository { return "A repository of its own, not part of this one" }
+            return mark == .deleted ? "Deleted" : nil
+        }
     }
 
     /// Scope is what a listing takes in.
@@ -174,6 +180,12 @@ public struct FileTree: Sendable {
     public private(set) var base = ""
     /// matches is the count of files the filter found, one past `maxMatches` when it stopped there; nil with no filter.
     public private(set) var matches: Int?
+    /// matchesText says how many files the filter found, nil without one.
+    public var matchesText: String? {
+        guard let matches else { return nil }
+        if matches == 0 { return "no matches" }
+        return matches > Self.maxMatches ? "first \(Self.maxMatches) matches" : "\(matches) \(matches == 1 ? "match" : "matches")"
+    }
     public private(set) var rows: [Row] = []
     public private(set) var selected: String?
 

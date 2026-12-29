@@ -115,7 +115,7 @@ final class NativeReview {
 
     /// write opens an item's text for editing, or gives the keyboard back to the editor already open.
     func write(_ target: NativeReviewItem.Key) {
-        if let place, case .note(let anchor) = target, model.editor == nil, !place.review.canWrite(anchor) { return }
+        if let place, case .note(let anchor) = target, model.editor == nil, !place.review.versions.canWrite(anchor) { return }
         guard model.open(target) else {
             fill()
             return focusEditor()

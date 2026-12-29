@@ -42,7 +42,9 @@ struct PageBar {
     var covering: PhonePage? { pages.covering }
 
     @ViewBuilder var title: some View {
-        if let page = covering {
+        if let page = covering, let files = page.files {
+            PhoneFilesTitle(files: files, name: page.overlay.identity)
+        } else if let page = covering {
             // a narrow bar shows a secure address as Safari does, by its host; plain http keeps its scheme as the warning
             let source = Text(page.overlay.identity.replacing(/^https:\/\//, with: "")).lineLimit(1).truncationMode(.middle)
                 .accessibilityIdentifier("page-identity")
@@ -95,11 +97,14 @@ struct PageBar {
 
     private static func symbol(_ page: PhonePage) -> String {
         if case .url = page.overlay.source { return "globe" }
-        return "doc.text"
+        return page.files == nil ? "doc.text" : "folder"
     }
 
     @ViewBuilder var navigation: some View {
-        if let page = covering, page.overlay.navigation {
+        if let files = covering?.files {
+            // the list of a folder outside git has nothing to put there
+            if files.isGit || files.front != nil { PhoneFilesBar(files: files, interactive: interactive) }
+        } else if let page = covering, page.overlay.navigation {
             HStack {
                 Button { pages.navigate(page, .back) } label: { Image(systemName: "chevron.backward") }
                     .disabled(!interactive || page.overlay.current?.canGoBack != true)
@@ -149,13 +154,15 @@ private struct PageContent: View {
     var body: some View {
         ZStack {
             background
-            if let view = page.view {
+            if let files = page.files {
+                PhoneFilesView(files: files, review: page.view, interactive: interactive, switchPane: switchPane, paneBefore: paneBefore, theme: theme)
+            } else if let view = page.view {
                 PageWebView(page: view, interactive: interactive, history: history, switchPane: switchPane, paneBefore: paneBefore)
                     .background(margin(view.webView))
             }
             if overlay.loadState == .failed {
                 failure
-            } else if overlay.awaitsFirstContent || page.view == nil {
+            } else if overlay.awaitsFirstContent || page.view == nil && page.files == nil {
                 loading
             }
         }
@@ -217,10 +224,12 @@ private struct PageContent: View {
 
 /// PageWebView mounts a page's web view; a touch on it lets a page that a declined prompt silenced ask again, as a native
 /// click does on the Mac.
-private struct PageWebView: UIViewRepresentable {
+struct PageWebView: UIViewRepresentable {
     let page: HtmlOverlayPage
     let interactive: Bool
     let history: WKWebView?
+    /// back is where a swipe to the right goes in place of the page's history.
+    var back: (() -> Void)?
     let switchPane: ((Int) -> Void)?
     let paneBefore: Bool
 
@@ -239,6 +248,7 @@ private struct PageWebView: UIViewRepresentable {
         context.coordinator.swipe.switchPane = switchPane
         context.coordinator.swipe.paneBefore = paneBefore
         context.coordinator.swipe.web = history
+        context.coordinator.swipe.back = back
         view.isUserInteractionEnabled = interactive
     }
 
@@ -266,9 +276,10 @@ private struct PageWebView: UIViewRepresentable {
 }
 
 /// PageBackdrop takes the swipe where the web view does not: under a page's loading and failure screens, and beside it.
-private struct PageBackdrop: UIViewRepresentable {
+struct PageBackdrop: UIViewRepresentable {
     let color: UIColor
     var web: WKWebView?
+    var back: (() -> Void)?
     let switchPane: ((Int) -> Void)?
     let paneBefore: Bool
     let pull: (CGFloat) -> Void
@@ -282,6 +293,7 @@ private struct PageBackdrop: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) {
         view.backgroundColor = color
         context.coordinator.web = web
+        context.coordinator.back = back
         context.coordinator.switchPane = switchPane
         context.coordinator.paneBefore = paneBefore
     }
@@ -291,7 +303,7 @@ private struct PageBackdrop: UIViewRepresentable {
     func makeCoordinator() -> PageSwipe { PageSwipe { [pull] _, x in pull(x) } }
 }
 
-private extension UIView {
+extension UIView {
     func pull(_ x: CGFloat) { layer.sublayerTransform = CATransform3DMakeTranslation(x, 0, 0) }
 }
 
@@ -304,6 +316,8 @@ final class PageSwipe: NSObject, UIGestureRecognizerDelegate {
     var paneBefore = false
     /// web is the page a swipe goes back in; nil while it cannot.
     weak var web: WKWebView?
+    /// back is where the swipe goes in place of the page's history.
+    var back: (() -> Void)?
     private let pull: (UIView, CGFloat) -> Void
     private var touchDown = CGPoint.zero
     private var switches = false
@@ -346,6 +360,7 @@ final class PageSwipe: NSObject, UIGestureRecognizerDelegate {
                 switchPane?(step)
                 return
             }
+            if let back { return back() }
             // `goBack` can do nothing for an entry the page added with no tap before it
             if let previous { web?.go(to: previous) }
         default:
@@ -357,7 +372,7 @@ final class PageSwipe: NSObject, UIGestureRecognizerDelegate {
         guard recognizer.numberOfTouches == 0 else { return true }
         touchDown = touch.location(in: recognizer.view)
         switches = switchPane != nil && paneBefore && touch.location(in: nil).x >= Self.edge
-        goesBack = !switches && previous != nil
+        goesBack = !switches && (back != nil || previous != nil)
         if goesBack { silenceBack(recognizer.view?.nearestController?.navigationController) }
         return true
     }

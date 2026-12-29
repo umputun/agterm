@@ -1535,8 +1535,23 @@ error keeps those names for compatibility.
   current}`, current from 1 and 0 with no match, omitted with no query; a markdown page reports it as
   `htmlOverlays[].markdownView.search`. The page's own field (`/` or ⌘F, `n`/`N`,
   Esc) sets the same query.
+- `session overlay open --folder DIR [--size-percent N] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+  - show a folder as a tree with the picked file beside it, read-only. DIR is shown exactly as named, a worktree or the main
+  checkout. Refused: `/`, the home folder, a missing or unreadable one, the page flags, `--block`, `--page`, `--companion`.
+  The folder is read where the command runs. A Mac or iPhone too old for the page is never sent it: a Mac then refuses the open or shows it itself, and agterm-server keeps it for another screen. Wire `folder`. Read back `htmlOverlays[].fileTree`: `{root, path?, kind?, narrowed?,
+  ignored?, diff?, base?, error?}`, `path` and `kind` (`file`, `folder`, `repository`) the selected row, `base` the branch the marks
+  compare with or `HEAD`, `error` why the picked file is not shown; the shown file is the page's `page`, with `text` or `markdownView`.
+  `diff` is the switch, on for a file without changes too.
+  `search`, `wrap`, `files`, `changes` and `expand` act on that file. The user opens the same page with File ▸ Files (`open_files`, no default key).
+- `session overlay open-file PATH [--pane left|right] [--target] [--window W]`
+  - show a file of the folder page, or select a folder in it; PATH is relative to the folder shown. Returns the path in `result.text`.
+  Refused `the overlay is not a folder page`, `no such file in the folder shown: PATH`, `the open note could not be saved`,
+  `the page was changed meanwhile` when the user picked something else first.
+- `session overlay diff on|off|toggle [--pane left|right] [--target] [--window W]`
+  - show what changed in the folder page's file, or the file again; it stays on for the next files. Compared with where the
+  branch left the main one, uncommitted work included. Returns `on` or `off`; refused `the folder is not in a git repository`.
 - `session overlay changes --next | --prev [--pane left|right] [--target] [--window W]`
-  - step the `.diff` or `.patch` page in the addressed slot to its next or previous change, a change being one run of
+  - step the `.diff` or `.patch` page in the addressed slot, or the changes a folder page shows, to its next or previous change, a change being one run of
   removed and added lines inside a hunk; it wraps, and after the user scrolled away it goes on from the view. Returns
   `result.text` as `N of M`. Refused `no diff page` for any other page, `no changes` for a patch without any,
   `page not loaded` before the page exists, `the open note could not be saved` in a review whose note does not fit or save,
@@ -2236,7 +2251,7 @@ hiding under covers, and cancellation rules.
 ## review
 
 `agtermctl review open FILE [--render]` asks the user to review a document, `agtermctl review open --diff [--staged]
-[REV [REV]] [-- PATH...]` a diff, and prints the review id. Options of both: `--cards FILE`, `--title T`, `--tag TEXT`,
+[REV [REV]] [-- PATH...]` a diff, `agtermctl review open --folder DIR` the files of a folder, and prints the review id. Options: `--cards FILE`, `--title T`, `--tag TEXT`,
 `--pane left|right`, `--size-percent N` or `--fit`, `--target T`, `--window W`, `--wait`. The target defaults to the
 calling pane's session; with `--window` alone, to that window's active one. `--size-percent` is 1-100; `--pane` takes no size. The review keeps a copy of what it shows, so editing the file moves no note.
 A file in a merge conflict shows no lines in a diff review; `--diff HEAD` compares it with HEAD instead.
@@ -2245,9 +2260,12 @@ A file in a merge conflict shows no lines in a diff review; `--diff HEAD` compar
   command line. It waits while agterm restarts if its own shell lives; after 10 minutes without agterm, or without the host that keeps the review, it exits 1.
   `review result ID --wait` goes on with it.
 - `--render` shows an `.html` or `.htm` file as a page: no scripts, no network. It does not take `--fit`.
+- `--folder DIR` shows exactly DIR as a tree, a worktree included, and takes neither `--fit` nor `--render`. A card names its file by
+  `path`, relative to DIR, without `side`. A file with a card or a note is kept as the user saw it, at most 64 MB for one review; the
+  others follow the disk. Every note and reply in the answer has a `path`. `review show ID --content --path P` prints a kept text file.
 - `review show ID`: cards, notes and answers so far, readable before the user submits. With `--json`, an open one has
   `draft.notes` as `[{anchor, text}]` and `draft.replies` keyed by card id as `{picks, text, none, seeded}`; an anchor is
-  `{path?, side?, lines?: {first, last}}`, on each card too. This is not the shape of the answer below. `review result ID [--wait]`: the answer of an ended one. agterm
+  `{path?, side?, lines?: {first, last}}` (`path` in a diff or a folder), on each card too. This is not the shape of the answer below. `review result ID [--wait]`: the answer of an ended one. agterm
   keeps the newest 32.
 - `review show ID --content`: the text under review instead: the document as opened, or the diff with three lines around
   each change, card and note. With `--json` it is `content`, and `pictures: true` says that the review holds picture files its markdown or cards name. Refused after the end.
@@ -2291,7 +2309,7 @@ Answer without cards: records `## PATH:N-M ( )` with the note under it, in a dif
 ```
 
 A cancelled review prints nothing; with `--json`, the object with empty lists. A reply has `none: true` when the user picked none of several choices, and `deferred: true` when a file note says why
-the question stayed open (in a diff, a note on that file; `text` is then a fixed sentence from agterm). In a diff a reply also has `path` and `side`. `by` is `user` for the screen and `control` for a command or for a review that
+the question stayed open (in a diff or a folder, a note on that file; `text` is then a fixed sentence from agterm). In a diff a reply also has `path` and `side`, in a folder `path`. `by` is `user` for the screen and `control` for a command or for a review that
 ended with its session, pane or window; it is the route, no proof. A submit is feedback on the
 text; it approves no push, post or merge.
 

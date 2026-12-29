@@ -4,9 +4,9 @@ description: >
   Drive agterm via agtermctl:
   manage/move/snooze sessions, companions, workspaces, top-level sessions; checked close; split panes; toggle scratch; run/hide/show overlays;
   read exit status; show HTML/file drops, URLs/dev servers in overlays/page rows, find/read/call pages;
-  post HUD/caption/notification/sidebar activity line/progress bar/HTML panel; message panes; show picker/question/input; get a file/diff reviewed; show images/markdown/code/JSONL/PDF; type
-  into a pane by id or a page/question field, restart a pane, copy selection, set clipboard, paste files/images, search scrollback; manage windows/font size/
-  theme; reload/edit keymap/event hooks/agterm-scoped ghostty config; run custom command/file renderer; read
+  post HUD/caption/notification/sidebar line/progress bar/HTML panel; message panes; show picker/question/input; get files/diffs/folders reviewed; show file trees/images/markdown/code/JSONL/PDF; type
+  into a pane by id or a page/question field, restart a pane, copy selection, clipboard, paste files/images, search scrollback; manage windows/font size/
+  theme; reload/edit keymap/event hooks/agterm-scoped ghostty config; run custom command/renderer; read
   a closed window's screen; subscribe to status/lifecycle/selection/
   pane/tree/launch events; wait on agent status.
   Covers addressing, session links, AGTERM_* variables,
@@ -14,7 +14,7 @@ description: >
   bug/feature reports.
 when_to_use: >
   Trigger on: agterm, agtermctl, AGTERM_SESSION_ID, and, from inside a session, plain requests such as
-  split the pane, print a link that jumps to a session, use my own renderer or viewer for clicked files, close the overlay, hide the overlay for a moment, show a message over the session, show a question dialog, agtermctl ask, let me review or annotate this plan, document, diff or HTML page, ask me several questions about a document,
+  split the pane, print a link that jumps to a session, use my own renderer or viewer for clicked files, close the overlay, hide the overlay for a moment, show a message over the session, show a question dialog, agtermctl ask, let me review or annotate this plan, document, diff, folder or HTML page, show me the files, the tree, the project or this worktree, ask me several questions about a document,
   ask the user to type a value or a message, let the user pick one or several items from a list,
   show an image inline, show this markdown file rendered, show this PDF, show this source file or log at a line, show me the diff of a file or the changes as links, tail or follow this log file, search the log or text page in the overlay, wrap long lines in the text or log page, show a JSONL file or expand its records, show this HTML page or artifact, make an HTML page or explainer for this and show
   it, make a page that switches sessions or returns a choice, make a page that takes dropped or pasted files, update an open page without reloading it, preview the report you generated, show this URL or the running dev server, keep me logged in to a page shown in an overlay, put a session outside any workspace, make a top-level session, search the scrollback, flag every session in a workspace, snooze or park a session or companion for a while, unsnooze it, tint a session or workspace row a color, show status or activity under a session in the sidebar, show only some sessions in the sidebar or switch between my own sidebar views, show a panel at the bottom of the sidebar, keep my usage limits in view, make a companion session, keep a related program next to a session, duplicate this session with its programs as a companion, make this session a companion, move a companion or a session with its companions under another session, open a sub-session under this one, fold a session's companions, show a page as a companion of this session, open a page as its own session row in the sidebar, run my custom command, send a message to the other pane or another agent, read my messages, type dictated text into the page field or question I am looking at, wait for a message, tell me when the selected session changes, wait until that worker session finishes, watch a build's progress, show a progress bar for my job or hook in the sidebar, bring back the session I just closed, attach a session from another Mac, attach a remote session with all its companions, start a new session on another Mac or server, list the hosts in remotes.conf or which one is this Mac, open a remote window for my Linux server, run sessions on a Linux host with agterm-server, watch events or wait for a session on the agterm-server host, install agterm-server on a Linux host, pair my iPhone with this Mac or server, list or remove paired phones, why my iPhone got or missed an alert, detach or reattach a remote session, copy this to the clipboard, paste a screenshot into Claude Code in a remote session, was agterm upgraded under the running app, check for an agterm update, upgrade agterm without losing sessions, check my keymap.conf for errors before reload, what recipes are there,
@@ -959,6 +959,7 @@ the text around it, open a review instead of asking in the terminal:
 agtermctl review open plan.md --cards cards.json --wait     # exit 0 submitted, 2 cancelled, 1 error
 agtermctl review open --diff HEAD~1 --wait
 agtermctl review open report.html --render --wait
+agtermctl review open --folder "$PWD" --cards cards.json --wait   # the user reads and notes any file in it
 ```
 
 The user writes notes on lines and answers your cards; the command prints them. Cards are optional, in a JSON array:
@@ -967,10 +968,28 @@ The user writes notes on lines and answers your cards; the command prints them. 
 [{"kind": "question", "lines": "12", "text": "Where should the cache live?", "options": [{"label": "sqlite"}, {"label": "memory"}]}]
 ```
 
-`remark` and `change` cards pin a comment and take no `options`. The id is printed on stderr. Run the wait in the background
+In a diff or a folder a card also names its file: `"path": "src/main.go"`. `remark` and `change` cards pin a comment and take no `options`. The id is printed on stderr. Run the wait in the background
 when your tool calls have a time limit; `review result ID --wait` picks it up again. When you edited the text for the user's notes,
 a next round can say what changed in `change` cards. A submit is feedback, never permission to push, post or merge.
 Formats: [reference.md](reference.md#review).
+
+## Showing a folder's files
+
+When the user asks to see the files, the tree, the project or what you changed across it, open the Files page: a tree with
+the picked file beside it, read-only, with git marks and a Diff switch.
+
+```bash
+agtermctl session overlay open --folder "$(git rev-parse --show-toplevel)" --target "$AGTERM_SESSION_ID"
+agtermctl session overlay open-file src/main.go --target "$AGTERM_SESSION_ID"   # a file or folder in it
+agtermctl session overlay diff on --target "$AGTERM_SESSION_ID"                 # what changed in it since the main branch
+```
+
+The page shows exactly the folder you name and never guesses, so name the right one:
+
+- the worktree, while the work is in one: that is where your changes are;
+- the main checkout, before any work started or when the user asks for the normal location.
+
+To get comments back, use `review open --folder` above instead. Read back `fileTree` in `htmlOverlays`.
 
 ## Showing a markdown file rendered
 

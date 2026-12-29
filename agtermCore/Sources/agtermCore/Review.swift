@@ -77,6 +77,15 @@ public struct Review: Codable, Equatable, Sendable {
 
     public func card(_ id: String) -> ReviewCard? { cards.first { $0.id == id } }
 
+    /// firstCard is the first card of a folder review in the order of its tree.
+    public var firstCard: ReviewCard? {
+        cards.min { left, right in
+            let (left, right) = (left.anchor, right.anchor)
+            if left.path != right.path { return FileTree.precedes(left.path ?? "", right.path ?? "") }
+            return left.lines?.first ?? -1 < right.lines?.first ?? -1
+        }
+    }
+
     public var format: ReviewFormat {
         switch kind {
         case .document: return MarkdownPage.isMarkdown(path) ? .markdown : .text(path: path)

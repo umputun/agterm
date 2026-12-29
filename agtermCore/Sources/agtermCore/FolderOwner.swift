@@ -75,7 +75,9 @@ public final class FolderOwner: Sendable {
     private func isWorktree(_ root: String) -> Bool {
         let opened = FileTreeReader(root: folder)
         guard let place = try? opened.place().get(), place.hasWorktrees else { return false }
-        return opened.worktrees().contains { $0.path == root }
+        // a folder opened through a symlink is listed by its real path from another worktree
+        let asked = FileTreeReader.resolved(root)
+        return opened.worktrees().contains { FileTreeReader.resolved($0.path) == asked }
     }
 
     private func list(_ root: String, _ scope: FileTreeListing.Scope, _ known: Int?, _ shown: String?) -> FolderAnswer {
@@ -161,5 +163,13 @@ public final class FolderOwner: Sendable {
         return .file(.init(path: file, stamp: stamp, changes: entry?.kind == .file ? entry.map { found.reader.changes(of: $0, since: base) } : nil,
                            entry: entry, base: base))
     }
+}
+#else
+/// FolderOwner is never made on the phone, which has no git to read a folder with.
+final class FolderOwner: Sendable {
+    init?(_: HtmlSource) { return nil }
+    func answer(_: FolderRequest) -> FolderAnswer { .failed("no folders here") }
+    func content(_: String) -> RemotePageResources.ContentResource? { nil }
+    func keeps(_: ReviewReading) -> FolderAnswer { .failed("no folders here") }
 }
 #endif

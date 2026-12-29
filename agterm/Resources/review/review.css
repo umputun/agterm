@@ -53,6 +53,10 @@ button:disabled { opacity: 0.35; cursor: default; }
 .file .facts { margin-left: 1ch; color: var(--muted); font-style: italic; }
 .file .top:not(:empty) { padding: 0 12px 8px; }
 
+/* the cards alone, whose height the app fits the page to: nothing here may depend on it */
+[data-format="cards"] .item img { max-height: 300px; }
+[data-format="cards"] .top:not(:empty) { padding-bottom: 6px; }
+
 /* a line with a note of the user's or an answered card under it */
 [data-noted] { --tone: var(--warn); }
 [data-noted="question"] { --tone: var(--bad); }

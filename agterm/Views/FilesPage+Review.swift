@@ -50,7 +50,7 @@ extension FilesPage {
     /// copyRequest asks for the version of a file to show and note, nil for one that only has a message.
     func copyRequest(_ wanted: Showing) -> FolderRequest? {
         guard let review, wanted.isNoted || refusal(wanted.path) == nil else { return nil }
-        return review.request(wanted.path)
+        return review.versions.request(wanted.path)
     }
 
     /// showCopy shows what `copyRequest` was answered; false for the answer to another request. `compared` is a file
@@ -59,11 +59,11 @@ extension FilesPage {
         guard let review else { return false }
         let file = root + "/" + wanted.path
         switch answer {
-        case .copied where review.isOvertaken, .failed(PageServeFrame.cancelled):
+        case .copied where review.versions.isOvertaken, .failed(PageServeFrame.cancelled):
             showing = nil
             openTarget()
         case .copied(let copied):
-            review.take(copied)
+            review.versions.take(copied)
             stamp = compared?.stamp ?? copied.stamp
             showing = wanted
             show(wanted.path, Found(file: file, changes: compared?.changes, copied: copied, problem: copied.file.problem))
@@ -89,7 +89,7 @@ extension FilesPage {
         guard let place = model.text?.review?.place else { return review.painted(copied, of: path) }
         let version = copied.file.version, isNew = place.copied?.file.version != version || place.read.map { $0.file.version != version } == true
         place.copied = copied
-        if isNew || review.shownFile?.path == path && review.shownFile?.version != version { return preview?.reload(at: stamp) ?? () }
+        if isNew || review.versions.shown?.path == path && review.versions.shown?.version != version { return preview?.reload(at: stamp) ?? () }
         // back from its changes the page is not painted again
         if let read = place.read { review.painted(read, of: path) }
     }

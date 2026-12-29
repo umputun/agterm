@@ -94,9 +94,7 @@ struct FilesTreeView: View {
 
     private var footer: String? {
         if let refusal = model.refusal { return refusal }
-        guard let matches = model.tree.matches else { return model.note }
-        if matches == 0 { return "no matches" }
-        return matches > FileTree.maxMatches ? "first \(FileTree.maxMatches) matches" : "\(matches) \(matches == 1 ? "match" : "matches")"
+        return model.tree.matchesText ?? model.note
     }
 
     // narrowing hides the rest of the tree, so the way back stays in sight

@@ -73,6 +73,7 @@
             <strong class="doc-group">Concepts</strong>
             <a href="#workspaces">Workspaces &amp; sessions</a>
             <a href="#terminals">Terminals</a>
+            <a href="#files">Files</a>
             <a href="#reviews">Reviews</a>
             <a href="#navigation">Navigation</a>
             <a href="#windows">Windows</a>
@@ -616,13 +617,66 @@ agtermctl dashboard --mru --font-size 11     # a fixed cell font size; --auto-si
 <p>The <code>:left</code>/<code>:right</code> form is what <code>tree --json</code> reports in <code>dashboardMembers</code>.</p>
 </section>
 
+          <!-- FILES -->
+          <section id="files">
+<h2>Files</h2>
+<p>The Files page shows a folder as a tree with the picked file beside it, drawn as in the <a href="#links-files">file viewer</a>. Use it to look around a repository, or to see what an agent changed in it. It only reads: nothing in it renames, edits or deletes a file.</p>
+<p><strong>File ▸ Files</strong> and <strong>Files</strong> in the command palette open it for the pane you are in. The action is <code>open_files</code> and has no key of its own until you give it one:</p>
+<pre><code>map cmd+shift+o open_files</code></pre>
+<p>A script or an agent opens any folder:</p>
+<pre class="bash"><code>agtermctl session overlay open --folder ~/src/myproject</code></pre>
+<!-- FIGURE files -->
+<h3 id="files-folder">Which folder it opens</h3>
+<ul>
+<li>The action opens the whole checkout your pane is in, with your current folder open in the tree. Outside git it opens the current folder.</li>
+<li>When the program in the pane, such as an agent, works in another linked worktree of the same repository, the action opens that worktree. A program working in the main checkout changes nothing.</li>
+<li><code>--folder DIR</code> opens exactly <code>DIR</code>, a worktree or the main checkout, whichever you name.</li>
+<li>Your home folder and <code>/</code> are refused.</li>
+</ul>
+<p>When a whole checkout is open and the repository has several worktrees, the branch name in the bar is a menu that switches between them. A review stays in its folder. Right-click a folder and pick <strong>Show Only This Folder</strong> to see that part alone.</p>
+<p>agterm remembers the open folders and the selected row of each repository, for all its worktrees together, and the width you drag the line to.</p>
+<h3 id="files-tree">The tree</h3>
+<p>Folders come first. In a git repository a letter marks what changed: <strong>M</strong> modified, <strong>A</strong> added, <strong>U</strong> untracked, <strong>R</strong> renamed, <strong>D</strong> deleted, <strong>!</strong> in a merge conflict, and a dot marks a folder with changes inside. "Changed" means since the branch left the main one, with uncommitted work included. When agterm cannot tell which branch is the main one, from <code>origin</code>, it means since the last commit.</p>
+<p>Files git ignores are hidden until you press <code>.</code> or pick <strong>Show Ignored Files</strong>. A submodule is one entry that does not open. The tree and the shown file follow changes on disk.</p>
+<table>
+<thead>
+<tr><th>Key</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td>↓ ↑ or <code>j</code> <code>k</code></td><td>next and previous row; a file shows as you reach it</td></tr>
+<tr><td>→ ← or <code>l</code> <code>h</code></td><td>open and close a folder</td></tr>
+<tr><td>Tab, Return</td><td>to the file; Tab comes back to the tree</td></tr>
+<tr><td><code>/</code>, ⌘F</td><td>filter by name; Esc clears the filter</td></tr>
+<tr><td><code>d</code></td><td>the changes of the shown file, or the file again; it works in the file too</td></tr>
+<tr><td><code>.</code></td><td>show or hide the files git ignores</td></tr>
+<tr><td>Esc</td><td>close what is open inside the page first, then the page</td></tr>
+</tbody>
+</table>
+<p>With the keyboard in the file, all keys of the file viewer work, Find included.</p>
+<h3 id="files-diff">What changed in a file</h3>
+<p><strong>Diff</strong> in the bar shows the changes of the shown file in place, and the bar says what they are compared with, such as <em>since master</em>. The arrows, <code>]</code> and <code>[</code> step through the changes. The switch stays on as you pick other files, so you can walk through a branch file by file. To comment on a diff, use a <a href="#reviews">review</a>.</p>
+<!-- FIGURE diff -->
+<h3 id="files-limits">What it cannot show</h3>
+<ul>
+<li>A binary file, a file over the viewer's size limit and one you may not read show a line saying so.</li>
+<li>Nothing outside the folder is shown: a link that leads out of it does not open, and neither does the <code>.git</code> folder.</li>
+<li>Outside git, the filter looks through the first 20,000 entries and says when it stopped.</li>
+<li>Marks need git. On a Mac without the command line tools the folder shows without them, and says so.</li>
+</ul>
+<p>A script can pick a file and switch to its changes, and read back what is shown (<a href="/commands#overlay">command reference</a>):</p>
+<pre class="bash"><code>agtermctl session overlay open-file site/docs.html
+agtermctl session overlay diff on
+agtermctl session overlay changes --next</code></pre>
+          </section>
+
           <!-- REVIEWS -->
           <section id="reviews">
 <h2>Reviews</h2>
-<p>A review shows you a document or a diff to read and comment on. You write notes on its lines, answer the questions pinned to them, and press Submit; your notes and answers go back to the agent or script that opened it. While it waits, the session is marked blocked, as for any question.</p>
+<p>A review shows you a document, a diff or a folder of files to read and comment on. You write notes on its lines, answer the questions pinned to them, and press Submit; your notes and answers go back to the agent or script that opened it. While it waits, the session is marked blocked, as for any question.</p>
 <p>An agent opens one with <code>agtermctl review open</code> (<a href="#agtermctl-review">agtermctl reference</a>). You can open one yourself the same way:</p>
 <pre class="bash"><code>agtermctl review open plan.md
-agtermctl review open --diff HEAD~1</code></pre>
+agtermctl review open --diff HEAD~1
+agtermctl review open --folder .</code></pre>
 <figure>
 <a href="/assets/docs-review-plan.webp" title="Enlarge"><img src="/assets/docs-review-plan.webp" alt="A markdown plan with a note under one line and a question with two choices under another" width="1187" height="696" loading="lazy"></a>
 <figcaption>A note of yours is yellow, a question of the agent red.</figcaption>
@@ -632,6 +686,7 @@ agtermctl review open --diff HEAD~1</code></pre>
 <li>A markdown, source or text file, drawn as in the <a href="#links-files">file viewer</a>, with the same Find, contents, wrap and text size, which ⌘+, ⌘− and ⌘0 change for both.</li>
 <li>A diff, one file at a time beside the list of its files, with the old and new line numbers and the changed words marked. In a narrow pane the list is behind the file button in the bar. The review shows whole files; <code>v</code> leaves only the changes with three lines around each, and every line with a note or a card. A very large diff has only the changes.</li>
 <li>An HTML page as it renders, with <code>--render</code>. Its scripts do not run and it loads nothing over the network, so a page that needs either looks unfinished.</li>
+<li>A folder, as in the <a href="#files">Files page</a>, with notes and questions on any of its files (<a href="#reviews-folder">below</a>).</li>
 </ul>
 <p>The review keeps a copy of what it shows. When the file changes later, your notes stay on the text you wrote them about.</p>
 <h3 id="reviews-notes">Notes and questions</h3>
@@ -680,8 +735,19 @@ agtermctl review open --diff HEAD~1</code></pre>
 <a href="/assets/docs-review-changes.webp" title="Enlarge"><img src="/assets/docs-review-changes.webp" alt="A diff beside the list of its four files, with changed words marked, a note under an added line and an answered question further down" width="1187" height="696" loading="lazy"></a>
 <figcaption>A review of a diff with only its changes shown and its question answered.</figcaption>
 </figure>
+<h3 id="reviews-folder">A folder of files</h3>
+<p><code>--folder</code> shows the tree beside the file, and you can write notes in as many files as you like. One Submit sends them all, each with the path of its file.</p>
+<!-- FIGURE folder -->
+<ul>
+<li>It opens on the first file the agent asks about. A row counts your notes in that file; the Inbox and the Notes list every file's.</li>
+<li>Tab goes between the tree and the text. All keys of a review work in the text, and those of the <a href="#files-tree">tree</a> in the tree.</li>
+<li>The tree follows the disk. A file with a note or a card is kept as you saw it, and the bar calls it a copy.</li>
+<li>A picture, a PDF or a file that cannot be shown has no lines: write a file note on it. Its cards and notes stand above it.</li>
+<li><strong>Diff</strong> shows what changed in the file, to read only. Notes go on the file itself, so Diff is off while you write one.</li>
+<li>It is one folder: to review another worktree, open another review.</li>
+</ul>
 <h3 id="reviews-end">Submit or cancel</h3>
-<p><strong>Submit</strong> sends everything you wrote. While questions still need an answer it shows how many and jumps to the first. To leave them open, write a file note saying why, and submit again. In a diff such a note covers the questions of its own file.</p>
+<p><strong>Submit</strong> sends everything you wrote. While questions still need an answer it shows how many and jumps to the first. To leave them open, write a file note saying why, and submit again. In a diff or a folder such a note covers the questions of its own file.</p>
 <p><strong>Cancel</strong>, Esc, <code>Q</code> and ⌘W throw the review away with your notes; while a note, a list or Find is open, Esc and ⌘W close that first. Once you have written a note or answered a card, cancelling asks for a second press within three seconds, and so does submitting with ⌘Return or <code>q</code>. A click on Submit sends at once.</p>
 <p>Submitting gives the agent your comments. It never publishes, merges or sends anything by itself.</p>
 <h3 id="reviews-keep">What happens to an open review</h3>
@@ -701,7 +767,7 @@ agtermctl review open --diff HEAD~1</code></pre>
 <a href="/assets/docs-review-iphone.webp" title="Enlarge"><img src="/assets/docs-review-iphone.webp" alt="The same plan on an iPhone, with the note, the question under its line and Submit in the bar" width="300" height="652" loading="lazy"></a>
 <figcaption>The same plan on the iPhone.</figcaption>
 </figure>
-<p>On the iPhone, tap a line to write a note. The buttons in the bar have the same meaning as on the Mac, and a diff opens with only its changes. ✕ cancels the review and the terminal button hides it. The text there has no Find, and links in a rendered page do nothing.</p>
+<p>On the iPhone, tap a line to write a note. The buttons in the bar have the same meaning as on the Mac, and a diff opens with only its changes. A folder shows its tree as a list, as the <a href="#phone-files">Files page</a> does. ✕ cancels the review and the terminal button hides it. The text there has no Find, and links in a rendered page do nothing.</p>
           </section>
 
           <!-- NAVIGATION -->
@@ -954,6 +1020,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>A web page loads directly here; with <code>--persistent</code> it uses this Mac's saved browser storage. A <code>localhost</code> or <code>*.localhost</code> page names a server on the other Mac, so it loads through an ssh forward from this Mac; an agterm here too old to forward refuses it. A <code>*.localhost</code> page needs a current agterm on both Macs.</li>
 <li>A picture, markdown or text page (<code>--image</code>, <code>--markdown</code>, <code>--text</code>) is fetched and built here. A markdown page follows its links to the other Mac's files (an older agterm here keeps them as text), and a picture opened without a size is sized for this screen, so an agent there can show you its screenshot. An agterm here too old for these pages refuses the open. <code>session overlay expand</code> from the other Mac lays out a JSON Lines page here, or switches a CSV or TSV page's columns, as it would locally; an agterm here too old for it refuses the command.</li>
 <li>A log page follows the file over there. <code>session overlay follow</code>, <code>search</code>, <code>wrap</code> and <code>changes</code> from the other Mac act on the page here and answer as they would locally; what you do in the page's bar reads back there. An agterm here too old for live text pages refuses a log page, opens a clicked log as a plain page, and refuses those commands.</li>
+<li>The <a href="#files">Files page</a> of a folder over there lists and reads it as needed. <strong>Files</strong> used here on an attached session asks the other Mac or agterm-server to open the folder that pane works in here, without taking the lead. When it cannot, a message says why. <code>--folder</code> names a folder on the machine the command runs on.</li>
 <li>Closing the page from a script over there takes it down here; reloading asks this Mac to do it.</li>
 <li><code>session overlay page</code> from the other Mac refuses a page shown here: it reads with this Mac's logins, so run it on this Mac.</li>
 </ul>
@@ -1224,6 +1291,19 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>With <code>--persistent</code>, a web page keeps cookies and logins in a store on the phone. <code>agtermctl browser clear</code> on a Mac empties only that Mac's store.</li>
 <li><code>agtermctl session overlay page</code> on the host refuses a page shown on the phone.</li>
 <li>Pages need a current agterm on the host. With an older one a page stays on the Mac as before, and agterm-server holds it until an attached Mac can show it. Update every host the phone pairs with: once the phone updates its key line for forwarding, an older agterm there no longer lists that phone and cannot remove it.</li>
+</ul>
+<h3 id="phone-files">Files on the phone</h3>
+<p>A <a href="#files">Files page</a> or a review of a folder shows its tree as a list, and a tap on a file shows the file over the whole screen. <strong>Files</strong> at the bottom, or a swipe right, goes back to the same place in the list.</p>
+<figure>
+<a href="/assets/docs-files-iphone.webp" title="Enlarge"><img src="/assets/docs-files-iphone.webp" alt="On the left the folder's tree as a list, with dots on the folders that hold changes. On the right one file with Diff on and its added lines marked" width="600" height="633" loading="lazy"></a>
+<figcaption>The list, and what changed in one file since the main branch.</figcaption>
+</figure>
+<ul>
+<li>The order, icons and marks are the Mac's. Tap a folder to open or close it; touch and hold a row for <strong>Show Only This Folder</strong> and <strong>Show Ignored Files</strong>.</li>
+<li><strong>Diff</strong> at the bottom of a file shows its changes. Under the list of a whole checkout, the branch name switches between worktrees; a review stays in its folder.</li>
+<li>In a split, a swipe on the list or a file goes between the panes; from the left edge of a file it goes back to the list.</li>
+<li>In a review, going back to the list saves the note you were writing.</li>
+<li>The phone cannot open one by itself: an agent or a script opens it, or you do on the Mac before you take the pane on the phone.</li>
 </ul>
 <h3 id="phone-page-sessions">Page sessions on the phone</h3>
 <p>A page session or page companion is in the phone's list with the Mac sidebar's page icon. Tap it to open its page full screen. The phone shows a view of its own: scrolling, following links and reloading there change nothing on the host.</p>
@@ -2129,15 +2209,17 @@ The same question in the default terminal style and with <code>--style gui</code
 </ul>
 <p>Placement, sizing, input priority, result polling and cancellation are in the <a href="/commands#ask">ask reference</a>.</p>
 <h3 id="agtermctl-review">Reviews</h3>
-<p><code>review open</code> asks the user to <a href="#reviews">review</a> a file or a diff. It prints the review's id at once; with <code>--wait</code> it waits and prints the answer.</p>
+<p><code>review open</code> asks the user to <a href="#reviews">review</a> a file, a diff or a folder of files. It prints the review's id at once; with <code>--wait</code> it waits and prints the answer.</p>
 <pre class="bash"><code>agtermctl review open plan.md --cards cards.json --wait
 agtermctl review open --diff HEAD~1 -- src    # what git diff would report
 agtermctl review open --diff --staged
+agtermctl review open --folder ~/src/app --cards cards.json   # any file in it
 agtermctl review open report.html --render    # the page as it renders
 agtermctl review open notes.txt --fit         # a panel to fit a short text
 agtermctl review show 9f3c                    # what it holds so far
 agtermctl review show 9f3c --content          # the text under review
 agtermctl review note 9f3c --lines 12-15 "why twice?"
+agtermctl review note 9f3c --path src/main.go --lines 12 "why twice?"   # in a diff or a folder
 agtermctl review answer 9f3c A1 --pick sqlite
 agtermctl review submit 9f3c
 agtermctl review move 9f3c --target 51ab      # show it over another session
@@ -2166,7 +2248,7 @@ agtermctl review result 9f3c --wait           # also after a restart</code></pre
 <tr><td><code>kind</code></td><td><code>question</code>, <code>remark</code> or <code>change</code></td></tr>
 <tr><td><code>text</code></td><td>the card's text, in markdown</td></tr>
 <tr><td><code>lines</code></td><td>the lines it is about, as a string such as <code>"12"</code> or <code>"12-15"</code>; <code>null</code> puts it at the top</td></tr>
-<tr><td><code>path</code>, <code>side</code></td><td>in a diff: the file, and <code>old</code> or <code>new</code>; with <code>lines</code> <code>null</code> the card is about the whole file</td></tr>
+<tr><td><code>path</code>, <code>side</code></td><td>in a diff: the file, and <code>old</code> or <code>new</code>; with <code>lines</code> <code>null</code> the card is about the whole file. In a folder: <code>path</code> alone, relative to the folder</td></tr>
 <tr><td><code>options</code></td><td>a question's choices: <code>label</code>, and optionally <code>description</code>, <code>recommended</code>, and with <code>multi</code> <code>checked</code></td></tr>
 <tr><td><code>multi</code></td><td><code>true</code> lets the user pick several choices; those marked <code>checked</code> start picked and count as the answer</td></tr>
 </tbody>
@@ -2177,7 +2259,7 @@ Good, ship it
 
 ## /Users/me/project/plan.md:3-5 ( )
 Say when this runs</code></pre>
-<p>In a diff the path is the file's, and the mark in brackets is <code>+</code> for added lines, <code>-</code> for the old side and a space for the rest. A review with cards, or <code>--json</code>, gives one JSON object with <code>outcome</code>, <code>by</code>, <code>notes</code> and <code>replies</code>. A reply has the card's <code>id</code>, its <code>picks</code> and <code>text</code>, with <code>none</code> when the user picked none of several choices and <code>deferred</code> when a file note explains why the question stayed open; the <code>text</code> of a deferred reply is agterm's own sentence, not yours. <code>by</code> is <code>user</code> when the answer came from the screen and <code>control</code> when a script sent it or the review ended with its session, pane or window; it names the route and proves nothing. A cancelled review prints nothing, or with <code>--json</code> an object without notes.</p>
+<p>In a folder each record names its file by its path in the folder. In a diff the path is the file's too, and the mark in brackets is <code>+</code> for added lines, <code>-</code> for the old side and a space for the rest. A review with cards, or <code>--json</code>, gives one JSON object with <code>outcome</code>, <code>by</code>, <code>notes</code> and <code>replies</code>. A reply has the card's <code>id</code>, its <code>picks</code> and <code>text</code>, with <code>none</code> when the user picked none of several choices and <code>deferred</code> when a file note explains why the question stayed open; the <code>text</code> of a deferred reply is agterm's own sentence, not yours. <code>by</code> is <code>user</code> when the answer came from the screen and <code>control</code> when a script sent it or the review ended with its session, pane or window; it names the route and proves nothing. A cancelled review prints nothing, or with <code>--json</code> an object without notes.</p>
 <p>The <a href="/commands#review">command reference</a> has every option, the size limits and what is refused.</p>
 <h3 id="agtermctl-insert">Typing into a page or question field</h3>
 <p><code>agtermctl insert</code> types text into the field you are looking at on an HTML page, in a review's open note or in a question dialog, as if you typed it: the text replaces the selection, and the page sees ordinary input events, so a page that keeps a draft keeps this text too. A dictation tool uses it to put a transcript where your cursor is.</p>

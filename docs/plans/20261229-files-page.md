@@ -332,14 +332,14 @@ Rejected:
 - Modify: `site/{docs,commands,index}.html`, `site/llms.txt`, `README.md`, `ARCHITECTURE.md`, `.claude/rules/{control-api,menu-actions}.md`
 - Modify: `plugins/agterm/skills/agterm/{SKILL,reference}.md`
 
-- [ ] the phone shows the tree as a list, then the picked file, with the Mac's order, symbols and marks; Back returns to the same place
-- [ ] Diff works there as on the Mac
-- [ ] a folder review works there: counts, cards, notes on any file, Inbox and Notes across files, Submit
-- [ ] going back to the list waits for a copy to be confirmed and never loses the last typed text; extend `ReviewPageBridgeTests` only if that path is new
-- [ ] the phone lists `page.folder` and `page.review.folder`
+- [x] the phone shows the tree as a list, then the picked file, with the Mac's order, symbols and marks; Back returns to the same place
+- [x] Diff works there as on the Mac
+- [x] a folder review works there: counts, cards, notes on any file, Inbox and Notes across files, Submit
+- [x] going back to the list waits for a copy to be confirmed and never loses the last typed text; extend `ReviewPageBridgeTests` only if that path is new
+- [x] the phone lists `page.folder` and `page.review.folder`
 - [ ] a build is installed on Eugene's phone and his remarks are applied
 - [ ] the guide with screenshots, the command reference, the rules and the agent skill describe the page and the folder review
-- [ ] the agent skill says which folder to show when the user asks for the tree: the worktree while the work is in one, the main checkout before
+- [x] the agent skill says which folder to show when the user asks for the tree: the worktree while the work is in one, the main checkout before
       any work or when he asks for the normal location
 - [ ] the acceptance walk from the Overview passes on two machines and the phone
 - [ ] `make test`, `make test-app` and `make lint` pass, then `make test-ios` on its own

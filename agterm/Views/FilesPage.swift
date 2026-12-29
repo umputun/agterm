@@ -169,7 +169,7 @@ final class FilesPage: OverlayPage {
             openedFolder = start.folder
             var place = start.place
             // a review nobody has answered yet opens on the first of its cards
-            if let review, review.model.draft.revision == 0, let card = review.first, let path = card.anchor.path {
+            if let review, review.model.draft.revision == 0, let card = review.source.review.firstCard, let path = card.anchor.path {
                 place.selected = path
                 wanted = Wanted(path: path, item: .card(card.id), takesKeys: false)
             }
@@ -203,7 +203,7 @@ final class FilesPage: OverlayPage {
             guard let self, listing == self.listing, !closed else { return }
             refresh(after: ContinuousClock.now - began)
             // the text a note is being written on stays, and so does its row
-            if review?.isHeld == true { return }
+            if review?.versions.isHeld == true { return }
             let changed = shown == model.shownPath && !showsCopy && stamp != self.stamp
             if changed {
                 self.stamp = stamp
@@ -328,7 +328,7 @@ final class FilesPage: OverlayPage {
         if !listed { await finishReading() }
         guard pick == picks, opened != nil else { return OverlayHtmlError.folderMoved }
         if path != model.shownPath, let review {
-            guard review.leave(), await review.settle() else { return TextChangesFailure.unsaved.message }
+            guard review.leave(), await review.versions.settle() else { return TextChangesFailure.unsaved.message }
         }
         guard pick == picks, !closed else { return OverlayHtmlError.folderMoved }
         let answer = await ask(.find(root: root, path: path))
@@ -408,7 +408,7 @@ final class FilesPage: OverlayPage {
         endOpening()
         retire()
         closeParked()
-        review?.fileGone()
+        review?.versions.fileGone()
         model.isCopy = false
         defer { showCards(of: nil, nil) }
         (model.shownPath, shownFile, stamp, showing, model.changeNote) = (nil, nil, nil, nil, nil)
@@ -523,7 +523,7 @@ final class FilesPage: OverlayPage {
     }
 
     func openTarget(after delay: Duration? = nil) {
-        if review?.isHeld == true { return }
+        if review?.versions.isHeld == true { return }
         let wanted = target.map {
             let showsDiff = model.isGit && model.showsDiff
             return Showing(path: $0, entry: model.tree.entry($0), base: showsDiff ? model.base : nil, showsDiff: showsDiff,
@@ -545,7 +545,7 @@ final class FilesPage: OverlayPage {
             }
             guard let self, !Task.isCancelled, !closed else { return }
             opening = nil
-            if review?.isHeld == true || showCopy(answer, wanted, compared) { return }
+            if review?.versions.isHeld == true || showCopy(answer, wanted, compared) { return }
             guard case .file(let file) = answer else { return failed(answer, after: .zero) }
             if isOld {
                 version = nil
@@ -581,18 +581,14 @@ final class FilesPage: OverlayPage {
         let on = mode.desiredValue(current: model.showsDiff)
         if on != model.showsDiff, let review {
             guard !model.isWriting else { return .failure(.init(message: "a note is being written, save or cancel it first")) }
-            guard await review.settle() else { return .failure(.init(message: TextChangesFailure.unsaved.message)) }
+            guard await review.versions.settle() else { return .failure(.init(message: TextChangesFailure.unsaved.message)) }
         }
         setDiff(on)
         await finishOpening()
         return closed || model.showsDiff != on ? .failure(.init(message: OverlayHtmlError.folderMoved)) : .success(on)
     }
 
-    func refusal(_ path: String) -> String? {
-        let entry = model.tree.entry(path)
-        if entry?.kind == .repository { return "A repository of its own, not part of this one" }
-        return entry?.mark == .deleted ? "Deleted" : nil
-    }
+    func refusal(_ path: String) -> String? { model.tree.entry(path)?.refusal }
 
     func show(_ path: String, _ found: Found) {
         let isSame = path == model.shownPath, diff = found.changes?.diff, file = found.file, copied = found.copied
@@ -618,14 +614,14 @@ final class FilesPage: OverlayPage {
         if isSame, diff != nil, preview?.state == .loaded {
             detach()
             parked = preview
-            review?.parked = preview?.page?.nativeText?.review?.place?.read?.file.version
+            review?.versions.parked = preview?.page?.nativeText?.review?.place?.read?.file.version
             parked?.page?.setOnScreen(false)
             preview = nil
         } else {
             retire()
             if back == nil { closeParked() }
         }
-        if copied == nil { review?.fileGone() }
+        if copied == nil { review?.versions.fileGone() }
         model.shownPath = path
         defer { showCards(of: path, copied) }
         guard let store, var overlay = store.pickFile(id, shownSource, changes: diff != nil) else { return }
@@ -669,7 +665,7 @@ final class FilesPage: OverlayPage {
 
     private func unpark(_ back: FilePreview, zoom: Double, _ copied: FolderAnswer.Copied?) {
         parked = nil
-        review?.parked = nil
+        review?.versions.parked = nil
         preview = back
         guard let page = back.page else { return }
         page.applyTheme(theme)
@@ -684,7 +680,7 @@ final class FilesPage: OverlayPage {
     private func closeParked() {
         parked?.page?.close()
         parked = nil
-        review?.parked = nil
+        review?.versions.parked = nil
     }
 
     // Tab leads back to the tree, and Esc closes an open filter before the page

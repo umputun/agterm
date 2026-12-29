@@ -359,9 +359,9 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// openedFolder is the folder a Files page opens in its tree, relative to the root.
     public var openedFolder: String?
     /// folderState is what a Files page shows, nil until its folder was read.
-    public internal(set) var folderState: FolderState?
+    public var folderState: FolderState?
     /// folderChange is what the user changed that the machine with the folder is still to be told.
-    public internal(set) var folderChange: FilePlaces.Change?
+    public var folderChange: FilePlaces.Change?
     /// folderPlace is where the changes reported from another screen are remembered.
     var folderPlace: FolderPlace?
     /// filesRoot is the folder a Files page shows now, nil on any other page.
