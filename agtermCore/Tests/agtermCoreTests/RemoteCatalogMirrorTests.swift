@@ -196,7 +196,7 @@ final class RemoteCatalogMirrorTests {
     }
 
     // the incoming directory was written before the swap, so it also replaced the one that moves right
-    @Test func aSwapOnTheServerKeepsEachPanesDirectory() throws {
+    @Test func aSwapThenTheEndOfBothPanesOnTheServerKeepsTheirDirectories() throws {
         let left = pane(), right = pane()
         let entry = session(panes: [left, right])
         _ = open([entry])
@@ -211,6 +211,14 @@ final class RemoteCatalogMirrorTests {
         #expect(row.splitPaneIdentity == left.identity)
         #expect(row.currentCwd == "/right")
         #expect(row.splitCwd == "/left")
+
+        var ended = swapped
+        ended.lifecycle = .ended
+        delta(2, .paneRemoved(right.identity, session: entry.id))
+        delta(3, .paneRemoved(left.identity, session: entry.id))
+        delta(4, .sessionChanged(ended))
+
+        #expect(row.currentCwd == "/right")
     }
 
     @Test func aKilledPrimaryPromotesASplitWhoseAttachHasNotStarted() throws {

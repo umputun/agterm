@@ -172,9 +172,10 @@ extension AppStore {
         let host = context.host
         let name = catalogCustomName(fields)
         if session.customName != name { session.customName = name }
-        // `cwd` belongs to `fields.primary`, which takes the main slot only once the panes are reconciled
+        // `cwd` belongs to `fields.primary`, which takes the main slot only once the panes are reconciled; an entry
+        // listing no pane reconciles none, so its row may hold another one for good
         defer {
-            if session.paneIdentity == fields.primary, session.currentCwd != fields.cwd {
+            if session.paneIdentity == fields.primary || entry.panes.isEmpty, session.currentCwd != fields.cwd {
                 session.currentCwd = TerminalText.sanitized(fields.cwd)
             }
         }
