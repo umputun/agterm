@@ -625,7 +625,10 @@ agtermctl dashboard --mru --font-size 11     # a fixed cell font size; --auto-si
 <pre><code>map cmd+shift+o open_files</code></pre>
 <p>A script or an agent opens any folder:</p>
 <pre class="bash"><code>agtermctl session overlay open --folder ~/src/myproject</code></pre>
-<!-- FIGURE files -->
+<figure>
+<a href="/assets/screenshot-files.webp" title="Enlarge"><img src="/assets/screenshot-files.webp" alt="The agterm repository as a tree, an M beside the changed LinkOpener.swift, and that file in color on the right" width="1187" height="696" loading="lazy"></a>
+<figcaption>A repository on the Files page. The M marks a file changed since the main branch.</figcaption>
+</figure>
 <h3 id="files-folder">Which folder it opens</h3>
 <ul>
 <li>The action opens the whole checkout your pane is in, with your current folder open in the tree. Outside git it opens the current folder.</li>
@@ -655,7 +658,10 @@ agtermctl dashboard --mru --font-size 11     # a fixed cell font size; --auto-si
 <p>With the keyboard in the file, all keys of the file viewer work, Find included.</p>
 <h3 id="files-diff">What changed in a file</h3>
 <p><strong>Diff</strong> in the bar shows the changes of the shown file in place, and the bar says what they are compared with, such as <em>since master</em>. The arrows, <code>]</code> and <code>[</code> step through the changes. The switch stays on as you pick other files, so you can walk through a branch file by file. To comment on a diff, use a <a href="#reviews">review</a>.</p>
-<!-- FIGURE diff -->
+<figure>
+<a href="/assets/docs-files-diff.webp" title="Enlarge"><img src="/assets/docs-files-diff.webp" alt="The same page with Diff on: removed lines in red and added lines in green, the second of four changes" width="1187" height="696" loading="lazy"></a>
+<figcaption>The changes of the shown file, compared with master. The tree stays as it was.</figcaption>
+</figure>
 <h3 id="files-limits">What it cannot show</h3>
 <ul>
 <li>A binary file, a file over the viewer's size limit and one you may not read show a line saying so.</li>
@@ -737,7 +743,10 @@ agtermctl review open --folder .</code></pre>
 </figure>
 <h3 id="reviews-folder">A folder of files</h3>
 <p><code>--folder</code> shows the tree beside the file, and you can write notes in as many files as you like. One Submit sends them all, each with the path of its file.</p>
-<!-- FIGURE folder -->
+<figure>
+<a href="/assets/docs-review-folder.webp" title="Enlarge"><img src="/assets/docs-review-folder.webp" alt="A tree beside a source file, with a question and its two answers under the lines it is about" width="1187" height="696" loading="lazy"></a>
+<figcaption>A review of a folder, opened on the file the first question is about.</figcaption>
+</figure>
 <ul>
 <li>It opens on the first file the agent asks about. A row counts your notes in that file; the Inbox and the Notes list every file's.</li>
 <li>Tab goes between the tree and the text. All keys of a review work in the text, and those of the <a href="#files-tree">tree</a> in the tree.</li>
