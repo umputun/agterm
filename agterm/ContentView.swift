@@ -15,9 +15,7 @@ struct ContentView: View {
     let library: WindowLibrary
     let makeSurface: (Session, AppStore) -> GhosttySurfaceView
     let makeSplitSurface: (Session, AppStore) -> GhosttySurfaceView
-    /// The overlay factory, keyed by which slot supplies the command: nil is the session-wide overlay,
-    /// `left`/`right` the pane-scoped one covering that split pane.
-    let makeOverlaySurface: (Session, AppStore, OverlayPane?) -> GhosttySurfaceView
+    let makeOverlaySurface: (Session, AppStore, PaneOverlayMount?) -> GhosttySurfaceView
     let makeScratchSurface: (Session, AppStore) -> GhosttySurfaceView
     let captureOnExit: AppDelegate.ExitCapture?
     let actions: AppActions

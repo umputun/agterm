@@ -27,8 +27,7 @@ struct WindowContentView: View {
     let library: WindowLibrary
     let makeSurface: (Session) -> GhosttySurfaceView
     let makeSplitSurface: (Session) -> GhosttySurfaceView
-    /// nil builds the session-wide overlay surface, `left`/`right` the pane-scoped one reading that pane's slot.
-    let makeOverlaySurface: (Session, OverlayPane?) -> GhosttySurfaceView
+    let makeOverlaySurface: (Session, PaneOverlayMount?) -> GhosttySurfaceView
     let makeScratchSurface: (Session) -> GhosttySurfaceView
     let captureOnExit: AppDelegate.ExitCapture?
     let actions: AppActions

@@ -1,5 +1,6 @@
 import agtermCore
 import Observation
+import SwiftUI
 import XCTest
 @testable import agterm
 
@@ -70,9 +71,52 @@ final class PaneHostIdentityTests: XCTestCase {
         PaneHostIdentity.token(for: surface, in: session)
     }
 
+    func testLatePaneMountCannotClaimAnEmptyOrReopenedSlot() throws {
+        let fixture = makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = fixture.session
+        session.leftOverlaySurface = nil
+        session.isSplit = true
+        let surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "/usr/bin/true")
+        defer { surface.teardown() }
+        func mount(_ opening: PaneOverlayMount) {
+            let terminal = TerminalView(session: session, surfaceKeyPath: opening.pane.surfaceSlot,
+                                        makeSurface: { _ in surface }, paneOverlay: opening)
+            let host = NSHostingView(rootView: terminal.frame(width: 0, height: 0))
+            host.frame = CGRect(x: 0, y: 0, width: 300, height: 200)
+            host.layoutSubtreeIfNeeded()
+        }
+
+        XCTAssertNil(fixture.store.openPaneOverlay(session.id, pane: .left, command: "true"))
+        let first = try XCTUnwrap(PaneOverlayMount(.left, in: session))
+        let previous = token(.overlayLeft, in: session)
+
+        XCTAssertTrue(fixture.store.closePaneOverlay(session.id, pane: .left))
+        XCTAssertNil(PaneOverlayMount(.left, in: session))
+        mount(first)
+        XCTAssertNil(session.leftOverlaySurface)
+
+        XCTAssertNil(fixture.store.openPaneOverlay(session.id, pane: .left, command: "true"))
+        XCTAssertNotEqual(previous, token(.overlayLeft, in: session))
+        mount(first)
+        XCTAssertNil(session.leftOverlaySurface)
+        mount(try XCTUnwrap(PaneOverlayMount(.left, in: session)))
+        XCTAssertTrue(session.leftOverlaySurface === surface)
+        XCTAssertFalse(surface.isRealized)
+    }
+
     func testZoomHostInvalidationFiresWhenPanesSwap() {
         let fixture = makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        fixture.session.leftOverlay = PaneOverlay(command: "true")
+        fixture.session.rightOverlay = PaneOverlay(command: "true")
+        let right = token(.overlayRight, in: fixture.session)
+        let overlayInvalidations = InvalidationCounter()
+        withObservationTracking {
+            _ = token(.overlayLeft, in: fixture.session)
+        } onChange: {
+            overlayInvalidations.increment()
+        }
         let invalidations = InvalidationCounter()
         withObservationTracking {
             _ = token(.split, in: fixture.session)
@@ -85,6 +129,8 @@ final class PaneHostIdentityTests: XCTestCase {
         let before = token(.split, in: fixture.session)
         XCTAssertNil(fixture.store.swapPanes(fixture.session.id))
 
+        XCTAssertEqual(overlayInvalidations.value, 1)
+        XCTAssertEqual(token(.overlayLeft, in: fixture.session), right)
         XCTAssertEqual(invalidations.value, 1)
         XCTAssertNotEqual(token(.split, in: fixture.session), before)
     }

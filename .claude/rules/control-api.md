@@ -906,8 +906,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   internal click catcher. Value-only resizing must not reparent the Metal surface.
 - Handle `GHOSTTY_ACTION_SHOW_CHILD_EXITED`. Return true for immediate close, false for wait; process-exit
   handling must be idempotent. Use bounded first-responder retries and refocus underlying surface on close.
-- Exit status uses env-carried command/temp path in fixed
-  `sh -c '( eval "$AGTERM_OVL_CMD" ); echo $? > "$AGTERM_OVL_CODE"'`, without output redirection.
+- `OverlayCapture.shellLine` requires a nonempty `AGTERM_OVL_CMD` before writing any status to `AGTERM_OVL_CODE`.
+  A pane host must still own its opening at mount time, before creating or reusing a surface.
   Read/delete during surface teardown before callbacks are cleared. `overlay.result` returns exit code,
   still-running, or no-result. CLI `--block` polls returned session ID, rejects `--wait`, prints no process
   output, and exits with captured status.

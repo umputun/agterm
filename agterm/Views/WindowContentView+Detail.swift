@@ -8,6 +8,11 @@ enum PaneHostIdentity {
     /// not cover every replacement; primary promotion is invalidated by its own split lifecycle changes.
     static func token(for slot: TerminalZoomSurface, in session: Session) -> String {
         _ = session.splitFocused
+        switch slot {
+        case .overlayLeft: return session.leftOverlay?.mountID.uuidString ?? "none"
+        case .overlayRight: return session.rightOverlay?.mountID.uuidString ?? "none"
+        default: break
+        }
         // a fresh attach replaces the slot's surface with nothing else observed changing
         _ = ZmxLeadBook.shared.attachments
         guard let surface = slot.surface(in: session) else { return "none" }
@@ -469,11 +474,11 @@ extension WindowContentView {
                                     hideShown: shows(.overlayToggle), foreground: chromeText, background: terminalColor)
                         .overlay { paneDim(!focused, session: session, color: overlayWashColor(session, pane: pane)) }
                         .id("\(session.id.uuidString)-html-\(page.id.uuidString)")
-                } else if active {
+                } else if active, let mount = PaneOverlayMount(pane, in: session) {
                     // chromeless and translucent like the full session overlay: libghostty draws only the
                     // terminal, and the pane below is hidden so the window backing shows through.
                     TerminalView(session: session, surfaceKeyPath: pane.surfaceSlot,
-                                 makeSurface: { makeOverlaySurface($0, pane) },
+                                 makeSurface: { makeOverlaySurface($0, mount) }, paneOverlay: mount,
                                  isActive: isActive, deckVisible: deckVisible, onScreen: gates.onScreen && shown)
                         .overlay { paneDim(!focused, session: session, color: overlayWashColor(session, pane: pane)) }
                         .id("\(session.id.uuidString)-overlay-\(pane.rawValue)-\(PaneHostIdentity.token(for: pane.zoomSurface, in: session))")

@@ -51,6 +51,15 @@ public enum OverlayPane: String, CaseIterable, Codable, Sendable {
 /// `leftOverlaySurface`/`rightOverlaySurface`, not inside, because `TerminalView` writes that slot back
 /// during view update and an observed write there would loop.
 public struct PaneOverlay: Equatable, Sendable {
+    /// Host identity follows one opening through a swap or promotion, independent of value equality.
+    public let mountID = UUID()
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.command == rhs.command && lhs.cwd == rhs.cwd && lhs.backgroundColor == rhs.backgroundColor
+            && lhs.wait == rhs.wait && lhs.replica == rhs.replica && lhs.html == rhs.html
+            && lhs.hidden == rhs.hidden && lhs.holdsSessionCover == rhs.holdsSessionCover
+    }
+
     /// The command the overlay runs as its process, read by the overlay factory at creation.
     public var command: String
     /// The overlay's working directory, or nil to inherit `effectiveCwd`.
