@@ -54,12 +54,15 @@ extension HtmlOverlayTheme {
             $0.userInterfaceStyle = dark ? .dark : .light
             $0.accessibilityContrast = .high
         }
+        let list = UITraitCollection {
+            $0.userInterfaceStyle = system ? .dark : .light
+            $0.accessibilityContrast = UIAccessibility.isDarkerSystemColorsEnabled ? .high : .normal
+        }
         let hex = { (color: UIColor) in color.resolvedColor(with: traits).agtermHex }
         let hues = [UIColor.systemRed, .systemGreen, .systemYellow, .systemBlue, .systemPurple, .systemCyan].map(hex)
         let gray = hex(.systemGray)
         return HtmlOverlayTheme(background: (chosen ?? .systemBackground.resolvedColor(with: traits)).agtermHex, foreground: hex(.label),
-                                sidebarBackground: UIColor.systemGroupedBackground
-                                    .resolvedColor(with: UITraitCollection(userInterfaceStyle: system ? .dark : .light)).agtermHex,
+                                sidebarBackground: UIColor.systemGroupedBackground.resolvedColor(with: list).agtermHex,
                                 dark: dark, palette: ["#000000"] + hues + [gray, gray] + hues + ["#ffffff"])
     }
 }
