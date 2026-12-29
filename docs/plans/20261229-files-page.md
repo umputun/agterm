@@ -11,13 +11,13 @@
   an agent open a folder review, answer a card on the Mac, add a note to a second file on the iPhone, and read both in one answer.
 
 ## Decisions
-Source: Eugene's answers on two review pages, 2026-12-29.
+Source: Eugene's answers on three review pages, 2026-12-29.
 
 | Decision | State |
 |---|---|
 | Name: Files, `agtermctl session overlay open --folder DIR` | picked |
 | Any folder opens, git adds marks and hides ignored files | picked |
-| First version: worktrees, remembered open folders and last file per root, ignored files | picked |
+| First version: worktrees, remembered open folders, selected row and line position, ignored files | picked |
 | Submodules listed as their own trees | not picked; a submodule is one plain entry |
 | One-color system symbols | picked |
 | Esc closes the page once nothing inside it is open | picked |
@@ -33,6 +33,9 @@ Source: Eugene's answers on two review pages, 2026-12-29.
 | Thin gray edge instead of the thick blue one, in the existing diff review too | picked |
 | The edge is dragged and its position remembered | asked for; read as one shared width for both lists |
 | `.` shows ignored files, since `i` is a review's Inbox | shown as a change, no objection |
+| A Diff switch shows the open file's changes and goes back; the tree stays whole | picked; one that also cuts the tree to changed files, and a separate filter for that, are not |
+| Marks, folder dots and the diff compare with the main branch, uncommitted and new files included | picked over the last commit and over a switch between both |
+| The diff's change buttons are the diff viewer's own | asked for |
 
 ## Context (from discovery)
 - A page's `HtmlSource` never changes, and `HtmlOverlayRegistry` keeps one `OverlayPage` per page id. `NativeTextPage` draws text, markdown,
@@ -59,7 +62,7 @@ Source: Eugene's answers on two review pages, 2026-12-29.
 ## Development Approach
 - **testing approach**: Regular. `CLAUDE.md`'s Tests section overrides the template: each task names its few tests, each for a
   failure a user would suffer.
-- The gate (`make test`, `make test-app`, `make lint`, then `make test-ios` on its own) runs once, in Task 5. A task runs only the tests
+- The gate (`make test`, `make test-app`, `make lint`, then `make test-ios` on its own) runs once, in Task 6. A task runs only the tests
   it touches and a build.
 - Every commit on the branch builds. No capability is listed to a peer before its receiving side works.
 - Revert `agtermCore/Package.resolved` after hosted runs, before each commit.
@@ -115,6 +118,15 @@ Rejected:
 - Refresh while the page is on screen: the next one starts 2 s after the last ended, or ten times its duration when that is longer. An
   unchanged listing is answered with "unchanged". Of the files, only the shown one is checked, by its stamp; its scroll position stays.
 
+**Changes**
+- One comparison for marks, dots and the diff: the merge base of `HEAD` and `refs/remotes/origin/HEAD` against the files on disk, or `HEAD` when that
+  remote branch is not known. `git status` gives way to `diff --name-status -z <base>` plus the untracked files; 18 ms here against 14 ms.
+- It means "changed since the branch left the main one": work already squash-merged still shows in its old worktree, and a branch
+  started from another feature branch shows that one's changes too.
+- The diff of one file is read when it is asked for, with `review open --diff`'s arguments (no external diff, no textconv, whole-file context) and
+  the literal path. It goes to the text viewer in memory, marked as a diff whatever the file's extension is: no review, no temporary file.
+- Reading only. In a folder review Diff is off while a note editor is open, and notes are written on the file, never on a removed line.
+
 **Root**
 - The key asks the owner of the session, which finds the checkout of the pane's directory, or that directory outside git. The pane's
   directory here is the shell's own one on both systems, on Linux `/proc/<shell>/cwd` and not the session's `cwd`.
@@ -136,7 +148,8 @@ Rejected:
   holds for `review open --folder DIR`.
 - `session overlay open-file PATH` (`session.overlay.open.file`) picks a file by its path in the root. `overlay files` keeps its meaning: a diff's
   files or a markdown file's headings. Search, wrap, changes, columns and copy act on the preview.
-- `htmlOverlays[].fileTree`: `root`, `path`, `kind`, `narrowed`, `ignored`, `error`. The full listing is never in a reply.
+- `session overlay diff [on|off|toggle]` (`session.overlay.diff`) is the Diff switch.
+- `htmlOverlays[].fileTree`: `root`, `path`, `kind`, `narrowed`, `ignored`, `diff`, `base`, `error`. The full listing is never in a reply.
 - Action `open_files`, "Files", in the menu and the palette, with no default key.
 - `review open --folder DIR [--cards FILE] [--title T] [--tag WORD] [--pane P] [--size-percent N]`; `--fit` and `--render` are refused with it.
   A card names a file by `path`, with `lines` as today (`null` for the whole file) and no `side`.
@@ -215,7 +228,7 @@ Rejected:
 - [x] the thin gray divider is dragged and remembered, in the tree and in the diff review's list
 - [x] every switch over page sources handles the new one: a presenter is never sent it and the command answers that it cannot be shown there,
       a page session is refused, and a page's script cannot open a folder
-- [ ] an isolated Debug build runs on a real checkout, checked on screen in a wide and a narrow window with each kind of file, and is
+- [x] an isolated Debug build runs on a real checkout, checked on screen in a wide and a narrow window with each kind of file, and is
       shown to Eugene; his remarks are applied before Task 2
 
 ### Task 2: Everything the Repo Browser does that was picked
@@ -236,7 +249,23 @@ Rejected:
 - [ ] `overlay open-file` and `htmlOverlays[].fileTree` work, and the viewer commands act on the preview
 - [ ] the second refresh of an unchanged repository is measured and reported: processes started, time, and no file read
 
-### Task 3: Another Mac and a Linux host
+### Task 3: Changes since the main branch, and the Diff switch
+
+**Files:**
+- Create: `agtermCore/Sources/agtermCore/FileChanges.swift`
+- Modify: `agtermCore/Sources/agtermCore/{FileTree,FileTreeReader,HtmlOverlay,HtmlOverlay+Text,ControlProjection}.swift`
+- Modify: `agtermCore/Sources/agtermCore/{ControlProtocol,ControlDispatcher+Overlay,ControlActions,ControlActionsDefaults}.swift`
+- Modify: `agterm/Views/{FilesPage,FilesTreeView,HtmlOverlayView,NativeTextPage,NativeTextDocument}.swift`
+- Modify: `agterm/Control/ControlServer+TextPage.swift`, `agtermCore/Sources/agtermctlKit/SessionCommands.swift`
+
+- [ ] marks and dots show everything the branch changed since it left the main branch, committed or not, and new files
+- [ ] `d` and the bar's Diff show the open file's changes and return to the file at the same place; the switch stays on from file to file
+- [ ] an unchanged file stays readable with "no changes"; added, deleted, renamed, binary and mode-only files each say what changed
+- [ ] the change buttons, their count and keys are the diff viewer's; Find, wrap and colors work in the diff
+- [ ] the bar names the comparison, and says so when it falls back to the last commit
+- [ ] `overlay diff` sets it and `htmlOverlays[].fileTree` reads it back with the comparison's name
+
+### Task 4: Another Mac and a Linux host
 
 **Files:**
 - Create: `agtermCore/Sources/agtermCore/FolderRequest.swift`
@@ -252,14 +281,14 @@ Rejected:
 - [ ] the key and the action on an attached session open the owner's folder on that screen, or say there why not;
       checked with a Mac owner and a Linux host, and with the split and the main pane led from different screens
 - [ ] a command run on the owner, by an agent or a script, opens its folder on the screen that leads the session
-- [ ] listing, reading, refresh, ignored files, worktrees and the remembered place work for a Mac and a Linux host
+- [ ] listing, reading, refresh, ignored files, worktrees, the Diff switch and the remembered place work for a Mac and a Linux host
 - [ ] the key opens the agent's worktree on both, with the agent started directly and through a wrapper script
 - [ ] the page moves with the lead to another Mac and keeps its folder and file; a dropped link reconnects to the same file
 - [ ] with an older app on either side nothing new is sent, the user is told, and the session stays connected
 - [ ] test: a symlink inside the root that leads out of it is refused for a file and a markdown picture
 - [ ] test: a presenter without `page.folder` is never sent the source, a second offer after a reconnect included
 
-### Task 4: Folder reviews on the Mac and the server
+### Task 5: Folder reviews on the Mac and the server
 
 **Files:**
 - Create: `agtermCore/Sources/agtermCore/ReviewFolder.swift`, `agterm/Views/FilesPage+Review.swift`
@@ -282,11 +311,11 @@ Rejected:
 - [ ] test: a refresh that arrives as the editor opens still copies the text on screen; with that version gone the copy is refused and the
       typed text is still in the editor; a note saved at once, then a switch to another file while the owner has not answered, is kept; a command's
       note that needs more space than is left is refused while an editor holds its copy
-- [ ] test: a card naming a file through a symlink that leads out of the folder is refused (extends Task 3's case)
-- [ ] test: a viewer with `page.review` and `page.folder` but without `page.review.folder` is never sent a folder review (extends Task 3's test)
+- [ ] test: a card naming a file through a symlink that leads out of the folder is refused (extends Task 4's case)
+- [ ] test: a viewer with `page.review` and `page.folder` but without `page.review.folder` is never sent a folder review (extends Task 4's test)
 - [ ] test: `review note` with a path and lines lands on the file's lines in a folder review
 
-### Task 5: The iPhone, documentation and the gate
+### Task 6: The iPhone, documentation and the gate
 
 **Files:**
 - Create: `ios/App/Pages/PhoneFiles.swift`
@@ -296,6 +325,7 @@ Rejected:
 - Modify: `plugins/agterm/skills/agterm/{SKILL,reference}.md`
 
 - [ ] the phone shows the tree as a list, then the picked file, with the Mac's order, symbols and marks; Back returns to the same place
+- [ ] Diff works there as on the Mac
 - [ ] a folder review works there: counts, cards, notes on any file, Inbox and Notes across files, Submit
 - [ ] going back to the list waits for a copy to be confirmed and never loses the last typed text; extend `ReviewPageBridgeTests` only if that path is new
 - [ ] the phone lists `page.folder` and `page.review.folder`
