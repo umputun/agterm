@@ -209,6 +209,7 @@ extension GhosttySurfaceView {
     override func mouseDown(with event: NSEvent) {
         guard !deferMouseToAsk(with: event) else { return }
         guard let surface else { return }
+        if let owner = focusSession ?? session { Self.actions?.supersedePaneFocus(for: owner) }
         window?.makeFirstResponder(self)
         updateGhosttyFocus()
         linkPressDragged = false

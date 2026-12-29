@@ -520,6 +520,8 @@ final class NativeReview {
 
     func selectPane() { page?.selectPane?() }
 
+    func pressed() { page?.taken?() }
+
     /// pass hands a key pressed in a card's text to the page.
     func pass(_ event: NSEvent) {
         guard let body = view?.body else { return }

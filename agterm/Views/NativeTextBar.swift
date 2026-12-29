@@ -86,7 +86,7 @@ struct NativeTextFind: View {
                           onClose: { model.page?.closeSearch() },
                           chromeText: model.foreground, terminalColor: model.background,
                           toolTipsShown: model.toolTipsShown && model.ready, takesFocus: false, focusRequest: model.focusRequest,
-                          closesOnCommandPeriod: true, onFocus: { model.page?.fieldFocused() })
+                          closesOnCommandPeriod: true, onFocus: { model.page?.barFieldFocused() })
             .disabled(!model.ready)
     }
 }
@@ -249,7 +249,7 @@ struct NativeTextFileList: View {
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(model.rule, lineWidth: 1))
         .shadow(radius: 8)
         .onChange(of: model.listRequest) { if !GhosttySurfaceView.paletteOwnsFocus(in: NSApp.keyWindow) { focused = true } }
-        .onChange(of: focused) { if focused { model.page?.fieldFocused() } else { model.page?.filterBlurred() } }
+        .onChange(of: focused) { if focused { model.page?.barFieldFocused() } else { model.page?.filterBlurred() } }
     }
 
     // the list moves on the arrows and on Ctrl-J and Ctrl-K, as the command palette does; the physical key comes

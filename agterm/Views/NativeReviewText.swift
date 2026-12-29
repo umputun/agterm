@@ -10,6 +10,7 @@ struct NativeReviewText: NSViewRepresentable {
     let onClick: () -> Void
     let onKey: (NSEvent) -> Void
     let onFocus: () -> Void
+    let onPress: () -> Void
 
     func makeNSView(context _: Context) -> NativeReviewTextView { NativeReviewTextView() }
 
@@ -18,6 +19,7 @@ struct NativeReviewText: NSViewRepresentable {
         view.onClick = onClick
         view.onKey = onKey
         view.onFocus = onFocus
+        view.onPress = onPress
         view.show(text)
     }
 
@@ -33,6 +35,7 @@ final class NativeReviewTextView: NSTextView {
     var onClick: (() -> Void)?
     var onKey: ((NSEvent) -> Void)?
     var onFocus: (() -> Void)?
+    var onPress: (() -> Void)?
 
     init() {
         let storage = NSTextStorage(), layout = NativeReviewTextLayout()
@@ -70,6 +73,7 @@ final class NativeReviewTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        onPress?()
         let link = event.clickCount == 1 ? link(at: event.locationInWindow) : nil
         super.mouseDown(with: event)
         guard selectedRange().length == 0 else {

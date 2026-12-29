@@ -104,7 +104,7 @@ struct NativeReviewItemView: View {
                 Text(place).font(smallFont).foregroundStyle(muted).padding(.bottom, 2 * scale).allowsHitTesting(false)
             }
             NativeReviewText(text: review.text(of: card, font: item.font), onLink: { review.open($0) }, onClick: { review.write(item.id) },
-                             onKey: { review.pass($0) }, onFocus: { review.selectPane() })
+                             onKey: { review.pass($0) }, onFocus: { review.selectPane() }, onPress: { review.pressed() })
             if !card.options.isEmpty { choices(card).padding(.top, 5 * scale) }
             if let text = item.editing {
                 editor(text).padding(.top, 8 * scale)
@@ -184,7 +184,7 @@ struct NativeReviewItemView: View {
                 .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 4 * scale) {
                 NativeReviewText(text: text, onLink: { review.open($0) }, onClick: { review.choose(index, of: card) },
-                                 onKey: { review.pass($0) }, onFocus: { review.selectPane() })
+                                 onKey: { review.pass($0) }, onFocus: { review.selectPane() }, onPress: { review.pressed() })
                     .alignmentGuide(.firstTextBaseline) { _ in ascent }
                 pictures()
             }
@@ -212,7 +212,7 @@ struct NativeReviewItemView: View {
             if let box = review.editorBox {
                 AskTextEditor(mode: .multiline, text: text, placeholder: nil, placeholderColor: .clear, style: .terminal, font: item.font,
                               foreground: item.theme.textColor, box: box, onText: { review.typed($0) }, onKey: { review.editorKey($0) },
-                              onFocus: { review.selectPane() })
+                              onFocus: { review.selectPane() }, onPress: { review.pressed() })
                     .id(ObjectIdentifier(box))
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty { Text(hint).font(font).foregroundStyle(muted).padding(.leading, 5).allowsHitTesting(false) }

@@ -164,7 +164,7 @@ extension NativeTextPage {
 
     /// fitReviewPanel sizes the panel to `text` and its cards, 60 to 100 columns wide by the longest line.
     func fitReviewPanel(_ text: NSAttributedString) {
-        guard let review, review.source.fit, text.length > 0 else { return }
+        guard let review, review.source.fit, text.length > 0 || !review.review.cards.isEmpty else { return }
         // a diff shows its open file alone
         let text = diff == nil ? text : textView.body.attributedString()
         let font = markdown ? NSFont.systemFont(ofSize: 15 * theme.scale) : theme.font
