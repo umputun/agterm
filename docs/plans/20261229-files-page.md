@@ -258,18 +258,20 @@ Rejected:
 ### Task 3: Changes since the main branch, and the Diff switch
 
 **Files:**
-- Create: `agtermCore/Sources/agtermCore/FileChanges.swift`
-- Modify: `agtermCore/Sources/agtermCore/{FileTree,FileTreeReader,HtmlOverlay,HtmlOverlay+Text,ControlProjection}.swift`
-- Modify: `agtermCore/Sources/agtermCore/{ControlProtocol,ControlDispatcher+Overlay,ControlActions,ControlActionsDefaults}.swift`
-- Modify: `agterm/Views/{FilesPage,FilesTreeView,HtmlOverlayView,NativeTextPage,NativeTextDocument}.swift`
-- Modify: `agterm/Control/ControlServer+TextPage.swift`, `agtermCore/Sources/agtermctlKit/SessionCommands.swift`
+- Create: `agtermCore/Sources/agtermCore/FileChanges.swift`, `agtermCore/Sources/agtermctlKit/Session+OverlayDiff.swift`
+- Modify: `agtermCore/Sources/agtermCore/{FileTree,FileTreeReader,HtmlOverlay,HtmlOverlay+Text,AppStore+HtmlOverlay,HtmlBridge,ControlProjection}.swift`
+- Modify: `agtermCore/Sources/agtermCore/{ControlProtocol,ControlDispatcher,ControlDispatcher+Overlay,ControlActions,ControlActionsDefaults,ControlErrors}.swift`
+- Modify: `agterm/Views/{FilesPage,FilesTreeView,HtmlOverlayView,HtmlOverlayRegistry,HtmlOverlayWebView}.swift`
+- Modify: `agterm/Views/{NativeTextBar,NativeTextDocument,NativeTextPage,NativeTextPage+Diff,NativeTextPage+Folds}.swift`
+- Modify: `agterm/Control/{ControlServer,ControlServer+TextPage}.swift`, `agtermCore/Sources/agtermctlKit/SessionCommands.swift`
+- Modify: `agtermCore/Tests/AgtermServerTests/ServerCommandPolicyTests.swift`
 
-- [ ] marks and dots show everything the branch changed since it left the main branch, committed or not, and new files
-- [ ] `d` and the bar's Diff show the open file's changes and return to the file at the same place; the switch stays on from file to file
-- [ ] an unchanged file stays readable with "no changes"; added, deleted, renamed, binary and mode-only files each say what changed
-- [ ] the change buttons, their count and keys are the diff viewer's; Find, wrap and colors work in the diff
-- [ ] the bar names the comparison, and says so when it falls back to the last commit
-- [ ] `overlay diff` sets it and `htmlOverlays[].fileTree` reads it back with the comparison's name
+- [x] marks and dots show everything the branch changed since it left the main branch, committed or not, and new files
+- [x] `d` and the bar's Diff show the open file's changes and return to the file at the same place; the switch stays on from file to file
+- [x] an unchanged file stays readable with "no changes"; added, deleted, renamed, binary and mode-only files each say what changed
+- [x] the change buttons, their count and keys are the diff viewer's; Find, wrap and colors work in the diff
+- [x] the bar names the comparison, and says so when it falls back to the last commit
+- [x] `overlay diff` sets it and `htmlOverlays[].fileTree` reads it back with the comparison's name
 
 ### Task 4: Another Mac and a Linux host
 

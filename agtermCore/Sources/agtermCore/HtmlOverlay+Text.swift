@@ -36,6 +36,7 @@ extension HtmlOverlay {
         if remote { return .failure(.remote) }
         if case .success(let page) = slot, page.shown.viewer == .markdown { return markdown ? .success(page) : .failure(.unsupported) }
         switch textChangesPage(slot, remote: remote) {
+        case .success(let page) where page.showsChanges: return .failure(.notFiles)
         case .failure(.notDiff): return .failure(.notFiles)
         case let other: return other
         }
@@ -49,7 +50,7 @@ extension HtmlOverlay {
         case .failure(.remote): return .failure(.remote)
         case .failure: return .failure(.notDiff)
         case .success(let page):
-            return page.textLog == nil && page.shown.isDiff ? .success(page) : .failure(.notDiff)
+            return page.textLog == nil && page.isDiff ? .success(page) : .failure(.notDiff)
         }
     }
 
@@ -67,7 +68,7 @@ extension HtmlOverlay {
     /// isTable marks a static CSV or TSV page opened here, which opens in columns; a replica takes its origin's seed.
     var isTable: Bool {
         guard textLog == nil, replicaOf == nil else { return false }
-        return shown.textFile.map(TextPage.isTable) ?? false
+        return !showsChanges && shown.textFile.map(TextPage.isTable) ?? false
     }
 
     /// textExpandPage is the static JSON Lines, CSV or TSV page `slot` holds, for an expand request, with the refusals of
@@ -81,7 +82,7 @@ extension HtmlOverlay {
         case .failure(.remote): return .failure(.remote)
         case .failure: return .failure(.notJSONLines)
         }
-        guard page.shown.textFile.map(TextPage.isExpandable) == true else { return .failure(.notJSONLines) }
+        guard !page.showsChanges, page.shown.textFile.map(TextPage.isExpandable) == true else { return .failure(.notJSONLines) }
         return page.textLog == nil ? .success(page) : .failure(.log)
     }
 
@@ -113,13 +114,14 @@ extension HtmlOverlay {
     }
 
     /// pick shows `file` on a Files page, dropping what was found in the one before; wrapping stays as it was set.
-    public mutating func pick(_ file: HtmlSource?) {
-        guard source.kind == .files, picked != file else { return }
+    public mutating func pick(_ file: HtmlSource?, changes: Bool = false) {
+        guard source.kind == .files, picked != file || showsChanges != changes else { return }
         if textSearch != nil { searchRevision += 1 }
         textSearch = nil
         textChanges = nil
         textFiles = nil
         picked = file
+        showsChanges = changes
         textExpand = isTable
     }
 
@@ -129,6 +131,7 @@ extension HtmlOverlay {
         guard let picked else { return nil }
         var page = HtmlOverlay(source: picked, id: id)
         page.folder = filesRoot
+        page.showsChanges = showsChanges
         page.textSearch = textSearch
         page.searchRevision = searchRevision
         page.textWrap = textWrap

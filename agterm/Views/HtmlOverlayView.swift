@@ -112,6 +112,10 @@ struct HtmlOverlayView: View {
                         .fixedSize()
                         .onGeometryChange(for: CGFloat.self, of: \.size.width) { controlsWidth = $0; fitControls() }
                 }
+                if native == nil, let filesPage {
+                    FilesDiffToggle(model: filesPage.model, foreground: foreground, toolTipsShown: toolTipsShown)
+                        .foregroundStyle(foreground.opacity(0.7))
+                }
             }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { leftWidth = $0; fitControls() }
             label
@@ -138,6 +142,7 @@ struct HtmlOverlayView: View {
     private var pageButtons: some View {
         HStack(spacing: 10) {
             if let filesPage {
+                FilesComparison(model: filesPage.model, foreground: foreground, showsBase: stripWidth > 480, toolTipsShown: toolTipsShown)
                 FilesBranch(model: filesPage.model, foreground: foreground, showsName: stripWidth > 480, toolTipsShown: toolTipsShown)
             }
             if overlay.navigation {

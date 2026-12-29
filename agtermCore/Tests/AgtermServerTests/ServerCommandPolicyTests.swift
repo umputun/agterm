@@ -14,7 +14,7 @@ struct ServerCommandPolicyTests {
         "moves what a Mac shows": [.sessionFocus, .sessionSelect, .sessionGo, .sessionLead, .sessionResize, .workspaceSelect, .workspaceGo],
         "Finder on the Mac": [.sessionReveal],
         "pages render on a viewing device": [.sessionOverlayPage, .sessionOverlayCall],
-        "a server opens no folder page": [.sessionOverlayOpenFile],
+        "a server opens no folder page": [.sessionOverlayOpenFile, .sessionOverlayDiff],
         "Mac app relaunch": [.restoreMode, .restoreCapture, .restoreClear, .zmxReset, .sessionRestore],
         "the Mac app's own updater": [.updateCheck],
         "makes a Mac viewer": [.zmxAttach, .zmxAttachGroup, .sessionRemoteNew],

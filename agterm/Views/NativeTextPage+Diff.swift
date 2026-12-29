@@ -2,6 +2,31 @@ import AppKit
 import SwiftUI
 import agtermCore
 
+// MARK: - a picked file's changes
+
+extension NativeTextPage {
+    /// number gives the gutter the old and the new line numbers of `changes`.
+    func number(_ changes: ReviewDiff, _ document: NativeTextDocument) {
+        textView.largestNumber = document.places?.largestLine
+        textView.sides = { line in
+            guard changes.layout.rows.indices.contains(line) else { return nil }
+            let numbers = changes.numbers(of: line)
+            return (numbers.old, numbers.new, changes.layout.rows[line].kind)
+        }
+    }
+
+    /// resume reports again what the page holds, once it is back from behind another one with its id.
+    func resume() {
+        if !query.isEmpty, let revision = sink?.setTextSearch(id, query: query) {
+            searchRevision = revision
+            reportSearch()
+        }
+        if let expanded = bar.expanded { sink?.setTextExpand(id, expanded: expanded) }
+        if document?.isDiff == true { reportChanges() }
+        showFile()
+    }
+}
+
 // MARK: - reviewed diff
 
 /// A reviewed diff shows one file at a time. The document holds every file's lines, and the view the ones of the open file

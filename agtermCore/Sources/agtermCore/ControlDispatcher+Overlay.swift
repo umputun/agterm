@@ -6,6 +6,8 @@ extension ControlDispatcher {
         switch request.cmd {
         case .sessionOverlayOpenFile:
             return await dispatchSessionOverlayOpenFile(request)
+        case .sessionOverlayDiff:
+            return await dispatchSessionOverlayDiff(request)
         case .sessionOverlayOpen:
             let command = request.args?.command ?? ""
             let page: HtmlSource?
@@ -478,6 +480,18 @@ extension ControlDispatcher {
         case .rejected(let response): return response
         case .pane(let pane):
             return await actions.openSessionOverlayFile(request.target, window: request.args?.window, pane: pane, path: path)
+        }
+    }
+
+    /// dispatchSessionOverlayDiff takes an optional mode, toggle when absent.
+    func dispatchSessionOverlayDiff(_ request: ControlRequest) async -> ControlResponse {
+        guard let mode = ControlToggleMode.parse(request.args?.mode) else {
+            return ControlResponse(ok: false, error: "invalid overlay diff mode: \(request.args?.mode ?? "toggle")")
+        }
+        switch parseOverlayPane(request.args?.pane) {
+        case .rejected(let response): return response
+        case .pane(let pane):
+            return await actions.setSessionOverlayDiff(request.target, window: request.args?.window, pane: pane, mode: mode)
         }
     }
 }

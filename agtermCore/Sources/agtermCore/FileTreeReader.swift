@@ -79,21 +79,29 @@ public struct FileTreeReader: Sendable {
     /// list reads the folder `place` was found for.
     public func list(_ place: Place, _ scope: Scope) -> Result<FileTreeListing, Failure> {
         guard place.isGit else { return .success(plain(scope, note: place.note)) }
-        guard let listed = git(["ls-files", "-z", "--stage", "--cached", "--others", "--exclude-standard"]) else {
+        guard let listed = git(["ls-files", "-z", "--stage", "--cached", "--others", "--deleted", "--exclude-standard"]) else {
             return .failure(Failure(message: "git did not list the files in time"))
         }
         guard listed.status == 0 else { return .failure(Self.failure(listed)) }
         // an ignored folder opened by name has nothing git would list
         if listed.stdout.isEmpty, git(["check-ignore", "-q", "."])?.status == 0 { return .success(plain(scope, note: nil)) }
-        let status = git(["status", "--porcelain=v1", "-z", "--branch", "--no-ahead-behind", "--untracked-files=all", "--", "."])
-        let read = status.flatMap { $0.status == 0 ? Self.status($0.stdout, prefix: place.prefix) : nil }
-        var marks = read?.marks ?? [:], entries: [FileTreeListing.Entry] = [], seen: Set<String> = []
-        for (path, isRepository) in Self.fields(listed.stdout).map(Self.listed) where seen.insert(path).inserted {
-            entries.append(.init(path: path, kind: isRepository ? .repository : .file, mark: marks.removeValue(forKey: path)))
+        let head = head(), found = head.flatMap { changed(since: $0.base) }
+        var changes = found ?? [:], entries: [FileTreeListing.Entry] = [], seen: Set<String> = []
+        let fields = Self.fields(listed.stdout).map(Self.listed), gone = Self.gone(fields)
+        for field in fields where seen.insert(field.path).inserted {
+            let change = changes.removeValue(forKey: field.path)
+            // neither in the base nor on disk
+            if change == nil, gone.contains(field.path) { continue }
+            // a file removed from the index and still on disk is reported as deleted, and is on neither side of a rename
+            let mark: FileTreeListing.Mark? = switch field.stage {
+            case nil: found == nil ? nil : change == nil ? .untracked : .modified
+            case "0": head?.base.commit == nil && head != nil ? .added : change?.mark
+            default: .conflict
+            }
+            entries.append(.init(path: field.path, kind: field.isRepository ? .repository : .file, mark: mark, from: mark == .renamed ? change?.from : nil))
         }
-        // a file whose removal is staged is in the status alone
-        entries += marks.filter { !seen.contains($0.key) }.map { .init(path: $0.key, mark: $0.value) }
-        var notes = read == nil ? ["git status failed, changes are not marked"] : []
+        entries += changes.map { .init(path: $0.key, mark: $0.value.mark, from: $0.value.from) }
+        var notes = found == nil ? ["git could not compare, changes are not marked"] : []
         if scope.ignored {
             if let (ignored, cut) = ignored(scope.open) {
                 entries += ignored.filter { !seen.contains($0.path) }
@@ -102,7 +110,33 @@ public struct FileTreeReader: Sendable {
                 notes.append("ignored files could not be listed")
             }
         }
-        return .success(FileTreeListing(entries: entries, branch: read?.branch, isGit: true, note: notes.isEmpty ? nil : notes.joined(separator: ", ")))
+        return .success(FileTreeListing(entries: entries, branch: head?.branch, base: found == nil ? nil : head?.base, isGit: true, note: notes.isEmpty ? nil : notes.joined(separator: ", ")))
+    }
+
+    // the remote's main branch is asked for each time, since a fetch can add, move or remove it
+    private func head() -> (branch: String?, base: FileTreeListing.Base)? {
+        func branch(_ name: String) -> String? { name.hasPrefix("refs/heads/") ? String(name.dropFirst(11)) : nil }
+        let main = "refs/remotes/origin/HEAD"
+        guard let both = git(["rev-parse", "HEAD...\(main)", "--symbolic-full-name", "HEAD", main]) else { return nil }
+        let lines = Self.text(both.stdout).split(separator: "\n").map(String.init)
+        if both.status == 0, lines.count > 3 {
+            let fork = lines.first { $0.hasPrefix("^") }.map { String($0.dropFirst()) }
+            let name = lines[lines.count - 1].replacingOccurrences(of: "refs/remotes/origin/", with: "")
+            return (branch(lines[lines.count - 2]), .init(commit: fork ?? lines[0], main: fork == nil ? nil : name))
+        }
+        guard let own = git(["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"]) else { return nil }
+        let last = Self.text(own.stdout).split(separator: "\n").map(String.init)
+        if own.status == 0, last.count == 2 { return (branch(last[1]), .init(commit: last[0], main: nil)) }
+        guard let unborn = git(["symbolic-ref", "HEAD"]), unborn.status == 0 else { return nil }
+        return (branch(Self.text(unborn.stdout).trimmingCharacters(in: .newlines)), .init(commit: nil, main: nil))
+    }
+
+    // limited to the folder, so a file renamed into it from outside is an added one
+    private func changed(since base: FileTreeListing.Base) -> [String: (mark: FileTreeListing.Mark, from: String?)]? {
+        guard let commit = base.commit else { return [:] }
+        guard let listed = git(["diff", "--name-status", "-z", "-M", "--no-ext-diff", "--no-textconv", "--relative", commit, "--", "."]),
+              listed.status == 0 else { return nil }
+        return Self.changed(listed.stdout)
     }
 
     // git names a wholly ignored folder once; what is in one is read from disk as it is opened
@@ -244,13 +278,13 @@ public struct FileTreeReader: Sendable {
     private static let hasGit = HostIdentity.runBounded(["git", "--version"])?.status == 0
     #endif
 
-    private func git(_ arguments: [String]) -> HostIdentity.Output? {
+    func git(_ arguments: [String]) -> HostIdentity.Output? {
         let inherited = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE"]
         return run(["/usr/bin/env"] + inherited.flatMap { ["-u", $0] } + ["LC_ALL=C", "/usr/bin/git", "-C", root, "--no-optional-locks", "-c", "core.fsmonitor=false"]
             + arguments)
     }
 
-    private static func text(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
+    static func text(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
 
     private static func fields(_ data: Data) -> [String] { data.split(separator: 0).map { String(decoding: $0, as: UTF8.self) } }
 
@@ -259,50 +293,39 @@ public struct FileTreeReader: Sendable {
         return Failure(message: line.replacingOccurrences(of: "fatal: ", with: "git: "))
     }
 
-    // a tracked file comes as `mode hash stage<tab>path`, a submodule with the mode 160000; an untracked one is its path
-    // alone, with a slash at the end when it is a repository of its own
-    static func listed(_ field: String) -> (path: String, isRepository: Bool) {
+    private typealias Listed = (path: String, stage: Substring?, isRepository: Bool)
+
+    // a tracked file comes as `mode hash stage<tab>path`, a submodule with the mode 160000, and an unmerged file once for
+    // each stage above 0; an untracked one is its path alone, with a slash at the end when it is a repository of its own
+    private static func listed(_ field: String) -> Listed {
         if let tab = field.utf8.firstIndex(of: 0x09) {
             let head = field[..<tab].split(separator: " ")
-            if head.count == 3, head[0].count == 6, head[1].count >= 40 { return (String(field[field.index(after: tab)...]), head[0] == "160000") }
+            if head.count == 3, head[0].count == 6, head[1].count >= 40 { return (String(field[field.index(after: tab)...]), head[2], head[0] == "160000") }
         }
-        return field.hasSuffix("/") ? (String(field.dropLast()), true) : (field, false)
+        return field.hasSuffix("/") ? (String(field.dropLast()), nil, true) : (field, nil, false)
     }
 
-    // paths come from the top of the repository, whatever folder was asked about
-    static func status(_ data: Data, prefix: String) -> (branch: String?, marks: [String: FileTreeListing.Mark]) {
-        var branch: String?, marks: [String: FileTreeListing.Mark] = [:], fields = fields(data)[...]
-        while let field = fields.popFirst() {
-            guard field.count > 3 else { continue }
-            let code = String(field.prefix(2)), path = String(field.dropFirst(3))
-            if code == "##" {
-                branch = branchName(path)
-                continue
+    // a tracked file missing on disk is named a second time
+    private static func gone(_ fields: [Listed]) -> Set<String> {
+        var seen: Set<String> = []
+        return Set(fields.filter { $0.stage == "0" && !seen.insert($0.path).inserted }.map(\.path))
+    }
+
+    private static func changed(_ data: Data) -> [String: (mark: FileTreeListing.Mark, from: String?)] {
+        var changes: [String: (mark: FileTreeListing.Mark, from: String?)] = [:], fields = fields(data)[...]
+        while let code = fields.popFirst(), let path = fields.popFirst() {
+            switch code.first {
+            case "R", "C":
+                guard let new = fields.popFirst() else { return changes }
+                changes[new] = code.hasPrefix("R") ? (.renamed, path) : (.added, nil)
+            case "A": changes[path] = (.added, nil)
+            case "D": changes[path] = (.deleted, nil)
+            case "U": changes[path] = (.conflict, nil)
+            // an unmerged file is reported a second time for its content
+            default: if changes[path] == nil { changes[path] = (.modified, nil) }
             }
-            // the old name of a renamed file follows in a field of its own
-            if code.contains("R") || code.contains("C") { fields = fields.dropFirst() }
-            if path.hasPrefix(prefix), let mark = mark(code) { marks[listed(String(path.dropFirst(prefix.count))).path] = mark }
         }
-        return (branch, marks)
-    }
-
-    private static func branchName(_ header: String) -> String? {
-        if header.hasPrefix("HEAD (no branch)") { return nil }
-        let name = header.hasPrefix("No commits yet on ") ? String(header.dropFirst("No commits yet on ".count)) : header
-        return name.range(of: "...").map { String(name[..<$0.lowerBound]) } ?? name
-    }
-
-    private static func mark(_ code: String) -> FileTreeListing.Mark? {
-        switch code {
-        case "??": .untracked
-        case "!!": nil
-        case "AA", "DD": .conflict
-        case _ where code.contains("U"): .conflict
-        case _ where code.hasSuffix("D"), "D ": .deleted
-        case _ where code.contains("R"): .renamed
-        case _ where code.contains("A") || code.contains("C"): .added
-        default: .modified
-        }
+        return changes
     }
 
     // MARK: - plain folders

@@ -238,6 +238,9 @@ public protocol ControlActions {
     func goSessionOverlayFiles(_ target: String?, window: String?, pane: OverlayPane?, to: String) async -> ControlResponse
     /// openSessionOverlayFile moves the folder page in the addressed slot to the file or folder at `path` in it.
     func openSessionOverlayFile(_ target: String?, window: String?, pane: OverlayPane?, path: String) async -> ControlResponse
+    /// setSessionOverlayDiff sets whether the folder page in the addressed slot shows what changed in the picked file;
+    /// `result.text` names the state left.
+    func setSessionOverlayDiff(_ target: String?, window: String?, pane: OverlayPane?, mode: ControlToggleMode) async -> ControlResponse
     /// openReview reads the files `options` names and shows them as a review over the session or one pane.
     func openReview(_ target: String?, window: String?, options: ControlReviewOpenOptions) async -> ControlResponse
     /// endReview ends review `id` for a command, a submit with `answers` once the screen showing it handed over what it still holds.

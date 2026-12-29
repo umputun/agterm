@@ -333,9 +333,9 @@ extension AppStore {
         updateHtmlOverlay(id) { $0.recordTextFiles(files) }
     }
 
-    /// pickFile shows `file` on Files page `id` and returns the page as it stands then, nil when it is gone.
-    public func pickFile(_ id: UUID, _ file: HtmlSource?) -> HtmlOverlay? {
-        updateHtmlOverlay(id) { $0.pick(file) }
+    /// pickFile shows `file`, or its `changes`, on Files page `id` and returns the page as it stands then, nil when it is gone.
+    public func pickFile(_ id: UUID, _ file: HtmlSource?, changes: Bool = false) -> HtmlOverlay? {
+        updateHtmlOverlay(id) { $0.pick(file, changes: changes) }
         scheduleTreeChanged()
         return htmlOverlay(withID: id)
     }

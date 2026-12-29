@@ -16,6 +16,12 @@ final class FilesModel {
     var showsIgnored = false
     /// isGit is false where every file is listed, git's ignored ones too, one open folder at a time.
     var isGit = true
+    /// showsDiff is the Diff switch, which stays as it was set from file to file.
+    var showsDiff = false
+    /// base is what the marks and the diff compare with, nil outside git and when git could not compare.
+    var base: FileTreeListing.Base?
+    /// changeNote is what the shown file's diff cannot show as lines.
+    var changeNote: String?
     /// shownPath is the file beside the tree, relative to the root.
     var shownPath: String?
     var message: String?
@@ -151,7 +157,9 @@ struct FilesTreeView: View {
                 Text(row.name).lineLimit(1).truncationMode(.middle).strikethrough(row.mark == .deleted)
                 Spacer(minLength: 0)
                 if let mark = row.mark {
-                    Text(mark.rawValue).font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(color(of: mark))
+                    Text(mark.rawValue).font(.system(size: 11, weight: .bold, design: .monospaced))
+                        // the theme's yellow is lost on the picked row's color
+                        .foregroundStyle(isSelected ? model.foreground : color(of: mark))
                 } else if row.holdsMark {
                     Circle().fill(color(of: .modified)).frame(width: 5, height: 5).padding(.trailing, 1)
                 }
@@ -204,6 +212,47 @@ struct FilesMessage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(model.background)
             .accessibilityIdentifier("files.message")
+    }
+}
+
+/// FilesDiffToggle switches between the picked file and what changed in it, absent outside git.
+struct FilesDiffToggle: View {
+    let model: FilesModel
+    let foreground: Color
+    let toolTipsShown: Bool
+
+    var body: some View {
+        if model.isGit {
+            NativeTextToggle(title: "Diff", symbol: "plusminus.circle", isOn: model.showsDiff,
+                             help: model.showsDiff ? "Show the file (d)" : "Show changes \(model.base?.text ?? "") (d)",
+                             foreground: foreground, toolTipsShown: toolTipsShown) { model.page?.setDiff(!model.showsDiff) }
+                .accessibilityIdentifier("files.diff")
+        }
+    }
+}
+
+/// FilesComparison says in the page's bar what the shown diff compares with, and what it cannot show as lines.
+struct FilesComparison: View {
+    let model: FilesModel
+    let foreground: Color
+    /// showsBase is false in a narrow bar.
+    let showsBase: Bool
+    let toolTipsShown: Bool
+
+    var body: some View {
+        let parts = [model.changeNote, showsBase || model.changeNote == nil ? model.base?.text : nil].compactMap { $0 }
+        if model.isGit, model.showsDiff, !parts.isEmpty {
+            CappedTextLayout { Text(parts.joined(separator: " · ")).lineLimit(1).truncationMode(.middle) }
+                .foregroundStyle(foreground.opacity(0.55))
+                .toolTip(help, isShown: toolTipsShown)
+                .accessibilityIdentifier("files.base")
+        }
+    }
+
+    private var help: String {
+        let base = model.base, commit = base?.commit?.prefix(8) ?? ""
+        let compared = base?.main.map { "Compared with \(commit), where the branch left \($0)" } ?? (commit.isEmpty ? nil : "Compared with the last commit, \(commit)")
+        return [model.changeNote, compared].compactMap { $0 }.joined(separator: "\n")
     }
 }
 

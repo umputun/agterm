@@ -731,15 +731,23 @@ public struct ControlFileTreeNode: Codable, Sendable, Equatable {
     public let narrowed: String?
     /// ignored is true while files git ignores are shown, omitted otherwise.
     public let ignored: Bool?
+    /// diff is true while the page shows what changed in the picked file, omitted otherwise.
+    public let diff: Bool?
+    /// base is what the marks and the diff compare with: the main branch's name, or `HEAD` for the last commit; omitted
+    /// outside git and with no commits.
+    public let base: String?
     /// error says why the picked file is not shown.
     public let error: String?
 
-    public init(root: String, path: String? = nil, kind: String? = nil, narrowed: String? = nil, ignored: Bool? = nil, error: String? = nil) {
+    public init(root: String, path: String? = nil, kind: String? = nil, narrowed: String? = nil, ignored: Bool? = nil,
+                diff: Bool? = nil, base: String? = nil, error: String? = nil) {
         self.root = root
         self.path = path
         self.kind = kind
         self.narrowed = narrowed
         self.ignored = ignored
+        self.diff = diff
+        self.base = base
         self.error = error
     }
 }

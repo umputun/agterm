@@ -323,6 +323,8 @@ public struct HtmlOverlay: Equatable, Sendable {
     public let source: HtmlSource
     /// picked is the file a Files page shows beside its tree, nil with none picked and on any other page.
     public internal(set) var picked: HtmlSource?
+    /// showsChanges is true while the picked file's changes are shown in place of its content.
+    public internal(set) var showsChanges = false
     /// folder is the root of the Files page a picked file is shown in, which bounds the pictures it may read.
     public internal(set) var folder: String?
     /// openedFolder is the folder a Files page opens in its tree, relative to the root.
@@ -336,6 +338,8 @@ public struct HtmlOverlay: Equatable, Sendable {
     }
     /// shown is the file the page's keys, search and text size act on: the picked one of a Files page.
     public var shown: HtmlSource { picked ?? source }
+    /// isDiff says whether the page steps through changes: a patch, or a picked file's own.
+    var isDiff: Bool { showsChanges || shown.isDiff }
     /// navigation adds history, reload, browser and source-sharing buttons to the identity strip.
     public internal(set) var navigation: Bool
     /// javascript lets the page run its own scripts; agterm's theme script runs either way.

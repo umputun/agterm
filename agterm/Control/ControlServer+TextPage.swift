@@ -94,6 +94,25 @@ extension ControlServer {
 
     /// openSessionOverlayFile moves the folder page in the addressed slot; the page answers once its tree has the path.
     func openSessionOverlayFile(_ target: String?, window: String?, pane: OverlayPane?, path: String) async -> ControlResponse {
+        await folderPageAction(target, window: window, pane: pane) { page in
+            if let refusal = await page.go(to: path) { return .refused(refusal) }
+            return .done(path)
+        }
+    }
+
+    func setSessionOverlayDiff(_ target: String?, window: String?, pane: OverlayPane?, mode: ControlToggleMode) async -> ControlResponse {
+        await folderPageAction(target, window: window, pane: pane) { page in
+            switch await page.diff(mode) {
+            case .success(let on): .done(on ? "on" : "off")
+            case .failure(let failure): .refused(failure.message)
+            }
+        }
+    }
+
+    private enum FolderPageReply { case done(String), refused(String) }
+
+    private func folderPageAction(_ target: String?, window: String?, pane: OverlayPane?,
+                                  _ action: (FilesPage) async -> FolderPageReply) async -> ControlResponse {
         let store: AppStore, id: UUID
         switch resolver.resolveSessionTarget(target, window: window) {
         case .failure(let response): return response
@@ -106,8 +125,10 @@ extension ControlServer {
             guard let page = HtmlOverlayRegistry.shared.existing(overlay.id) as? FilesPage else {
                 return ControlResponse(ok: false, error: OverlayHtmlError.notRealized)
             }
-            if let refusal = await page.go(to: path) { return ControlResponse(ok: false, error: refusal) }
-            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: path))
+            switch await action(page) {
+            case .refused(let refusal): return ControlResponse(ok: false, error: refusal)
+            case .done(let text): return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: text))
+            }
         }
     }
 

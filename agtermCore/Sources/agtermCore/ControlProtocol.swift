@@ -94,6 +94,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionOverlayChanges = "session.overlay.changes"
     case sessionOverlayFiles = "session.overlay.files"
     case sessionOverlayOpenFile = "session.overlay.open.file"
+    case sessionOverlayDiff = "session.overlay.diff"
     case sessionOverlayWrap = "session.overlay.wrap"
     case sessionOverlayExpand = "session.overlay.expand"
     case sessionHudOpen = "session.hud.open"

@@ -166,7 +166,7 @@ final class HtmlOverlayRegistry {
         for page in pages.values { page.setZoom(self.zoom(of: page.overlay)) }
     }
 
-    private func zoom(of overlay: HtmlOverlay) -> Double { overlay.shown.kind.isText ? viewerZoom : zoom }
+    func zoom(of overlay: HtmlOverlay) -> Double { overlay.shown.kind.isText ? viewerZoom : zoom }
 
     /// theme is the terminal theme's colors as a page's default style, the overlay's own background first.
     func theme(backgroundColor: String?) -> HtmlOverlayTheme {

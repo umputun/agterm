@@ -96,8 +96,9 @@ public enum OverlayHtmlError {
     /// notFolder: `open-file` picks a file in a tree, which only a folder page has.
     public static let notFolder = "the overlay is not a folder page"
     public static func notInFolder(_ path: String) -> String { "no such file in the folder shown: \(path)" }
-    /// folderMoved: the user picked something else while the page was still looking for the file.
-    public static let folderMoved = "another file was picked meanwhile"
+    /// folderMoved: the user picked something else, or closed the page, before the command was done.
+    public static let folderMoved = "the page was changed meanwhile"
+    public static let folderWithoutGit = "the folder is not in a git repository"
     /// folderRemote: a viewer has no way to list a folder of another machine.
     public static let folderRemote = "a folder cannot be shown on another Mac or phone"
     public static let lineWithoutText = "session.overlay.open: --line requires --text"

@@ -14,6 +14,8 @@ final class NativeTextPage: OverlayPage {
     private(set) weak var sink: (any HtmlPageSink)?
     let reads: TextPageReads?
     let replica: HtmlReplicaLink?
+    /// changes are a picked file's, shown in place of what it holds; nil on any other page.
+    var changes: ReviewDiff?
     private let prompt: BrowserPrompt
     private var onScreen = true
     private var history = MarkdownHistory()
@@ -66,7 +68,7 @@ final class NativeTextPage: OverlayPage {
     private(set) var closed = false
     // search: the query the field shows, the newest model revision taken, and the matches in the shown text
     private(set) var query: String
-    private var searchRevision: Int
+    var searchRevision: Int
     /// found holds offsets in the document's full text, as headings, links and history do; `folds` maps them to the view.
     var found = TextMatches(query: "", in: "")
     private var foundIn = -1
@@ -189,7 +191,7 @@ final class NativeTextPage: OverlayPage {
     /// file is the path the text's language and layout come from, empty for a page that has none.
     private var textFile: String { overlay.source.textFile ?? "" }
 
-    var expandable: Bool { overlay.textLog == nil && TextPage.isExpandable(file: textFile) }
+    var expandable: Bool { overlay.textLog == nil && !overlay.showsChanges && TextPage.isExpandable(file: textFile) }
 
     /// wire gives the body what only the Mac's store provides: split focus, activity and Esc.
     func wire(to store: AppStore) {
@@ -265,7 +267,7 @@ final class NativeTextPage: OverlayPage {
             if let follower { return follower.loadDocument(fresh: true) }
             sink?.setTextChangesReport(id, changes: nil)
             sink?.setTextFilesReport(id, files: nil)
-            let text = await reads.text()
+            let text: Result<String, HtmlReplicaLink.ReadFailure> = if let changes { .success(changes.text) } else { await reads.text() }
             guard load == self.load else { return }
             switch text {
             case .failure(let failure):
@@ -412,8 +414,8 @@ final class NativeTextPage: OverlayPage {
     // the work of laying `text` out, for a task off the main actor
     private func layOut(_ text: String, expand: Bool) -> @Sendable () -> NativeTextDocument {
         if let review { return review.layOut(expand: expand) }
-        let path = path
-        return { NativeTextDocument(text: text, path: path, log: false, expand: expand) }
+        let path = path, changes = changes
+        return { changes.map { NativeTextDocument(changes: $0) } ?? NativeTextDocument(text: text, path: path, log: false, expand: expand) }
     }
 
     func install(_ document: NativeTextDocument, load: Int, place: NativeTextView.Place, read: Bool) {
@@ -861,7 +863,7 @@ extension NativeTextPage {
 
 extension NativeTextPage {
     /// listsParts is true for a page with a list to jump through: a patch's files or a markdown page's headings.
-    var listsParts: Bool { document?.isDiff == true || markdown }
+    var listsParts: Bool { document?.isDiff == true && document?.changes == nil || markdown }
 
     // a markdown page's headings are its files, known once its document is laid out; a page with none clears the report
     private func installHeadings(_ document: NativeTextDocument) {
@@ -890,7 +892,7 @@ extension NativeTextPage {
 
     // a patch's files are indexed after the first paint, so a long patch shows before its file list exists
     private func startIndexing(_ document: NativeTextDocument) {
-        guard document.isDiff, document.review == nil, sections == nil else { return }
+        guard document.isDiff, document.review == nil, document.changes == nil, sections == nil else { return }
         bar.file = (path: "indexing files…", place: "")
         let load = load
         indexing = Task { [weak self] in

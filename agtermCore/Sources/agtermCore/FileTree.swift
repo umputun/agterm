@@ -2,7 +2,17 @@ import Foundation
 
 /// FileTreeListing is what a folder held when it was read, every path relative to it.
 public struct FileTreeListing: Equatable, Sendable {
-    /// Mark is what git says of a file that differs from the last commit.
+    /// Base is the commit everything in the folder is compared with: where the branch left the main one.
+    public struct Base: Equatable, Sendable {
+        /// commit is nil in a repository with no commits yet, where every file is new.
+        public let commit: String?
+        /// main is the main branch's name, nil when it is not known and `commit` is the last one.
+        public let main: String?
+
+        public var text: String { main.map { "since \($0)" } ?? (commit == nil ? "no commits yet" : "since the last commit") }
+    }
+
+    /// Mark is what git says of a file that differs from the `Base`.
     public enum Mark: String, Sendable {
         case modified = "M", added = "A", deleted = "D", renamed = "R", untracked = "U", conflict = "!"
     }
@@ -14,13 +24,16 @@ public struct FileTreeListing: Equatable, Sendable {
         public let path: String
         public let kind: Kind
         public let mark: Mark?
+        /// from is a renamed file's old path.
+        public let from: String?
         /// isIgnored is a file or folder git is told to leave out.
         public let isIgnored: Bool
 
-        public init(path: String, kind: Kind = .file, mark: Mark? = nil, isIgnored: Bool = false) {
+        public init(path: String, kind: Kind = .file, mark: Mark? = nil, from: String? = nil, isIgnored: Bool = false) {
             self.path = path
             self.kind = kind
             self.mark = mark
+            self.from = from
             self.isIgnored = isIgnored
         }
     }
@@ -28,14 +41,17 @@ public struct FileTreeListing: Equatable, Sendable {
     public let entries: [Entry]
     /// branch is the one checked out, nil outside git and on a detached head.
     public let branch: String?
+    /// base is nil outside git, and when git could not compare.
+    public let base: Base?
     /// isGit is false for a folder read level by level, where only the opened folders are known.
     public let isGit: Bool
     /// note says what the listing lacks.
     public let note: String?
 
-    public init(entries: [Entry], branch: String? = nil, isGit: Bool, note: String? = nil) {
+    public init(entries: [Entry], branch: String? = nil, base: Base? = nil, isGit: Bool, note: String? = nil) {
         self.entries = entries
         self.branch = branch
+        self.base = base
         self.isGit = isGit
         self.note = note
     }
