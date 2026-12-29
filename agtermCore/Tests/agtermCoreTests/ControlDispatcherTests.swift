@@ -4,6 +4,14 @@ import Testing
 
 @MainActor
 struct ControlDispatcherTests {
+    @Test func actionRunIgnoresNullParams() async throws {
+        let actions = MockControlActions()
+        let json = #"{"cmd":"action.run","args":{"name":"toggle_sidebar","params":null}}"#
+        let request = try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+        #expect(await ControlDispatcher(actions: actions).dispatch(request)?.ok == true)
+        #expect(actions.calls == [.actionRun(.toggleSidebar)])
+    }
+
     @Test func actionsUseTheCurrentUIAndRejectExplicitAddresses() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)

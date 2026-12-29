@@ -222,6 +222,68 @@
 agtermctl call session.page --args '{"html":"/tmp/report.html","follow":true}'
 agtermctl call keymap.run --args '{"name":"my-command"}'</code></pre>
           </div>
+          <div class="cmd">
+            <div class="sig">agtermctl call PAGE_UUID:group.method [--args JSON]</div>
+            <div class="wire">session.overlay.call</div>
+            <p>
+              Call a method on a trusted local <code>--html --js</code> page without selecting it.
+              Use the full <code>result.pageID</code> from open. Save this example as <code>answer.html</code>.
+            </p>
+            <pre><code>&lt;!doctype html&gt;
+&lt;title&gt;Loading&lt;/title&gt;
+&lt;p id="answer"&gt;&lt;/p&gt;
+&lt;script type="module"&gt;
+if (window.agterm?.expose) {
+    const remove = await agterm.expose("comments", {
+        reply({text}) {
+            document.querySelector("#answer").textContent = text
+            return true
+        }
+    })
+}
+document.title = "Comments"
+&lt;/script&gt;</code></pre>
+            <pre><code>page=$(agtermctl session overlay open --html "$PWD/answer.html" --js --page --follow --json | jq -r .result.pageID)
+# Once the local page shows Comments, run this on the same Mac.
+agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the map."}'</code></pre>
+            <p>
+              On the wire, <code>target</code> is the full page UUID, <code>args.method</code> is the
+              registered name and <code>args.params</code> holds the object passed with <code>--args</code>.
+              The example sends a single JSON line and gets <code>{"ok":true,"result":{"value":true}}</code> back.
+            </p>
+            <pre><code>{"cmd":"session.overlay.call","target":"550e8400-e29b-41d4-a716-446655440000","args":{"method":"comments.reply","params":{"text":"Two workers share the map."}}}</code></pre>
+            <p>
+              The handler receives a JSON object. If you omit the parameters or pass <code>null</code>,
+              it receives <code>{}</code>. It can return a JSON value or a Promise for one.
+              Read the answer in <code>result.value</code>. A handler that returns nothing or
+              <code>undefined</code> answers <code>null</code>. Object properties with an <code>undefined</code>
+              value are omitted and array elements with that value become <code>null</code>.
+              Use <code>await remove()</code> to unregister these methods. A reload clears registrations.
+              A page cannot call another page through its bridge.
+            </p>
+            <p>
+              Only local session file pages and overlays can answer calls. When a page moves to another
+              device, <code>agterm.expose()</code> returns a cleanup function that does nothing and registers
+              no handlers. The guard lets the example run on older viewers that lack <code>expose</code>.
+            </p>
+            <p>A failed call exits nonzero. Scripts can check the reply's <code>code</code> when present.</p>
+            <ul>
+              <li><code>invalid_args</code> means the request is malformed.</li>
+              <li><code>no_service</code> means no page with that ID can take calls on this Mac.
+                The error says when another device is showing it.</li>
+              <li><code>not_ready</code> means the page is waiting for its web view or is still loading.</li>
+              <li><code>no_method</code> means the document hasn't registered that method.</li>
+              <li><code>failed</code> means the page failed to load, the handler threw or its answer wasn't JSON.</li>
+              <li><code>busy</code> means the limit of 64 outstanding calls per page or 128 across all pages was reached.</li>
+              <li><code>too_large</code> means the encoded reply exceeded 1 MiB. Requests also have a 1 MiB limit.</li>
+              <li><code>gone</code> means the page closed or the document went away during the call.</li>
+              <li><code>timeout</code> means the handler didn't answer within 30 seconds.</li>
+            </ul>
+            <p>
+              A disconnected caller can still count toward the limits until the call finishes or times out.
+              The handler can keep running after a timeout or disconnect. Check the page state before retrying.
+            </p>
+          </div>
         </section>
 
         <!-- ADDRESSING -->

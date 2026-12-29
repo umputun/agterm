@@ -47,7 +47,7 @@ public struct ControlDispatcher {
                 .sessionBackground,
                 .sessionText:
             return await dispatchSessionSurfaceCommand(request)
-        case .sessionOverlayJobRun, .sessionOverlayPageServe:
+        case .sessionOverlayJobRun, .sessionOverlayPageServe, .sessionOverlayCall:
             return await dispatchSessionOverlayCommand(request)
         case .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult, .reviewMove, .reviewLater:
             return await dispatchReviewCommand(request)

@@ -22,7 +22,7 @@ struct CommandsTests {
     }
 
     @Test func callUsesWireNamesAndOnlyExplicitTargets() throws {
-        for cmd in Command.allCases where cmd != .debugAppearance {
+        for cmd in Command.allCases where cmd != .debugAppearance && cmd != .sessionOverlayCall {
             #expect(try request(["call", cmd.rawValue]) == ControlRequest(cmd: cmd))
         }
         let page = #"{"html":"/tmp/test.html","javascript":true,"follow":true}"#
@@ -94,6 +94,38 @@ struct CommandsTests {
                             ("session.close", #"{"panes":["P1"]}"#), ("session.close", #"{"opID":"op","epoch":"e","targets":["S1"],"panes":[]}"#)] {
             #expect(throws: ValidationError.self) { try Call.parse([cmd, "--args", json]).makeRequest() }
         }
+    }
+
+    private static let page = "550e8400-e29b-41d4-a716-446655440000"
+
+    @Test func callAddressesAPageMethod() throws {
+        var args = ControlArgs()
+        args.method = "comments.reply"
+        args.params = .object(["id": .string("n3"), "window": .null])
+        let json = #"{"id":"n3","window":null}"#
+        let expected = ControlRequest(cmd: .sessionOverlayCall, target: Self.page, args: args)
+        #expect(try request(["call", "\(Self.page):comments.reply", "--args", json]) == expected)
+        #expect(try request(["call", "session.overlay.call", "--target", Self.page,
+                             "--args", #"{"method":"comments.reply","params":\#(json)}"#]) == expected)
+        #expect(try request(["call", "\(Self.page):comments.pending"]).args?.params == .object([:]))
+        #expect(try request(["call", "\(Self.page):comments.pending", "--args", "null"]).args?.params == .object([:]))
+        #expect(try request(["call", "session.overlay.call", "--target", Self.page,
+                             "--args", #"{"method":"comments.pending","params":null}"#]).args?.params == .object([:]))
+    }
+
+    @Test func callRejectsMalformedPageCallsBeforeConnecting() {
+        let page = Self.page
+        for argv in [["550e8400:a.b"], ["active:a.b"], [":a.b"], ["\(page):"], ["\(page):a"], ["\(page):a."], ["\(page):.b"],
+                     ["\(page):a.b.c"], ["\(page):a.b:c"], ["\(page):a. b"], ["session.split:a.b"], ["\(page):a.b", "--target", page],
+                     ["\(page):a.b", "--args", "[1]"], ["\(page):a.b", "--args", "42"], ["\(page):a.b", "--args", "{"]] {
+            #expect(throws: ValidationError.self, "\(argv)") { try Call.parse(argv).makeRequest() }
+        }
+        for json in [#"{"params":{}}"#, #"{"method":"a.b","params":false}"#, #"{"method":"a.b","window":null}"#, #"{"method":"a.b","opID":null}"#] {
+            let argv = ["session.overlay.call", "--target", page, "--args", json]
+            #expect(throws: ValidationError.self, "\(json)") { try Call.parse(argv).makeRequest() }
+        }
+        #expect(throws: ValidationError.self) { try Call.parse(["session.overlay.call", "--args", #"{"method":"a.b"}"#]).makeRequest() }
+        #expect(throws: ValidationError.self) { try Call.parse(["session.split", "--args", #"{"params":{}}"#]).makeRequest() }
     }
 
     @Test func callRejectsInvalidInputBeforeConnecting() {

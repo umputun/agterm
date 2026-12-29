@@ -84,6 +84,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionOverlayCopy = "session.overlay.copy"
     case sessionOverlayText = "session.overlay.text"
     case sessionOverlayPage = "session.overlay.page"
+    /// sessionOverlayCall runs a method the page registered; its target is the page's id, never a session.
+    case sessionOverlayCall = "session.overlay.call"
     case sessionOverlayHide = "session.overlay.hide"
     case sessionOverlayShow = "session.overlay.show"
     case sessionOverlayToggle = "session.overlay.toggle"
@@ -634,6 +636,10 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var sessions: [String]?
     /// review holds the arguments of the `review.*` commands.
     public var review: ControlReviewArgs?
+    /// method is the `group.method` a `session.overlay.call` runs.
+    public var method: String?
+    /// params is the JSON object passed to that method, apart from the fields above so none of its keys can route.
+    public var params: ControlJSON?
 
     public init(name: String? = nil, cwd: String? = nil, targets: [String]? = nil,
                 workspace: String? = nil, workspaceName: String? = nil,
@@ -801,10 +807,36 @@ public struct ControlRequest: Codable, Sendable, Equatable {
     public let cmd: Command
     public var target: String?
     public var args: ControlArgs?
+    /// invalidCall is why a decoded `session.overlay.call` is refused. Its target and args are dropped, so no field of
+    /// it can route the request on its way to the dispatcher, which answers it.
+    let invalidCall: PageCallError?
+
+    private enum CodingKeys: String, CodingKey {
+        case cmd, target, args
+    }
 
     public init(cmd: Command, target: String? = nil, args: ControlArgs? = nil) {
         self.cmd = cmd
         self.target = target
         self.args = args
+        invalidCall = nil
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cmd = try container.decode(Command.self, forKey: .cmd)
+        guard cmd == .sessionOverlayCall else {
+            target = try container.decodeIfPresent(String.self, forKey: .target)
+            args = try container.decodeIfPresent(ControlArgs.self, forKey: .args)
+            invalidCall = nil
+            return
+        }
+        do {
+            (target, args) = try Self.decodeCall(from: decoder)
+            invalidCall = nil
+        } catch {
+            (target, args) = (nil, nil)
+            invalidCall = error
+        }
     }
 }

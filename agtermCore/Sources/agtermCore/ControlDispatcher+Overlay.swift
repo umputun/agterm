@@ -151,6 +151,8 @@ extension ControlDispatcher {
             }
             guard UUID(uuidString: job) != nil else { return ControlResponse(ok: false, error: "invalid job id") }
             return actions.claimOverlayJob(job, token: request.args?.token)
+        case .sessionOverlayCall:
+            return await dispatchPageCall(request)
         case .sessionOverlayPageServe:
             guard let token = request.target?.trimmedOrNil else {
                 return ControlResponse(ok: false, error: "session.overlay.page.serve requires a page token")
@@ -376,6 +378,26 @@ extension ControlDispatcher {
         case .pane(let pane):
             return await actions.readSessionOverlayPage(request.target, window: request.args?.window, pane: pane,
                                                         visibleText: request.args?.visibleText ?? false)
+        }
+    }
+
+    /// dispatchPageCall validates before the host resolves the page, and answers every failure with a code.
+    func dispatchPageCall(_ request: ControlRequest) async -> ControlResponse {
+        let call: PageCall
+        switch PageCall.parse(request) {
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message, code: .invalidArgs)
+        case .success(let parsed): call = parsed
+        }
+        switch await actions.callPage(call) {
+        case .failure(let code, let message):
+            return ControlResponse(ok: false, error: message, code: code)
+        case .value(let value):
+            guard value.isEncodable else {
+                return ControlResponse(ok: false, error: OverlayCallError.invalidAnswer(call.method), code: .failed)
+            }
+            var result = ControlResult()
+            result.value = value
+            return ControlResponse(ok: true, result: result)
         }
     }
 

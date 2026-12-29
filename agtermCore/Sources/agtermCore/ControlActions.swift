@@ -290,6 +290,8 @@ public protocol ControlActions {
     /// HTML, or with `visibleText` its rendered text.
     func readSessionOverlayPage(_ target: String?, window: String?, pane: OverlayPane?,
                                 visibleText: Bool) async -> ControlResponse
+    /// callPage runs a method the page registered in its current document. The page is found by its own id alone.
+    func callPage(_ call: PageCall) async -> PageCallOutcome
     /// The host measures the validated message and reserves the shared overlay slot for the native panel.
     func openHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse
     func openHud(_ target: String?, window: String?, spec: HudSpec,

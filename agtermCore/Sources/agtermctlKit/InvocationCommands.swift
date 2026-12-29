@@ -29,9 +29,9 @@ struct Call: RequestCommand {
     private static let commands = Command.allCases.filter { $0 != .debugAppearance }
     static let configuration = CommandConfiguration(abstract: "Send a control command and print its JSON reply. Streaming commands then relay frames over stdin and stdout.")
     @OptionGroup var options: BasicOptions
-    @Argument(help: "Wire command, e.g. session.split.") var command: String?
+    @Argument(help: "Wire command, e.g. session.split, or PAGE_UUID:group.method to call a page.") var command: String?
     @Option(help: "Wire target, omitted by default.") var target: String?
-    @Option(help: "Control arguments as a JSON object.") var args: String?
+    @Option(help: "Control arguments, or a page method's parameters, as a JSON object.") var args: String?
     @Flag(help: "List control command names.") var list = false
 
     func run() throws {
@@ -59,8 +59,16 @@ struct Call: RequestCommand {
     }
 
     func makeRequest() throws -> ControlRequest {
+        // no wire command has a colon, so one always means a page call and never falls back
+        if let command, command.contains(":") { return try pageCall(command) }
         guard let command, let cmd = Self.commands.first(where: { $0.rawValue == command }) else {
             throw ValidationError("Expected a control command name. See agtermctl call --list.")
+        }
+        if cmd == .sessionOverlayCall {
+            let decoded = try args.map { json in
+                try Self.decode(PageCallArguments.self, from: json, orThrow: "--args must be a JSON object with method and params").args
+            }
+            return try Self.checked(ControlRequest(cmd: cmd, target: target, args: decoded))
         }
         let decoded = try args.map { try Self.decodeArgs($0, for: cmd) }
         if cmd.takesWindowTarget, decoded?.window != nil || decoded?.targets != nil {
@@ -70,6 +78,36 @@ struct Call: RequestCommand {
             throw ValidationError("\(command) takes either --target or targets in --args, not both.")
         }
         return ControlRequest(cmd: cmd, target: target, args: decoded)
+    }
+
+    private func pageCall(_ address: String) throws -> ControlRequest {
+        guard target == nil else { throw ValidationError("PAGE_UUID:group.method already names its target. Remove --target.") }
+        let parts = address.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2 else { throw ValidationError("Expected PAGE_UUID:group.method with a full page UUID.") }
+        var call = ControlArgs()
+        call.method = parts[1]
+        call.params = try args.map { try Self.decode(ControlJSON.self, from: $0, orThrow: "--args must be a JSON object or null") }
+        return try Self.checked(ControlRequest(cmd: .sessionOverlayCall, target: parts[0], args: call))
+    }
+
+    private static func checked(_ request: ControlRequest) throws -> ControlRequest {
+        switch PageCall.parse(request) {
+        case .failure(let refusal): throw ValidationError(refusal.message)
+        case .success(let call):
+            var normalized = request
+            normalized.args?.params = .object(call.params)
+            return normalized
+        }
+    }
+
+    private static func decode<T: Decodable>(_ type: T.Type, from json: String, orThrow message: String) throws -> T {
+        do {
+            return try JSONDecoder().decode(type, from: Data(json.utf8))
+        } catch let refusal as PageCallError {
+            throw ValidationError(refusal.message)
+        } catch {
+            throw ValidationError(message)
+        }
     }
 
     private static func decodeArgs(_ json: String, for cmd: Command) throws -> ControlArgs {
@@ -89,7 +127,8 @@ struct Call: RequestCommand {
             return args
         }
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(args)) as? [String: Any]
-        for (key, value) in supplied where encoded?[key] == nil && !(value is NSNull) {
+        // a page call's fields stay unknown to every other command
+        for (key, value) in supplied where !(value is NSNull) && (encoded?[key] == nil || PageCallArguments.keys.contains(key)) {
             throw ValidationError("Unknown control argument: \(key)")
         }
         return args

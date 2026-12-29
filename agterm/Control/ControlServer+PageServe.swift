@@ -66,6 +66,13 @@ extension ControlServer: PageServeHost {
         openStores.contains { $0.failPageCandidate(page, token: token) }
     }
 
+    func localSessionPage(_ id: UUID) -> HtmlOverlay? {
+        for store in openStores where store.htmlOverlaySlot(id) != nil {
+            return store.htmlOverlay(withID: id)
+        }
+        return nil
+    }
+
     /// remotePagePlace finds where page `page` is reserved now, nil once it ended or the viewer it was handed to left:
     /// a swap moves the slot, and a gone owner means the page belongs to a stream that ended.
     func remotePagePlace(_ page: UUID) -> (session: UUID, pane: OverlayPane?, window: UUID?)? {

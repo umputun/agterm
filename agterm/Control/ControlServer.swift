@@ -182,6 +182,10 @@ final class ControlServer {
     var pendingReplicaStates: Set<UUID> = []
     var replicaFlushScheduled = false
     var openWorkTracking = 0
+    /// Count a page call until its worker closes the socket, including the time spent writing a large reply.
+    nonisolated private let pageCallCount = OSAllocatedUnfairLock(initialState: 0)
+    var pageCallLimit = 128
+    var pageCallDeadline = Duration.seconds(30)
 
     nonisolated private func cachedWindows() -> [ControlWindowNode] {
         cacheLock.lock(); defer { cacheLock.unlock() }
@@ -682,9 +686,15 @@ final class ControlServer {
             return
         case .network:
             handedOff = true
+            let pageCall = request.cmd == .sessionOverlayCall
+            if pageCall { _ = fcntl(conn, F_SETFD, FD_CLOEXEC) }
             let runRequest: @Sendable () -> Void = {
-                defer { close(conn) }
-                _ = server.responseWriter(conn, runBlocking { await server.dispatch(request) })
+                defer {
+                    close(conn)
+                    if pageCall { server.pageCallCount.withLock { $0 -= 1 } }
+                }
+                let reply = runBlocking { await server.dispatch(request) }
+                _ = server.responseWriter(conn, pageCall ? boundedPageCallReply(reply) : reply)
             }
             let worker = Thread(block: runRequest)
             worker.name = "com.umputun.agterm.control.remote"
@@ -704,7 +714,7 @@ final class ControlServer {
         }
     }
 
-    /// Commands whose dispatch awaits an ssh round trip. `zmx.attach` re-resolves the remote first, so it
+    /// Commands that must leave the accept loop free. `zmx.attach` re-resolves the remote first, so it
     /// carries the same wait; local `zmx.list` blocks too, but bounded, and stays inline to keep cache order.
     /// `session.restart` waits on process exits for seconds, while the shell it starts calls this socket.
     nonisolated private static func waitsOnNetwork(_ cmd: Command) -> Bool {
@@ -712,10 +722,11 @@ final class ControlServer {
         // update.check waits on the feed, session.paste may copy files to an origin, session.rename may wait on
         // an origin's answer, remote.list on a self check that runs ssh -G, a review's open on slow storage, its other
         // commands on the host that keeps it, and closing a window or an overlay on a review saved there
+        // a page handler can call this socket itself while its caller waits
         [.zmxTree, .zmxAttach, .zmxAttachGroup, .sessionRestart, .sessionRename, .sessionCompanionNew, .sessionCompanionDuplicate,
          .sessionCompanionPage, .sessionRemoteNew, .windowRemoteOpen, .updateCheck, .sessionPaste, .remoteList,
          .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult, .reviewMove, .reviewLater,
-         .windowClose, .sessionOverlayClose].contains(cmd)
+         .windowClose, .sessionOverlayClose, .sessionOverlayCall].contains(cmd)
     }
 
     // these polling reads cannot change window nodes; skip the AppKit rebuild
@@ -802,7 +813,20 @@ final class ControlServer {
             if case .refused(let response) = route { return .reply(response) }
             return .remote(route)
         }
-        if Self.waitsOnNetwork(request.cmd) { return .network }
+        if Self.waitsOnNetwork(request.cmd) {
+            if request.cmd == .sessionOverlayCall {
+                let limit = pageCallLimit
+                let reserved = pageCallCount.withLock { count in
+                    guard count < limit else { return false }
+                    count += 1
+                    return true
+                }
+                guard reserved else {
+                    return .reply(ControlResponse(ok: false, error: OverlayCallError.serverBusy(limit), code: .busy))
+                }
+            }
+            return .network
+        }
         return .reply(await dispatch(request))
     }
 
@@ -843,7 +867,7 @@ final class ControlServer {
                 .sessionPaste, .sessionPasteText, .sessionSelectAll,
                 .sessionSearch, .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize,
                 .sessionOverlayReload, .sessionOverlayNavigate,
-                .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayCopy, .sessionOverlayText, .sessionOverlayPage,
+                .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayCopy, .sessionOverlayText, .sessionOverlayPage, .sessionOverlayCall,
                 .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayFollow, .sessionOverlaySearch,
                 .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap, .sessionOverlayExpand,
                 .sessionBackground, .sessionText, .quick, .quickType, .quickText,

@@ -123,6 +123,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var insert: String?
     /// review is the review a `review.*` command opened, changed or read.
     public var review: ControlReview?
+    /// value is what a `session.overlay.call` handler answered; `.null` is an explicit JSON null, nil a missing value.
+    public var value: ControlJSON?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,
                 windows: [ControlWindowNode]? = nil, exitCode: Int? = nil, count: Int? = nil,
@@ -196,5 +198,13 @@ public struct ControlResult: Codable, Sendable, Equatable {
         self.ask = ask
         self.cursor = cursor
         self.app = app
+    }
+}
+
+private extension KeyedDecodingContainer {
+    // Keep an explicit null in result.value without changing how request arguments decode.
+    func decodeIfPresent(_: ControlJSON.Type, forKey key: Key) throws -> ControlJSON? {
+        guard contains(key) else { return nil }
+        return try decodeNil(forKey: key) ? .null : decode(ControlJSON.self, forKey: key)
     }
 }

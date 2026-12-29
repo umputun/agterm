@@ -90,8 +90,13 @@ enum HtmlOverlayBridge {
         })();
         """
 
+    // Let a page finish starting up after it moves to a viewer. No handlers leave the page or stay registered.
+    static let replicaMembers = "{expose: async () => async () => {}}"
+
     // the page's own entry point; the second argument is the request envelope, not the arguments themselves
-    static let helperScript = """
+    // `members` is a script expression for an object whose functions join `request`
+    static func helperScript(adding members: String) -> String {
+        """
         (() => {
           const handler = window.webkit.messageHandlers.\(handlerName);
           const request = (cmd, {target, args} = {}) => {
@@ -100,9 +105,10 @@ enum HtmlOverlayBridge {
             if (args !== undefined) body.args = args;
             return handler.postMessage(body);
           };
-          Object.defineProperty(window, 'agterm', {value: Object.freeze({request}), enumerable: false});
+          Object.defineProperty(window, 'agterm', {value: Object.freeze({request, ...\(members)}), enumerable: false});
         })();
         """
+    }
 
     /// reply shapes a response for the page: the result as a JSON object, or the error for a refused request.
     static func reply(_ response: ControlResponse) -> (Any?, String?) {

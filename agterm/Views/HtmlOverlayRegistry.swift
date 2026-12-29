@@ -256,6 +256,11 @@ extension HtmlOverlayPage {
             webView.fileDrop = HtmlOverlayFileDrop(pageID: id, store: store, viaOrigin: replica != nil)
             if overlay.javascript { webView.fileDrop?.install(on: webView.configuration.userContentController) }
         }
+        if replica == nil, HtmlPageCalls.accepts(overlay) {
+            calls = HtmlPageCalls(page: self) { [weak store] in
+                store?.htmlOverlaySlot(id) == nil ? nil : store?.htmlOverlay(withID: id)
+            }
+        }
         webView.leavesFileDrops = overlay.fileDrops
         webView.onFocus = { [weak store] in
             guard let slot = store?.htmlOverlaySlot(id), let pane = slot.pane else { return }
@@ -297,6 +302,7 @@ extension HtmlOverlayPage {
         webView.refusesFocus = true
         webView.suppressFocusRequests()
         refusesText = true
+        calls = nil
         webView.onFocus = nil
         webView.onClick = nil
         webView.onCancel = nil
@@ -323,6 +329,7 @@ extension HtmlOverlayPage {
 
     func unwire() {
         webView.fileDrop?.close()
+        calls?.documentChanged()
         webView.onFocus = nil
         webView.loadFailed = nil
         webView.awaitsFirstContent = nil
