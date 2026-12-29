@@ -149,6 +149,38 @@ public enum OverlayHtmlError {
     public static let unknownPage = "no such page"
 }
 
+/// Error messages shared by the dispatcher and the host for `session.overlay.call`.
+public enum OverlayCallError {
+    public static let noService = "no page with that id takes calls"
+    public static let remote = "the page is shown on another device"
+    public static let waitingForView = "the page is waiting for its web view"
+    public static let loading = "the page is still loading"
+    public static let loadFailed = "the page failed to load"
+    public static let gone = "the page closed or loaded another document"
+    public static let abandoned = "the caller stopped waiting"
+    public static let timeout = "no answer in time; the handler may still have done its work"
+    public static let failed = "the call failed"
+    public static let subframe = "requests from frames are refused"
+    public static let invalidRegistration = "invalid registration"
+    public static let duplicateMethod = "expose: a method is already registered"
+    public static let encodeParams = "params cannot be sent as JSON"
+
+    static let invalidTarget = "target must be a full page UUID"
+    static let missingMethod = "a method string is required"
+    static let invalidMethod = "method must be group.method"
+    static let unexpectedArguments = "only method and params are accepted"
+    static let invalidArguments = "args must be a JSON object"
+    static let invalidParams = "params must be a JSON object"
+    static let decodeParams = "params cannot be read as JSON"
+
+    static func unexpectedKey(_ key: String) -> String { "\(key) is not accepted" }
+    public static func noMethod(_ method: String) -> String { "the page has no method \(method)" }
+    public static func invalidAnswer(_ method: String) -> String { "\(method) answered a value that is not JSON" }
+    public static func pageBusy(_ limit: Int) -> String { "the page has \(limit) calls waiting" }
+    public static func serverBusy(_ limit: Int) -> String { "\(limit) page calls are already waiting" }
+    public static func tooLarge(_ limit: Int) -> String { "the reply is larger than \(limit) bytes" }
+}
+
 /// Error strings for `session.overlay.hide|show|toggle` and for opening into a slot whose overlay is hidden.
 public enum OverlayVisibilityError {
     /// hidden: the slot still holds its overlay, running; show or close it before opening another.

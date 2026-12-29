@@ -141,6 +141,23 @@ final class ControlServerRemotePageTests: XCTestCase {
         XCTAssertTrue(bridged[0].contains(#""cmd":"tree""#))
     }
 
+    func testReplicaCanExposeAndRemoveWithoutRegisteringOrForwardingCalls() async throws {
+        let fix = try fixture(files: [
+            "/docs/index.html": html("""
+                <title>Loading</title><script type=module>
+                const remove = await agterm.expose('comments', {reply: () => true});
+                await remove();
+                await remove();
+                document.title = 'Initialized';
+                </script>
+                """),
+        ])
+        let shown = try present(fix, page(.file(path: "/docs/index.html", grantRoot: nil)))
+        try await waitFor("initialization after expose") { shown.webView.title == "Initialized" }
+        XCTAssertNil(shown.calls)
+        XCTAssertFalse(fix.launcher.origins[0].received.contains { if case .bridge = $0 { true } else { false } })
+    }
+
     func testALocalhostNameSentAsAPlainUrlIsRefused() throws {
         let fix = try fixture()
 

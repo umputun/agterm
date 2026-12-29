@@ -251,11 +251,11 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         controller.addUserScript(WKUserScript(source: HtmlOverlayBridge.adapterScript, injectionTime: .atDocumentEnd,
                                               forMainFrameOnly: true, in: HtmlOverlayBridge.world))
         if overlay.javascript {
+            var members = replica != nil && !refusesText ? HtmlOverlayBridge.replicaMembers : "{}"
             #if os(macOS)
-            let helper = calls == nil ? HtmlOverlayBridge.helperScript() : HtmlOverlayBridge.helperScript(adding: HtmlPageCalls.members)
-            #else
-            let helper = HtmlOverlayBridge.helperScript()
+            if calls != nil { members = HtmlPageCalls.members }
             #endif
+            let helper = HtmlOverlayBridge.helperScript(adding: members)
             controller.addUserScript(WKUserScript(source: helper, injectionTime: .atDocumentStart,
                                                   forMainFrameOnly: true, in: .page))
             #if os(macOS)

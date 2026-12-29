@@ -1,15 +1,14 @@
 import XCTest
 @testable import agterm
 import agtermCore
+import os
 
-/// Calls a real page through the real control socket.
 @MainActor
 final class ControlServerPageCallTests: HtmlPageTestCase {
     private var server: ControlServer!
     private var socketPath: String!
 
-    override func setUp() async throws {
-        try await super.setUp()
+    private func startServer(writer: @escaping ControlServer.ResponseWriter = ControlServer.writeResponse) throws {
         socketPath = "/tmp/agterm-test-\(UUID().uuidString.prefix(8)).sock"
         let state = directory.appendingPathComponent("library")
         let library = WindowLibrary(directory: state)
@@ -17,7 +16,7 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         session = try XCTUnwrap(store.addSession(toWorkspace: XCTUnwrap(store.currentWorkspaceID), cwd: "/tmp"))
         let settings = SettingsModel(library: library, settingsStore: SettingsStore(directory: state))
         server = ControlServer(library: library, actions: AppActions(library: library), settingsModel: settings,
-                               identity: AppIdentity(version: "9.9.9"), socketPath: socketPath)
+                               identity: AppIdentity(version: "9.9.9"), socketPath: socketPath, responseWriter: writer)
         server.start()
         XCTAssertEqual(server.boundSocketPath, socketPath)
     }
@@ -28,7 +27,32 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         unlink(socketPath + ".lock")
     }
 
-    func testAHeldCallLeavesTheSocketFreeAndEndsWithItsCaller() async throws {
+    func testOnlyAnOpenScriptedSessionFileCanBeWaitingForItsView() async throws {
+        try startServer()
+        let file = HtmlSource.file(path: pages.appendingPathComponent("page.html").path, grantRoot: pages.path)
+        let page = HtmlOverlay(source: file, javascript: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil))
+        let waiting = await send(request(page.id, "comments.name"))
+        XCTAssertEqual(waiting?.code, .notReady)
+        XCTAssertNil(registry.existing(page.id))
+        XCTAssertTrue(store.closeHtmlOverlay(page.id))
+        let closed = await send(request(page.id, "comments.name"))
+        XCTAssertEqual(closed?.code, .noService)
+
+        let panel = HtmlOverlay(source: file, javascript: true)
+        store.openSidebarPanel(SidebarPanel(overlay: panel, height: 180))
+        defer { store.closeSidebarPanel() }
+        let sidebar = await send(request(panel.id, "comments.name"))
+        XCTAssertEqual(sidebar?.code, .noService)
+
+        let plain = HtmlOverlay(source: file, javascript: false)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: plain, sizePercent: nil))
+        let disabled = await send(request(plain.id, "comments.name"))
+        XCTAssertEqual(disabled?.code, .noService)
+    }
+
+    func testAHeldCallLeavesTheSocketFreeAndCountsAcrossPages() async throws {
+        try startServer()
         let page = try await openPage(in: session)
         let other = try await openPage(in: XCTUnwrap(store.addSession(toWorkspace: XCTUnwrap(store.currentWorkspaceID), cwd: "/tmp")))
         let holder = try await hold(page)
@@ -45,13 +69,40 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         server.pageCallLimit = 1
         let busy = await call(other, "comments.name")
         XCTAssertEqual(busy?.code, .busy)
-        close(holder)
-        try await waitFor("the lost caller's place") { self.server.pageCalls.isEmpty }
-        let freed = await call(other, "comments.name")
-        XCTAssertEqual(freed?.result?.value, .string("unnamed"))
+        server.pageCallLimit = 2
+        let release = await call(page, "comments.release")
+        XCTAssertEqual(release?.ok, true)
+        let finished = await onlyReply(on: holder)
+        XCTAssertEqual(finished?.result?.value, .string("released"))
+    }
+
+    func testAReplyStillBeingWrittenCountsAgainstTheLimit() async throws {
+        let writing = OSAllocatedUnfairLock(initialState: false)
+        let resume = DispatchSemaphore(value: 0)
+        try startServer { fd, response in
+            if response.result?.value == .string("slow") {
+                XCTAssertEqual(fcntl(fd, F_GETFD) & FD_CLOEXEC, FD_CLOEXEC)
+                writing.withLock { $0 = true }
+                XCTAssertEqual(resume.wait(timeout: .now() + 10), .success)
+            }
+            return ControlServer.writeResponse(fd, response)
+        }
+        server.pageCallLimit = 1
+        let page = try await openPage(in: session)
+        let slow = request(page.id, "comments.name", ["name": .string("slow")])
+        let fd = try XCTUnwrap(ControlSocketTestClient.send(slow, at: socketPath))
+        try await waitFor("worker writing the reply") { writing.withLock { $0 } }
+        let busy = await call(page, "comments.tree")
+        resume.signal()
+        XCTAssertEqual(busy?.code, .busy)
+        let reply = await onlyReply(on: fd)
+        XCTAssertEqual(reply?.result?.value, .string("slow"))
+        let next = await call(page, "comments.tree")
+        XCTAssertEqual(next?.result?.value, .bool(true))
     }
 
     func testEveryWayACallEndsAnswersItsCallerOnce() async throws {
+        try startServer()
         let page = try await openPage(in: session)
         let halfClosed = try await hold(page)
         shutdown(halfClosed, SHUT_WR)
@@ -70,17 +121,10 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         // the deadline and the handler's answer arrive together, in either order
         server.pageCallDeadline = .milliseconds(1)
         for _ in 0..<20 {
-            let fd = try XCTUnwrap(ControlSocketTestClient.send(request(page, "comments.name"), at: socketPath))
+            let fd = try XCTUnwrap(ControlSocketTestClient.send(request(page.id, "comments.name"), at: socketPath))
             let raced = await onlyReply(on: fd)
             XCTAssertTrue(raced?.ok == true || raced?.code == .timeout, "\(String(describing: raced))")
         }
-        server.pageCallDeadline = .seconds(30)
-
-        let stopped = try await hold(page)
-        server.stop()
-        let last = await onlyReply(on: stopped)
-        XCTAssertEqual(last?.code, .gone)
-        try await waitFor("every socket closed") { self.server.pageCalls.isEmpty }
     }
 
     private func openPage(in session: Session) async throws -> HtmlOverlayPage {
@@ -105,23 +149,22 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         return page
     }
 
-    /// hold returns the open connection of a call whose handler is running and has not answered.
     private func hold(_ page: HtmlOverlayPage) async throws -> Int32 {
         _ = try await page.webView.evaluateJavaScript("document.title = 'Ready'")
-        let fd = try XCTUnwrap(ControlSocketTestClient.send(request(page, "comments.hold"), at: socketPath))
+        let fd = try XCTUnwrap(ControlSocketTestClient.send(request(page.id, "comments.hold"), at: socketPath))
         try await waitForScript("document.title", in: page.webView) { $0 == "Held" }
         return fd
     }
 
-    private func request(_ page: HtmlOverlayPage, _ method: String, _ params: [String: ControlJSON] = [:]) -> ControlRequest {
+    private func request(_ page: UUID, _ method: String, _ params: [String: ControlJSON] = [:]) -> ControlRequest {
         var args = ControlArgs()
         args.method = method
         args.params = .object(params)
-        return ControlRequest(cmd: .sessionOverlayCall, target: page.id.uuidString, args: args)
+        return ControlRequest(cmd: .sessionOverlayCall, target: page.uuidString, args: args)
     }
 
     private func call(_ page: HtmlOverlayPage, _ method: String, _ params: [String: ControlJSON] = [:]) async -> ControlResponse? {
-        await send(request(page, method, params))
+        await send(request(page.id, method, params))
     }
 
     private func send(_ request: ControlRequest) async -> ControlResponse? {

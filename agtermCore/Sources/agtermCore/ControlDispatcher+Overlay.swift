@@ -393,7 +393,7 @@ extension ControlDispatcher {
             return ControlResponse(ok: false, error: message, code: code)
         case .value(let value):
             guard value.isEncodable else {
-                return ControlResponse(ok: false, error: "\(call.method) answered a value that is not JSON", code: .failed)
+                return ControlResponse(ok: false, error: OverlayCallError.invalidAnswer(call.method), code: .failed)
             }
             var result = ControlResult()
             result.value = value

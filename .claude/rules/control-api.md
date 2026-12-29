@@ -939,11 +939,13 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `session.text`, before the pane, so identical flags produce the identical first error. These are reads,
   so they add no read-back field.
 - `session.overlay.call` addresses a registered method by full page UUID in `target`. Accept only `method`
-  and `params` in the envelope. Keys inside the JSON object `params` are application data, even `opID`,
+  and `params` in the envelope. Missing or null `params` becomes `{}`. Keys inside `params` are application data, even `opID`,
   `window` and `targets`. The shortcut is `agtermctl call "${page}:group.method" --args JSON`. A successful
   call carries the handler's JSON in `result.value`, including explicit null. Never retry a lost reply.
   Only the local socket can call a trusted local session file page's main frame with JavaScript enabled.
   Refuse replica routing, panels, URL pages, native reviews and calls from either HTML bridge world.
+  On a scripted HTML session replica, `agterm.expose` resolves to a no-op remover without registering
+  or forwarding anything, so the script can finish initializing after a move.
   Bind a call to the current document and registration. Pass data through WebKit arguments to a fixed
   dispatcher. Leave the accept loop free while waiting. The handler may call `agterm.request` itself.
 - `session.overlay.page` reads a file or URL page's main frame (`HtmlOverlayPage.readDocument`): one

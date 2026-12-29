@@ -108,16 +108,19 @@ struct CommandsTests {
         #expect(try request(["call", "session.overlay.call", "--target", Self.page,
                              "--args", #"{"method":"comments.reply","params":\#(json)}"#]) == expected)
         #expect(try request(["call", "\(Self.page):comments.pending"]).args?.params == .object([:]))
+        #expect(try request(["call", "\(Self.page):comments.pending", "--args", "null"]).args?.params == .object([:]))
+        #expect(try request(["call", "session.overlay.call", "--target", Self.page,
+                             "--args", #"{"method":"comments.pending","params":null}"#]).args?.params == .object([:]))
     }
 
     @Test func callRejectsMalformedPageCallsBeforeConnecting() {
         let page = Self.page
         for argv in [["550e8400:a.b"], ["active:a.b"], [":a.b"], ["\(page):"], ["\(page):a"], ["\(page):a."], ["\(page):.b"],
                      ["\(page):a.b.c"], ["\(page):a.b:c"], ["\(page):a. b"], ["session.split:a.b"], ["\(page):a.b", "--target", page],
-                     ["\(page):a.b", "--args", "[1]"], ["\(page):a.b", "--args", "null"], ["\(page):a.b", "--args", "{"]] {
+                     ["\(page):a.b", "--args", "[1]"], ["\(page):a.b", "--args", "42"], ["\(page):a.b", "--args", "{"]] {
             #expect(throws: ValidationError.self, "\(argv)") { try Call.parse(argv).makeRequest() }
         }
-        for json in [#"{"params":{}}"#, #"{"method":"a.b","params":null}"#, #"{"method":"a.b","window":null}"#, #"{"method":"a.b","opID":null}"#] {
+        for json in [#"{"params":{}}"#, #"{"method":"a.b","params":false}"#, #"{"method":"a.b","window":null}"#, #"{"method":"a.b","opID":null}"#] {
             let argv = ["session.overlay.call", "--target", page, "--args", json]
             #expect(throws: ValidationError.self, "\(json)") { try Call.parse(argv).makeRequest() }
         }

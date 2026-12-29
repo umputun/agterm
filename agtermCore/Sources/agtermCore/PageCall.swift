@@ -7,23 +7,23 @@ public struct PageCall: Equatable, Sendable {
     public let method: String
     public let params: [String: ControlJSON]
 
-    /// parse is the one validation the CLI and the dispatcher share. An omitted `params` is `{}`; null is refused.
+    /// parse validates calls for the CLI and dispatcher. Missing or null params give the handler an empty object.
     public static func parse(_ request: ControlRequest) -> Result<PageCall, PageCallError> {
         if let invalid = request.invalidCall { return .failure(invalid) }
         guard let target = request.target, let pageID = fullUUID(target) else {
-            return .failure(PageCallError("target must be a full page UUID"))
+            return .failure(PageCallError(OverlayCallError.invalidTarget))
         }
-        guard let args = request.args, let method = args.method else { return .failure(PageCallError("a method string is required")) }
+        guard let args = request.args, let method = args.method else { return .failure(PageCallError(OverlayCallError.missingMethod)) }
         var expected = ControlArgs()
         expected.method = args.method
         expected.params = args.params
-        guard args == expected else { return .failure(PageCallError("only method and params are accepted")) }
-        guard isMethod(method) else { return .failure(PageCallError("method must be group.method")) }
-        guard args.params?.isEncodable != false else { return .failure(PageCallError("params cannot be sent as JSON")) }
+        guard args == expected else { return .failure(PageCallError(OverlayCallError.unexpectedArguments)) }
+        guard isMethod(method) else { return .failure(PageCallError(OverlayCallError.invalidMethod)) }
+        guard args.params?.isEncodable != false else { return .failure(PageCallError(OverlayCallError.encodeParams)) }
         switch args.params {
-        case nil: return .success(PageCall(pageID: pageID, method: method, params: [:]))
+        case nil, .null: return .success(PageCall(pageID: pageID, method: method, params: [:]))
         case .object(let params): return .success(PageCall(pageID: pageID, method: method, params: params))
-        default: return .failure(PageCallError("params must be a JSON object"))
+        default: return .failure(PageCallError(OverlayCallError.invalidParams))
         }
     }
 
@@ -60,17 +60,17 @@ package struct PageCallArguments: Decodable {
     package let args: ControlArgs
 
     package init(from decoder: any Decoder) throws {
-        guard let container = try? decoder.container(keyedBy: AnyKey.self) else { throw PageCallError("args must be a JSON object") }
+        guard let container = try? decoder.container(keyedBy: AnyKey.self) else { throw PageCallError(OverlayCallError.invalidArguments) }
         try container.refuseKeys(outside: Self.keys)
         guard let method = try? container.decode(String.self, forKey: AnyKey("method")) else {
-            throw PageCallError("a method string is required")
+            throw PageCallError(OverlayCallError.missingMethod)
         }
         var args = ControlArgs()
         args.method = method
         do {
             args.params = try container.decodeIfPresent(ControlJSON.self, forKey: AnyKey("params"))
         } catch {
-            throw PageCallError("params cannot be read as JSON")
+            throw PageCallError(OverlayCallError.decodeParams)
         }
         self.args = args
     }
@@ -83,13 +83,13 @@ extension ControlRequest {
             let container = try decoder.container(keyedBy: AnyKey.self)
             try container.refuseKeys(outside: ["cmd", "target", "args"])
             guard let target = try? container.decode(String.self, forKey: AnyKey("target")) else {
-                throw PageCallError("target must be a full page UUID")
+                throw PageCallError(OverlayCallError.invalidTarget)
             }
             return (target, try container.decode(PageCallArguments.self, forKey: AnyKey("args")).args)
         } catch let error as PageCallError {
             throw error
         } catch {
-            throw PageCallError("args must be a JSON object")
+            throw PageCallError(OverlayCallError.invalidArguments)
         }
     }
 }
@@ -106,7 +106,7 @@ private struct AnyKey: CodingKey {
 private extension KeyedDecodingContainer where Key == AnyKey {
     func refuseKeys(outside allowed: Set<String>) throws {
         if let key = allKeys.map(\.stringValue).filter({ !allowed.contains($0) }).min() {
-            throw PageCallError("\(key) is not accepted")
+            throw PageCallError(OverlayCallError.unexpectedKey(key))
         }
     }
 }

@@ -12,7 +12,10 @@ final class HtmlPageCallsTests: HtmlPageTestCase {
               reply: async ({id, text}) => { await new Promise(r => setTimeout(r)); return {id, text, tags: [true, 0, 1.5, null, {}]} },
               none: () => null,
               refused: () => ({ok: false}),
-              missing: () => ({text: undefined}),
+              invalid: () => ({run: () => true}),
+              nan: () => NaN,
+              infinite: () => Infinity,
+              big: () => 1n,
               loop: () => loop,
               date: () => new Date(),
               throws: () => { throw new Error('stale revision') },
@@ -28,7 +31,7 @@ final class HtmlPageCallsTests: HtmlPageTestCase {
         XCTAssertEqual(none, .value(.null))
         let refused = await calls.call(request("comments.refused"))
         XCTAssertEqual(refused, .value(.object(["ok": .bool(false)])))
-        for method in ["missing", "loop", "date"] {
+        for method in ["invalid", "nan", "infinite", "big", "loop", "date"] {
             let outcome = await calls.call(request("comments.\(method)"))
             XCTAssertEqual(code(outcome), .failed, method)
         }
@@ -39,6 +42,22 @@ final class HtmlPageCallsTests: HtmlPageTestCase {
         XCTAssertNil(code(fits))
         let wide = await calls.call(request("comments.wide", ["bytes": .integer(limit)]))
         XCTAssertEqual(code(wide), .tooLarge)
+    }
+
+    func testUndefinedAnswersAndOptionalFields() async throws {
+        let (_, calls) = try await open("""
+            await agterm.expose('comments', {
+              save() {},
+              async update() {},
+              optional: () => ({id: 42, text: undefined, tags: [undefined, , {name: undefined}, false]}),
+            });
+            """)
+        for method in ["save", "update"] {
+            let answer = await calls.call(request("comments.\(method)"))
+            XCTAssertEqual(answer, .value(.null), method)
+        }
+        let optional = await calls.call(request("comments.optional"))
+        XCTAssertEqual(optional, .value(.object(["id": .integer(42), "tags": .array([.null, .null, .object([:]), .bool(false)])])))
     }
 
     func testAStaleRegistrationNeitherRunsNorRemovesItsReplacement() async throws {
@@ -68,6 +87,43 @@ final class HtmlPageCallsTests: HtmlPageTestCase {
         try await waitForScript("document.title", in: page.webView) { $0 == "Swapped" }
         let current = await calls.call(request("comments.reply"))
         XCTAssertEqual(current, .value(.string("new")))
+    }
+
+    func testReloadRefusesCallsToTheOldDocumentUntilTheFileLoadsAgain() async throws {
+        let url = pages.appendingPathComponent("reload.html")
+        let html = """
+            <title>Loading</title><script type=module>
+            window.ran = 0;
+            await agterm.expose('comments', {reply: () => ++window.ran});
+            document.title = 'Ready';
+            </script>
+            """
+        try html.write(to: url, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: nil), javascript: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let page = try registry.webPage(for: overlay, store: store)
+        let calls = try XCTUnwrap(page.calls)
+        try await waitFor("initial load") { self.current?.loadState == .loaded }
+        try await waitForScript("document.title", in: page.webView) { $0 == "Ready" }
+
+        try FileManager.default.removeItem(at: url)
+        XCTAssertNil(store.reloadHtmlOverlay(session.id, pane: nil))
+        let loading = await calls.call(request("comments.reply"))
+        XCTAssertEqual(code(loading), .notReady)
+        page.apply(try XCTUnwrap(current))
+        try await waitFor("missing file") { self.current?.loadState == .failed }
+        let failed = await calls.call(request("comments.reply"))
+        XCTAssertEqual(failed, .failure(.failed, try XCTUnwrap(current?.loadError)))
+        let ran = try await page.webView.evaluateJavaScript("window.ran") as? Int
+        XCTAssertEqual(ran, 0)
+
+        try html.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertNil(store.reloadHtmlOverlay(session.id, pane: nil))
+        page.apply(try XCTUnwrap(current))
+        try await waitFor("restored file") { self.current?.loadState == .loaded }
+        try await waitForScript("document.title", in: page.webView) { $0 == "Ready" }
+        let restored = await calls.call(request("comments.reply"))
+        XCTAssertEqual(restored, .value(.integer(1)))
     }
 
     func testAReloadEndsAHeldCallAndTheNewDocumentNeverRunsIt() async throws {

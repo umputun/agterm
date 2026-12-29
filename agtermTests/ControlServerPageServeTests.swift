@@ -230,6 +230,16 @@ final class ControlServerPageServeTests: XCTestCase {
         return (client, reply)
     }
 
+    func testCallReportsWhenAnotherDeviceShowsThePage() async throws {
+        let fix = try fixture()
+        let id = try openFile(fix)
+        var args = ControlArgs()
+        args.method = "comments.name"
+        let response = await fix.server.dispatch(ControlRequest(cmd: .sessionOverlayCall, target: id.uuidString, args: args))
+        XCTAssertEqual(response.code, .noService)
+        XCTAssertEqual(response.error, "the page is shown on another device")
+    }
+
     func testARemoteHtmlOverlayCannotSendCheckedClose() throws {
         let fix = try fixture()
         _ = try openFile(fix)

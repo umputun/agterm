@@ -11,6 +11,11 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
     /// maxValueBytes bounds a handler's answer as JSON text, before it leaves the page.
     static let maxValueBytes = 1 << 20
 
+    static func accepts(_ overlay: HtmlOverlay) -> Bool {
+        guard case .file = overlay.source else { return false }
+        return overlay.javascript && overlay.replicaOf == nil
+    }
+
     private weak var page: HtmlOverlayPage?
     // the page as its slot holds it; nil during an undoable close, when the document still lives in the registry
     private let shown: @MainActor () -> HtmlOverlay?
@@ -27,13 +32,16 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
     /// call runs `call.method` in the page's current document and waits for its answer. Giving up, at `deadline` or when
     /// the task is cancelled, does not stop the handler.
     func call(_ call: PageCall, deadline: Duration = .seconds(30)) async -> PageCallOutcome {
-        guard let overlay = shown() else { return .failure(.noService, "no page with that id takes calls") }
-        guard let token = methods[call.method] else {
-            return overlay.loadState == .loading ? .failure(.notReady, "the page is still loading")
-                : .failure(.noMethod, "the page has no method \(call.method)")
+        guard let overlay = shown() else { return .failure(.noService, OverlayCallError.noService) }
+        // WebKit can keep the previous document alive when a reload fails.
+        switch overlay.loadState {
+        case .loading: return .failure(.notReady, OverlayCallError.loading)
+        case .failed: return .failure(.failed, overlay.loadError ?? OverlayCallError.loadFailed)
+        case .loaded: break
         }
-        guard waiting.count < Self.maxCalls else { return .failure(.busy, "the page has \(Self.maxCalls) calls waiting") }
-        guard let params = try? JSONEncoder().encode(call.params) else { return .failure(.invalidArgs, "params cannot be sent as JSON") }
+        guard let token = methods[call.method] else { return .failure(.noMethod, OverlayCallError.noMethod(call.method)) }
+        guard waiting.count < Self.maxCalls else { return .failure(.busy, OverlayCallError.pageBusy(Self.maxCalls)) }
+        guard let params = try? JSONEncoder().encode(call.params) else { return .failure(.invalidArgs, OverlayCallError.encodeParams) }
         let arguments: [String: Any] = ["token": token, "method": call.method, "params": String(decoding: params, as: UTF8.self),
                                         "wait": deadline / .milliseconds(1)]
         switch await answer(arguments, deadline: deadline) {
@@ -41,7 +49,7 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
         case .json(let text):
             // off the main actor: an answer near the limit takes long enough to decode to stall the UI
             let value = await Task.detached { try? JSONDecoder().decode(ControlJSON.self, from: Data(text.utf8)) }.value
-            return value.map(PageCallOutcome.value) ?? .failure(.failed, "\(call.method) answered a value that is not JSON")
+            return value.map(PageCallOutcome.value) ?? .failure(.failed, OverlayCallError.invalidAnswer(call.method))
         }
     }
 
@@ -67,9 +75,11 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
-        guard message.frameInfo.isMainFrame else { return replyHandler(nil, "requests from frames are refused") }
+        guard message.frameInfo.isMainFrame else { return replyHandler(nil, OverlayCallError.subframe) }
         let body = message.body as? [String: Any]
-        guard let token = body?["token"] as? String, let names = body?["names"] as? [String] else { return replyHandler(nil, "invalid registration") }
+        guard let token = body?["token"] as? String, let names = body?["names"] as? [String] else {
+            return replyHandler(nil, OverlayCallError.invalidRegistration)
+        }
         // no names is a removal, which leaves a later registration of the same names alone
         if names.isEmpty {
             methods = methods.filter { $0.value != token }
@@ -77,7 +87,7 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
         }
         // String equality is canonical, so two names JavaScript tells apart can still be one here
         guard Set(names).count == names.count, names.allSatisfy({ methods[$0] == nil || methods[$0] == token }) else {
-            return replyHandler(nil, "expose: a method is already registered")
+            return replyHandler(nil, OverlayCallError.duplicateMethod)
         }
         for name in names { methods[name] = token }
         replyHandler(true, nil)
@@ -88,8 +98,8 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
         case failure(ControlErrorCode, String)
     }
 
-    private static let gone = Answer.failure(.gone, "the page closed or loaded another document")
-    private static let abandoned = Answer.failure(.gone, "the caller stopped waiting")
+    private static let gone = Answer.failure(.gone, OverlayCallError.gone)
+    private static let abandoned = Answer.failure(.gone, OverlayCallError.abandoned)
 
     private func answer(_ arguments: [String: Any], deadline: Duration) async -> Answer {
         let waiter = Waiter()
@@ -114,7 +124,7 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
             // the dispatcher reports every failure of its own, so an error here is the document going away
             guard self?.shown() != nil, let reply = (try? result.get()) as? [String: String] else { waiter?.settle(Self.gone); return }
             if let json = reply["json"] { waiter?.settle(.json(json)); return }
-            waiter?.settle(.failure(reply["code"].map(ControlErrorCode.init(rawValue:)) ?? .failed, reply["error"] ?? "the call failed"))
+            waiter?.settle(.failure(reply["code"].map(ControlErrorCode.init(rawValue:)) ?? .failed, reply["error"] ?? OverlayCallError.failed))
         }
     }
 
@@ -128,7 +138,7 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
             self.continuation = continuation
             timer = Task { [weak self] in
                 guard (try? await Task.sleep(for: deadline)) != nil else { return }
-                self?.settle(.failure(.timeout, "no answer in time; the handler may still have done its work"))
+                self?.settle(.failure(.timeout, OverlayCallError.timeout))
             }
         }
 
@@ -143,7 +153,7 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
 extension HtmlPageCalls {
     /// members is the `expose` the helper script adds to `window.agterm`. It also defines the dispatcher `invoke` calls,
     /// which runs a handler only for the token its registration was given, so a call that arrives late never reaches a
-    /// replacement. JSON.stringify drops or rewrites what JSON lacks, so answers are encoded by hand and refused instead.
+    /// replacement. Encode by hand to bound the answer and reject unsupported values other than undefined.
     static let members = """
         (() => {
           const handler = window.webkit.messageHandlers.\(handlerName);
@@ -196,6 +206,7 @@ extension HtmlPageCalls {
               return text;
             };
             const write = (value) => {
+              if (value === undefined) return sized('null');
               if (value === null || typeof value === 'boolean' || Number.isFinite(value)) return sized(JSON.stringify(value));
               if (typeof value === 'string') {
                 if (value.length > \(maxValueBytes)) throw oversized;
@@ -212,7 +223,10 @@ extension HtmlPageCalls {
                 parts.push(key + write(item));
               };
               if (list) for (let i = 0; i < value.length; i += 1) add('', value[i]);
-              else for (const key of Object.keys(value)) add(sized(JSON.stringify(key) + ':'), value[key]);
+              else for (const key of Object.keys(value)) {
+                const item = value[key];
+                if (item !== undefined) add(sized(JSON.stringify(key) + ':'), item);
+              }
               above.delete(value);
               return list ? `[${parts.join(',')}]` : `{${parts.join(',')}}`;
             };

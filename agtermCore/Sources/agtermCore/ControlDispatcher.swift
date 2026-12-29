@@ -14,7 +14,7 @@ public struct ControlDispatcher {
 
     public func dispatch(_ request: ControlRequest) async -> ControlResponse? {
         // a receipt the host never keeps would read as a durable answer
-        if request.args?.opID != nil, request.cmd != .sessionOverlayCall, !actions.takesOperationReceipts {
+        if request.args?.opID != nil, !actions.takesOperationReceipts {
             return ControlResponse(ok: false, error: "operation receipts are not taken by this agterm")
         }
         switch request.cmd {

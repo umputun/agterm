@@ -2629,23 +2629,28 @@ The call leaves focus alone. Save this as `answer.html` in a trusted directory.
 <title>Loading</title>
 <p id="answer"></p>
 <script type="module">
-const remove = await agterm.expose("comments", {
-    reply({text}) {
-        document.querySelector("#answer").textContent = text
-        return true
-    }
-})
-document.title = "Ready"
+if (window.agterm?.expose) {
+    const remove = await agterm.expose("comments", {
+        reply({text}) {
+            document.querySelector("#answer").textContent = text
+            return true
+        }
+    })
+}
+document.title = "Comments"
 </script>
 ```
 
 ```sh
 page=$(agtermctl session overlay open --html "$PWD/answer.html" --js --page --follow --json | jq -r .result.pageID)
-# Once the title reads Ready, run this from a terminal on the same Mac.
+# Once the local page shows Comments, run this on the same Mac.
 agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the map."}'
 ```
 
-The handler receives a JSON object (default `{}`) and can return a JSON value or a Promise for one.
+The handler receives a JSON object and can return a JSON value or a Promise for one.
+Omitting `params` or passing `null` gives the handler `{}`. This also applies to the shortcut's `--args`.
+If the handler returns nothing or returns `undefined`, `result.value` is `null`. As with `JSON.stringify`,
+object properties whose value is `undefined` are omitted and array elements with that value become `null`.
 The example returns `{"ok":true,"result":{"value":true}}`. The wire command is `session.overlay.call`,
 with the page UUID in `target` and `{"method":"comments.reply","params":{"text":"Two workers share the map."}}`
 in `args`. With the colon form, omit `--target`. Method names are local to the document.
@@ -2653,15 +2658,21 @@ in `args`. With the colon form, omit `--target`. Method names are local to the d
 registers again. Calls from the HTML bridge and calls to URL pages, remote replicas, native reviews
 and sidebar panels are refused. Only enable scripts in a file you trust.
 
+When a session page moves to another device, `await agterm.expose(...)` registers no handlers and
+returns a cleanup function that does nothing. This lets the rest of the script run. The guard in the
+example also handles older viewers where `agterm.expose` is missing.
+
 A failed call exits nonzero. For a page call, check the reply's `code` when present.
 
-- `invalid_args` means a malformed call. `no_service` means there is no callable page with that ID.
-  `not_ready` means the page is loading. `no_method` means the method isn't registered.
-- `failed` means the handler threw or its answer wasn't JSON. Return `null` for an empty answer.
+- `invalid_args` means a malformed call. `no_service` means there is no callable page with that ID
+  on this Mac. The error says when another device is showing it. `not_ready` means the page is waiting
+  for its web view or is still loading. `no_method` means the method isn't registered.
+- `failed` means the page failed to load, the handler threw or its answer wasn't JSON.
   Pass large integer identifiers as strings to preserve them in JavaScript.
 - `busy` means the page or server has too many calls outstanding (64 per page, 128 across pages).
   `too_large` means the reply exceeded 1 MiB. The usual 1 MiB request limit applies.
-- `gone` means the document or server went away. `timeout` ends the wait after 30 seconds.
+- `gone` means the document went away. `timeout` ends the wait after 30 seconds.
+  A disconnected caller can still count toward the limits until the call finishes or times out.
   A timeout or disconnect can leave the handler running. Check the page state before retrying.
 
 ## keymap

@@ -55,8 +55,7 @@ public enum ControlJSON: Codable, Sendable, Equatable {
         }
     }
 
-    /// isEncodable is false for NaN or an infinity anywhere inside, and for nesting past `maxDepth`: the socket would
-    /// fail to encode the reply and close without answering.
+    /// An encoding failure would close the socket without a reply.
     var isEncodable: Bool { isEncodable(depth: 0) }
 
     private func isEncodable(depth: Int) -> Bool {
@@ -67,13 +66,5 @@ public enum ControlJSON: Codable, Sendable, Equatable {
         case .object(let values): values.values.allSatisfy { $0.isEncodable(depth: depth + 1) }
         case .null, .bool, .integer, .unsigned, .string: true
         }
-    }
-}
-
-extension KeyedDecodingContainer {
-    /// Synthesized `Codable` in this module picks this over the generic form, which reads an explicit null as absent.
-    func decodeIfPresent(_: ControlJSON.Type, forKey key: Key) throws -> ControlJSON? {
-        guard contains(key) else { return nil }
-        return try decodeNil(forKey: key) ? .null : decode(ControlJSON.self, forKey: key)
     }
 }

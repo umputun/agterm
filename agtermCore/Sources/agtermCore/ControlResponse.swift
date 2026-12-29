@@ -11,7 +11,7 @@ public struct ControlErrorCode: RawRepresentable, Codable, Sendable, Hashable {
     /// notReady: the page's document has not finished loading.
     public static let notReady = ControlErrorCode(rawValue: "not_ready")
     public static let noMethod = ControlErrorCode(rawValue: "no_method")
-    /// failed: the handler threw, or answered something that is not JSON.
+    /// failed: the page failed to load, the handler threw or its answer wasn't JSON.
     public static let failed = ControlErrorCode(rawValue: "failed")
     public static let busy = ControlErrorCode(rawValue: "busy")
     public static let tooLarge = ControlErrorCode(rawValue: "too_large")

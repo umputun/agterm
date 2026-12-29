@@ -86,13 +86,18 @@ struct Call: RequestCommand {
         guard parts.count == 2 else { throw ValidationError("Expected PAGE_UUID:group.method with a full page UUID.") }
         var call = ControlArgs()
         call.method = parts[1]
-        call.params = try args.map { try Self.decode(ControlJSON.self, from: $0, orThrow: "--args must be a JSON object") } ?? .object([:])
+        call.params = try args.map { try Self.decode(ControlJSON.self, from: $0, orThrow: "--args must be a JSON object or null") }
         return try Self.checked(ControlRequest(cmd: .sessionOverlayCall, target: parts[0], args: call))
     }
 
     private static func checked(_ request: ControlRequest) throws -> ControlRequest {
-        if case .failure(let refusal) = PageCall.parse(request) { throw ValidationError(refusal.message) }
-        return request
+        switch PageCall.parse(request) {
+        case .failure(let refusal): throw ValidationError(refusal.message)
+        case .success(let call):
+            var normalized = request
+            normalized.args?.params = .object(call.params)
+            return normalized
+        }
     }
 
     private static func decode<T: Decodable>(_ type: T.Type, from json: String, orThrow message: String) throws -> T {

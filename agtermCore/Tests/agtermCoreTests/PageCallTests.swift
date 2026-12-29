@@ -30,6 +30,14 @@ struct PageCallTests {
         ])])
     }
 
+    @Test(arguments: [#"{"method":"a.b"}"#, #"{"method":"a.b","params":null}"#, #"{"method":"a.b","params":{}}"#])
+    func missingOrNullParamsGiveTheHandlerAnEmptyObject(_ args: String) async throws {
+        let actions = MockControlActions()
+        let request = try decoded(#"{"cmd":"session.overlay.call","target":"\#(Self.page)","args":\#(args)}"#)
+        #expect(await ControlDispatcher(actions: actions).dispatch(request)?.ok == true)
+        #expect(actions.pageCalls.map(\.params) == [[:]])
+    }
+
     @Test(arguments: [
         #""target":"\#(page)","args":{"method":"a.b","window":"W1"}"#,
         #""target":"\#(page)","args":{"method":"a.b","window":null}"#,
@@ -38,7 +46,7 @@ struct PageCallTests {
         #""target":"\#(page)","args":{"method":"a.b","targets":["S1"]}"#,
         #""target":"\#(page)","args":{"method":"a.b","unknown":1}"#,
         #""target":"\#(page)","args":{"method":"a.b"},"window":null"#,
-        #""target":"\#(page)","args":{"method":"a.b","params":null}"#,
+        #""target":"\#(page)","args":{"method":"a.b","params":false}"#,
         #""target":"\#(page)","args":{"method":"a.b","params":[]}"#,
         #""target":"\#(page)","args":{"method":"a.b","params":{"n":\#(nested(200))}}"#,
         #""target":"\#(page)","args":{"method":7}"#,
@@ -65,7 +73,6 @@ struct PageCallTests {
         let actions = MockControlActions()
         var args = ControlArgs(window: "W1")
         args.method = "a.b"
-        args.opID = "op"
         let response = await ControlDispatcher(actions: actions).dispatch(ControlRequest(cmd: .sessionOverlayCall, target: Self.page, args: args))
         #expect(response?.code == .invalidArgs)
         #expect(actions.pageCalls.isEmpty)
@@ -76,7 +83,6 @@ struct PageCallTests {
         (.value(.bool(false)), #"{"ok":true,"result":{"value":false}}"#),
         (.value(.object(["ok": .bool(false)])), #"{"ok":true,"result":{"value":{"ok":false}}}"#),
         (.failure(.timeout, "late"), #"{"code":"timeout","error":"late","ok":false}"#),
-        (.value(.array([.number(.nan)])), #"{"code":"failed","error":"a.b answered a value that is not JSON","ok":false}"#),
     ])
     func outcomesKeepNullAndFailuresApart(_ outcome: PageCallOutcome, _ line: String) async throws {
         let actions = MockControlActions()
@@ -90,14 +96,27 @@ struct PageCallTests {
         #expect(try JSONDecoder().decode(ControlResponse.self, from: Data(line.utf8)) == response)
     }
 
+    @Test func aNonFiniteAnswerFailsTheCall() async throws {
+        let actions = MockControlActions()
+        actions.nextPageCall = .value(.array([.number(.nan)]))
+        let request = try decoded(#"{"cmd":"session.overlay.call","target":"\#(Self.page)","args":{"method":"a.b"}}"#)
+        let response = try #require(await ControlDispatcher(actions: actions).dispatch(request))
+        #expect(!response.ok)
+        #expect(response.code == .failed)
+    }
+
     @Test func theDeepestAcceptedValueSurvivesBothDirections() async throws {
         let actions = MockControlActions()
-        let deep = try JSONDecoder().decode(ControlJSON.self, from: Data(Self.nested(ControlJSON.maxDepth).utf8))
+        let nestedParam = (1..<(ControlJSON.maxDepth - 1)).reduce(ControlJSON.array([])) { value, _ in .array([value]) }
+        let deep = ControlJSON.array([nestedParam])
         actions.nextPageCall = .value(deep)
         let params = #"{"n":\#(Self.nested(ControlJSON.maxDepth - 1))}"#
         let request = try decoded(#"{"cmd":"session.overlay.call","target":"\#(Self.page)","args":{"method":"a.b","params":\#(params)}}"#)
         let response = try #require(await ControlDispatcher(actions: actions).dispatch(request))
-        #expect(try JSONDecoder().decode(ControlResponse.self, from: JSONEncoder().encode(response)).result?.value == deep)
+        #expect(actions.pageCalls.first?.params["n"] == nestedParam)
+        #expect(response.result?.value == deep)
+        let line = #"{"ok":true,"result":{"value":\#(Self.nested(ControlJSON.maxDepth))}}"#
+        #expect(try JSONDecoder().decode(ControlResponse.self, from: Data(line.utf8)).result?.value == deep)
     }
 
     @Test func aReplyWithoutAValueIsNotNull() throws {

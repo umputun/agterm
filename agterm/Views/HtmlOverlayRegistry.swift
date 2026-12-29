@@ -256,7 +256,7 @@ extension HtmlOverlayPage {
             webView.fileDrop = HtmlOverlayFileDrop(pageID: id, store: store, viaOrigin: replica != nil)
             if overlay.javascript { webView.fileDrop?.install(on: webView.configuration.userContentController) }
         }
-        if case .file = overlay.source, overlay.javascript, replica == nil {
+        if replica == nil, HtmlPageCalls.accepts(overlay) {
             calls = HtmlPageCalls(page: self) { [weak store] in
                 store?.htmlOverlaySlot(id) == nil ? nil : store?.htmlOverlay(withID: id)
             }
