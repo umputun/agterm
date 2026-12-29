@@ -68,7 +68,7 @@ public enum OverlayHtmlError {
     public static let browseRequiresURL = "session.overlay.open: --browse requires --url"
     public static let escRequiresURL = "session.overlay.open: --esc requires --url"
     public static let escValue = "session.overlay.open: --esc must be close or hide"
-    public static let oneSource = "session.overlay.open takes one of a command, --html, --url, --image, --markdown, --text or --pdf"
+    public static let oneSource = "session.overlay.open takes one of a command, --html, --url, --image, --markdown, --text, --pdf or --folder"
     /// imageOptions: a picture page runs no script, navigates nowhere and reads only its own file.
     public static let imageOptions =
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
@@ -86,6 +86,15 @@ public enum OverlayHtmlError {
         "session.overlay.open: --pdf takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
     public static let pdfNotAbsolute = "session.overlay.open: --pdf must be an absolute path"
     public static let pdfType = "session.overlay.open: --pdf must be a .pdf file"
+    public static let folderOptions =
+        "session.overlay.open: --folder takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
+    public static let folderNotAbsolute = "session.overlay.open: --folder must be an absolute path"
+    /// folderTooBroad: the same bound a file grant has.
+    public static let folderTooBroad = "the folder must not be / or the home directory"
+    public static func folderMissing(_ path: String) -> String { "no such folder: \(path)" }
+    public static func folderUnreadable(_ path: String) -> String { "unreadable folder: \(path)" }
+    /// folderRemote: a viewer has no way to list a folder of another machine.
+    public static let folderRemote = "a folder cannot be shown on another Mac or phone"
     public static let lineWithoutText = "session.overlay.open: --line requires --text"
     public static let lineNotPositive = "session.overlay.open: --line must be 1 or more"
     public static let tailWithoutText = "session.overlay.open: --tail and --follow-file require --text"

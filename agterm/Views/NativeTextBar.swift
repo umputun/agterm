@@ -254,7 +254,7 @@ struct NativeTextFileList: View {
 
     // the list moves on the arrows and on Ctrl-J and Ctrl-K, as the command palette does; the physical key comes
     // from the event being dispatched, since `KeyPress` carries the typed character, `о`/`л` on a Cyrillic layout
-    private static func step(_ press: KeyPress) -> Int? {
+    static func step(_ press: KeyPress) -> Int? {
         if press.key == .downArrow { return 1 }
         if press.key == .upArrow { return -1 }
         guard press.modifiers.intersection([.control, .command, .option, .shift]) == .control,

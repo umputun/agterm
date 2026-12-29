@@ -53,6 +53,9 @@ extension ControlServer: ControlActions {
             if let path = options.page?.pdfPath, case .failure(let failure) = PdfPage.check(path: path) {
                 return ControlResponse(ok: false, error: "session.overlay.open: \(failure)")
             }
+            if case .files(let root)? = options.page, let refusal = FileTreeReader.refusal(for: root) {
+                return ControlResponse(ok: false, error: "session.overlay.open: \(refusal)")
+            }
             if let page = options.page {
                 return openHtmlOverlay(in: store, sessionID: id, page: page, options: options)
             }
@@ -114,7 +117,8 @@ extension ControlServer: ControlActions {
         }
         if let failure = store.openHtmlOverlay(id, pane: options.pane, overlay: overlay, sizePercent: options.sizePercent,
                                                points: options.points, backgroundColor: options.backgroundColor) {
-            return ControlResponse(ok: false, error: failure.message(pane: options.pane))
+            let folder = failure == .presenter && page.kind == .files
+            return ControlResponse(ok: false, error: folder ? OverlayHtmlError.folderRemote : failure.message(pane: options.pane))
         }
         // a page exists only once a view asks for it; built here, an accepted persistent page already
         // counts as open to browser.clear, which would otherwise leave it failed for good

@@ -578,6 +578,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// viewerZoom is the size of every text viewer and review, nil for the terminal's size in Settings, or a rendered
     /// page's own; read it through `effectiveViewerZoom`.
     public var viewerZoom: Double?
+    /// fileListWidth is the width of the list beside a page's text, a Files page's tree or a diff review's files, nil
+    /// for the default; read it through `effectiveFileListWidth`.
+    public var fileListWidth: Double?
     /// Whether the first-launch pointer at the Help menu extras has been shown; nil/false = not yet.
     /// Written once, by the launch that shows it. See `FirstRunWelcome`.
     public var welcomeShown: Bool?
@@ -622,8 +625,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
                 htmlOverlayZoom: Double? = nil, welcomeShown: Bool? = nil, sessionInfoDisplay: String? = nil,
                 sidebarDensity: String? = nil, inputSourceMode: String? = nil, macIdleMinutes: Int? = nil,
                 pairingSshd: PairingSshd? = nil, sidebarWorkspaceWeight: String? = nil, phonesUseTheme: Bool? = nil,
-                snoozeWakeMode: String? = nil, viewerZoom: Double? = nil) {
+                snoozeWakeMode: String? = nil, viewerZoom: Double? = nil, fileListWidth: Double? = nil) {
         self.viewerZoom = viewerZoom
+        self.fileListWidth = fileListWidth
         self.snoozeWakeMode = snoozeWakeMode
         self.sidebarWorkspaceWeight = sidebarWorkspaceWeight
         self.macIdleMinutes = macIdleMinutes
@@ -754,6 +758,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     /// effectiveViewerZoom is `viewerZoom` bounded the same way.
     public var effectiveViewerZoom: Double { HtmlZoom.resolve(viewerZoom) }
+
+    public var effectiveFileListWidth: Double { min(max(fileListWidth ?? 230, 140), 1200) }
 
     /// The resolved status-reset mode: the explicit `statusReset` when a KNOWN raw value, else `firstKey`.
     public var effectiveStatusReset: StatusReset {

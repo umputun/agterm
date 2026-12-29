@@ -39,6 +39,7 @@ final class HtmlOverlayRegistry {
     /// install connects the model's release signal and the theme refresh; called once at launch.
     func install() {
         HtmlOverlayReleases.shared.onRelease = { [weak self] in self?.release($0) }
+        ListWidth.shared.onChange = { [weak self] in self?.pages.values.forEach { $0.view.needsLayout = true } }
         guard appearanceObserver == nil else { return }
         appearanceObserver = NotificationCenter.default.addObserver(forName: .agtermAppearanceChanged, object: nil,
                                                                     queue: .main) { [weak self] _ in
@@ -52,6 +53,11 @@ final class HtmlOverlayRegistry {
     func page(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
               replica: HtmlReplicaLink? = nil) -> any OverlayPage {
         if let page = pages[overlay.id] { return page }
+        if case .files(let root) = overlay.source {
+            let page = FilesPage(overlay: overlay, root: root, store: store, backgroundColor: backgroundColor, theme: theme(backgroundColor: backgroundColor))
+            pages[overlay.id] = page
+            return page
+        }
         guard NativeTextPage.shows(overlay) else {
             return makePage(for: overlay, store: store, backgroundColor: backgroundColor, replica: replica) { $0.wire(to: store) }
         }
@@ -75,6 +81,22 @@ final class HtmlOverlayRegistry {
     /// panelPage is `page(for:)` for a window's sidebar panel, which is always a web page.
     func panelPage(for overlay: HtmlOverlay, store: AppStore) -> HtmlOverlayPage {
         makePage(for: overlay, store: store) { $0.wirePanel(to: store) }
+    }
+
+    /// pickedPage builds the page of the file picked on a Files page. It is that page's own: never registered here, and
+    /// closed by it.
+    func pickedPage(for overlay: HtmlOverlay, sink: any HtmlPageSink, store: AppStore, backgroundColor: String?,
+                    theme: HtmlOverlayTheme) -> any OverlayPage {
+        if NativeTextPage.shows(overlay) {
+            let page = NativeTextPage(overlay: overlay, sink: sink, backgroundColor: backgroundColor, theme: theme, zoom: viewerZoom,
+                                      replica: nil, browser: browser)
+            page.wire(to: store)
+            return page
+        }
+        let page = HtmlOverlayPage(overlay: overlay, sink: sink, backgroundColor: backgroundColor, theme: theme, browser: browser,
+                                   sharing: sharing, storage: .ready(.nonPersistent())) { $0.wire(to: store) }
+        page.setZoom(zoom)
+        return page
     }
 
     // prepare runs before the first load, so a panel page refuses focus before its autofocus can ask for it
@@ -142,7 +164,7 @@ final class HtmlOverlayRegistry {
         for page in pages.values { page.setZoom(self.zoom(of: page.overlay)) }
     }
 
-    private func zoom(of overlay: HtmlOverlay) -> Double { overlay.source.kind.isText ? viewerZoom : zoom }
+    private func zoom(of overlay: HtmlOverlay) -> Double { overlay.shown.kind.isText ? viewerZoom : zoom }
 
     /// theme is the terminal theme's colors as a page's default style, the overlay's own background first.
     func theme(backgroundColor: String?) -> HtmlOverlayTheme {

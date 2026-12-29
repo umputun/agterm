@@ -94,6 +94,13 @@ public enum MarkdownPage {
         remoteImageReferences(sources: imageSources(in: markdown), folder: folder)
     }
 
+    #if !os(iOS)
+    /// folderImageReferences resolves the picture `sources` of `document` on a Files page, which may lie anywhere in its `root`.
+    public static func folderImageReferences(sources: [String], document: String, root: String) -> [Image] {
+        references(sources) { isMarkdown($0) ? nil : FileTreeReader.picture($0, in: document, root: root) }
+    }
+    #endif
+
     /// remoteImageReferences resolves picture `sources` a caller already took from its own parse, as the markdown
     /// form does.
     public static func remoteImageReferences(sources: [String], folder: String) -> [Image] {

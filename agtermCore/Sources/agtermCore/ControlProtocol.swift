@@ -592,6 +592,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var textFile: String?
     /// pdf is the absolute path of the PDF file `session.overlay.open --pdf` shows in WebKit's PDF view.
     public var pdf: String?
+    /// folder is the absolute path of the folder `session.overlay.open --folder` shows as a file tree.
+    public var folder: String?
     /// line is the line, from 1, a `textFile` page opens scrolled to and marks.
     public var line: Int?
     /// tail makes a `textFile` page a log page showing its last N lines; followFile makes it follow the file's
@@ -668,7 +670,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 close: Bool? = nil, fontSize: Double? = nil, autoSize: Bool? = nil, mru: Bool? = nil,
                 html: String? = nil, current: Bool? = nil, navigation: Bool? = nil, url: String? = nil,
                 javascript: Bool? = nil, acceptFiles: Bool? = nil, fileDrops: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
-                persistent: Bool? = nil, browse: Bool? = nil, esc: String? = nil, image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, pdf: String? = nil,
+                persistent: Bool? = nil, browse: Bool? = nil, esc: String? = nil, image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, pdf: String? = nil, folder: String? = nil,
                 line: Int? = nil,
                 tail: Int? = nil, followFile: Bool? = nil,
                 cancelButton: String? = nil, input: String? = nil,
@@ -773,6 +775,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.markdownFile = markdownFile
         self.textFile = textFile
         self.pdf = pdf
+        self.folder = folder
         self.line = line
         self.tail = tail
         self.followFile = followFile

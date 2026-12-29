@@ -1,0 +1,249 @@
+import Foundation
+
+/// FileTreeListing is what a folder held when it was read, every path relative to it.
+public struct FileTreeListing: Equatable, Sendable {
+    /// Mark is what git says of a file that differs from the last commit.
+    public enum Mark: String, Sendable {
+        case modified = "M", added = "A", deleted = "D", renamed = "R", untracked = "U", conflict = "!"
+    }
+
+    /// Kind tells a repository of its own, which is listed as one entry and never read into, from a folder.
+    public enum Kind: Sendable { case file, folder, repository }
+
+    public struct Entry: Equatable, Sendable {
+        public let path: String
+        public let kind: Kind
+        public let mark: Mark?
+
+        public init(path: String, kind: Kind = .file, mark: Mark? = nil) {
+            self.path = path
+            self.kind = kind
+            self.mark = mark
+        }
+    }
+
+    public let entries: [Entry]
+    /// branch is the one checked out, nil outside git and on a detached head.
+    public let branch: String?
+    /// isGit is false for a folder read level by level, where only the opened folders are known.
+    public let isGit: Bool
+    /// note says what the listing lacks.
+    public let note: String?
+
+    public init(entries: [Entry], branch: String? = nil, isGit: Bool, note: String? = nil) {
+        self.entries = entries
+        self.branch = branch
+        self.isGit = isGit
+        self.note = note
+    }
+}
+
+/// FileTree is a folder page's tree: the listing under the open folders, the filter and the selected row.
+public struct FileTree: Sendable {
+    public struct Row: Equatable, Identifiable, Sendable {
+        public let path: String
+        public let depth: Int
+        public let kind: FileTreeListing.Kind
+        public let isOpen: Bool
+        public let mark: FileTreeListing.Mark?
+        /// holdsMark is a folder with a marked file somewhere in it.
+        public let holdsMark: Bool
+
+        public var id: String { path }
+        /// name is shown as text, so a character that would move or hide the rest of the line is spelled out.
+        public var name: String { FileTree.shown((path as NSString).lastPathComponent) }
+    }
+
+    /// Nodes is a listing arranged by folder, built apart from the tree since a large one takes a while.
+    public struct Nodes: Sendable {
+        fileprivate let children: [String: [FileTreeListing.Entry]]
+        fileprivate let marked: Set<String>
+        fileprivate let files: [FileTreeListing.Entry]
+        fileprivate let isGit: Bool
+
+        public init(_ listing: FileTreeListing) {
+            var folders: Set<String> = [], marked: Set<String> = []
+            for entry in listing.entries {
+                for folder in FileTree.parents(of: entry.path) where !folders.insert(folder).inserted { break }
+                if entry.kind == .folder { folders.insert(entry.path) }
+                guard entry.mark != nil else { continue }
+                for folder in FileTree.parents(of: entry.path) where !marked.insert(folder).inserted { break }
+            }
+            // a file replaced by a folder, or the reverse, is listed on both sides: what is on disk stays
+            let clashes = Set(listing.entries.filter { $0.kind != .folder && $0.mark != .deleted && folders.contains($0.path) }.map(\.path))
+            var children: [String: [FileTreeListing.Entry]] = [:], files: [FileTreeListing.Entry] = []
+            func add(_ entry: FileTreeListing.Entry) { children[FileTree.parent(of: entry.path), default: []].append(entry) }
+            for entry in listing.entries where entry.kind != .folder {
+                if entry.mark == .deleted, folders.contains(entry.path) { continue }
+                if !clashes.isEmpty, FileTree.parents(of: entry.path).contains(where: clashes.contains) { continue }
+                add(entry)
+                files.append(entry)
+            }
+            for folder in folders where !clashes.contains(folder) { add(.init(path: folder, kind: .folder)) }
+            self.children = children.mapValues { entries in
+                entries.map { (($0.kind == .file ? 1 : 0), $0.path.lowercased(), $0) }.sorted { ($0.0, $0.1, $0.2.path) < ($1.0, $1.1, $1.2.path) }.map(\.2)
+            }
+            self.marked = marked
+            self.files = files
+            isGit = listing.isGit
+        }
+    }
+
+    /// symbol is the SF Symbol a row is drawn with.
+    public static func symbol(for row: Row) -> String {
+        if row.kind == .folder { return row.isOpen ? "folder.fill" : "folder" }
+        if row.kind == .repository { return "shippingbox" }
+        let name = (row.path as NSString).lastPathComponent.lowercased()
+        return symbols[(name as NSString).pathExtension] ?? symbols[name] ?? "doc"
+    }
+
+    private static let symbols: [String: String] = {
+        let groups = [
+            "swift": "swift",
+            "terminal": "sh bash zsh fish",
+            "chevron.left.forwardslash.chevron.right": "go c h cc cpp hpp m mm rs py rb js mjs ts tsx jsx java kt lua pl php sql zig html htm css scss xml vue",
+            "curlybraces": "json jsonl ndjson yml yaml toml",
+            "tablecells": "csv tsv",
+            "doc.text": "md markdown txt rst log license",
+            "doc.richtext": "pdf",
+            "photo": "png jpg jpeg gif webp svg ico icns heic",
+            "plus.forwardslash.minus": "diff patch",
+            "gearshape": "conf cfg ini plist env mk makefile dockerfile lock entitlements xcconfig gitignore .gitignore .gitattributes .editorconfig .env",
+            "archivebox": "zip tar gz tgz xz bz2 dmg"
+        ]
+        return Dictionary(uniqueKeysWithValues: groups.flatMap { symbol, names in names.split(separator: " ").map { (String($0), symbol) } })
+    }()
+
+    /// maxMatches bounds the rows a filter shows.
+    public static let maxMatches = 500
+
+    private var nodes = Nodes(FileTreeListing(entries: [], isGit: true))
+    public private(set) var open: Set<String> = []
+    public private(set) var filter = ""
+    /// matches is the count of files the filter found, one past `maxMatches` when it stopped there; nil with no filter.
+    public private(set) var matches: Int?
+    public private(set) var rows: [Row] = []
+    public private(set) var selected: String?
+
+    public init() {}
+
+    public var selectedRow: Row? { rows.first { $0.path == selected } }
+
+    public func entry(_ path: String) -> FileTreeListing.Entry? { nodes.children[Self.parent(of: path)]?.first { $0.path == path } }
+
+    /// lacks is true when `path` is gone, false when it is only in a folder that was not read.
+    public func lacks(_ path: String) -> Bool {
+        entry(path) == nil && (nodes.isGit || !filter.isEmpty || open.isSuperset(of: Self.parents(of: path)))
+    }
+
+    /// take shows a newer listing. A selected row that is gone gives way to the one that takes its place.
+    public mutating func take(_ nodes: Nodes) {
+        let index = rows.firstIndex { $0.path == selected }
+        self.nodes = nodes
+        fill()
+        if !filter.isEmpty, selectedRow?.kind != .file { return selected = rows.first { $0.kind == .file }?.path ?? selected }
+        guard selectedRow == nil else { return }
+        selected = rows.isEmpty ? nil : rows[min(index ?? 0, rows.count - 1)].path
+    }
+
+    public mutating func setFilter(_ filter: String) {
+        guard filter != self.filter else { return }
+        self.filter = filter
+        fill()
+        if filter.isEmpty {
+            // the row found by the filter stays in view once the whole tree is back
+            if let selected { reveal(selected) }
+        } else if selectedRow?.kind != .file {
+            selected = rows.first { $0.kind == .file }?.path ?? selected
+        }
+    }
+
+    public mutating func select(_ path: String) {
+        if rows.contains(where: { $0.path == path }) { selected = path }
+    }
+
+    /// reveal selects `path`, opening the folders it is in.
+    public mutating func reveal(_ path: String) {
+        open.formUnion(Self.parents(of: path))
+        selected = path
+        fill()
+    }
+
+    /// move steps the selection by `step` rows, over the found files alone while a filter is on.
+    public mutating func move(by step: Int) {
+        let steps = filter.isEmpty ? rows : rows.filter { $0.kind != .folder }
+        guard !steps.isEmpty else { return }
+        guard let at = steps.firstIndex(where: { $0.path == selected }) else { return selected = steps[0].path }
+        selected = steps[min(max(0, at + step), steps.count - 1)].path
+    }
+
+    /// setOpen opens or closes `folder`; a filter shows every folder of its files open, so it does nothing then.
+    public mutating func setOpen(_ folder: String, _ isOpen: Bool) {
+        guard filter.isEmpty else { return }
+        if isOpen { open.insert(folder) } else { open.remove(folder) }
+        fill()
+    }
+
+    /// stepIn opens the selected folder, or moves to the first entry of an open one.
+    public mutating func stepIn() {
+        guard let row = selectedRow, row.kind == .folder, filter.isEmpty else { return }
+        if !row.isOpen { return setOpen(row.path, true) }
+        if nodes.children[row.path]?.isEmpty == false { move(by: 1) }
+    }
+
+    /// stepOut closes the selected folder, or moves to the folder the selection is in.
+    public mutating func stepOut() {
+        guard let row = selectedRow, filter.isEmpty else { return }
+        if row.kind == .folder, row.isOpen { return setOpen(row.path, false) }
+        let folder = Self.parent(of: row.path)
+        if !folder.isEmpty { selected = folder }
+    }
+
+    private mutating func fill() {
+        var rows: [Row] = [], kept: Set<String>?
+        matches = nil
+        if !filter.isEmpty {
+            let needle = filter.lowercased()
+            var found = 0, paths: Set<String> = []
+            for entry in nodes.files where entry.path.lowercased().contains(needle) {
+                found += 1
+                guard found <= Self.maxMatches else { break }
+                paths.insert(entry.path)
+                paths.formUnion(Self.parents(of: entry.path))
+            }
+            matches = found
+            kept = paths
+        }
+        func walk(_ folder: String, _ depth: Int) {
+            for entry in nodes.children[folder] ?? [] {
+                if let kept, !kept.contains(entry.path) { continue }
+                let isOpen = entry.kind == .folder && (kept != nil || open.contains(entry.path))
+                rows.append(Row(path: entry.path, depth: depth, kind: entry.kind, isOpen: isOpen, mark: entry.mark, holdsMark: nodes.marked.contains(entry.path)))
+                if isOpen { walk(entry.path, depth + 1) }
+            }
+        }
+        walk("", 0)
+        self.rows = rows
+    }
+
+    /// shown is `name` as it may be drawn, its control and direction characters spelled out.
+    public static func shown(_ name: String) -> String {
+        guard name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return name }
+        return name.unicodeScalars.map {
+            // the joiner inside an emoji is a control character to Foundation
+            CharacterSet.controlCharacters.contains($0) && $0.value != 0x200D ? "\\u{\(String($0.value, radix: 16))}" : String($0)
+        }.joined()
+    }
+
+    static func parent(of path: String) -> String { path.lastIndex(of: "/").map { String(path[..<$0]) } ?? "" }
+
+    /// parents are the folders `path` is in, the closest first.
+    static func parents(of path: String) -> [String] {
+        var found: [String] = [], folder = parent(of: path)
+        while !folder.isEmpty {
+            found.append(folder)
+            folder = parent(of: folder)
+        }
+        return found
+    }
+}

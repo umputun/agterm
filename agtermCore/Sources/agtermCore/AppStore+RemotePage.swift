@@ -369,7 +369,7 @@ extension AppStore {
         case .document(let path): return .document(path: path)
         case .pdf(let path): return .pdf(path: path)
         case .review(let id, let title, let format): return .review(id: id, title: title, format: format)
-        case .replica, .unreadable: return nil
+        case .replica, .files, .unreadable: return nil
         }
     }
 

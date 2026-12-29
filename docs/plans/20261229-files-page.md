@@ -163,8 +163,9 @@ Rejected:
 
 **Stored state**
 - `AppSettings.fileListWidth`, one value on this Mac for both lists. A narrow window clamps what is drawn, never what is saved.
-- The owner keeps open folders and the last file per root in `<state>/files.json`, newest 100 roots, as a preference for the next open. It is
-  written a moment after the user's last change, never by a refresh.
+- The owner keeps the open folders and the selected row, a file or a folder, in `<state>/files.json`, as the Repo Browser does: one entry per
+  repository, shared by its worktrees, and one per folder outside git, the newest 100. It is a preference for the next open, written a moment
+  after the user's last change, never by a refresh or by typing in the filter.
 - A folder review adds `files/` to its folder in `<state>/reviews/<id>/`: each copied file with its pictures, up to 64 MB in total, the size of the
   largest single file a viewer takes. Cards over that are refused before the review opens, and a note over it as above. The folder is
   removed with the review's other content when it ends.
@@ -201,17 +202,18 @@ Rejected:
 **Files:**
 - Create: `agtermCore/Sources/agtermCore/FileTree.swift`, `agtermCore/Sources/agtermCore/FileTreeReader.swift`
 - Create: `agterm/Views/FilesPage.swift`, `agterm/Views/FilesTreeView.swift`, `agterm/Views/ListDivider.swift`
-- Modify: `agtermCore/Sources/agtermCore/{HtmlOverlay,HtmlOverlay+Text,Snapshot,AppSettings,ControlProtocol,ControlDispatcher+Overlay}.swift`
-- Modify: `agtermCore/Sources/agtermCore/{AppStore+HtmlOverlay,AppStore+RemotePage,RemotePageResources,HtmlBridge,ControlDispatcher+Companions}.swift`
+- Modify: `agtermCore/Sources/agtermCore/{HtmlOverlay,HtmlOverlay+Text,Session+HtmlOverlay,Snapshot,AppSettings,ControlProtocol,ControlErrors,ControlDispatcher+Overlay}.swift`
+- Modify: `agtermCore/Sources/agtermCore/{AppStore+HtmlOverlay,AppStore+RemotePage,RemotePageResources,PageServeStream,HtmlBridge,MarkdownPage,ControlDispatcher+Companions}.swift`
 - Modify: `agtermCore/Sources/AgtermServerKit/ServerActions+Overlay.swift`, `agterm/Control/ControlServer+RemoteCompanions.swift`
-- Modify: `agtermCore/Sources/agtermctlKit/SessionCommands.swift`, `agterm/Control/ControlServer+SessionActions.swift`, `agterm/SettingsModel.swift`
-- Modify: `agterm/Views/{HtmlOverlayRegistry,HtmlOverlayView,NativeTextView,NativeTextPage,NativeTextPage+Diff,HtmlPageWebView}.swift`
+- Modify: `agtermCore/Sources/agtermctlKit/SessionCommands.swift`, `agterm/Control/{ControlServer+SessionActions,ControlServer+Insert}.swift`, `agterm/{SettingsModel,AppActions+PageSearch}.swift`
+- Modify: `agterm/Views/{HtmlOverlayRegistry,HtmlOverlayView,HtmlOverlayWebView,OverlayPage,HtmlPageWebView}.swift`
+- Modify: `agterm/Views/{NativeTextView,NativeTextBar,NativeTextPage,NativeTextPage+Diff,NativeMarkdownNavigation}.swift`
 
-- [ ] `overlay open --folder DIR` opens the tree of any local folder, with git marks where there is git, and refuses `/`, home and a missing folder
-- [ ] picking a file shows it in its own viewer, a file with none shows one line, and fast movement never leaves an older file on screen
-- [ ] filter, focus switching, folding, Find, wrap and Esc work by keys and mouse; the picked row's color shows which side has the keys
-- [ ] the thin gray divider is dragged and remembered, in the tree and in the diff review's list
-- [ ] every switch over page sources handles the new one: a presenter is never sent it and the command answers that it cannot be shown there,
+- [x] `overlay open --folder DIR` opens the tree of any local folder, with git marks where there is git, and refuses `/`, home and a missing folder
+- [x] picking a file shows it in its own viewer, a file with none shows one line, and fast movement never leaves an older file on screen
+- [x] filter, focus switching, folding, Find, wrap and Esc work by keys and mouse; the picked row's color shows which side has the keys
+- [x] the thin gray divider is dragged and remembered, in the tree and in the diff review's list
+- [x] every switch over page sources handles the new one: a presenter is never sent it and the command answers that it cannot be shown there,
       a page session is refused, and a page's script cannot open a folder
 - [ ] an isolated Debug build runs on a real checkout, checked on screen in a wide and a narrow window with each kind of file, and is
       shown to Eugene; his remarks are applied before Task 2
@@ -228,7 +230,7 @@ Rejected:
 - [ ] the `open_files` action opens the checkout with the shell's folder opened in the tree, from the menu, the palette and a bound key
 - [ ] with an agent working in a worktree and its shell in the main checkout, the action opens the worktree
 - [ ] worktrees switch from the bar, `.` shows ignored files, and Show Only This Folder narrows with a way back up
-- [ ] the page opens again in the same place for the same root
+- [ ] the page opens again with the same row selected, its file shown and the same folders open, also in another worktree of the repository
 - [ ] files changed, added and deleted outside show at the next refresh without moving the scroll position; nothing runs while the page is hidden
 - [ ] a markdown link to a file inside the root moves the tree to it
 - [ ] `overlay open-file` and `htmlOverlays[].fileTree` work, and the viewer commands act on the preview

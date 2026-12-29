@@ -14,6 +14,8 @@ protocol OverlayPage: AnyObject {
     var backgroundColor: String? { get }
     /// usesSavedStore is true for a page built on the saved browser store.
     var usesSavedStore: Bool { get }
+    /// nativeText is the native text page the strip's controls act on, nil for a page that has none.
+    var nativeText: NativeTextPage? { get }
     /// textSteps is the loaded text page a control step goes to, nil for any other page.
     var textSteps: (any TextPageSteps)? { get }
     /// reviewed is what the strip, the keys and a closing window ask of a page showing a review, nil for any other page.
@@ -28,6 +30,8 @@ protocol OverlayPage: AnyObject {
     func applyTheme(_ theme: HtmlOverlayTheme)
     func setZoom(_ zoom: Double)
     func focusSearch()
+    /// toggleSearch is ⌘F on the page.
+    func toggleSearch()
     func navigate(_ navigation: HtmlNavigation) -> String?
     func copyLink()
     func retryClose(in sink: any HtmlPageSink)
@@ -145,6 +149,10 @@ extension OverlayPage {
         (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true
     }
 
+    var nativeText: NativeTextPage? { nil }
+
+    func toggleSearch() { focusSearch() }
+
     func fieldReturn() -> PageFieldReturn? { nil }
 
     func deferFocusToAsk(in session: Session) -> Bool {
@@ -153,6 +161,21 @@ extension OverlayPage {
         AskKeyCatcher.KeyCatcherView.sessionCatchers.object(forKey: session.id as NSUUID)?.grabFocus()
         return true
     }
+}
+
+/// PageFields is a page with fields of its own that `insert` may type into.
+@MainActor
+protocol PageFields: OverlayPage {
+    /// holdsField is true when `editor` edits one of the page's own fields.
+    func holdsField(_ editor: NSTextView) -> Bool
+    /// isNoteEditor is true for the editor of a review's note or reply.
+    func isNoteEditor(_ editor: NSTextView) -> Bool
+    /// fieldShows is true when the field `editor` edits holds `text` as the model sees it.
+    func fieldShows(_ text: String, in editor: NSTextView) -> Bool
+}
+
+extension NativeTextPage: PageFields {
+    var nativeText: NativeTextPage? { self }
 }
 
 extension HtmlOverlayPage: OverlayPage {

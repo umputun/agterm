@@ -27,6 +27,9 @@ public enum HtmlSource: Equatable, Sendable {
     /// pdf is a PDF file shown by WebKit's PDF view, its checked bytes served to that page alone: no file grant,
     /// theme or bridge.
     case pdf(path: String)
+    /// files is a folder's tree beside the file picked in it, each drawn by that file's own viewer: only files under
+    /// `root` are read.
+    case files(root: String)
     /// unreadable is a saved page row whose descriptor this build cannot use: it loads nothing and shows `reason`
     /// as its failed state, so the row stays a page instead of restoring as a terminal.
     case unreadable(reason: String)
@@ -49,6 +52,7 @@ public enum HtmlSource: Equatable, Sendable {
         case .text: return .text
         case .document: return .document
         case .pdf: return .pdf
+        case .files: return .files
         case .unreadable: return .unreadable
         case .review: return .review
         case .replica(_, let content):
@@ -164,13 +168,14 @@ public enum ReplicaContent: Equatable, Sendable {
 
 /// HtmlPageKind is what a page shows, independent of which Mac read its file.
 public enum HtmlPageKind: Equatable, Sendable {
-    case file, url, image, markdown, text, document, pdf, unreadable, review
+    case file, url, image, markdown, text, document, pdf, files, unreadable, review
 
     /// isViewer says whether the page is a file agterm draws itself.
-    public var isViewer: Bool { [.text, .markdown, .image, .pdf].contains(self) }
+    public var isViewer: Bool { [.text, .markdown, .image, .pdf, .files].contains(self) }
 
-    /// isText says whether the page takes the viewers' text size: a text or markdown file, or any review.
-    public var isText: Bool { [.text, .markdown, .review].contains(self) }
+    /// isText says whether the page takes the viewers' text size: a text or markdown file, any review, or a Files page
+    /// with no file picked.
+    public var isText: Bool { [.text, .markdown, .review, .files].contains(self) }
 }
 
 /// PageEscape is what an Esc a URL page leaves unhandled does to it (`--esc`).
@@ -316,6 +321,12 @@ public struct HtmlOverlay: Equatable, Sendable {
 
     public let id: UUID
     public let source: HtmlSource
+    /// picked is the file a Files page shows beside its tree, nil with none picked and on any other page.
+    public internal(set) var picked: HtmlSource?
+    /// folder is the root of the Files page a picked file is shown in, which bounds the pictures it may read.
+    public internal(set) var folder: String?
+    /// shown is the file the page's keys, search and text size act on: the picked one of a Files page.
+    public var shown: HtmlSource { picked ?? source }
     /// navigation adds history, reload, browser and source-sharing buttons to the identity strip.
     public internal(set) var navigation: Bool
     /// javascript lets the page run its own scripts; agterm's theme script runs either way.
@@ -506,6 +517,7 @@ extension HtmlOverlay {
         case .markdown(let path): return URL(fileURLWithPath: current?.page ?? path).lastPathComponent
         case .image(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path).lastPathComponent
+        case .files(let root): return FileTree.shown(URL(fileURLWithPath: root).lastPathComponent)
         case .unreadable: return "unreadable page"
         case .review(_, let title, _): return title
         case .url(let url):
@@ -655,7 +667,7 @@ public enum HtmlNavigationPolicy {
             let own = action.url.host?.lowercased() == overlay.id.uuidString.lowercased()
             let load = scheme == HtmlSource.replicaScheme && own && action.url.path.hasPrefix("/pdf/")
             return load && action.target == .mainFrame && !action.userActivated ? .allow : .cancel
-        case .replica(_, .text), .text, .unreadable, .review:
+        case .replica(_, .text), .text, .files, .unreadable, .review:
             return .cancel
         case .url(let original):
             guard web else { return .cancel }

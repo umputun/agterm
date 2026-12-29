@@ -333,6 +333,13 @@ extension AppStore {
         updateHtmlOverlay(id) { $0.recordTextFiles(files) }
     }
 
+    /// pickFile shows `file` on Files page `id` and returns the page as it stands then, nil when it is gone.
+    public func pickFile(_ id: UUID, _ file: HtmlSource?) -> HtmlOverlay? {
+        updateHtmlOverlay(id) { $0.pick(file) }
+        scheduleTreeChanged()
+        return htmlOverlay(withID: id)
+    }
+
     /// setTextWrap applies `mode` to the text page in the slot `pane` addresses, with the slot refusals of
     /// `textSearchPage`, and returns whether it now wraps.
     public func setTextWrap(_ sessionID: UUID, pane: OverlayPane?, mode: ControlToggleMode) -> Result<Bool, TextWrapFailure> {
@@ -433,7 +440,7 @@ extension AppStore {
             let local = pane.map { session.paneOverlay($0)?.html } ?? (session.htmlOverlayActive ? session.htmlOverlay : nil)
             if let local {
                 // a failed reload can leave the previous document's registrations alive in WebKit.
-                return htmlOverlayNode(local, pane: pane, zoom: local.source.kind.isText ? viewerZoom : zoom,
+                return htmlOverlayNode(local, pane: pane, zoom: local.shown.kind.isText ? viewerZoom : zoom,
                                        hidden: session.overlayOutOfSight(pane), methods: local.loadState == .loaded ? methods(local.id) : nil)
             }
             guard let page = remote[pane] else { return nil }
@@ -480,7 +487,7 @@ extension AppStore {
         case .review(_, _, .text), .review(_, _, .diff): text = page.presenterSearches ? Self.textNode(page, line: nil) : nil
         case .document(let path), .replica(let path, .document): document = path
         case .pdf(let path), .replica(let path, .pdf): pdf = path
-        case .unreadable, .review(_, _, .html): break
+        case .files, .unreadable, .review(_, _, .html): break
         case .text(_, let line), .replica(_, .text(let line)): text = Self.textNode(page, line: line)
         }
         return ControlHtmlOverlayNode(pane: pane?.rawValue, file: file, cwd: cwd, url: url, image: image, markdown: markdown, document: document, pdf: pdf, text: text,

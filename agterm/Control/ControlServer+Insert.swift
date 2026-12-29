@@ -30,7 +30,7 @@ extension ControlServer {
 
     private enum InsertablePage {
         case web(HtmlOverlayPage)
-        case native(NativeTextPage, NSTextView)
+        case native(any PageFields, NSTextView)
     }
 
     private func insertablePage(_ id: UUID, store: AppStore, windowID: UUID) -> Result<InsertablePage, InsertRefused> {
@@ -52,7 +52,7 @@ extension ControlServer {
         case .failed: return .failure(InsertRefused(OverlayHtmlError.pageFailed(overlay.loadError)))
         }
         // a native page takes text only in its own Find or file filter, or a review's note, never in the read-only text
-        if let page = HtmlOverlayRegistry.shared.existing(id) as? NativeTextPage {
+        if let page = HtmlOverlayRegistry.shared.existing(id) as? any PageFields {
             guard page.view.window === key, page.holdsFocus else { return .failure(InsertRefused(InsertRefusal.noFocus)) }
             guard let editor = key.firstResponder as? NSTextView, page.holdsField(editor) else {
                 return .failure(InsertRefused(InsertRefusal.noField))
@@ -149,7 +149,7 @@ extension ControlServer {
 
     // the page's fields take one line within `TextSearch.maxQuery` UTF-16 units, as the web page's Find does; a review's
     // note takes what its editor does
-    static func insert(_ text: String, into editor: NSTextView, of page: NativeTextPage) -> ControlResponse {
+    static func insert(_ text: String, into editor: NSTextView, of page: any PageFields) -> ControlResponse {
         let isNote = page.isNoteEditor(editor)
         if !isNote, AskInputForm.hasForbiddenControls(text, mode: .line) {
             return refused(text.contains(where: \.isNewline) ? InsertRefusal.oneLine : InsertRefusal.controlCharacters)

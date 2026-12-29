@@ -79,7 +79,12 @@ struct HtmlOverlayView: View {
     // a native text page's controls sit in the strip; the page is built here if no view asked for it yet
     private var nativePage: NativeTextPage? {
         guard NativeTextPage.shows(overlay) else { return nil }
-        return HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor) as? NativeTextPage
+        return HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor).nativeText
+    }
+
+    private var filesPage: FilesPage? {
+        guard overlay.source.kind == .files else { return nil }
+        return HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor) as? FilesPage
     }
 
     private var reviewedPage: (any ReviewedPage)? {
@@ -132,6 +137,16 @@ struct HtmlOverlayView: View {
 
     private var pageButtons: some View {
         HStack(spacing: 10) {
+            if let branch = filesPage?.model.branch, stripWidth > 480 {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.triangle.branch").font(.system(size: 11))
+                    CappedTextLayout { Text(branch).lineLimit(1).truncationMode(.middle) }
+                }
+                .foregroundStyle(foreground.opacity(0.55))
+                .toolTip(branch, isShown: toolTipsShown)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("files.branch")
+            }
             if overlay.navigation {
                 switch overlay.source {
                 case .file:
@@ -144,7 +159,7 @@ struct HtmlOverlayView: View {
                     button("link", "Copy Link", "htmlOverlay.copy", enabled: true) {
                         HtmlOverlayRegistry.shared.copyLink(overlay.id)
                     }
-                case .replica, .image, .markdown, .text, .document, .pdf, .unreadable, .review:
+                case .replica, .image, .markdown, .text, .document, .pdf, .files, .unreadable, .review:
                     EmptyView()
                 }
             }
@@ -222,7 +237,9 @@ struct HtmlOverlayView: View {
     // gives up width first
     private var label: some View {
         HStack(spacing: 6) {
-            if let title = overlay.current?.title, !title.isEmpty {
+            if let path = filesPage?.model.shownPath {
+                fileName(path)
+            } else if let title = overlay.current?.title, !title.isEmpty {
                 Text(title)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -237,6 +254,18 @@ struct HtmlOverlayView: View {
                 source
             }
         }
+    }
+
+    // the folder gives up width first, so the name of the file stays readable
+    private func fileName(_ path: String) -> some View {
+        let name = FileTree.shown((path as NSString).lastPathComponent), folder = FileTree.shown((path as NSString).deletingLastPathComponent)
+        return HStack(spacing: 0) {
+            if !folder.isEmpty { Text(folder + "/").lineLimit(1).truncationMode(.head).foregroundStyle(foreground.opacity(0.5)) }
+            Text(name).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+        }
+        .toolTip(overlay.current?.page ?? path, isShown: toolTipsShown)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("htmlOverlay.identity")
     }
 
     private var source: some View {
@@ -295,7 +324,7 @@ struct HtmlOverlayView: View {
 
     private var sourceText: String {
         switch overlay.source {
-        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path): path
+        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path), .files(let path): path
         case .url(let url): url.absoluteString
         case .unreadable(let reason): reason
         case .review(_, let title, _): title
@@ -379,6 +408,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
         page.setOnScreen(visible)
         (view as? HtmlOverlayWebView)?.toolTipsShown = toolTipsShown
         (view as? NativeTextView)?.takesPointer = takesPointer
+        (page as? FilesPage)?.setPointer(toolTips: toolTipsShown, taken: takesPointer)
         guard isActive else {
             context.coordinator.didFocus = false
             if page.holdsFocus { view.window?.makeFirstResponder(nil) }

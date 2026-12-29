@@ -414,7 +414,7 @@ public final class PageServeStream {
     /// queued before its page closed or moved never runs against the old place.
     private func answer(id: Int, request: String) async -> PageServeFrame {
         if attachment != nil, case .url = source { return .failure(id: id, error: "a URL page has no bridge") }
-        if [.image, .markdown, .text, .document, .pdf, .unreadable, .review].contains(source.kind) {
+        if [.image, .markdown, .text, .document, .pdf, .files, .unreadable, .review].contains(source.kind) {
             return .failure(id: id, error: "this page has no bridge")
         }
         // a retired channel's queued request must not act on the page its replacement now serves

@@ -99,6 +99,8 @@ extension ServerActions {
         case .pdf(let path):
             if case .failure(let failure) = PdfPage.check(path: path) { return .failure(PageCheckFailure(message: "\(failure)")) }
             return .success(options)
+        case .files:
+            return .failure(PageCheckFailure(message: OverlayHtmlError.folderRemote))
         case .file, .url, .replica, .unreadable, .review:
             return .success(options)
         }

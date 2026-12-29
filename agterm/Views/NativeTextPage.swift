@@ -92,10 +92,10 @@ final class NativeTextPage: OverlayPage {
     /// fitPanel sizes the page's panel to its content.
     var fitPanel: ((OverlayPointSize) -> Void)?
 
-    /// shows is true for the pages this page draws: a text or markdown file here or on the Mac that opened it, or a
-    /// review of one.
+    /// shows is true for the pages this page draws: a text or markdown file here or on the Mac that opened it, a review
+    /// of one, or the one picked on a Files page.
     static func shows(_ overlay: HtmlOverlay) -> Bool {
-        [.text, .markdown].contains(overlay.source.viewer)
+        [.text, .markdown].contains(overlay.shown.viewer)
     }
 
     init(overlay: HtmlOverlay, sink: any HtmlPageSink, backgroundColor: String?, theme: HtmlOverlayTheme, zoom: Double,
@@ -328,7 +328,7 @@ final class NativeTextPage: OverlayPage {
         visit = (load, entry, commit)
         let first = shown == nil
         if !first { sink?.setHtmlLoadState(id, state: .loading, error: nil) }
-        let load = load, grant = overlay.markdownLinks, replica = replica, revision = revision
+        let load = load, grant = overlay.markdownLinks, folder = overlay.folder, replica = replica, revision = revision
         let remote = if case .replica = overlay.source { true } else { false }
         // the first report waits a turn: the page is built while SwiftUI evaluates the strip that shows it
         visitTask = Task { [weak self] in
@@ -336,7 +336,7 @@ final class NativeTextPage: OverlayPage {
                 sink?.setHtmlPage(id, HtmlPageInfo(page: entry.path, title: nil, canGoBack: false, canGoForward: false))
             }
             let read = if let self, isReview { await reviewMarkdown() } else { remote && replica == nil ? .failure(MarkdownDocumentRead.Failure(description: OverlayHtmlError.remoteFile))
-                : await MarkdownDocumentRead.document(entry.path, grant: grant, replica: replica, revision: revision) }
+                : await MarkdownDocumentRead.document(entry.path, grant: grant, folder: folder, replica: replica, revision: revision) }
             guard let self, load == self.load, !closed else { return }
             switch read {
             case .failure(let failure): visitFailed(failure.description)

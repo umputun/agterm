@@ -152,6 +152,8 @@ public enum HtmlBridge {
             return .failure(HtmlBridgeError(message: ControlWire.invalidRequestMessage(error)))
         }
         guard !refused.contains(decoded.cmd) else { return .failure(.unsupported(decoded.cmd.rawValue)) }
+        // listing a repository runs git, which can run a program the repository names
+        guard decoded.args?.folder == nil else { return .failure(HtmlBridgeError(message: "a page cannot open a folder")) }
         return .success(decoded)
     }
 

@@ -8,7 +8,7 @@ enum MarkdownDocumentRead {
     typealias Failure = MarkdownPageSource.Failure
 
     @MainActor
-    static func document(_ path: String, grant: MarkdownLinkGrant?, replica: HtmlReplicaLink?,
+    static func document(_ path: String, grant: MarkdownLinkGrant?, folder: String? = nil, replica: HtmlReplicaLink?,
                          revision: HtmlReplicaRevision) async -> Result<NativeTextDocument, Failure> {
         let links = grant != nil
         if let replica {
@@ -27,7 +27,8 @@ enum MarkdownDocumentRead {
             }
             return MarkdownProbe.read(path: file).map { markdown in
                 let parsed = NativeMarkdown.parse(markdown)
-                let references = MarkdownPage.imageReferences(sources: parsed.sources, folder: MarkdownProbe.folder(of: file))
+                let references = folder.map { MarkdownPage.folderImageReferences(sources: parsed.sources, document: file, root: $0) }
+                    ?? MarkdownPage.imageReferences(sources: parsed.sources, folder: MarkdownProbe.folder(of: file))
                 return NativeTextDocument(markdown: parsed, embedding: MarkdownProbe.embed(references), links: links)
             }.mapError { Failure(description: $0.description) }
         }.value

@@ -359,7 +359,7 @@ struct NativeReviewFiles: View {
         .foregroundStyle(model.foreground)
         .background(model.foreground.opacity(0.04))
         .background(model.background)
-        .overlay(alignment: .trailing) { Rectangle().fill(model.filesFocused ? model.accent : model.rule).frame(width: model.filesFocused ? 2 : 1) }
+        .overlay(alignment: .trailing) { Rectangle().fill(model.rule).frame(width: 1) }
         .accessibilityIdentifier("review.files")
     }
 
