@@ -157,7 +157,6 @@ public enum OverlayCallError {
     public static let loading = "the page is still loading"
     public static let loadFailed = "the page failed to load"
     public static let gone = "the page closed or loaded another document"
-    public static let abandoned = "the caller stopped waiting"
     public static let timeout = "no answer in time; the handler may still have done its work"
     public static let failed = "the call failed"
     public static let subframe = "requests from frames are refused"

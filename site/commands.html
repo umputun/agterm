@@ -259,7 +259,8 @@ agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the m
               <code>undefined</code> answers <code>null</code>. Object properties with an <code>undefined</code>
               value are omitted and array elements with that value become <code>null</code>.
               Use <code>await remove()</code> to unregister these methods. A reload clears registrations.
-              A page cannot call another page through its bridge.
+              A page cannot call another page through its bridge. A call does not mean that someone clicked:
+              never rely on user activation in a handler.
             </p>
             <p>
               Only local session file pages and overlays can answer calls. When a page moves to another
@@ -281,7 +282,8 @@ agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the m
             </ul>
             <p>
               A disconnected caller can still count toward the limits until the call finishes or times out.
-              The handler can keep running after a timeout or disconnect. Check the page state before retrying.
+              The handler can keep running after <code>gone</code>, a timeout or a disconnect: a session close the
+              user undoes keeps the page alive. Check the page state before retrying, or the work can be done twice.
             </p>
           </div>
         </section>

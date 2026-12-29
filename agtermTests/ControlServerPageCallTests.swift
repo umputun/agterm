@@ -111,14 +111,12 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         let held = await onlyReply(on: halfClosed)
         XCTAssertEqual(held?.result?.value, .string("released"))
 
-        // the value alone fits the page's own limit
         let large = await call(page, "comments.fill", ["bytes": .integer(Int64(HtmlPageCalls.maxValueBytes))])
         XCTAssertEqual(large?.code, .tooLarge)
 
         server.pageCallDeadline = .zero
         let late = await call(page, "comments.hold")
         XCTAssertEqual(late?.code, .timeout)
-        // the deadline and the handler's answer arrive together, in either order
         server.pageCallDeadline = .milliseconds(1)
         for _ in 0..<20 {
             let fd = try XCTUnwrap(ControlSocketTestClient.send(request(page.id, "comments.name"), at: socketPath))
@@ -172,7 +170,6 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         return await ControlSocketTestClient.offThread { ControlSocketTestClient.roundTrip(request, at: path) }.value
     }
 
-    /// onlyReply reads one reply, then nil unless the server closed the connection with nothing after it.
     private func onlyReply(on fd: Int32) async -> ControlResponse? {
         await ControlSocketTestClient.offThread {
             defer { close(fd) }

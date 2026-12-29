@@ -29,8 +29,8 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
         self.shown = shown
     }
 
-    /// call runs `call.method` in the page's current document and waits for its answer. Giving up, at `deadline` or when
-    /// the task is cancelled, does not stop the handler.
+    /// call runs `call.method` in the page's current document and waits for its answer. Giving up at `deadline` does not
+    /// stop the handler.
     func call(_ call: PageCall, deadline: Duration = .seconds(30)) async -> PageCallOutcome {
         guard let overlay = shown() else { return .failure(.noService, OverlayCallError.noService) }
         // WebKit can keep the previous document alive when a reload fails.
@@ -99,26 +99,22 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private static let gone = Answer.failure(.gone, OverlayCallError.gone)
-    private static let abandoned = Answer.failure(.gone, OverlayCallError.abandoned)
 
     private func answer(_ arguments: [String: Any], deadline: Duration) async -> Answer {
         let waiter = Waiter()
         waiting[ObjectIdentifier(waiter)] = waiter
         defer { waiting[ObjectIdentifier(waiter)] = nil }
         if !watching { watchSlot() }
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                waiter.begin(continuation, deadline: deadline)
-                if Task.isCancelled { waiter.settle(Self.abandoned) } else { invoke(arguments, for: waiter) }
-            }
-        } onCancel: {
-            Task { @MainActor in waiter.settle(Self.abandoned) }
+        return await withCheckedContinuation { continuation in
+            waiter.begin(continuation, deadline: deadline)
+            invoke(arguments, for: waiter)
         }
     }
 
     // not async, so no suspended frame holds the web view
     private func invoke(_ arguments: [String: Any], for waiter: Waiter) {
         guard let webView = page?.webView else { return waiter.settle(Self.gone) }
+        // this passes a user gesture to the page, which is fine only while `accepts` admits local pages alone: control-api.md
         webView.callAsyncJavaScript("return await window.__agtermInvoke(token, method, params, wait)", arguments: arguments,
                                     in: nil, in: .page) { [weak self, weak waiter] result in
             // the dispatcher reports every failure of its own, so an error here is the document going away
@@ -151,9 +147,8 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
 }
 
 extension HtmlPageCalls {
-    /// members is the `expose` the helper script adds to `window.agterm`. It also defines the dispatcher `invoke` calls,
-    /// which runs a handler only for the token its registration was given, so a call that arrives late never reaches a
-    /// replacement. Encode by hand to bound the answer and reject unsupported values other than undefined.
+    /// members is the `expose` the helper script adds to `window.agterm`, with the dispatcher `invoke` calls. The token keeps
+    /// a late call from a replaced handler; `encode` bounds the answer and rejects what JSON cannot carry, except undefined.
     static let members = """
         (() => {
           const handler = window.webkit.messageHandlers.\(handlerName);
@@ -193,7 +188,7 @@ extension HtmlPageCalls {
               await handler.postMessage({token, names: []});
             };
           };
-          // Back can bring a document back alive, after agterm forgot what it had registered
+          // back can bring a document back alive, after agterm forgot what it had registered
           addEventListener('pageshow', (event) => {
             if (event.persisted) for (const [token, names] of groups) handler.postMessage({token, names}).catch(() => {});
           });
@@ -252,7 +247,7 @@ extension HtmlPageCalls {
           };
           Object.defineProperty(window, '__agtermInvoke', {value: (token, method, params, wait) => {
             // held until it settles or its caller's deadline passes: WebKit fails a call whose promise was collected, which
-            // would read as a lost document. A disconnected caller's stays until then, so this counts more than agterm does.
+            // would read as a lost document.
             const now = performance.now();
             for (const [answer, until] of waiting) if (until <= now) waiting.delete(answer);
             if (waiting.size >= \(maxCalls)) return {code: 'busy', error: 'the page has \(maxCalls) calls unfinished'};

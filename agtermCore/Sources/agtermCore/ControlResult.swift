@@ -202,7 +202,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
 }
 
 private extension KeyedDecodingContainer {
-    // Keep an explicit null in result.value without changing how request arguments decode.
+    // keep an explicit null in result.value without changing how request arguments decode.
     func decodeIfPresent(_: ControlJSON.Type, forKey key: Key) throws -> ControlJSON? {
         guard contains(key) else { return nil }
         return try decodeNil(forKey: key) ? .null : decode(ControlJSON.self, forKey: key)

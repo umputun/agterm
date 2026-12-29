@@ -79,7 +79,6 @@ final class HtmlPageCallsTests: HtmlPageTestCase {
         let extra = await calls.call(request("comments.extra"))
         XCTAssertEqual(code(extra), .noMethod)
 
-        // the page swaps before the call reaches it, while this side still holds the old registration
         page.webView.evaluateJavaScript("swap(); 0", completionHandler: nil)
         let late = await calls.call(request("comments.reply"))
         XCTAssertEqual(code(late), .noMethod)
@@ -156,34 +155,22 @@ final class HtmlPageCallsTests: HtmlPageTestCase {
         XCTAssertEqual(back, .value(.bool(true)))
     }
 
-    func testACallStopsWaitingAtItsDeadlineItsCancellationAndItsPagesClose() async throws {
+    func testACallStopsWaitingAtItsDeadlineAndItsPagesClose() async throws {
         let (page, calls) = try await open("""
             window.held = 0;
             await agterm.expose('comments', {reply: () => { held += 1; return new Promise(() => {}) }, ping: () => held});
             """)
         let limit = HtmlPageCalls.maxCalls
-        // one more than the page holds, so an expired call that kept its place would turn the last into busy
         for _ in 0...limit {
             let late = await calls.call(request("comments.reply"), deadline: .zero)
             XCTAssertEqual(code(late), .timeout)
         }
         try await waitForScript("held", in: page.webView) { $0 == "\(limit + 1)" }
 
-        let unstarted = Task { await calls.call(request("comments.reply")) }
-        unstarted.cancel()
-        let skipped = await unstarted.value
-        XCTAssertEqual(code(skipped), .gone)
         let ping = await calls.call(request("comments.ping"))
         XCTAssertEqual(ping, .value(.integer(Int64(limit + 1))))
 
-        let cancelled = Task { await calls.call(request("comments.reply")) }
-        try await waitForScript("held", in: page.webView) { $0 == "\(limit + 2)" }
-        cancelled.cancel()
-        let stopped = await cancelled.value
-        XCTAssertEqual(code(stopped), .gone)
-
-        // the cancelled call's handler still runs, so it takes a place beside these
-        let waiting = (1..<limit).map { _ in Task { await calls.call(request("comments.reply")) } }
+        let waiting = (0..<limit).map { _ in Task { await calls.call(request("comments.reply")) } }
         try await waitForScript("held", in: page.webView) { $0 == "\(limit * 2 + 1)" }
         let busy = await calls.call(request("comments.ping"))
         XCTAssertEqual(code(busy), .busy)

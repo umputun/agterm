@@ -2655,7 +2655,8 @@ The example returns `{"ok":true,"result":{"value":true}}`. The wire command is `
 with the page UUID in `target` and `{"method":"comments.reply","params":{"text":"Two workers share the map."}}`
 in `args`. With the colon form, omit `--target`. Method names are local to the document.
 `await remove()` unregisters this group of handlers. Reloading clears registrations until the new document
-registers again. Calls from the HTML bridge and calls to URL pages, remote replicas, native reviews
+registers again. A call does not mean that someone clicked: never rely on user activation in a handler.
+Calls from the HTML bridge and calls to URL pages, remote replicas, native reviews
 and sidebar panels are refused. Only enable scripts in a file you trust.
 
 When a session page moves to another device, `await agterm.expose(...)` registers no handlers and
@@ -2671,9 +2672,10 @@ A failed call exits nonzero. For a page call, check the reply's `code` when pres
   Pass large integer identifiers as strings to preserve them in JavaScript.
 - `busy` means the page or server has too many calls outstanding (64 per page, 128 across pages).
   `too_large` means the reply exceeded 1 MiB. The usual 1 MiB request limit applies.
-- `gone` means the document went away. `timeout` ends the wait after 30 seconds.
+- `gone` means the page closed or its document went away during the call. `timeout` ends the wait after 30 seconds.
   A disconnected caller can still count toward the limits until the call finishes or times out.
-  A timeout or disconnect can leave the handler running. Check the page state before retrying.
+  The handler can keep running after `gone`, a timeout or a disconnect: a session close the user undoes keeps the
+  page alive. Check the page state before retrying, or the work can be done twice.
 
 ## keymap
 

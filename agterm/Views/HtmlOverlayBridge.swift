@@ -90,7 +90,7 @@ enum HtmlOverlayBridge {
         })();
         """
 
-    // Let a page finish starting up after it moves to a viewer. No handlers leave the page or stay registered.
+    // lets a page finish starting up after it moves to a viewer; no handlers leave the page or stay registered
     static let replicaMembers = "{expose: async () => async () => {}}"
 
     // the page's own entry point; the second argument is the request envelope, not the arguments themselves
