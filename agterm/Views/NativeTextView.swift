@@ -737,7 +737,7 @@ class NativeTextBody: NativeTableText {
     /// onStrip hears a click on the row in place of the lines left out below a shown line.
     var onStrip: ((Int) -> Void)?
     /// hotStrip is the one under the pointer.
-    private(set) var hotStrip: NativeReviewLayout.Strip? { didSet { if hotStrip != oldValue { needsDisplay = true } } }
+    var hotStrip: NativeReviewLayout.Strip? { didSet { if hotStrip != oldValue { needsDisplay = true } } }
     /// onSubmit is ⌘↵; true when the page took it.
     var onSubmit: ((NSEvent) -> Bool)?
     /// topRoom is room above the first line and bottomRoom below the last, where spacing in the text itself cannot make it.
@@ -768,12 +768,11 @@ class NativeTextBody: NativeTableText {
         sizeToFit()
     }
 
-    // the text view would keep its text cursor over a card
+    override func handlesPointer(_ event: NSEvent) -> Bool { super.handlesPointer(event) || pointsAtStrip(event) }
+
     override func mouseMoved(with event: NSEvent) {
+        guard !handlesPointer(event) else { return }
         let point = convert(event.locationInWindow, from: nil)
-        guard page?.cards?.covers(point) != true, !isOnBar(point) else { return NSCursor.arrow.set() }
-        hotStrip = strip(at: point)
-        if hotStrip != nil { return NSCursor.pointingHand.set() }
         if isBesideTable(point) { NSCursor.iBeam.set() } else { pointing(event) { super.mouseMoved(with: event) } }
         if onHover != nil, let line = line(at: convert(event.locationInWindow, from: nil)) { onHover?(line) }
     }

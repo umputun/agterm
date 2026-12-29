@@ -79,6 +79,13 @@ final class NativeReviewTextView: NSTextView {
         if let link { onLink?(link) } else if event.clickCount == 1 { onClick?() }
     }
 
+    // the whole card takes a click, its text too
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+
+    override func mouseMoved(with event: NSEvent) { if isOnTop(at: event.locationInWindow) { setPointer(.pointingHand) } }
+
+    override func cursorUpdate(with event: NSEvent) { mouseMoved(with: event) }
+
     private func link(at point: NSPoint) -> URL? {
         guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return nil }
         let local = convert(point, from: nil)

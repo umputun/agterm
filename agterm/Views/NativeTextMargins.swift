@@ -116,17 +116,20 @@ final class NativeTextGutter: NSView {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
-    override func resetCursorRects() {
-        if page?.takesNotes == true { addCursorRect(bounds, cursor: .pointingHand) }
-    }
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
 
     override func mouseMoved(with event: NSEvent) {
+        guard isOnTop(at: event.locationInWindow) else { return hot = nil }
         let line = line(at: event)
+        setPointer(line != nil || strip(at: event) != nil ? .pointingHand : .arrow)
         hot = line.flatMap { line in isOnSign(event, line) ? page?.bands.first { $0.rows.contains(line) }?.rows : nil }
         if let line { page?.body.onHover?(line) }
     }
 
-    override func mouseExited(with event: NSEvent) { hot = nil }
+    override func mouseExited(with event: NSEvent) {
+        hot = nil
+        NSCursor.arrow.set()
+    }
 
     private func isOnSign(_ event: NSEvent, _ line: Int) -> Bool {
         guard let kind = page?.sides?(line)?.kind, kind != .context else { return false }
@@ -140,9 +143,13 @@ final class NativeTextGutter: NSView {
         page.body.onClick?()
         if let line = line(at: event) {
             if isOnSign(event, line) { page.body.onChange?(line) } else { page.body.onLine?(line) }
-        } else if let y = height(at: event), let strip = page.body.strip(at: NSPoint(x: 0, y: y)) {
+        } else if let strip = strip(at: event) {
             page.body.onStrip?(strip.line)
         }
+    }
+
+    private func strip(at event: NSEvent) -> NativeReviewLayout.Strip? {
+        height(at: event).flatMap { page?.body.strip(at: NSPoint(x: 0, y: $0)) }
     }
 
     private func line(at event: NSEvent) -> Int? {

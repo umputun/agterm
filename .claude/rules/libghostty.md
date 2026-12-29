@@ -386,6 +386,11 @@ paths:
 - Chrome that paints its own cursor must re-assert per move and per drag tick, then again on the next
   runloop turn re-reading live hover state: a replacement lands after a synchronous `.set()` returns, and a
   deferred pass that captured hover instead strands the shape over live terminal.
+- A native page's controls set their pointer per move through `pointer(_:)` (`PagePointer.swift`), on the one view that takes the
+  click.
+  `pointerStyle` and cursor rects lose to the page's text view, and two nested setters flicker.
+  Only a real mouse shows this: hosted tests' synthetic events do not reach the hover tracking.
+  Post `CGEvent` moves over a Debug window and read `NSCursor.currentSystem`.
 - Reproduce manually with stacked sessions and `printf '\033]22;crosshair\007'`. What libghostty asks for
   and what the divider paints are both verified by eye.
 

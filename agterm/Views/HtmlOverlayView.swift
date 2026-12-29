@@ -342,6 +342,7 @@ private struct HtmlToolbarButton: View {
             .background(RoundedRectangle(cornerRadius: 5)
                 .fill(tint.opacity(configuration.isPressed ? 0.22 : hovered && isEnabled ? 0.1 : 0)))
             .contentShape(Rectangle())
+            .pointer(.pointingHand)
             .onHover { hovered = $0 }
     }
 }

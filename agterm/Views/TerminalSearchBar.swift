@@ -84,6 +84,7 @@ struct TerminalSearchBar: View {
                 .foregroundStyle(chromeText.opacity(0.8))
         }
         .buttonStyle(.plain)
+        .pointer(.pointingHand)
         .toolTip(help, isShown: toolTipsShown)
         .accessibilityLabel(help)
     }
