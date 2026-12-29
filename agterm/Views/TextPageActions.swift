@@ -16,6 +16,19 @@ protocol TextPageSteps: AnyObject {
     func hideSearch()
 }
 
+/// FolderPageSteps is what control does on a Files page; each answers once the page is there.
+@MainActor
+protocol FolderPageSteps: AnyObject {
+    /// openFile picks the file or folder at `path` in the tree, or says why it cannot.
+    func openFile(_ path: String) async -> String?
+    /// diff shows the picked file's changes or the file itself, and answers which.
+    func diff(_ mode: ControlToggleMode) async -> Result<Bool, FolderPageFailure>
+}
+
+struct FolderPageFailure: Error {
+    let message: String
+}
+
 /// TextPageActions runs a control text action on the page a slot holds, for the Mac's store and the phone's page model
 /// alike, so both answer with the same replies and refusals.
 @MainActor
@@ -27,6 +40,8 @@ struct TextPageActions {
     let markdown: Bool
     let sessionID: UUID
     let sink: any HtmlPageSink
+    /// folder finds a loaded Files page.
+    var folder: (UUID) -> (any FolderPageSteps)? = { _ in nil }
     /// steps finds the loaded page a step goes to.
     let steps: (UUID) -> (any TextPageSteps)?
 
@@ -79,6 +94,23 @@ struct TextPageActions {
             switch await loaded.goFile(target) {
             case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
             case .success(let found): return reply("\(found.current) of \(found.count): \(found.path)")
+            }
+        case .openFile(let path):
+            return await onFolder { page in await page.openFile(path).map { .failure(FolderPageFailure(message: $0)) } ?? .success(path) }
+        case .diff(let mode):
+            return await onFolder { page in await page.diff(mode).map { $0 ? "on" : "off" } }
+        }
+    }
+
+    private func onFolder(_ run: (any FolderPageSteps) async -> Result<String, FolderPageFailure>) async -> ControlResponse {
+        switch slot {
+        case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
+        case .success(let page):
+            guard page.source.folderRoot != nil else { return ControlResponse(ok: false, error: OverlayHtmlError.notFolder) }
+            guard let loaded = folder(page.id) else { return ControlResponse(ok: false, error: OverlayHtmlError.notRealized) }
+            switch await run(loaded) {
+            case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
+            case .success(let text): return reply(text)
             }
         }
     }

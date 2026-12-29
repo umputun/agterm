@@ -282,7 +282,9 @@ extension PresentationHub {
         if needs.source?.isContent == true, !supports(Self.pageContentKind, owner: owner) { return false }
         if case .document? = needs.source { return supports(Self.pageDocumentKind, owner: owner) }
         if case .pdf? = needs.source { return supports(Self.pagePdfKind, owner: owner) }
+        if case .review(_, _, .folder)? = needs.source { return supports(Self.pageFolderReviewKind, owner: owner) }
         if case .review? = needs.source { return supports(Self.pageReviewKind, owner: owner) }
+        if case .folder? = needs.source { return supports(Self.pageFolderKind, owner: owner) }
         if case .forwarded? = needs.source { return supports(Self.pageForwardKind, owner: owner) }
         return true
     }

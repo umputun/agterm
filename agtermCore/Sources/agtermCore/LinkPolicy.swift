@@ -529,7 +529,7 @@ public enum LinkPolicy {
     }
 
     private static func route(_ disposition: LinkDisposition, mode: LinkOpenMode, origin: ClickOrigin) -> Route {
-        let pageSize = mode == .browser ? 95 : mode.overlaySizePercent
+        let pageSize = mode.pageSizePercent
         switch disposition {
         case .ignore: return .ignore
         case .reveal(let url):

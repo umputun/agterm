@@ -231,6 +231,8 @@ extension AppStore {
         let shown = candidate.arriving?.page?.overlay ?? session.remoteOverlays.slot(job: job)?.page?.overlay
         if let review = shown?.source.reviewID, !ReviewRegistry.shared.readyToMove(review) { return nil }
         if var arriving = candidate.arriving {
+            // the user went on here after the offer
+            if shown?.source.folderRoot != nil, let local = localPage(job, in: session) { arriving.page?.overlay = local.overlay }
             guard takeLocalPage(job, in: session) else { return nil }
             arriving.page?.claimed = claimed
             session.remoteOverlays.reserve(arriving)

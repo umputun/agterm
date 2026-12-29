@@ -10,8 +10,13 @@ extension NativeReview {
         return true
     }
 
+    /// hasLines is false on a folder review's page without the file's text, where a card alone takes the keys that go
+    /// through lines.
+    private var hasLines: Bool { place == nil || place?.part == .text }
+
     private func action(for event: NSEvent) -> (() -> Void)? {
         let shift = event.modifierFlags.contains(.shift)
+        if !hasLines, stop == nil || !stopIsInView, event.specialKey != nil || ["j", "k", " "].contains(event.characters) { return nil }
         switch event.specialKey {
         // with Shift the arrows select text
         case .downArrow?: return shift ? nil : { [self] in step(forward: true) }
@@ -59,8 +64,11 @@ extension NativeReview {
 
     /// leaveCard makes the line a card is under current again; false when the keys are on a line already.
     func leaveCard() -> Bool {
-        guard case .card(let id, _) = stop, isInView(.card(id)), let line = stopLine, let next = lineStop(near: line) else { return false }
+        guard case .card(let id, _) = stop, isInView(.card(id)), let line = stopLine else { return false }
+        let next = lineStop(near: line)
+        guard next != nil || !hasLines else { return false }
         stop = next
+        if !hasLines { place?.review.focusFile() }
         fill()
         return true
     }
@@ -173,7 +181,8 @@ extension NativeReview {
         return currentLine
     }
 
-    private var fileAnchor: ReviewAnchor? {
+    var fileAnchor: ReviewAnchor? {
+        if let place { return place.noted.map { ReviewAnchor(path: $0) } }
         guard let diff, let page else { return review.kind == .diff ? nil : ReviewAnchor() }
         return diff.files.indices.contains(page.file) ? ReviewAnchor(path: diff.files[page.file].path) : nil
     }
@@ -324,12 +333,13 @@ extension NativeReview {
 
     /// open goes to `card` and opens its answer when it has no choices to pick from.
     func open(_ card: ReviewCard) {
-        go(to: .card(card.id))
-        if card.options.isEmpty, card.kind == .question { write(.card(card.id)) }
+        go(to: .card(card.id), writes: card.options.isEmpty && card.kind == .question)
     }
 
-    /// go shows `id`, hidden or not, and makes it current.
-    func go(to id: NativeReviewItem.Key) {
+    /// go shows `id`, hidden or not, and makes it current; `writes` opens its text. On a folder's page it takes the keys from
+    /// the tree, unless `takesKeys` is false.
+    func go(to id: NativeReviewItem.Key, writes: Bool = false, takesKeys: Bool = true) {
+        if !draws(id) { return place?.review.jump(to: id, writes: writes) ?? () }
         if let page, let file = file(of: anchor(of: id)), file != page.file {
             page.openFile(file, atChange: false)
             guard page.file == file else { return }
@@ -340,6 +350,7 @@ extension NativeReview {
         case .note(let anchor): stop = .note(anchor)
         }
         show()
+        if writes { write(id) } else if takesKeys { place?.review.focusFile() }
     }
 
     // on from the current card while it is in view, from the top of the view otherwise
@@ -355,7 +366,7 @@ extension NativeReview {
         if case .card(let id, _) = stop, isInView(.card(id)), let at = order.firstIndex(of: .card(id)) {
             from = at + 1
         } else {
-            let top = Double(page.map { full(view.topLine, $0, view) } ?? 0)
+            let line = Double(page.map { full(view.topLine, $0, view) } ?? 0), top = place?.review.position(in: place?.path, line: line) ?? line
             from = order.firstIndex { view.cards?.frame(of: $0).map { $0.maxY > view.visibleArea.minY } ?? (position(of: anchor(of: $0)) > top) } ?? 0
         }
         if let next = (order[from...] + order[..<from]).first(where: open.contains) { go(to: next) }
@@ -375,7 +386,7 @@ extension NativeReview {
         if let current {
             next = (current + (forward ? 1 : notes.count - 1)) % notes.count
         } else {
-            let line = Double(currentLine ?? 0)
+            let line = place?.review.position(in: place?.path, line: Double(currentLine ?? 0)) ?? Double(currentLine ?? 0)
             let after = notes.firstIndex { position(of: $0.anchor) >= line }
             next = forward ? after ?? 0 : ((after ?? notes.count) + notes.count - 1) % notes.count
         }
@@ -434,7 +445,6 @@ extension NativeReview {
     func pick(_ item: NativeReviewItem.Key) {
         guard leave() else { return }
         if case .note(let anchor) = item, draft.note(at: anchor) == nil { return }
-        go(to: item)
-        if case .card = item { write(item) }
+        go(to: item, writes: item.cardID != nil)
     }
 }

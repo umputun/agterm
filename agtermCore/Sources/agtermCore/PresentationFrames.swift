@@ -715,6 +715,9 @@ public struct PresentationFrame: Equatable, Sendable {
         case linkClick(PresentationLinkClick)
         /// linkRefused: the origin did not open a forwarded click.
         case linkRefused(PresentationLinkRefusal)
+        /// folderOpen: the viewer's Files key, for the origin to open the folder the named pane works in on that viewer;
+        /// answered by `linkRefused` when it does not.
+        case folderOpen(PresentationFolderOpen)
         /// linkSnapshot: the origin offers the file a forwarded click resolved to, for an `open` rule or a save on the
         /// viewer.
         case linkSnapshot(PresentationLinkSnapshot)
@@ -787,6 +790,7 @@ public struct PresentationFrame: Equatable, Sendable {
             case .statusClear: return "status.clear"
             case .statusSeen: return "status.seen"
             case .linkRefused: return "link.refused"
+            case .folderOpen: return "folder.open"
             case .linkSnapshot: return "link.snapshot"
             case .pendingChunk: return "pending.chunk"
             case .pendingCommit: return "pending.commit"

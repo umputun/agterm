@@ -138,6 +138,25 @@ public final class PageServeClient {
         }
     }
 
+    /// folder asks the machine a Files page's folder is on.
+    public func folder(_ request: FolderRequest) async throws -> FolderAnswer {
+        let (id, head) = try await self.request(.folder(id: 0, data: try JSONEncoder().encode(request)), current: { true })
+        guard case .resource = head else {
+            cancel(id)
+            throw Failure.refused("not a folder answer")
+        }
+        var data = Data()
+        for try await chunk in chunks(id) { data.append(chunk) }
+        try Task.checkCancellation()
+        return try await Self.answer(data)
+    }
+
+    // a large listing or diff takes a while to read
+    @concurrent
+    private nonisolated static func answer(_ data: Data) async throws -> FolderAnswer {
+        try JSONDecoder().decode(FolderAnswer.self, from: data)
+    }
+
     private func request(_ frame: PageServeFrame, current: @escaping @MainActor () -> Bool) async throws -> (Int, Head) {
         try await started()
         let id = allocate()
@@ -150,6 +169,7 @@ public final class PageServeClient {
             switch frame {
             case .logTail(_, let stamp): try send(.logTail(id: id, stamp: stamp))
             case .resource(_, let path): try send(.resource(id: id, path: path))
+            case .folder(_, let data): try send(.folder(id: id, data: data))
             default: throw Failure.refused("not a resource request")
             }
         } catch {
@@ -368,7 +388,7 @@ public final class PageServeClient {
             guard let waiter = bridges.removeValue(forKey: id) else { return }
             release(.bridge)
             waiter.resume(returning: response)
-        case .resource, .cancel, .bridge, .logTail, .review:
+        case .resource, .cancel, .bridge, .logTail, .review, .folder:
             handled()
             close("a frame only a viewer sends")
         }

@@ -208,6 +208,8 @@ extension ControlServer {
             receiveRemotePageFrame(body, in: store, forSession: sessionID, from: sender)
         case .linkClick(let click):
             receiveForwardedClick(click, forSession: sessionID, from: sender)
+        case .folderOpen(let open):
+            receiveFolderOpen(open, forSession: sessionID, from: sender)
         case .statusClear(let clear):
             store.applyPresenterClear(clear, forSession: sessionID, reset: GhosttyApp.shared.statusReset)
         case .statusSeen(let seen):

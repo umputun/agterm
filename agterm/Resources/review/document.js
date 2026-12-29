@@ -20,6 +20,18 @@ formats.text = () => {
   });
 };
 
+// the cards on a file another viewer shows, which take the room they need above it
+formats.cards = () => {
+  const made = Object.assign(flow(document.getElementById('sheet'), '.row'), {
+    lineOf: () => null,
+    fileTarget: () => ({file: 0}),
+    height: () => bar.offsetHeight + top.offsetHeight,
+  });
+  const top = document.querySelector('body > .top');
+  new ResizeObserver(() => { if (view === made) tellShown(); }).observe(top);
+  return made;
+};
+
 formats.markdown = () => {
   const sheet = document.getElementById('sheet');
   const lines = content.text.split('\n');

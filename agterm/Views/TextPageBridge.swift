@@ -14,6 +14,8 @@ final class TextPageBridge: TextPageSteps, LogRenderer {
 
     private let path: String
     private let line: Int?
+    /// showsChanges is true when the page's text is the patch of its file.
+    private let showsChanges: Bool
     private let readText: @MainActor () async -> Result<String, HtmlReplicaLink.ReadFailure>
     private let pageID: UUID
     private weak var sink: (any HtmlPageSink)?
@@ -51,6 +53,7 @@ final class TextPageBridge: TextPageSteps, LogRenderer {
         default: return nil
         }
         path = file
+        showsChanges = overlay.showsChanges
         line = at
         readText = reads.text
         pageID = overlay.id
@@ -112,7 +115,8 @@ final class TextPageBridge: TextPageSteps, LogRenderer {
             restoreSearch = place?.search
             let html = TextPage.html(text: text, language: TextPage.language(forFile: path), line: line,
                                      style: MarkdownAssets.shared.textStyle, anchor: place?.top, search: search, change: change,
-                                     entered: kept?.entered ?? false, file: kept?.file, wrap: wrap, expand: expand, top: top)
+                                     entered: kept?.entered ?? false, file: kept?.file, wrap: wrap, expand: expand, top: top,
+                                     changes: showsChanges)
             webView?.loadHTMLString(html, baseURL: nil)
         }
     }

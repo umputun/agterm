@@ -21,12 +21,14 @@ public enum PresentationPageSource: Codable, Equatable, Sendable {
     case forwarded(String)
     /// review goes only to a presenter listing `PresentationHub.pageReviewKind`; its channel carries the review itself.
     case review(id: UUID, title: String, format: ReviewFormat)
+    /// folder goes only to a presenter listing `PresentationHub.pageFolderKind`; its channel answers `FolderRequest`.
+    case folder(root: String)
 
     /// usesChannel says the viewer fetches this page over a page channel, which a single-use claim opens.
     public var usesChannel: Bool {
         switch self {
         case .url, .forwarded: return false
-        case .file, .image, .markdown, .text, .document, .pdf, .review: return true
+        case .file, .image, .markdown, .text, .document, .pdf, .review, .folder: return true
         }
     }
 
@@ -34,7 +36,7 @@ public enum PresentationPageSource: Codable, Equatable, Sendable {
     public var isContent: Bool {
         switch self {
         case .file, .url, .forwarded: return false
-        case .image, .markdown, .text, .document, .pdf, .review: return true
+        case .image, .markdown, .text, .document, .pdf, .review, .folder: return true
         }
     }
 }
@@ -131,16 +133,16 @@ public struct PresentationPageChange: Codable, Equatable, Sendable {
 }
 
 /// PresentationPageAction is what the origin asks of a handed-over page. The text actions go only to a presenter
-/// listing `page.text`, and `files` only to one listing `page.files`: an older one cannot decode them and would end
-/// the stream.
+/// listing `page.text`, `files` only to one listing `page.files`, and `openFile` and `diff` only on a folder page: an
+/// older one cannot decode them and would end the stream.
 public enum PresentationPageAction: String, Codable, Sendable {
     case hide, show, reloadOriginal, reloadCurrent, back, forward, browser, resize
-    case follow, search, wrap, expand, changes, files
+    case follow, search, wrap, expand, changes, files, openFile, diff
 
     /// answersWithResult says the presenter answers this action with a `pageResult` rather than only `appliedSeq`.
     public var answersWithResult: Bool {
         switch self {
-        case .follow, .search, .wrap, .expand, .changes, .files: return true
+        case .follow, .search, .wrap, .expand, .changes, .files, .openFile, .diff: return true
         case .hide, .show, .reloadOriginal, .reloadCurrent, .back, .forward, .browser, .resize: return false
         }
     }
@@ -168,7 +170,7 @@ public struct PresentationPageCommand: Codable, Equatable, Sendable {
     /// query is a search request's new query; a search carries either it or a step.
     public var query: String?
     public var step: PresentationTextStep?
-    /// file is a diff page file jump's target, a number from 1 or a path as the page shows it.
+    /// file is a diff page file jump's target, a number from 1 or a path as the page shows it, or a folder page's new path.
     public var file: String?
 
     public init(page: String, seq: Int, action: PresentationPageAction, sizePercent: Int? = nil,
@@ -215,11 +217,16 @@ public struct PresentationPageState: Codable, Equatable, Sendable {
     public var appliedSeq: Int
     /// text is a text or markdown page's live state; an origin predating `page.text` ignores the key.
     public var text: PresentationTextState?
+    /// folder is what a folder page shows, `text` then its shown file's state; nil until the page has read its folder.
+    public var folder: FolderState?
+    /// folderChange is what the user changed there since the last report.
+    public var folderChange: FilePlaces.Change?
     public var offer: Int?
 
     public init(page: String, title: String?, address: String?, load: HtmlLoadState, error: String?,
                 canGoBack: Bool, canGoForward: Bool, hidden: Bool, appliedSeq: Int, text: PresentationTextState? = nil,
-                offer: Int? = nil) {
+                folder: FolderState? = nil, offer: Int? = nil) {
+        self.folder = folder
         self.page = page
         self.title = title.map { String($0.prefix(Self.maxTitle)) }
         self.address = address.map { String($0.prefix(Self.maxAddress)) }
@@ -273,6 +280,8 @@ public struct PresentationPageResult: Codable, Equatable, Sendable {
     public static let maxText = 1024
     /// deadline is how long the origin waits for a result before answering the caller without one.
     public static let deadline = Duration.seconds(5)
+    /// folderDeadline is that for a folder page, where git may be at work.
+    public static let folderDeadline = Duration.seconds(30)
 
     public var page: String
     public var seq: Int
@@ -280,10 +289,12 @@ public struct PresentationPageResult: Codable, Equatable, Sendable {
     public var text: String?
     public var error: String?
     public var state: PresentationTextState?
+    public var folder: FolderState?
     public var offer: Int?
 
     public init(page: String, seq: Int, ok: Bool, text: String? = nil, error: String? = nil,
-                state: PresentationTextState? = nil, offer: Int? = nil) {
+                state: PresentationTextState? = nil, folder: FolderState? = nil, offer: Int? = nil) {
+        self.folder = folder
         self.page = page
         self.seq = seq
         self.ok = ok

@@ -176,7 +176,9 @@ extension AppStore {
 
     /// textSeed is the text state viewer `owner` opens `overlay` with; one that predates table columns gets no expand for
     /// a CSV or TSV page, which it would report back while showing the file raw.
+    /// A Files page asks for its state itself, once the page is its own.
     func textSeed(_ overlay: HtmlOverlay, owner: Int) -> PresentationTextState? {
+        guard overlay.source.folderRoot == nil else { return nil }
         var seed = Self.textState(overlay, markdown: true)
         if overlay.isTable, presentationHub?.supports(PresentationHub.pageTableKind, owner: owner) != true { seed?.expand = nil }
         return seed
@@ -205,6 +207,7 @@ extension AppStore {
             else { return }
             var changed = false
             session.remoteOverlays.updatePage(state.page) { changed = $0.apply(state) }
+            if let change = state.folderChange, let place = slot.page?.overlay.folderPlace { FilePlaces.shared?.take(change, at: place) }
             if let page = session.remoteOverlays.slot(job: state.page)?.page, let review = page.overlay.source.reviewID {
                 ReviewRegistry.shared.setPanel(of: review) { $0.hidden = page.effectiveHidden }
             }
@@ -369,8 +372,25 @@ extension AppStore {
         case .document(let path): return .document(path: path)
         case .pdf(let path): return .pdf(path: path)
         case .review(let id, let title, let format): return .review(id: id, title: title, format: format)
+        case .files(let root): return .folder(root: root)
         case .replica, .unreadable: return nil
         }
+    }
+
+    /// folderRoot is the folder Files page `page`, handed to a viewer, showed last.
+    func folderRoot(_ page: UUID) -> String? { remotePage(page)?.page.overlay.filesRoot }
+
+    /// startFolder is how the viewer showing Files page `page` opens it, its changes from then on remembered at `place`.
+    func startFolder(_ page: UUID, at place: FolderPlace) -> FolderStart? {
+        guard let (session, held) = remotePage(page) else { return nil }
+        session.remoteOverlays.updatePage(page.uuidString) { $0.overlay.folderPlace = place }
+        return FolderStart(held.overlay, at: place, places: FilePlaces.shared)
+    }
+
+    private func remotePage(_ page: UUID) -> (session: Session, page: RemotePage)? {
+        workspaces.flatMap(\.sessions).lazy.compactMap { session in
+            session.remoteOverlays.slot(job: page.uuidString)?.page.map { (session, $0) }
+        }.first
     }
 
     /// remotePageClaimToken is the token page `page` is offered under now, nil when this store holds no such page.

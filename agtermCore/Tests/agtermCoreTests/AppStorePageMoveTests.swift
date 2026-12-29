@@ -150,6 +150,54 @@ struct AppStorePageMoveTests {
         #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
     }
 
+    @Test(arguments: [false, true])
+    func aViewerWithoutFoldersIsNeverSentOne(isReview: Bool) throws {
+        let missing = isReview ? PresentationHub.pageFolderReviewKind : PresentationHub.pageFolderKind
+        let kinds = PresentationHub.supportedKinds.filter { $0 != missing }, review = Review(title: "docs", path: "/tmp/docs", kind: .folder)
+        let page = HtmlOverlay(source: isReview ? review.page : .files(root: "/tmp/docs"))
+        let led = try session()
+        let leading = try viewer(led, acquire: true, kinds: kinds)
+        #expect(open(led, page) == .unsupported)
+        #expect(leading.sink.requests.isEmpty)
+
+        let shown = try session(following: false)
+        #expect(store.openHtmlOverlay(shown.id, pane: nil, overlay: page, sizePercent: nil) == nil)
+        for _ in 0..<2 {
+            let older = try viewer(shown, kinds: kinds)
+            #expect(!store.offerPageCandidate(page.id, forSession: shown.id, to: older.gen, now: Self.start))
+            #expect(older.sink.requests.isEmpty)
+        }
+        #expect(shown.htmlOverlay?.id == page.id)
+    }
+
+    @Test func aFolderPageStartsOnTheNextScreenAtTheFilePickedAfterItsOffer() throws {
+        let session = try session()
+        let first = try viewer(session, acquire: true)
+        let second = try viewer(session)
+        let page = HtmlOverlay(source: .files(root: "/tmp/docs")), place = FolderPlace(root: "/tmp/docs", key: "/tmp/docs", prefix: "")
+        #expect(open(session, page) == .opened)
+        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
+        let offered = try #require(second.sink.requests.last)
+
+        var folder = FolderState(root: "/tmp/docs")
+        (folder.open, folder.selected, folder.kind, folder.shown, folder.narrowed) = (["src"], "src/b.swift", .file, "src/b.swift", "src")
+        store.receiveRemotePageFrame(.pageState(PresentationPageState(
+            page: page.id.uuidString, title: nil, address: nil, load: .loaded, error: nil, canGoBack: false, canGoForward: false, hidden: false,
+            appliedSeq: 0, text: PresentationTextState(query: "x"), folder: folder, offer: first.sink.requests.last?.offer)), forSession: session.id, from: first.gen)
+        #expect(store.claimRemotePage(token: offered.token, now: Self.start) != nil)
+
+        let start = try #require(store.startFolder(page.id, at: place))
+        #expect(start.state == folder)
+        #expect(start.text?.query == "x")
+
+        var remembered = FilePlaces.Place(), tree = FileTree()
+        (remembered.open, remembered.selected) = (folder.open, folder.selected)
+        tree.restore(remembered, narrowed: folder.narrowed)
+        tree.take(.init(FileTreeListing(entries: ["src/a.swift", "src/b.swift"].map { .init(path: $0, kind: .file) }, isGit: true)))
+        #expect(tree.selected == "src/b.swift")
+        #expect(tree.base == "src")
+    }
+
     @Test func aPageShownHereFollowsItsPaneWhenThePanesSwapBeforeItsOfferIsConfirmed() throws {
         let session = try session(following: false)
         store.toggleSplit(session.id)

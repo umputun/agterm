@@ -51,10 +51,16 @@ extension Session {
 extension AppStore {
     /// openReview saves `source` as a new review and shows it over `pane`, or over the whole session, which turns blocked.
     public func openReview(_ source: ReviewSource, in sessionID: UUID, pane: OverlayPane?, sizePercent: Int? = nil) -> Result<UUID, ReviewOpenError> {
-        guard let session = session(withID: sessionID) else { return .failure(ReviewOpenError(message: "no such session")) }
+        guard let session = session(withID: sessionID) else {
+            source.discard()
+            return .failure(ReviewOpenError(message: "no such session"))
+        }
         let id = source.review.id
         let identity = pane.flatMap { $0 == .right ? session.splitPaneIdentity : session.paneIdentity }
-        guard pane == nil || identity != nil else { return .failure(ReviewOpenError(message: PaneOverlayError.paneNotVisible)) }
+        guard pane == nil || identity != nil else {
+            source.discard()
+            return .failure(ReviewOpenError(message: PaneOverlayError.paneNotVisible))
+        }
         let place = ReviewPlace(session: sessionID, pane: identity, window: windowID, sizePercent: sizePercent, fit: source.fit)
         do {
             try ReviewRegistry.shared.create(source, place: place)

@@ -104,6 +104,7 @@ struct agtermApp: App {
         Self.claimStateDirectory(stateDirectory)
         liveResetMarkerStore = LiveResetMarkerStore(directory: stateDirectory)
         HtmlOverlayRegistry.shared.profile = BrowserProfile(directory: stateDirectory)
+        FilePlaces.shared = FilePlaces(directory: stateDirectory)
         // before anything else reads or writes the state directory (the lock adds only `agterm.lock`):
         // `WindowLibrary`'s bootstrap seeds a window and saves it, which would read as an earlier launch.
         let hadPriorState = FirstRunWelcome.hasPriorState(in: stateDirectory)
@@ -146,6 +147,7 @@ struct agtermApp: App {
         _controlServer = State(initialValue: controlServer)
         actions.remoteAttacher = controlServer
         actions.companionDuplicator = controlServer
+        actions.filesOpener = controlServer
         LinkOpener.shared.mode = { settingsModel.settings.effectiveLinkOpenMode }
         LinkOpener.shared.selectSession = { [weak actions] id, origin, pane in
             actions?.followSessionLink(id, from: origin, pane: pane)

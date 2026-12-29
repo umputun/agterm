@@ -83,6 +83,8 @@ public final class ReviewRegistry {
         public let review: Review
         public internal(set) var place: ReviewPlace
         public internal(set) var draft: ReviewDraft
+        /// files are the copies of a folder review, one for each file with a card or a note.
+        var files: [ReviewFile]?
         /// unsaved says the last change is only in memory.
         public internal(set) var unsaved = false
         public let openedAt: Date
@@ -135,13 +137,15 @@ public final class ReviewRegistry {
     /// source is what review `id` shows, read from disk on first use after a restart; nil when it cannot be read.
     public func source(_ id: UUID) -> ReviewSource? {
         if let source = loaded[id] { return source }
-        guard let entry = open[id], let folder = folder(id), let data = try? Data(contentsOf: folder.appendingPathComponent(Self.sourceFile)) else {
-            return nil
-        }
+        guard let entry = open[id], let folder = folder(id) else { return nil }
+        let data = entry.review.kind == .folder ? Data() : try? Data(contentsOf: folder.appendingPathComponent(Self.sourceFile))
+        guard let data else { return nil }
         let text = String(decoding: data, as: UTF8.self)
         let stored = (try? Data(contentsOf: folder.appendingPathComponent(Self.picturesFile)))
             .flatMap { try? JSONDecoder().decode(StoredPictures.self, from: $0) }
-        let source = ReviewSource(review: entry.review, text: text, content: ReviewSource.content(text, of: entry.review),
+        let content = entry.review.kind == .folder ? .folder(ReviewFiles(directory: ReviewFiles.directory(of: id, in: directory), copies: entry.files ?? []))
+            : ReviewSource.content(text, of: entry.review)
+        let source = ReviewSource(review: entry.review, text: text, content: content,
                                   pictures: ReviewPictures(document: stored?.document ?? [:], cards: stored?.cards ?? [:]), fit: entry.place.fit)
         loaded[id] = source
         return source
@@ -152,7 +156,7 @@ public final class ReviewRegistry {
     /// create saves `source` as an open review; nothing is kept when the disk refuses it.
     func create(_ source: ReviewSource, place: ReviewPlace, at date: Date = Date()) throws {
         let id = source.review.id
-        let entry = Entry(review: source.review, place: place, draft: ReviewDraft(for: source.review), openedAt: date)
+        let entry = Entry(review: source.review, place: place, draft: ReviewDraft(for: source.review), files: source.files?.copies, openedAt: date)
         if let folder = folder(id) {
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -164,10 +168,12 @@ public final class ReviewRegistry {
                 // last, since a folder without it is an open that never finished
                 try saveEntry(entry)
             } catch {
+                source.files?.end()
                 try? FileManager.default.removeItem(at: folder)
                 throw ReviewFailure.notSaved(error.localizedDescription)
             }
         }
+        source.files?.save()
         open[id] = entry
         loaded[id] = source
     }
@@ -175,17 +181,46 @@ public final class ReviewRegistry {
     /// discard forgets a review that found no place to show, as if it never opened.
     func discard(_ id: UUID) {
         open[id] = nil
-        loaded[id] = nil
+        loaded.removeValue(forKey: id)?.files?.end()
         forgetScreens(of: id)
         if let folder = folder(id) { try? FileManager.default.removeItem(at: folder) }
     }
 
     /// apply makes one change to the draft of review `id` and returns its revision. `revision` is the draft the change was
     /// made against, nil to apply it to the current one. A change the disk refuses stays in the draft, and applying it
-    /// again saves it.
+    /// again saves it. `version` is the one of the file a folder's note was made on, which becomes its copy.
     @discardableResult
-    public func apply(_ edit: ReviewEdit, to id: UUID, revision: Int? = nil) -> Result<Int, ReviewFailure> {
-        apply([edit], to: id, revision: revision)
+    public func apply(_ edit: ReviewEdit, to id: UUID, revision: Int? = nil, version: Int? = nil) -> Result<Int, ReviewFailure> {
+        guard let version, case .note(let anchor, _) = edit, let path = anchor.path, let files = open[id].flatMap({ _ in source(id)?.files }) else {
+            return apply([edit], to: id, revision: revision)
+        }
+        if let revision, let now = open[id]?.draft.revision, now != revision { return .failure(.stale(now)) }
+        // one that takes away a note which is not there leaves the file as it is, and never takes one made on another version
+        if edit.isBlankNote, open[id]?.draft.note(at: anchor) == nil { return apply([edit], to: id, revision: revision) }
+        if let refusal = files.adopt(version, of: path) { return .failure(.refused(refusal)) }
+        let result = apply([edit], to: id, revision: revision)
+        // a refused or blank note leaves the file without one
+        if let entry = open[id] { files.refer(to: entry.draft.paths(in: entry.review)) }
+        return result
+    }
+
+    /// note writes a command's note. In a folder it goes on the file's copy, else on the version an editor is open on, else on
+    /// the file as it is now.
+    func note(_ anchor: ReviewAnchor, _ text: String, in id: UUID) async -> Result<Int, ReviewFailure> {
+        guard let entry = open[id], entry.review.kind == .folder, let files = source(id)?.files, let path = anchor.path else {
+            return apply(.note(anchor, text), to: id)
+        }
+        let edit = ReviewEdit.note(ReviewAnchor(path: path, side: anchor.side == .new ? nil : anchor.side, lines: anchor.lines), text)
+        // with no copy there is no note a blank one could take away
+        if files.copy(path) != nil || edit.isBlankNote { return apply(edit, to: id) }
+        if let version = files.edited(path) { return apply(edit, to: id, version: version) }
+        let reader = UUID(), root = entry.review.path
+        defer { files.finish(reader) }
+        switch await Task.detached(operation: { files.noted(path, from: root, by: reader) }).value {
+        case .failure(let error): return .failure(.refused(error.message))
+        // one adopted, or an editor opened, while the file was read comes first
+        case .success(let read): return apply(edit, to: id, version: files.copy(path)?.version ?? files.edited(path) ?? read.version)
+        }
     }
 
     /// apply makes all `edits` as one change, or none of them.
@@ -198,6 +233,10 @@ public final class ReviewRegistry {
         }
         let changed = entry.draft.revision != before
         guard changed || entry.unsaved else { return .success(before) }
+        if let files = source(id)?.files {
+            files.refer(to: entry.draft.paths(in: entry.review))
+            entry.files = files.copies
+        }
         open[id] = entry
         let failure = saveDraft(id)
         if changed { onEvent?(event(.changed, entry)) }
@@ -235,6 +274,7 @@ public final class ReviewRegistry {
             return .notSaved(error.localizedDescription)
         }
         open[id]?.unsaved = false
+        loaded[id]?.files?.save()
         if entry.unsaved { onReady?(entry.shownAt) }
         return nil
     }
@@ -268,7 +308,7 @@ public final class ReviewRegistry {
             if let folder = folder(id) { try? FileManager.default.removeItem(at: folder) }
         }
         open[id] = nil
-        loaded[id] = nil
+        loaded.removeValue(forKey: id)?.files?.end()
         forgetScreens(of: id)
         self.answers.append(answer)
         dropOldAnswers()
@@ -306,6 +346,7 @@ public final class ReviewRegistry {
             return .notSaved(error.localizedDescription)
         }
         // the draft went to the disk with it
+        loaded[id]?.files?.save()
         let wasUnsaved = entry.unsaved
         entry.unsaved = false
         open[id] = entry
@@ -343,6 +384,7 @@ public final class ReviewRegistry {
         let draft: ReviewDraft
         let openedAt: Date
         let later: Date?
+        let files: [ReviewFile]?
     }
 
     /// load takes `directory` as the place reviews live and reads what an earlier run left there. A folder it cannot read
@@ -357,7 +399,8 @@ public final class ReviewRegistry {
                 answers.append(answer)
                 clearEnded(folder)
             } else if let stored: Stored = read(Self.entryFile, in: folder), stored.review.id == id {
-                open[id] = Entry(review: stored.review, place: stored.place, draft: stored.draft, openedAt: stored.openedAt, later: stored.later)
+                open[id] = Entry(review: stored.review, place: stored.place, draft: stored.draft, files: stored.files, openedAt: stored.openedAt,
+                                 later: stored.later)
             } else if !manager.fileExists(atPath: folder.appendingPathComponent(Self.entryFile).path),
                       !manager.fileExists(atPath: folder.appendingPathComponent(Self.answerFile).path) {
                 try? manager.removeItem(at: folder)
@@ -379,7 +422,8 @@ public final class ReviewRegistry {
     }
 
     private func saveEntry(_ entry: Entry) throws {
-        let stored = Stored(review: entry.review, place: entry.place, draft: entry.draft, openedAt: entry.openedAt, later: entry.later)
+        let stored = Stored(review: entry.review, place: entry.place, draft: entry.draft, openedAt: entry.openedAt, later: entry.later,
+                            files: entry.files)
         try write(JSONEncoder().encode(stored), to: Self.entryFile, of: entry.review.id)
     }
 
@@ -390,7 +434,7 @@ public final class ReviewRegistry {
 
     /// clearEnded leaves only the answer of an ended review.
     private func clearEnded(_ folder: URL) {
-        for name in [Self.entryFile, Self.sourceFile, Self.picturesFile] {
+        for name in [Self.entryFile, Self.sourceFile, Self.picturesFile, "files"] {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }
     }

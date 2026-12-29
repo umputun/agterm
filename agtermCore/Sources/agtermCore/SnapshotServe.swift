@@ -190,7 +190,7 @@ public final class SnapshotServeStream: Sendable {
             }
             guard admitted else { return refuse(id) }
             queue.async { [self] in transfer(id) }
-        case .bridge(let id, _), .logTail(let id, _):
+        case .bridge(let id, _), .logTail(let id, _), .folder(let id, _):
             refuse(id)
         case .head, .chunk, .end, .failure, .reply, .logHead, .logUnchanged, .review, .reviewPush:
             owner.shutdown()

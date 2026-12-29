@@ -11,6 +11,8 @@ final class HtmlOverlayWebView: WKWebView {
     var onUserInput: (() -> Void)?
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
+    /// onKey takes a Files page's own keys before the page does.
+    var onKey: ((NSEvent) -> Bool)?
     /// refusesFocus keeps a sidebar panel's page off the keyboard: clicks reach the page, keys stay where they were.
     var refusesFocus = false
     /// loadFailed reads the model live: a failed page's keys are agterm's, see `control-api.md`
@@ -236,7 +238,10 @@ final class HtmlOverlayWebView: WKWebView {
         onUserInput?()
         // a held cancel must not dismiss the page after its first press closed a layer inside it
         if onCancel != nil, event.isARepeat, Self.cancels(event) { return }
-        guard Self.drops(event, hidden: pageHidden, keys: &droppedKeys) else { return super.keyDown(with: event) }
+        guard Self.drops(event, hidden: pageHidden, keys: &droppedKeys) else {
+            if onKey?(event) == true { return }
+            return super.keyDown(with: event)
+        }
         if Self.cancels(event, hidden: true) { onCancel?() }
     }
 

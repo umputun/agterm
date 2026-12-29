@@ -68,7 +68,7 @@ public enum OverlayHtmlError {
     public static let browseRequiresURL = "session.overlay.open: --browse requires --url"
     public static let escRequiresURL = "session.overlay.open: --esc requires --url"
     public static let escValue = "session.overlay.open: --esc must be close or hide"
-    public static let oneSource = "session.overlay.open takes one of a command, --html, --url, --image, --markdown, --text or --pdf"
+    public static let oneSource = "session.overlay.open takes one of a command, --html, --url, --image, --markdown, --text, --pdf or --folder"
     /// imageOptions: a picture page runs no script, navigates nowhere and reads only its own file.
     public static let imageOptions =
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
@@ -86,6 +86,22 @@ public enum OverlayHtmlError {
         "session.overlay.open: --pdf takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
     public static let pdfNotAbsolute = "session.overlay.open: --pdf must be an absolute path"
     public static let pdfType = "session.overlay.open: --pdf must be a .pdf file"
+    public static let folderOptions =
+        "session.overlay.open: --folder takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
+    public static let folderNotAbsolute = "session.overlay.open: --folder must be an absolute path"
+    /// folderTooBroad: the same bound a file grant has.
+    public static let folderTooBroad = "the folder must not be / or the home directory"
+    public static func folderMissing(_ path: String) -> String { "no such folder: \(path)" }
+    public static let folderUnread = "the folder cannot be read"
+    public static func folderUnreadable(_ path: String) -> String { "unreadable folder: \(path)" }
+    /// notFolder: `open-file` picks a file in a tree, which only a folder page has.
+    public static let notFolder = "the overlay is not a folder page"
+    public static func notInFolder(_ path: String) -> String { "no such file in the folder shown: \(path)" }
+    /// folderMoved: the user picked something else, or closed the page, before the command was done.
+    public static let folderMoved = "the page was changed meanwhile"
+    public static let noFolderReview = "the page is not a review of a folder"
+    public static let folderWithoutGit = "the folder is not in a git repository"
+    public static let folderRemote = "the Mac or phone showing this session cannot show a folder (update agterm there)"
     public static let lineWithoutText = "session.overlay.open: --line requires --text"
     public static let lineNotPositive = "session.overlay.open: --line must be 1 or more"
     public static let tailWithoutText = "session.overlay.open: --tail and --follow-file require --text"

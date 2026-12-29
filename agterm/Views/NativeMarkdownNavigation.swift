@@ -8,14 +8,14 @@ enum MarkdownDocumentRead {
     typealias Failure = MarkdownPageSource.Failure
 
     @MainActor
-    static func document(_ path: String, grant: MarkdownLinkGrant?, replica: HtmlReplicaLink?,
+    static func document(_ path: String, grant: MarkdownLinkGrant?, folder: String? = nil, replica: HtmlReplicaLink?,
                          revision: HtmlReplicaRevision) async -> Result<NativeTextDocument, Failure> {
-        let links = grant != nil
+        let links: MarkdownLink.Reach = grant != nil ? .markdown : folder != nil ? .any : .none
         if let replica {
             if let grant, MarkdownPage.lexicalPath(path, folder: grant.root) == nil {
                 return .failure(Failure(description: MarkdownFile.Failure.unreadable(path).description))
             }
-            return await remote(path, replica: replica, revision: revision, links: links)
+            return await remote(path, folder: folder, replica: replica, revision: revision, links: links)
         }
         return await Task.detached(priority: .userInitiated) {
             var file = path
@@ -27,7 +27,8 @@ enum MarkdownDocumentRead {
             }
             return MarkdownProbe.read(path: file).map { markdown in
                 let parsed = NativeMarkdown.parse(markdown)
-                let references = MarkdownPage.imageReferences(sources: parsed.sources, folder: MarkdownProbe.folder(of: file))
+                let references = folder.map { MarkdownPage.folderImageReferences(sources: parsed.sources, document: file, root: $0) }
+                    ?? MarkdownPage.imageReferences(sources: parsed.sources, folder: MarkdownProbe.folder(of: file))
                 return NativeTextDocument(markdown: parsed, embedding: MarkdownProbe.embed(references), links: links)
             }.mapError { Failure(description: $0.description) }
         }.value
@@ -35,8 +36,8 @@ enum MarkdownDocumentRead {
 
     // the file and its pictures come from the other Mac, the bytes judged here as a local file's would be
     @MainActor
-    private static func remote(_ path: String, replica: HtmlReplicaLink, revision: HtmlReplicaRevision,
-                               links: Bool) async -> Result<NativeTextDocument, Failure> {
+    private static func remote(_ path: String, folder root: String?, replica: HtmlReplicaLink, revision: HtmlReplicaRevision,
+                               links: MarkdownLink.Reach) async -> Result<NativeTextDocument, Failure> {
         let local = (MarkdownFile.Failure.tooLarge(path).description, MarkdownFile.Failure.unreadable(path).description)
         let data: Data
         switch await replica.read(path, revision: revision, limit: MarkdownPage.maxBytes, local: local) {
@@ -47,7 +48,8 @@ enum MarkdownDocumentRead {
         guard let (parsed, images) = await Task.detached(priority: .userInitiated, operation: { () -> (NativeMarkdown.Parsed, [MarkdownPage.Image])? in
             guard let markdown = String(data: data, encoding: .utf8) else { return nil }
             let parsed = NativeMarkdown.parse(markdown)
-            return (parsed, MarkdownPage.remoteImageReferences(sources: parsed.sources, folder: folder))
+            return (parsed, root.map { MarkdownPage.remoteImageReferences(sources: parsed.sources, document: path, root: $0) }
+                ?? MarkdownPage.remoteImageReferences(sources: parsed.sources, folder: folder))
         }).value else {
             return .failure(Failure(description: MarkdownFile.Failure.notText(path).description))
         }

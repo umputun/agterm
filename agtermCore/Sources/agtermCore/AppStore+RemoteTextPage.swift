@@ -30,6 +30,9 @@ public enum TextPageAction: Equatable, Sendable {
     case search(TextSearchRequest)
     case changes(forward: Bool)
     case files(String)
+    /// openFile and diff act on a Files page.
+    case openFile(String)
+    case diff(ControlToggleMode)
 
     /// init reads the action a page command carries; nil for one that is not a whole text action.
     public init?(_ command: PresentationPageCommand) {
@@ -38,10 +41,16 @@ public enum TextPageAction: Equatable, Sendable {
             self = .files(file)
             return
         }
+        if command.action == .openFile {
+            guard let file = command.file, !file.isEmpty else { return nil }
+            self = .openFile(file)
+            return
+        }
         switch (command.action, command.toggle, command.query, command.step) {
         case (.follow, let mode?, nil, nil): self = .follow(mode)
         case (.wrap, let mode?, nil, nil): self = .wrap(mode)
         case (.expand, let mode?, nil, nil): self = .expand(mode)
+        case (.diff, let mode?, nil, nil): self = .diff(mode)
         case (.search, nil, let query?, nil): self = .search(.query(query))
         case (.search, nil, nil, .next?): self = .search(.next)
         case (.search, nil, nil, .prev?): self = .search(.previous)
@@ -66,6 +75,8 @@ public enum TextPageAction: Equatable, Sendable {
         case .search(.close): PresentationPageCommand(page: page, seq: seq, action: .search, step: .close)
         case .changes(let forward): PresentationPageCommand(page: page, seq: seq, action: .changes, step: forward ? .next : .prev)
         case .files(let file): PresentationPageCommand(page: page, seq: seq, action: .files, file: String(file.prefix(TextFiles.maxPath)))
+        case .openFile(let file): PresentationPageCommand(page: page, seq: seq, action: .openFile, file: file)
+        case .diff(let mode): PresentationPageCommand(page: page, seq: seq, action: .diff, toggle: mode)
         }
     }
 }
@@ -90,6 +101,11 @@ extension AppStore {
             return .failed(OverlayResultError.viewerGone)
         }
         guard hub.supports(PresentationHub.pageTextKind, owner: owner) else { return .local }
+        let isFolder = slot.page?.overlay.source.folderRoot != nil
+        switch action {
+        case .openFile, .diff: if !isFolder { return .local }
+        default: break
+        }
         if case .files = action, !hub.supports(PresentationHub.pageFilesKind, owner: owner) { return .local }
         if case .expand = action, !hub.supports(PresentationHub.pageExpandKind, owner: owner) { return .local }
         if case .expand = action, slot.page?.overlay.isTable == true, !hub.supports(PresentationHub.pageTableKind, owner: owner) {
@@ -99,7 +115,8 @@ extension AppStore {
         session.remoteOverlays.updatePage(slot.job) { seq = $0.nextSeq() }
         let wait = RemoteTextWait(job: slot.job, seq: seq)
         let command = action.command(page: slot.job, seq: seq)
-        let deadline = remoteTextDeadline
+        // an action on the shown file waits behind a diff still being made
+        let deadline = isFolder ? PresentationPageResult.folderDeadline : remoteTextDeadline
         return await withCheckedContinuation { continuation in
             // registered before the send, which can drop a stalled viewer and end the page synchronously
             remoteTextWaits[wait] = continuation
@@ -119,8 +136,8 @@ extension AppStore {
         guard let slot = session.remoteOverlays.slot(job: result.page), slot.owner == sender else { return }
         // the wait is matched by seq, never reused across offers; only the state belongs to the current one
         var changed = false
-        if let state = result.state, slot.page?.offer == result.offer {
-            session.remoteOverlays.updatePage(result.page) { changed = $0.apply(state) }
+        if slot.page?.offer == result.offer {
+            session.remoteOverlays.updatePage(result.page) { changed = $0.apply(result) }
         }
         if changed { scheduleTreeChanged() }
         settleRemoteText(RemoteTextWait(job: result.page, seq: result.seq), .answered(result))

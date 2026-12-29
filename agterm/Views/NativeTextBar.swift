@@ -31,6 +31,8 @@ final class NativeTextBarModel {
 
     /// parts names what the file button lists: a patch's files or a markdown page's headings.
     var parts = "Files"
+    /// folder is the Files page the file is picked on, whose Diff switch stands among the controls.
+    var folder: FilesModel?
     /// expanded is the Expand button's state, nil on a page that cannot lay records out.
     var expanded: Bool?
     /// columns makes that button Columns, for a CSV or TSV file.
@@ -106,55 +108,51 @@ struct NativeTextControls: View {
 
     /// shown is whether the page has any control to show.
     static func shown(_ model: NativeTextBarModel) -> Bool {
-        model.wraps || model.expanded != nil || model.changes != nil || model.file != nil
+        model.wraps || model.expanded != nil || model.changes != nil || model.file != nil || model.folder != nil
     }
 
     var body: some View {
         HStack(spacing: 6) {
-            if let following = model.following {
-                toggle(following ? "Follow" : "Paused", symbol: "arrow.down.square", isOn: following,
-                       help: following ? "Pause following (F)" : "Resume following (F)") { model.page?.setFollowing(!following) }
-            }
-            if model.wraps {
-                toggle("Wrap", symbol: "arrow.uturn.down.square", isOn: model.wrapped,
-                       help: model.wrapped ? "Unwrap long lines (w)" : "Wrap long lines (w)") { model.page?.toggleWrap() }
-            }
-            if let expanded = model.expanded {
-                toggle(model.columns ? "Columns" : "Expand", symbol: model.columns ? "tablecells" : "curlybraces.square", isOn: expanded,
-                       help: expanded ? "Show records as written (e)" : model.columns ? "Line up columns (e)" : "Lay records out (e)") {
-                    model.page?.toggleExpand()
+            Group {
+                if let following = model.following {
+                    toggle(following ? "Follow" : "Paused", symbol: "arrow.down.square", isOn: following,
+                           help: following ? "Pause following (F)" : "Resume following (F)") { model.page?.setFollowing(!following) }
+                }
+                if model.wraps {
+                    toggle("Wrap", symbol: "arrow.uturn.down.square", isOn: model.wrapped,
+                           help: model.wrapped ? "Unwrap long lines (w)" : "Wrap long lines (w)") { model.page?.toggleWrap() }
                 }
             }
-            if let changes = model.changes { stepper(changes) }
-            if let file = model.file {
-                if model.wraps || model.expanded != nil || model.changes != nil { separator }
-                fileButton(file)
-                if model.review == nil { separator }
+            .disabled(!model.ready)
+            // a file that cannot be shown keeps the way back from its changes
+            if let folder = model.folder { FilesDiffToggle(model: folder, foreground: model.foreground, toolTipsShown: toolTipsShown) }
+            Group {
+                if let expanded = model.expanded {
+                    toggle(model.columns ? "Columns" : "Expand", symbol: model.columns ? "tablecells" : "curlybraces.square", isOn: expanded,
+                           help: expanded ? "Show records as written (e)" : model.columns ? "Line up columns (e)" : "Lay records out (e)") {
+                        model.page?.toggleExpand()
+                    }
+                }
+                if let changes = model.changes { stepper(changes) }
+                if let file = model.file {
+                    if model.wraps || model.expanded != nil || model.changes != nil || model.folder != nil { separator }
+                    fileButton(file)
+                    if model.review == nil { separator }
+                }
+                if !model.notes.isEmpty { Text(model.notes).lineLimit(1).padding(.leading, 6) }
             }
-            if !model.notes.isEmpty { Text(model.notes).lineLimit(1).padding(.leading, 6) }
+            .disabled(!model.ready)
         }
         .font(.system(size: 12))
         .foregroundStyle(model.foreground.opacity(0.7))
-        .disabled(!model.ready)
     }
 
     private var separator: some View {
         Rectangle().fill(model.foreground.opacity(0.25)).frame(width: 1, height: 16)
     }
 
-    // filled is on and an outline is off, as the titlebar's buttons draw it
     private func toggle(_ title: String, symbol: String, isOn: Bool, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: isOn ? "\(symbol).fill" : symbol).font(.system(size: 13))
-                Text(title)
-            }
-        }
-        .buttonStyle(HtmlToolbarButtonStyle(tint: model.foreground, width: nil))
-        .focusable(false)
-        .toolTip(help, isShown: toolTipsShown)
-        .accessibilityValue(isOn ? "on" : "off")
-        .fixedSize()
+        NativeTextToggle(title: title, symbol: symbol, isOn: isOn, help: help, foreground: model.foreground, toolTipsShown: toolTipsShown, action: action)
     }
 
     private func stepper(_ label: String) -> some View {
@@ -191,6 +189,31 @@ struct NativeTextControls: View {
         .toolTip(listed ? "\(file.path)\n\(model.parts) (f)" : "\(model.parts) (f)", isShown: toolTipsShown)
         .layoutPriority(-1)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { model.partsX = $0 }
+    }
+}
+
+/// NativeTextToggle is one switch of the bar: filled is on and an outline is off, as the titlebar's buttons draw it.
+struct NativeTextToggle: View {
+    let title: String
+    let symbol: String
+    let isOn: Bool
+    let help: String
+    let foreground: Color
+    let toolTipsShown: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: isOn ? "\(symbol).fill" : symbol).font(.system(size: 13))
+                Text(title)
+            }
+        }
+        .buttonStyle(HtmlToolbarButtonStyle(tint: foreground, width: nil))
+        .focusable(false)
+        .toolTip(help, isShown: toolTipsShown)
+        .accessibilityValue(isOn ? "on" : "off")
+        .fixedSize()
     }
 }
 
@@ -254,7 +277,7 @@ struct NativeTextFileList: View {
 
     // the list moves on the arrows and on Ctrl-J and Ctrl-K, as the command palette does; the physical key comes
     // from the event being dispatched, since `KeyPress` carries the typed character, `о`/`л` on a Cyrillic layout
-    private static func step(_ press: KeyPress) -> Int? {
+    static func step(_ press: KeyPress) -> Int? {
         if press.key == .downArrow { return 1 }
         if press.key == .upArrow { return -1 }
         guard press.modifiers.intersection([.control, .command, .option, .shift]) == .control,

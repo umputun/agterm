@@ -27,6 +27,9 @@ public enum HtmlSource: Equatable, Sendable {
     /// pdf is a PDF file shown by WebKit's PDF view, its checked bytes served to that page alone: no file grant,
     /// theme or bridge.
     case pdf(path: String)
+    /// files is a folder's tree beside the file picked in it, each drawn by that file's own viewer: only files under
+    /// `root` are read.
+    case files(root: String)
     /// unreadable is a saved page row whose descriptor this build cannot use: it loads nothing and shows `reason`
     /// as its failed state, so the row stays a page instead of restoring as a terminal.
     case unreadable(reason: String)
@@ -49,6 +52,7 @@ public enum HtmlSource: Equatable, Sendable {
         case .text: return .text
         case .document: return .document
         case .pdf: return .pdf
+        case .files: return .files
         case .unreadable: return .unreadable
         case .review: return .review
         case .replica(_, let content):
@@ -70,6 +74,15 @@ public enum HtmlSource: Equatable, Sendable {
         case .text, .diff: return .text
         case .markdown: return .markdown
         case .html: return .review
+        case .folder: return .files
+        }
+    }
+
+    /// folderRoot is the folder a Files page or a folder review opens with, nil for any other page.
+    public var folderRoot: String? {
+        switch self {
+        case .files(let root), .review(_, _, .folder(let root)): return root
+        default: return nil
         }
     }
 
@@ -109,6 +122,26 @@ public enum HtmlSource: Equatable, Sendable {
     public var textPath: String? {
         if case .text(let path, _) = self { return path }
         return nil
+    }
+
+    /// viewing is how the file at `path` is shown, by its extension: anything but a picture, a PDF or markdown is read as text.
+    public static func viewing(_ path: String) -> HtmlSource {
+        let type = URL(fileURLWithPath: path).pathExtension.lowercased()
+        if LinkPolicy.imageExtensions.contains(type) { return .image(path: path) }
+        if LinkPolicy.markdownExtensions.contains(type) { return .markdown(path: path) }
+        return PdfPage.extensions.contains(type) ? .pdf(path: path) : .text(path: path, line: nil)
+    }
+
+    /// replicated is the same file on the machine a Files page's folder is on; nil for a page no file has. A picture's size
+    /// is only for sizing a panel, which a picked one never does.
+    public var replicated: HtmlSource? {
+        switch self {
+        case .text(let path, let line): .replica(path: path, content: .text(line: line))
+        case .markdown(let path): .replica(path: path, content: .markdown)
+        case .image(let path): .replica(path: path, content: .image(width: 0, height: 0))
+        case .pdf(let path): .replica(path: path, content: .pdf)
+        default: nil
+        }
     }
 
     /// webURL parses `--url`: an absolute http or https URL with a host, nil for anything else.
@@ -164,13 +197,14 @@ public enum ReplicaContent: Equatable, Sendable {
 
 /// HtmlPageKind is what a page shows, independent of which Mac read its file.
 public enum HtmlPageKind: Equatable, Sendable {
-    case file, url, image, markdown, text, document, pdf, unreadable, review
+    case file, url, image, markdown, text, document, pdf, files, unreadable, review
 
     /// isViewer says whether the page is a file agterm draws itself.
-    public var isViewer: Bool { [.text, .markdown, .image, .pdf].contains(self) }
+    public var isViewer: Bool { [.text, .markdown, .image, .pdf, .files].contains(self) }
 
-    /// isText says whether the page takes the viewers' text size: a text or markdown file, or any review.
-    public var isText: Bool { [.text, .markdown, .review].contains(self) }
+    /// isText says whether the page takes the viewers' text size: a text or markdown file, any review, or a Files page
+    /// with no file picked.
+    public var isText: Bool { [.text, .markdown, .review, .files].contains(self) }
 }
 
 /// PageEscape is what an Esc a URL page leaves unhandled does to it (`--esc`).
@@ -316,6 +350,28 @@ public struct HtmlOverlay: Equatable, Sendable {
 
     public let id: UUID
     public let source: HtmlSource
+    /// picked is the file a Files page shows beside its tree, nil with none picked and on any other page.
+    public internal(set) var picked: HtmlSource?
+    /// showsChanges is true while the picked file's changes are shown in place of its content.
+    public internal(set) var showsChanges = false
+    /// folder is the root of the Files page a picked file is shown in, which bounds the pictures it may read.
+    public internal(set) var folder: String?
+    /// openedFolder is the folder a Files page opens in its tree, relative to the root.
+    public var openedFolder: String?
+    /// folderState is what a Files page shows, nil until its folder was read.
+    public var folderState: FolderState?
+    /// folderChange is what the user changed that the machine with the folder is still to be told.
+    public var folderChange: FilePlaces.Change?
+    /// folderPlace is where the changes reported from another screen are remembered.
+    var folderPlace: FolderPlace?
+    /// filesRoot is the folder a Files page shows now, nil on any other page.
+    public var filesRoot: String? {
+        source.folderRoot.map { folderState?.root ?? $0 }
+    }
+    /// shown is the file the page's keys, search and text size act on: the picked one of a Files page.
+    public var shown: HtmlSource { picked ?? source }
+    /// isDiff says whether the page steps through changes: a patch, or a picked file's own.
+    var isDiff: Bool { showsChanges || shown.isDiff }
     /// navigation adds history, reload, browser and source-sharing buttons to the identity strip.
     public internal(set) var navigation: Bool
     /// javascript lets the page run its own scripts; agterm's theme script runs either way.
@@ -440,6 +496,17 @@ public struct HtmlOverlay: Equatable, Sendable {
         return before != (logState?.following, textSearch?.query, textWrap, textExpand)
     }
 
+    /// mirror takes what the presenting screen's Files page shows, then its file's own state; true when either changed.
+    mutating func mirror(_ folder: FolderState, _ text: PresentationTextState?) -> Bool {
+        let changed = folder != folderState
+        folderState = folder
+        pick(folder.shown.map {
+            let file = folder.root + "/" + $0
+            return folder.showsChanges ? .text(path: file, line: nil) : .viewing(file)
+        }, changes: folder.showsChanges)
+        return text.map { mirror($0) } == true || changed
+    }
+
     /// dropViewerReports marks a markdown page or a review whose presenter reports no text state, so read-back never keeps
     /// what the previous presenter found. Never a transition, like counts in `mirror`.
     mutating func dropViewerReports() -> Bool {
@@ -506,6 +573,7 @@ extension HtmlOverlay {
         case .markdown(let path): return URL(fileURLWithPath: current?.page ?? path).lastPathComponent
         case .image(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path).lastPathComponent
+        case .files(let root): return FileTree.shown(URL(fileURLWithPath: filesRoot ?? root).lastPathComponent)
         case .unreadable: return "unreadable page"
         case .review(_, let title, _): return title
         case .url(let url):
@@ -655,7 +723,7 @@ public enum HtmlNavigationPolicy {
             let own = action.url.host?.lowercased() == overlay.id.uuidString.lowercased()
             let load = scheme == HtmlSource.replicaScheme && own && action.url.path.hasPrefix("/pdf/")
             return load && action.target == .mainFrame && !action.userActivated ? .allow : .cancel
-        case .replica(_, .text), .text, .unreadable, .review:
+        case .replica(_, .text), .text, .files, .unreadable, .review:
             return .cancel
         case .url(let original):
             guard web else { return .cancel }

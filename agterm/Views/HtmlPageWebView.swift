@@ -313,7 +313,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         case .file: return true
         case .replica(_, .html): return linked
         case .replica: return false
-        case .url, .image, .markdown, .text, .document, .pdf, .unreadable, .review: return false
+        case .url, .image, .markdown, .text, .document, .pdf, .files, .unreadable, .review: return false
         }
     }
 
@@ -476,6 +476,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             }
         case .unreadable(let reason): fail(reason)
         case .review: reviewPage?.load()
+        case .files: break
         }
     }
 
@@ -537,7 +538,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             let fetch: @Sendable (String, Int) async -> Data? = { [weak self] path, limit in
                 try? await self?.fetchReplica(path, limit: limit, local: ("", "")).get()
             }
-            return await MarkdownPageSource.replica(markdown: data, path: path, fetch: fetch)
+            return await MarkdownPageSource.replica(markdown: data, path: path, root: overlay.folder, fetch: fetch)
                 .mapError { ReplicaContentFailure(message: $0.description) }
         case .document:
             let fetched = await fetchReplica(path, limit: DocumentPage.maxBytes, local: (DocumentProbe.Failure.tooLarge(path).description, DocumentProbe.Failure.unreadable(path).description))
@@ -564,7 +565,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     // policy keeps to HTTP(S); an unreadable page has neither
     private var browserURL: URL? {
         switch overlay.source {
-        case .unreadable, .review: return nil
+        case .files, .unreadable, .review: return nil
         case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let original):
@@ -632,7 +633,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let url): return url
-        case .unreadable, .review: return nil
+        case .files, .unreadable, .review: return nil
         }
     }
 
@@ -725,6 +726,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     func fail(_ message: String) {
         loadPending = false
         staged?.clear()
+        reviewPage?.loadFailed()
         sink?.setHtmlLoadState(id, state: .failed, error: message)
     }
 

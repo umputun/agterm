@@ -61,7 +61,8 @@ extension ServerActions {
         case .local: return ControlResponse(ok: false, error: "no connected Mac or phone to show the page")
         case .slotTaken: return ControlResponse(ok: false, error: options.pane == nil ? "overlay already open" : PaneOverlayError.alreadyOpen)
         case .paneMissing: return ControlResponse(ok: false, error: PaneOverlayError.paneNotVisible)
-        case .unsupported: return ControlResponse(ok: false, error: "the connected Mac or phone cannot show this page")
+        case .unsupported:
+            return ControlResponse(ok: false, error: page.kind == .files ? OverlayHtmlError.folderRemote : "the connected Mac or phone cannot show this page")
         case .loopback:
             return ControlResponse(ok: false, error: "a loopback url names agterm-server's host, so the Mac presenting the session cannot load it")
         case .tooLarge: return ControlResponse(ok: false, error: OverlayHtmlError.remoteTooLarge)
@@ -99,15 +100,19 @@ extension ServerActions {
         case .pdf(let path):
             if case .failure(let failure) = PdfPage.check(path: path) { return .failure(PageCheckFailure(message: "\(failure)")) }
             return .success(options)
+        case .files(let root):
+            return FileTreeReader.refusal(for: root).map { .failure(PageCheckFailure(message: $0)) } ?? .success(options)
         case .file, .url, .replica, .unreadable, .review:
             return .success(options)
         }
     }
 
     static func pageOverlay(_ page: HtmlSource, options: ControlSessionOverlayOpenOptions) -> HtmlOverlay {
-        HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
-                    fileDrops: options.fileDrops, chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, esc: options.esc,
-                    clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks, imagePixels: options.imagePixels)
+        var overlay = HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
+                                  fileDrops: options.fileDrops, chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, esc: options.esc,
+                                  clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks, imagePixels: options.imagePixels)
+        overlay.openedFolder = options.openedFolder
+        return overlay
     }
 
     /// setSessionOverlayVisibility hides or shows the pages shown on the presenting Mac, as a Mac origin does; a program
@@ -179,6 +184,14 @@ extension ServerActions {
         await textPageAction(target, window: window, pane: pane, .files(to))
     }
 
+    public func openSessionOverlayFile(_ target: String?, window: String?, pane: OverlayPane?, path: String) async -> ControlResponse {
+        await textPageAction(target, window: window, pane: pane, .openFile(path))
+    }
+
+    public func setSessionOverlayDiff(_ target: String?, window: String?, pane: OverlayPane?, mode: ControlToggleMode) async -> ControlResponse {
+        await textPageAction(target, window: window, pane: pane, .diff(mode))
+    }
+
     // a server shows no page itself, so an action the presenting Mac cannot run gets the store's refusal for the slot
     private func textPageAction(_ target: String?, window: String?, pane: OverlayPane?,
                                 _ action: TextPageAction) async -> ControlResponse {
@@ -197,6 +210,7 @@ extension ServerActions {
         case .search: if case .failure(let refused) = store.textSearchPage(session.id, pane: pane) { failure = refused.message }
         case .changes: if case .failure(let refused) = store.textChangesPage(session.id, pane: pane) { failure = refused.message }
         case .files: if case .failure(let refused) = store.textFilesPage(session.id, pane: pane) { failure = refused.message }
+        case .openFile, .diff: failure = store.htmlOverlayCommandFailure(session.id, pane: pane)?.message ?? OverlayHtmlError.notFolder
         }
         return ControlResponse(ok: false, error: failure)
     }

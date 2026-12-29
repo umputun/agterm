@@ -98,7 +98,7 @@ public final class PresentationHub {
                                         pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
                                         jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind, pickSearchKind,
-                                        statusRestoredKind, pageReviewKind, linkSaveKind]
+                                        statusRestoredKind, pageReviewKind, linkSaveKind, pageFolderKind, pageFolderReviewKind]
                                         + pageKinds + pickKinds
     /// nameKind is the capability of taking the session's manual name and of sending `rename`, answered by
     /// `rename.result`.
@@ -113,7 +113,8 @@ public final class PresentationHub {
     public static let phoneKinds = ["status", statusClearKind, "context", "layout", askFormKind, askOtherKind, pendingSnapshotKind,
                                     leadReportKind, offerIdentityKind, endedKind, asksOnlyKind, pageContentKind, pageDocumentKind,
                                     pagePdfKind, pageLinksKind, pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageForwardKind,
-                                    pageAcceptKind, appearanceKind, statusRestoredKind, pageReviewKind] + pageKinds
+                                    pageAcceptKind, appearanceKind, statusRestoredKind, pageReviewKind,
+                                    pageFolderKind, pageFolderReviewKind] + pageKinds
     /// appearanceKind is a phone's capability of drawing the origin's terminal look; a Mac viewer keeps its own.
     public static let appearanceKind = "appearance"
     /// asksOnlyKind is a viewer's word that no overlay or pick goes to it; it still takes the pages its kinds show.
@@ -174,6 +175,10 @@ public final class PresentationHub {
     public static let pagePdfKind = "page.pdf"
     /// pageReviewKind advertises the review page source and its channel.
     public static let pageReviewKind = "page.review"
+    /// pageFolderReviewKind advertises reviews of a folder, which an older viewer cannot read.
+    public static let pageFolderReviewKind = "page.review.folder"
+    /// pageFolderKind advertises Files pages, on the origin the `folder.open` a viewer sends for one too.
+    public static let pageFolderKind = "page.folder"
     /// pageLinksKind advertises a markdown page that follows its links under `PresentationPage.markdownLinks`; an older
     /// presenter would fetch the original spelling and `.md` pictures, so it is handed the page without links.
     public static let pageLinksKind = "page.links"
@@ -497,7 +502,7 @@ public final class PresentationHub {
             if ref.owner == id.generation { onPresenterFrame?(subscriber.session, id.generation, frame.body) }
         case .overlayRejected, .overlayClosed, .pageRejected, .pageClosed, .pageState, .pageResult:
             onPresenterFrame?(subscriber.session, id.generation, frame.body)
-        case .linkClick, .statusClear, .statusSeen:
+        case .linkClick, .folderOpen, .statusClear, .statusSeen:
             guard grant.holder(of: subscriber.session) == id || !subscriber.leads.isEmpty else { return }
             onPresenterFrame?(subscriber.session, id.generation, frame.body)
         case .rename(let rename):

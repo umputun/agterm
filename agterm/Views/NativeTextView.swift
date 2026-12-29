@@ -11,18 +11,18 @@ final class NativeTextView: NSView, OverlayPageView {
     private let leftEdge = NativeTextEdge(fadesLeft: true)
     private let rightEdge = NativeTextEdge(fadesLeft: false)
     private let header = NativeTextHeader()
-    private var list: NSView?
+    private(set) var list: NSView?
     private var find: NSView?
     /// panel is the file list a reviewed diff has beside its text while the view is wide enough.
-    var panel: NSView? { didSet { oldValue?.removeFromSuperview(); panel.map { addSubview($0, positioned: .above, relativeTo: gutter) }; needsLayout = true } }
+    var panel: NSView? { didSet { oldValue?.removeFromSuperview(); divider.follow(panel, in: self, above: gutter); needsLayout = true } }
     var panelShown: Bool { panel != nil && bounds.width >= Self.panelRoom }
-    private static let panelWidth: CGFloat = 230
+    private let divider = ListDivider()
     static let panelRoom: CGFloat = 700
 
     /// widthBeside is what the gutter and the panel take beside text of `width`.
     func widthBeside(text width: CGFloat) -> CGFloat {
         let gutter = gutter?.thickness ?? 0
-        return width + gutter + Self.panelWidth >= Self.panelRoom ? gutter + Self.panelWidth : gutter
+        return width + gutter + ListWidth.shared.stored >= Self.panelRoom ? gutter + ListWidth.shared.stored : gutter
     }
 
     /// listHoldsFocus is true while the file list or a view inside it is its window's first responder.
@@ -81,11 +81,11 @@ final class NativeTextView: NSView, OverlayPageView {
     var takesPointer = true
     /// takesNotes keeps the gutter of a review: a gutter in every format, with room for the icon beside a line.
     var takesNotes = false { didSet { fitGutter(); fitInset() } }
-    /// pencils are the shown lines something is written on, with the icon's color.
-    var pencils: [Int: NSColor] = [:] { didSet { if pencils != oldValue { gutter?.needsDisplay = true } } }
+    /// noted are the shown lines something is written on, with their mark's color.
+    var noted: [Int: NSColor] = [:] { didSet { if noted != oldValue { gutter?.needsDisplay = true } } }
 
     // the terminal's own drag types: a page on screen claims every drop the terminal beneath would take
-    private static let dropTypes: [NSPasteboard.PasteboardType] = [.fileURL, .string, .URL, .png, .tiff]
+    static let dropTypes: [NSPasteboard.PasteboardType] = [.fileURL, .string, .URL, .png, .tiff]
 
     init(theme: NativeTextTheme, gutter showsGutter: Bool, isMarkdown: Bool = false) {
         self.theme = theme
@@ -163,9 +163,8 @@ final class NativeTextView: NSView, OverlayPageView {
         if let laidWidth, laidWidth != bounds.width { onResize?() }
         laidWidth = bounds.width
         let height = bounds.height
-        let left = panelShown ? Self.panelWidth : 0, width = left + (gutter?.thickness ?? 0)
-        panel?.isHidden = !panelShown
-        panel?.frame = NSRect(x: 0, y: 0, width: Self.panelWidth, height: height)
+        let left = panelShown ? ListWidth.shared.drawn(in: bounds.width) : 0, width = left + (gutter?.thickness ?? 0)
+        divider.place(panel, width: left, height: height)
         gutter?.frame = NSRect(x: left, y: 0, width: width - left, height: height)
         scrollView.frame = NSRect(x: width, y: 0, width: max(0, bounds.width - width), height: height)
         fitInset()
@@ -888,7 +887,7 @@ class NativeTextBody: NativeTableText {
         if let change = page.change {
             page.theme.changeRule.setFill()
             for piece in page.pieces(change) {
-                NSRect(x: 0, y: piece.lowerBound, width: 4 * page.theme.zoom, height: piece.upperBound - piece.lowerBound).fill()
+                NSRect(x: 0, y: piece.lowerBound, width: 2 * page.theme.zoom, height: piece.upperBound - piece.lowerBound).fill()
             }
         }
         let glyphs = layout.glyphRange(forBoundingRect: rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y), in: container)

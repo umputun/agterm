@@ -214,8 +214,8 @@ extension Action {
             return context.hasActiveSession || context.hasNavigableSessions || context.attentionNavigationAcrossWindows
         case .newCompanion, .duplicateCompanion:
             return context.hasActiveSession
-        case .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes:
-            // the editor opens as an overlay over the active session, so a window with none has nowhere to show it
+        case .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes, .openFiles:
+            // the editor or the folder opens as an overlay over the active session, so a window with none has nowhere to show it
             return context.hasActiveSession
         case .convertCompanion:
             // a remote row is converted where it runs: by its server or by the host it was attached from
@@ -271,7 +271,7 @@ extension Action {
     // terminal zoom stays: it exits a zoom of another session's terminal, and entering one over a page finds none
     private static let terminalOnly: Set<Action> = [
         .toggleSplit, .toggleHorizontalSplit, .closeSplit, .swapPanes, .toggleScratch,
-        .focusLeftPane, .focusRightPane, .duplicateCompanion,
+        .focusLeftPane, .focusRightPane, .duplicateCompanion, .openFiles,
         .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes,
     ]
 
@@ -389,6 +389,7 @@ extension Action {
         case .toggleScratch: return "Toggle Scratch"
         case .toggleOverlay: return "Toggle Overlays"
         case .reloadPage: return "Reload Page"
+        case .openFiles: return "Files"
         case .toggleTerminalZoom: return "Toggle Terminal Zoom"
         case .toggleSidebar: return "Toggle Sidebar"
         case .toggleFlag: return context.activeSessionFlagged ? "Unflag Session" : "Flag Session"

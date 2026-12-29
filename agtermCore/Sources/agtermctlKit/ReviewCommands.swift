@@ -5,17 +5,19 @@ import Foundation
 struct ReviewCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "review",
-        abstract: "Ask the user to review a document or a diff in agterm, and read the notes and answers.",
+        abstract: "Ask the user to review a document, a diff or a folder's files in agterm, and read the notes and answers.",
         subcommands: [Open.self, Show.self, Note.self, Answer.self, Submit.self, Cancel.self, Result.self, Move.self,
                       Later.self])
 
     struct Open: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Open a review of FILE, or with --diff of the changes git diff reports, and print its id.",
+            abstract: "Open a review of FILE, with --diff of the changes git diff reports, or with --folder of a folder's files, and print its id.",
             discussion: """
                 --diff takes revisions as git diff does, then paths after --:
 
                   agtermctl review open --diff HEAD~1 -- src
+
+                --folder shows exactly DIR, a worktree included, as a tree; a card or a note names the path of a file in it.
 
                 The review keeps a copy of what it shows, so later edits to the file do not move the user's notes. With \
                 --wait the command prints the id on stderr, waits, prints the answer, and exits 0 when submitted, 2 when \
@@ -28,6 +30,7 @@ struct ReviewCommand: ParsableCommand {
         @Flag(name: .long, help: "Review the changes git diff reports in the current directory.") var diff = false
         @Flag(name: .long, help: "With --diff, review the staged changes.") var staged = false
         @Flag(name: .long, help: "Review an HTML file as the page it renders, not as source.") var render = false
+        @Option(name: .long, help: "Review the files of this folder, shown as a tree.") var folder: String?
         @Option(name: .long, help: "A JSON file with the questions, remarks and change notes to pin to the text.") var cards: String?
         @Option(name: .long, help: "The title shown over the review.") var title: String?
         @Option(name: .long, help: "A word of your own for what the review is, given back by review show and tree.") var tag: String?
@@ -43,12 +46,18 @@ struct ReviewCommand: ParsableCommand {
 
         func validate() throws {
             try Session.Overlay.validatePane(pane)
+            if let folder {
+                if folder.isEmpty { throw ValidationError("--folder needs a folder") }
+                if diff || staged || render || fit { throw ValidationError("--folder takes no --diff, --staged, --render or --fit") }
+                guard arguments.isEmpty, paths.isEmpty else { throw ValidationError("--folder takes no file to review") }
+                return
+            }
             if diff {
                 if render { throw ValidationError("--render reviews an HTML file, not a diff") }
                 return
             }
             if staged { throw ValidationError("--staged requires --diff") }
-            guard arguments.count == 1, paths.isEmpty else { throw ValidationError("name one file to review, or use --diff") }
+            guard arguments.count == 1, paths.isEmpty else { throw ValidationError("name one file to review, or use --diff or --folder") }
         }
 
         func run() throws {
@@ -77,6 +86,9 @@ struct ReviewCommand: ParsableCommand {
                 let command = GitDiff(revisions: arguments, paths: paths, staged: staged).description
                 request = ReviewOpenRequest(kind: .diff, file: patch, path: command, title: title,
                                             cards: cards.map(Session.Overlay.absolutePath), fit: fit ? true : nil, tag: tag)
+            } else if let folder {
+                let root = Session.Overlay.absolutePath(folder)
+                request = ReviewOpenRequest(kind: .folder, file: root, path: root, title: title, cards: cards.map(Session.Overlay.absolutePath), tag: tag)
             } else {
                 let file = Session.Overlay.absolutePath(arguments[0])
                 request = ReviewOpenRequest(kind: render ? .html : .document, file: file, path: file, title: title,
@@ -95,10 +107,15 @@ struct ReviewCommand: ParsableCommand {
         @Argument(help: "The review's id or a unique prefix of it.") var id: String
         @Flag(name: .long, help: "Print the reviewed text instead, a diff with three lines around each change; with --json, add it as content.")
         var content = false
+        @Option(name: .long, help: "With --content in a review of a folder, the file whose copy to print.") var path: String?
         @OptionGroup var options: BasicOptions
 
+        func validate() throws {
+            if path != nil, !content { throw ValidationError("--path needs --content") }
+        }
+
         func run() throws {
-            let request = ReviewCommand.request(.reviewShow, ControlReviewArgs(id: id, content: content ? true : nil))
+            let request = ReviewCommand.request(.reviewShow, ControlReviewArgs(id: id, content: content ? true : nil, path: path))
             let reply = try SocketClient(path: options.socketPath()).send(request)
             guard !options.json, reply.response.ok, let review = reply.response.result?.review else {
                 SocketClient.printResponse(reply, json: options.json)
@@ -117,7 +134,7 @@ struct ReviewCommand: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Write a note into a review, replacing the one at that place; an empty TEXT removes it.")
         @Argument(help: "The review's id or a unique prefix of it.") var id: String
         @Argument(help: "The note.") var text: String
-        @Option(name: .long, help: "The file inside a diff.") var path: String?
+        @Option(name: .long, help: "The file inside a diff or a folder.") var path: String?
         @Flag(name: .long, help: "Write about the whole document, or the whole file --path names.") var file = false
         @Option(name: .long, help: "The lines the note is about, N or N-M.") var lines: String?
         @Option(name: .long, help: "The side of a diff the lines count on, old or new (default new).") var side: String?

@@ -45,6 +45,8 @@ public protocol PageServeHost: AnyObject, SendableMetatype {
     func finishPageMove(_ move: PageMove)
     /// pageCandidateFailed drops the offer `token` names, false when it names none.
     func pageCandidateFailed(_ page: UUID, token: String) -> Bool
+    /// folderStore is the store holding Files page `page`, handed to a viewer.
+    func folderStore(_ page: UUID) -> AppStore?
     /// closeReview ends review `id` or takes it home, as the viewer showing it asked; nil when that is done.
     func closeReview(_ id: UUID, _ exit: ReviewExit) -> ReviewFailure?
     /// snapshotOffers are the files this host offered for viewers' `open` rules and saves, claimed through the same
@@ -79,6 +81,7 @@ extension PageServeHost {
     public func reofferLostPage(_ page: UUID) -> Bool { false }
     public func closeReview(_: UUID, _: ReviewExit) -> ReviewFailure? { .refused("reviews are not supported here") }
     public var snapshotOffers: SnapshotOfferBook? { nil }
+    public func folderStore(_: UUID) -> AppStore? { nil }
 }
 
 /// PageServeAdmission counts one kind of request a page channel has taken in and not finished. It never
@@ -148,6 +151,7 @@ public final class PageServeStream {
     private let transfers = Locked(Transfers())
     private(set) var ending = false
     let review = ReviewChannelState()
+    let folder: FolderOwner?
 
     init(page: UUID, source: HtmlSource, links: MarkdownLinkGrant? = nil, log: TextLog? = nil, owner: ControlStreamOwner,
          host: any PageServeHost, mimeType: @escaping @Sendable (String) -> String, attachment: Attachment?) {
@@ -159,6 +163,7 @@ public final class PageServeStream {
         self.owner = owner
         self.host = host
         self.mimeType = mimeType
+        folder = FolderOwner(source)
     }
 
     /// adopt starts the channel for page `page` on `descriptor`, or closes the descriptor when `source` is nil: a
@@ -191,7 +196,7 @@ public final class PageServeStream {
         switch frame {
         case .cancel(let id):
             transfers.withLock { if $0.active.contains(id) { $0.cancelled.insert(id) } }
-        case .resource(let id, _), .logTail(let id, _):
+        case .resource(let id, _), .logTail(let id, _), .folder(let id, _):
             guard resourceSlots.tryAcquire() else { return refuse(id) }
             transfers.withLock { _ = $0.active.insert(id) }
             DispatchQueue.main.async { MainActor.assumeIsolated { self.receive(frame) } }
@@ -206,10 +211,12 @@ public final class PageServeStream {
     /// receive runs one admitted request; its slot is released once its last frame is queued for the writer.
     func receive(_ frame: PageServeFrame) {
         switch frame {
-        case .resource(let id, let name) where source.reviewID != nil: serveReview(id: id, name: name)
+        case .resource(let id, let name) where source.reviewID != nil && !name.hasPrefix("/"): serveReview(id: id, name: name)
+        case .resource(let id, _) where source.reviewID != nil && !ownsReview: serve(id: id, mimeType: "", body: nil)
         case .resource(let id, let path): serve(id: id, path: path)
         case .review(let id, let data): takeReview(id: id, data: data)
         case .logTail(let id, let stamp): serveLog(id: id, stamp: stamp)
+        case .folder(let id, let data): serveFolder(id: id, data: data)
         case .bridge(let id, let request): relay(id: id, request: request)
         case .cancel, .head, .chunk, .end, .failure, .reply, .logHead, .logUnchanged, .reviewPush: break
         }
@@ -255,10 +262,39 @@ public final class PageServeStream {
         shutdown()
     }
 
+    // git may take a while, so it holds up neither a file being sent nor another question; the answer then waits its turn
+    private func serveFolder(id: Int, data: Data) {
+        let folder = folder, transfers = transfers
+        guard let folder, var request = try? JSONDecoder().decode(FolderRequest.self, from: data) else {
+            return serve(id: id, mimeType: "", refusal: "not a folder page", body: nil)
+        }
+        if source.reviewID != nil, !ownsReview { return sendFolder(.failed("page closed"), id: id) }
+        // before the note that comes behind it, which is about the version named here
+        if case .keeps(let reading) = request { return sendFolder(folder.keeps(reading), id: id) }
+        let isStart = if case .open(nil) = request { true } else { false }
+        if isStart { request = .open(root: host?.folderStore(page)?.folderRoot(page)) }
+        DispatchQueue.global(qos: .userInitiated).async { [request] in
+            let cancelled = transfers.withLock { $0.cancelled.contains(id) }
+            var answer = cancelled ? FolderAnswer.failed(PageServeFrame.cancelled) : folder.answer(request)
+            // the worktree shown last can be gone
+            if isStart, !cancelled, case .failed = answer { answer = folder.answer(.open(root: nil)) }
+            DispatchQueue.main.async { [answer] in MainActor.assumeIsolated { self.sendFolder(answer, id: id) } }
+        }
+    }
+
+    private func sendFolder(_ answer: FolderAnswer, id: Int) {
+        var answer = answer
+        if case .opened(var opened) = answer, let place = opened.place, let start = host?.folderStore(page)?.startFolder(page, at: place) {
+            opened.start = start
+            answer = .opened(opened)
+        }
+        serve(id: id, mimeType: "application/json", refusal: "the folder cannot be read") { [answer] in try? JSONEncoder().encode(answer) }
+    }
+
     private func serve(id: Int, path: String) {
-        let owner = owner, source = source, links = links, transfers = transfers, slots = resourceSlots, mimeType = mimeType
+        let owner = owner, source = source, links = links, transfers = transfers, slots = resourceSlots, mimeType = mimeType, folder = folder
         files.async {
-            Self.transfer(Request(id: id, path: path, source: source, links: links), owner: owner, transfers: transfers,
+            Self.transfer(Request(id: id, path: path, source: source, links: links, folder: folder), owner: owner, transfers: transfers,
                           mimeType: mimeType)
             transfers.withLock {
                 $0.active.remove(id)
@@ -325,7 +361,7 @@ public final class PageServeStream {
         let cancelled = { transfers.withLock { $0.cancelled.contains(id) } }
         let stop = { _ = sendWaiting(.failure(id: id, error: PageServeFrame.cancelled), owner) }
         guard !cancelled() else { return stop() }
-        if let resource = RemotePageResources.content(path, source: source, links: request.links) {
+        if let resource = request.folder?.content(path) ?? RemotePageResources.content(path, source: source, links: request.links) {
             switch contentBody(resource) {
             case .failure(let refusal):
                 _ = sendWaiting(.failure(id: id, error: refusal.message), owner)
@@ -375,13 +411,13 @@ public final class PageServeStream {
     }
 
     /// serve sends what `body` reads off the main actor as the answer to resource request `id`, nil as a refusal.
-    func serve(id: Int, mimeType: String, body: (@Sendable () -> Data?)?) {
+    func serve(id: Int, mimeType: String, refusal: String = "the review cannot be read", body: (@Sendable () -> Data?)?) {
         let owner = owner, transfers = transfers, slots = resourceSlots
         files.async {
             if let data = body?() {
                 Self.send(data, mimeType: mimeType, id: id, owner: owner, cancelled: { transfers.withLock { $0.cancelled.contains(id) } })
             } else {
-                _ = Self.sendWaiting(.failure(id: id, error: "the review cannot be read"), owner)
+                _ = Self.sendWaiting(.failure(id: id, error: refusal), owner)
             }
             transfers.withLock {
                 $0.active.remove(id)
@@ -414,7 +450,7 @@ public final class PageServeStream {
     /// queued before its page closed or moved never runs against the old place.
     private func answer(id: Int, request: String) async -> PageServeFrame {
         if attachment != nil, case .url = source { return .failure(id: id, error: "a URL page has no bridge") }
-        if [.image, .markdown, .text, .document, .pdf, .unreadable, .review].contains(source.kind) {
+        if [.image, .markdown, .text, .document, .pdf, .files, .unreadable, .review].contains(source.kind) {
             return .failure(id: id, error: "this page has no bridge")
         }
         // a retired channel's queued request must not act on the page its replacement now serves
@@ -464,6 +500,7 @@ public final class PageServeStream {
         let path: String
         let source: HtmlSource
         let links: MarkdownLinkGrant?
+        let folder: FolderOwner?
     }
 
     private struct ContentRefusal: Error {

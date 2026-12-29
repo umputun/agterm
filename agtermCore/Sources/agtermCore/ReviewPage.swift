@@ -3,7 +3,7 @@ import Foundation
 /// ReviewPageMessage is one thing the user did on the bundled page of a review.
 public struct ReviewPageMessage: Decodable, Sendable {
     public enum Action: String, Decodable, Sendable {
-        case ready, write, typed, save, cancelEdit, delete, choose, submit, cancel, later, again, key, whole, open, shown
+        case ready, write, typed, save, cancelEdit, delete, choose, submit, cancel, later, again, key, whole, open, shown, go
     }
 
     public let action: Action
@@ -28,9 +28,13 @@ public struct ReviewPageMessage: Decodable, Sendable {
     var hidden: Bool?
     var parts: Int?
     var listing: Bool?
+    /// height is what the bar and the cards of a page without a text need.
+    var height: Double?
+    /// writes asks for the text of the item the page goes to.
+    var writes: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case action = "do", key, lines, row, change, file, editor, text, leave, card, index, asks, url, hidden, parts, listing
+        case action = "do", key, lines, row, change, file, editor, text, leave, card, index, asks, url, hidden, parts, listing, height, writes
     }
 
     /// init reads what the page posted, nil when it is nothing the page sends.
@@ -38,6 +42,19 @@ public struct ReviewPageMessage: Decodable, Sendable {
         guard JSONSerialization.isValidJSONObject(body), let data = try? JSONSerialization.data(withJSONObject: body),
               let message = try? JSONDecoder().decode(Self.self, from: data) else { return nil }
         self = message
+    }
+}
+
+/// ReviewPageFile is the file of a folder review its page shows.
+public struct ReviewPageFile: Equatable, Sendable {
+    /// path is nil where no card or note is drawn: with no file picked, and over a file's changes.
+    public let path: String?
+    /// hasText is false for a file shown by another viewer, under the cards on it.
+    public let hasText: Bool
+
+    public init(path: String? = nil, hasText: Bool = false) {
+        self.path = path
+        self.hasText = hasText
     }
 }
 
@@ -71,6 +88,8 @@ public struct ReviewPageDocument: Sendable {
         }
 
         let format: String
+        /// path is the file of a folder the text is of.
+        let path: String?
         let text: String
         /// strip is whether the app draws the review's buttons above the page.
         let strip: Bool
@@ -91,9 +110,13 @@ public struct ReviewPageDocument: Sendable {
     let places: ReviewPlaces?
     /// anchors are the places the patch was read around.
     let anchors: Set<ReviewAnchor>
+    /// file is the shown file of a folder, nil in every other review.
+    public let file: ReviewPageFile?
 
-    /// init lays `source` out; a patch is shown as it is, which is a view of it on a screen that does not keep it.
-    public init(_ source: ReviewSource, strip: Bool, anchors: Set<ReviewAnchor> = []) {
+    /// init lays `source` out; a patch is shown as it is, which is a view of it on a screen that does not keep it. `file` is
+    /// the one of a folder `source` has the text of.
+    public init(_ source: ReviewSource, strip: Bool, anchors: Set<ReviewAnchor> = [], file: ReviewPageFile? = nil) {
+        let file = source.review.kind == .folder ? file ?? ReviewPageFile() : nil, path = file?.path ?? source.review.path
         let cards = source.review.cards.map { card in
             (card.id, Load.Card(text: card.text, multi: card.multi, options: card.options.map {
                 Load.Option(label: $0.label, description: $0.description, recommended: $0.recommended)
@@ -103,16 +126,18 @@ public struct ReviewPageDocument: Sendable {
         if text.hasSuffix("\n") { text.removeLast() }
         let nonce = UUID().uuidString
         let page = source.review.kind == .html ? ReviewHtml(source.text, nonce: nonce) : nil
-        let isMarkdown = source.review.kind == .document && MarkdownPage.isMarkdown(source.review.path)
+        let isMarkdown = [.document, .folder].contains(source.review.kind) && MarkdownPage.isMarkdown(path)
         let format = switch source.review.kind {
         case .diff: "diff"
         case .html: "html"
-        case .document: isMarkdown ? "markdown" : "text"
+        case .folder where file?.hasText != true: "cards"
+        case .document, .folder: isMarkdown ? "markdown" : "text"
         }
         let diff: ReviewDiff? = if case .patch(let patch) = source.content { ReviewDiff(patch) } else { nil }
-        var load = Load(format: format, text: diff?.text ?? page?.text ?? text, strip: strip, cards: Dictionary(uniqueKeysWithValues: cards),
+        var load = Load(format: format, path: file?.path, text: diff?.text ?? page?.text ?? text, strip: strip, cards: Dictionary(uniqueKeysWithValues: cards),
                         pictures: Self.embed(source.pictures.cards), images: Self.embed(source.pictures.document))
         self.anchors = anchors
+        self.file = file
         self.diff = diff
         places = diff.map(ReviewPlaces.init(diff:))
         if let diff {
@@ -121,7 +146,7 @@ public struct ReviewPageDocument: Sendable {
             load.nonce = nonce
             load.anchors = page.anchors.flatMap { [$0.first, $0.tagEnd, $0.last ?? 0, $0.next] }
         } else if !isMarkdown, text.utf8.count <= TextPage.maxHighlightBytes {
-            load.language = TextPage.grammar(forFile: source.review.path)
+            load.language = TextPage.grammar(forFile: path)
         }
         json = (try? JSONEncoder().encode(load)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
@@ -173,6 +198,8 @@ public final class ReviewPage {
         case unanswered([String])
         case whole
         case open(URL)
+        /// go is an item on another file of the folder, `writes` to open its text there.
+        case go(ReviewModel.Target, writes: Bool)
     }
 
     private struct State: Encodable {
@@ -204,6 +231,8 @@ public final class ReviewPage {
             let missing: Bool
             let hint: String
             let editing: Editing?
+            /// elsewhere is an item on a file that is not shown, which only the lists have.
+            let elsewhere: Bool
         }
 
         struct Bar: Encodable {
@@ -220,6 +249,8 @@ public final class ReviewPage {
             let away: Bool
             let whole: Bool
             let wholeFits: Bool
+            /// fileNote is whether there is a file on screen to write a note on.
+            let fileNote: Bool
         }
 
         let items: [Item]
@@ -238,6 +269,12 @@ public final class ReviewPage {
     private var hasParts = false
     /// isListing is true while the page has a list open, whose filter takes the typing.
     public private(set) var isListing = false
+    /// height is what the bar and the cards need on a page without a text, 0 until it is laid out.
+    public private(set) var height: Double = 0
+    /// canWrite is asked before a note is opened, nil where nothing refuses one.
+    public var canWrite: (@MainActor (ReviewAnchor) -> Bool)?
+    /// hides is asked whether the notes on a file wait for its text, nil where none do.
+    public var hides: (@MainActor (String?) -> Bool)?
     private var leave: Int?
     private var targets: [String: ReviewModel.Target] = [:]
 
@@ -278,7 +315,7 @@ public final class ReviewPage {
     public func take(_ message: ReviewPageMessage) -> Step {
         switch message.action {
         case .ready: break
-        case .write: target(of: message).map { _ = model.open($0) }
+        case .write: target(of: message).map(open)
         case .typed: hear(message)
         case .save:
             let typed = hear(message)
@@ -295,14 +332,23 @@ public final class ReviewPage {
         case .submit: return submit(asks: message.asks ?? false)
         case .cancel: model.cancel()
         case .later: model.later()
-        case .again: model.saveAgain(anchor(ofFile: 0) ?? ReviewAnchor())
+        // a folder's needs a path, and one of no file changes nothing
+        case .again: model.saveAgain(document.file == nil ? anchor(ofFile: 0) ?? ReviewAnchor() : ReviewAnchor(path: ""))
         case .key: model.disarm()
-        case .shown: (notesHidden, hasParts, isListing) = (message.hidden ?? false, message.parts ?? 0 > 1, message.listing ?? false)
+        case .shown:
+            (notesHidden, hasParts, isListing) = (message.hidden ?? false, message.parts ?? 0 > 1, message.listing ?? false)
+            height = message.height ?? 0
+        case .go: if let target = message.key.flatMap({ targets[$0] }) { return .go(target, writes: message.writes == true) }
         case .whole: return wholeFits ? .whole : .none
         case .open:
             if let url = message.url.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil { return .open(url) }
         }
         return .none
+    }
+
+    private func open(_ target: ReviewModel.Target) {
+        if case .note(let anchor) = target, model.editor == nil, canWrite?(anchor) == false { return }
+        _ = model.open(target)
     }
 
     /// submit sends the answer, or says which questions hold it back.
@@ -325,6 +371,7 @@ public final class ReviewPage {
     private func isOpen(_ editor: Int?) -> Bool { editor != nil && model.editor?.id == editor }
 
     private func anchor(ofFile file: Int) -> ReviewAnchor? {
+        if let shown = document.file { return shown.path.map { ReviewAnchor(path: $0) } }
         guard let diff = document.diff else { return ReviewAnchor() }
         return diff.files.indices.contains(file) ? ReviewAnchor(path: diff.files[file].path) : nil
     }
@@ -332,14 +379,15 @@ public final class ReviewPage {
     private func target(of message: ReviewPageMessage) -> ReviewModel.Target? {
         if let key = message.key { return targets[key] }
         if let file = message.file { return anchor(ofFile: file).map { .note($0) } }
-        if let lines = message.lines, lines.count == 2 { return .note(ReviewAnchor(lines: ReviewLines(lines[0], lines[1]))) }
+        if let lines = message.lines, lines.count == 2 { return .note(ReviewAnchor(path: document.file?.path, lines: ReviewLines(lines[0], lines[1]))) }
         guard let row = message.row, let places = document.places else { return nil }
         return (message.change == true ? places.changeAnchor(at: row) : places.anchor(at: row)).map { .note($0) }
     }
 
     // MARK: To the page
 
-    private static func key(_ target: ReviewModel.Target) -> String {
+    /// key names an item on the page.
+    public static func key(_ target: ReviewModel.Target) -> String {
         switch target {
         case .card(let id): "card \(id)"
         case .note(let anchor): "note \(anchor.side?.rawValue ?? "") \(anchor.lines?.label ?? "") \(anchor.path ?? "")"
@@ -355,8 +403,12 @@ public final class ReviewPage {
         let status = model.status
         let bar = State.Bar(notes: status.notes, cards: status.cards, unanswered: status.unanswered, open: status.open, alert: status.alert.map { $0.button == .cancel ? "cancel" : "submit" },
                             problem: status.problem, unsaved: status.unsaved, saving: model.isSaving, submit: status.submitLabel, cancel: status.cancelLabel, away: status.away,
-                            whole: whole, wholeFits: wholeFits)
-        let sorted = items.enumerated().sorted { position($0.element, $0.offset).lexicographicallyPrecedes(position($1.element, $1.offset)) }
+                            whole: whole, wholeFits: wholeFits, fileNote: anchor(ofFile: 0) != nil)
+        // a folder's files follow each other as they do in its tree
+        let paths = document.file == nil ? [] : Set(items.compactMap(\.path)).sorted(by: FileTree.precedes)
+        let ranks = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($1, $0) })
+        func place(_ item: State.Item, _ offset: Int) -> [Int] { [item.path.flatMap { ranks[$0] } ?? 0] + position(item, offset) }
+        let sorted = items.enumerated().sorted { place($0.element, $0.offset).lexicographicallyPrecedes(place($1.element, $1.offset)) }
         let state = State(items: sorted.map(\.element), bar: bar, pause: model.pause, flushes: flushes, leave: leave)
         return (try? JSONEncoder().encode(state)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
@@ -391,6 +443,7 @@ public final class ReviewPage {
                           file: document.diff.map { $0.file(of: anchor) ?? 0 }, row: row, exact: exact, text: reply.text,
                           picks: card.map { card in card.options.indices.filter { reply.picks.contains(card.options[$0].label) } } ?? [],
                           none: reply.none, open: card.map { !model.draft.isAnswered($0) } ?? false,
-                          missing: card.map { model.missing.contains($0.id) } ?? false, hint: hint, editing: editing)
+                          missing: card.map { model.missing.contains($0.id) } ?? false, hint: hint, editing: editing,
+                          elsewhere: document.file.map { $0.path != anchor.path || hides?($0.path) == true } ?? false)
     }
 }

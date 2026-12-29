@@ -1,14 +1,14 @@
 import Foundation
 
-/// ReviewKind is what a review shows: a text or markdown document, a git patch, or a rendered HTML page.
+/// ReviewKind is what a review shows: a text or markdown document, a git patch, a rendered HTML page, or a folder.
 public enum ReviewKind: String, Codable, Sendable {
-    case document, diff, html
+    case document, diff, html, folder
 }
 
 /// ReviewFormat is how a review is drawn: a text file, whose path gives its language and layout, rendered markdown, a
-/// patch or a rendered HTML page.
+/// patch, a rendered HTML page, or the folder at `root` as a tree beside its picked file.
 public enum ReviewFormat: Codable, Equatable, Sendable {
-    case text(path: String), markdown, diff, html
+    case text(path: String), markdown, diff, html, folder(root: String)
 }
 
 /// ReviewSide is the side of a patch a line number counts on.
@@ -39,9 +39,9 @@ public struct ReviewLines: Codable, Hashable, Sendable {
 /// ReviewAnchor is the place a card or note is about. It names source lines and never shown rows, so wrapping,
 /// folding and switching to whole files cannot move it. `lines` nil means the whole document, or `path`'s whole file.
 public struct ReviewAnchor: Codable, Hashable, Sendable {
-    /// path is the file inside a patch, nil in every other review.
+    /// path is the file inside a patch or a folder, nil in every other review.
     public let path: String?
-    /// side is set exactly when both `path` and `lines` are.
+    /// side is set exactly for lines of a patch.
     public let side: ReviewSide?
     public let lines: ReviewLines?
 
@@ -59,7 +59,7 @@ public struct Review: Codable, Equatable, Sendable {
 
     public let id: UUID
     public let title: String
-    /// path names the document in the answer, as the caller sees it: a file, or a diff's git command.
+    /// path names the document in the answer, as the caller sees it: a file, a folder, or a diff's git command.
     public let path: String
     public let kind: ReviewKind
     public let cards: [ReviewCard]
@@ -77,11 +77,21 @@ public struct Review: Codable, Equatable, Sendable {
 
     public func card(_ id: String) -> ReviewCard? { cards.first { $0.id == id } }
 
+    /// firstCard is the first card of a folder review in the order of its tree.
+    public var firstCard: ReviewCard? {
+        cards.min { left, right in
+            let (left, right) = (left.anchor, right.anchor)
+            if left.path != right.path { return FileTree.precedes(left.path ?? "", right.path ?? "") }
+            return left.lines?.first ?? -1 < right.lines?.first ?? -1
+        }
+    }
+
     public var format: ReviewFormat {
         switch kind {
         case .document: return MarkdownPage.isMarkdown(path) ? .markdown : .text(path: path)
         case .diff: return .diff
         case .html: return .html
+        case .folder: return .folder(root: path)
         }
     }
 
@@ -124,6 +134,9 @@ public struct ReviewReply: Codable, Equatable, Sendable {
 public enum ReviewEdit: Codable, Equatable, Sendable {
     case note(ReviewAnchor, String)
     case reply(card: String, ReviewReply)
+
+    /// isBlankNote is true for one that takes a note away.
+    var isBlankNote: Bool { if case .note(_, let text) = self { ReviewText.isBlank(text) } else { false } }
 }
 
 /// ReviewDraft is what the user made so far. `revision` grows with every change, so a screen editing an older draft is told.
@@ -141,6 +154,9 @@ public struct ReviewDraft: Codable, Equatable, Sendable {
     }
 
     public func note(at anchor: ReviewAnchor) -> String? { notes.first { $0.anchor == anchor }?.text }
+
+    /// paths are the files the cards and notes of a patch or folder `review` are about.
+    public func paths(in review: Review) -> Set<String> { Set((review.cards.map(\.anchor) + notes.map(\.anchor)).compactMap(\.path)) }
 
     public func isAnswered(_ card: ReviewCard) -> Bool { replies[card.id]?.isAnswer == true }
 

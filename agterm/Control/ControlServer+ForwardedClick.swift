@@ -67,7 +67,7 @@ extension ControlServer {
         }
     }
 
-    private func refuseForwardedClick(_ reason: RemoteLinkRefusal, to sender: Int, click: UUID?) {
+    func refuseForwardedClick(_ reason: RemoteLinkRefusal, to sender: Int, click: UUID?) {
         presentationHub.send(.linkRefused(PresentationLinkRefusal(reason: reason, click: click)), toOwner: sender)
     }
 }

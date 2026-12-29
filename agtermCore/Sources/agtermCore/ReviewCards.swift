@@ -66,6 +66,19 @@ enum ReviewCards {
 
     /// parse reads the cards and checks every key, option and place against the reviewed `content`.
     static func parse(_ data: Data, content: ReviewContent) throws -> [ReviewCard] {
+        let cards = try read(data)
+        try check(cards, in: content)
+        return cards
+    }
+
+    static func check(_ cards: [ReviewCard], in content: ReviewContent) throws {
+        for card in cards {
+            if let problem = content.problem(with: card.anchor) { throw ReviewCardsError(message: "\(card.id): \(problem)") }
+        }
+    }
+
+    /// read reads the cards with every key and option checked, and no place.
+    static func read(_ data: Data) throws -> [ReviewCard] {
         guard data.count <= maxBytes else { throw ReviewCardsError(message: "cards file is over \(maxBytes >> 10) KB") }
         let raw: [Raw]
         do {
@@ -75,11 +88,7 @@ enum ReviewCards {
         } catch {
             throw ReviewCardsError(message: "cards must be a non-empty JSON array")
         }
-        return try raw.map { item in
-            let card = item.card
-            if let problem = content.problem(with: card.anchor) { throw ReviewCardsError(message: "\(card.id): \(problem)") }
-            return card
-        }
+        return raw.map(\.card)
     }
 
     private struct File: Decodable {

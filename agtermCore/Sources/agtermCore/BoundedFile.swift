@@ -92,18 +92,27 @@ public enum BoundedFile {
     public static func readTail(path: String, maxBytes: Int, unchangedFrom: FileStamp? = nil) -> Result<TailRead?, Failure> {
         withDescriptor(path: path, maxBytes: nil) { fd, info in
             let size = Int(info.st_size)
-            #if canImport(Darwin)
-            let modified = info.st_mtimespec
-            #else
-            let modified = info.st_mtim
-            #endif
-            let stamp = FileStamp(device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(info.st_ino), size: size,
-                                  modifiedSeconds: Int(modified.tv_sec), modifiedNanoseconds: Int(modified.tv_nsec))
+            let stamp = stamp(info)
             if stamp == unchangedFrom { return .success(nil) }
             let offset = max(0, size - maxBytes - 1)
             guard let data = readFully(fd, offset: offset, count: size - offset) else { return .failure(.unreadable) }
             return .success(TailRead(data: data, offset: offset, stamp: stamp))
         }
+    }
+
+    /// stamp is the version of the regular file at `path`, nil when it cannot be read.
+    public static func stamp(path: String) -> FileStamp? {
+        try? withDescriptor(path: path, maxBytes: nil) { _, info in .success(stamp(info)) }.get()
+    }
+
+    private static func stamp(_ info: stat) -> FileStamp {
+        #if canImport(Darwin)
+        let modified = info.st_mtimespec
+        #else
+        let modified = info.st_mtim
+        #endif
+        return FileStamp(device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(info.st_ino), size: Int(info.st_size),
+                         modifiedSeconds: Int(modified.tv_sec), modifiedNanoseconds: Int(modified.tv_nsec))
     }
 
     // nil when the file ends before `count` bytes, as one being truncated under the read does

@@ -3,6 +3,20 @@ import Observation
 import WebKit
 import agtermCore
 
+/// ReviewPageFolder is the page of a folder whose files a review's page draws, one at a time.
+@MainActor
+protocol ReviewPageFolder: AnyObject {
+    /// reviewRead hears of the review once, before anything of it is on the page.
+    func reviewRead(_ shown: ShownReview, _ model: ReviewModel)
+    func canWrite(_ anchor: ReviewAnchor) -> Bool
+    /// hidesNotes says whether the notes on a file wait for the text they were made on.
+    func hidesNotes(of path: String?) -> Bool
+    /// reviewChanged follows a change of the draft, the open editor or the page's own height.
+    func reviewChanged()
+    /// jump shows the file `target` is about, and the item there; `writes` opens its text.
+    func jump(to target: ReviewModel.Target, writes: Bool)
+}
+
 /// ReviewPageBridge shows a review on the bundled page: it gives the page the reviewed text and every change of the
 /// draft, and brings what the user does there to the review's rules. The page runs in a content world of its own, so
 /// nothing a reviewed document holds can reach it.
@@ -23,6 +37,10 @@ final class ReviewPageBridge {
         var status = ReviewStatus()
         /// accent is the theme's color of its main button, as `#rrggbb`.
         var accent = ""
+        /// height is what the bar takes, with the cards under it where the page shows them alone.
+        var height = 0.0
+        /// isOpen is whether a list or an editor needs the whole screen.
+        var isOpen = false
     }
 
     static let world = WKContentWorld.world(name: "agterm-review")
@@ -36,6 +54,10 @@ final class ReviewPageBridge {
     /// end lets go of a review this machine keeps.
     var end: (@MainActor (ReviewExit, @escaping @MainActor (ReviewFailure?) -> Void) -> Void)?
     let replica: ReviewReplica?
+    /// folder is set on the page of a folder review.
+    weak var folder: (any ReviewPageFolder)?
+    /// isMoving is true while another file is on its way to the page, when no note is opened on the one leaving it.
+    var isMoving = false
     private let review: UUID
     private let pageID: UUID
     private let webView: WKWebView
@@ -47,7 +69,12 @@ final class ReviewPageBridge {
     private var holdsWhole = true
     private var loads = 0
     /// isFilled is true while the page holds the text, so it can be given the draft.
-    private var isFilled = false
+    private var isFilled = false { didSet { if isFilled { endWaits(true) } } }
+    private var waits: [CheckedContinuation<Bool, Never>] = []
+    /// hasFailed is true from a load that ended with nothing to show until the next one starts.
+    private(set) var hasFailed = false
+    private var shows = 0
+    private var showing: Task<Bool, Never>?
     /// isShowing is true from the first time this page held the text until it starts over.
     private var isShowing = false
     private var isPushing = false
@@ -80,7 +107,7 @@ final class ReviewPageBridge {
     /// load reads the review, unless it is here already, and starts the page over with it.
     func load() {
         loads += 1
-        (isFilled, isShowing) = (false, false)
+        (isFilled, isShowing, hasFailed) = (false, false, false)
         let load = loads
         Task {
             let found = await read()
@@ -89,6 +116,24 @@ final class ReviewPageBridge {
             framesLeft = page?.model.review.kind == .html ? 1 : 0
             host.load(ReviewPageDocument.shell(style: MarkdownAssets.shared.reviewStyle))
         }
+    }
+
+    /// loadFailed hears of every failure of the page, its web view's own included.
+    func loadFailed() {
+        hasFailed = true
+        endWaits(false)
+    }
+
+    private func endWaits(_ isReady: Bool) {
+        let waits = waits
+        self.waits = []
+        for wait in waits { wait.resume(returning: isReady) }
+    }
+
+    /// ready waits until the page takes a text; false when it failed or closed.
+    func ready() async -> Bool {
+        if isFilled || closed || hasFailed { return isFilled && !closed }
+        return await withCheckedContinuation { waits.append($0) }
     }
 
     // a review that cannot be read still has its notes, which can be sent or thrown away
@@ -107,27 +152,31 @@ final class ReviewPageBridge {
         }
         model.onLeave = { [weak self] in self?.leave() }
         if replica == nil { ReviewRegistry.shared.setScreen(self, of: review) }
+        folder?.reviewRead(shown, model)
         showStatus()
         sink?.setHtmlPage(pageID, HtmlPageInfo(page: shown.source.review.path, title: nil, canGoBack: false, canGoForward: false))
         guard shown.isReadable else { return false }
         (source, holdsWhole) = (shown.source, replica == nil)
         let document = await Self.document(shown.source, whole: false, around: ReviewPage.anchors(model))
         guard !closed, self.model === model else { return false }
-        page = ReviewPage(model, document: document, wholeFits: shown.wholeFits)
+        let page = ReviewPage(model, document: document, wholeFits: shown.wholeFits)
+        page.canWrite = { [weak self] in self?.folder?.canWrite($0) != false }
+        page.hides = { [weak self] in self?.folder?.hidesNotes(of: $0) == true }
+        self.page = page
         return true
     }
 
     @concurrent
-    private nonisolated static func document(_ source: ReviewSource, whole: Bool, around: Set<ReviewAnchor>) async -> ReviewPageDocument {
+    private nonisolated static func document(_ source: ReviewSource, whole: Bool, around: Set<ReviewAnchor>, file: ReviewPageFile? = nil) async -> ReviewPageDocument {
         var source = source
         if case .patch(let patch) = source.content, !whole {
             let shown = patch.view(around: Array(around))
             source = ReviewSource(review: source.review, text: shown, content: .patch(ReviewPatch(shown)), pictures: source.pictures, fit: source.fit)
         }
         #if os(macOS)
-        return ReviewPageDocument(source, strip: true, anchors: around)
+        return ReviewPageDocument(source, strip: true, anchors: around, file: file)
         #else
-        return ReviewPageDocument(source, strip: false, anchors: around)
+        return ReviewPageDocument(source, strip: false, anchors: around, file: file)
         #endif
     }
 
@@ -166,21 +215,49 @@ final class ReviewPageBridge {
     }
 
     // a tap still on its way names a row of the old layout, so `next` takes over only once the page has drawn it
-    private func fill(_ next: ReviewPageDocument? = nil) async {
-        guard let page else { return }
+    @discardableResult
+    private func fill(_ next: ReviewPageDocument? = nil) async -> Bool {
+        guard let page else { return false }
         let load = loads, document = next ?? page.document
         isFilled = false
         do {
             _ = try await run("await agtermReview.load(JSON.parse(content))", ["content": document.json])
         } catch {
-            guard load == loads, !closed else { return }
-            return host.fail(error.localizedDescription)
+            if load == loads, !closed { host.fail(error.localizedDescription) }
+            return false
         }
-        guard load == loads, !closed else { return }
+        guard load == loads, !closed else { return false }
         page.show(document)
         (isFilled, isShowing) = (true, true)
         push()
+        return true
     }
+
+    /// show puts `file` of a folder on the page, `next` having its text; false when it did not get there. One file goes at
+    /// a time and a later call wins. `isWanted` is asked right before, and `shown` runs with the page already on `file`.
+    func show(_ next: ReviewSource, _ file: ReviewPageFile, isWanted: @escaping @MainActor () -> Bool = { true },
+              shown: @escaping @MainActor () -> Void) async -> Bool {
+        shows += 1
+        let turn = shows, before = showing
+        let task = Task {
+            let document = await Self.document(next, whole: true, around: [], file: file)
+            _ = await before?.value
+            // a web process lost on the way starts the page over, which is then filled again
+            while turn == shows, await ready(), turn == shows, isWanted() {
+                guard await fill(document) else { continue }
+                source = next
+                shown()
+                push()
+                return true
+            }
+            return false
+        }
+        showing = task
+        return await task.value
+    }
+
+    /// go makes an item of the shown file current.
+    func go(to target: ReviewModel.Target, writes: Bool) { tell("agtermReview.show(key, writes)", ["key": ReviewPage.key(target), "writes": writes]) }
 
     /// admits says whether `action` may load: the empty page itself, and in its frame the reviewed page, once. A refresh, a
     /// link or a frame that page holds asks here too.
@@ -218,12 +295,16 @@ final class ReviewPageBridge {
     }
 
     private func showStatus() {
+        let height = page?.height ?? 0, isOpen = page?.isListing == true || model?.editor != nil
+        if strip.height != height { strip.height = height }
+        if strip.isOpen != isOpen { strip.isOpen = isOpen }
         guard let status = page?.status ?? model?.status, strip.status != status else { return }
         strip.status = status
     }
 
     private func changed() {
         showStatus()
+        folder?.reviewChanged()
         widen()
         push()
     }
@@ -254,11 +335,13 @@ final class ReviewPageBridge {
             Task { await fill() }
             return
         }
-        guard let page, parting == nil else { return }
+        guard let page, parting == nil, !isMoving || message.action != .write else { return }
         perform(page.take(message))
-        if message.action == .shown { return showStatus() }
         // what is typed reaches the draft on its own, and the page shows it already
-        if message.action != .typed { push() }
+        if message.action == .typed { return }
+        showStatus()
+        folder?.reviewChanged()
+        if message.action != .shown { push() }
     }
 
     private func perform(_ step: ReviewPage.Step) {
@@ -272,6 +355,7 @@ final class ReviewPageBridge {
             page.whole.toggle()
             layOut()
         case .open(let url): host.openLink(url)
+        case .go(let target, let writes): folder?.jump(to: target, writes: writes)
         }
     }
 
@@ -359,6 +443,15 @@ final class ReviewPageBridge {
         return await saveEditor()
     }
 
+    /// leaveFile closes the open editor with its text saved, before another file takes the page. False leaves it open.
+    func leaveFile() async -> Bool {
+        guard await catchUp() else {
+            model?.report("Not saved, the page does not answer")
+            return false
+        }
+        return model?.leave() ?? true
+    }
+
     /// leaving is the one last hand-over of this page, whether it closes first or the next screen asks first.
     private func leaving() async -> String? {
         if let parting { return await parting.value }
@@ -380,6 +473,7 @@ final class ReviewPageBridge {
     func close() {
         guard !closed else { return }
         closed = true
+        endWaits(false)
         Task {
             _ = await leaving()
             model?.close()

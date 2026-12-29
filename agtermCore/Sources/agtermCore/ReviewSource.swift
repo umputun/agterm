@@ -3,7 +3,7 @@ import Foundation
 /// ReviewOpenRequest is what `review open` asks for, its files named by absolute path.
 public struct ReviewOpenRequest: Codable, Equatable, Sendable {
     public var kind: ReviewKind
-    /// file is the reviewed document, or the patch of a diff.
+    /// file is the reviewed document or folder, or the patch of a diff.
     public var file: String
     /// path names the document in the answer; a diff's is the git command that made it.
     public var path: String
@@ -55,6 +55,8 @@ public struct ReviewSource: Sendable {
     public let content: ReviewContent
     public let pictures: ReviewPictures
     public let fit: Bool
+    /// files are the versions of a folder's files, on the machine that keeps the review.
+    var files: ReviewFiles? { if case .folder(let files) = content { files } else { nil } }
 
     public init(review: Review, text: String, content: ReviewContent, pictures: ReviewPictures = ReviewPictures(), fit: Bool = false) {
         self.review = review
@@ -75,12 +77,15 @@ public struct ReviewSource: Sendable {
         switch review.kind {
         case .diff: return .patch(ReviewPatch(text))
         case .html: return .document(text, blocks: true)
+        case .folder: return .folder(nil)
         case .document: return .document(text, blocks: MarkdownPage.isMarkdown(review.path))
         }
     }
 
-    /// read loads every file `request` names once, so the review keeps the text its notes are written for.
-    public static func read(_ request: ReviewOpenRequest) throws -> ReviewSource {
+    /// read loads every file `request` names once, so the review keeps the text its notes are written for. A folder's
+    /// files are copied into `directory`, where the reviews are kept.
+    public static func read(_ request: ReviewOpenRequest, in directory: URL? = nil) throws -> ReviewSource {
+        if request.kind == .folder { return try readFolder(request, in: directory) }
         let limit = request.kind == .diff ? maxPatchBytes : TextPage.maxBytes
         let data = try file(request.file, maxBytes: limit, what: request.kind == .diff ? "the diff" : request.path)
         let text: String
@@ -131,9 +136,13 @@ public struct ReviewSource: Sendable {
 
     // a document's own unreadable picture shows as its text, as in the markdown viewer
     private static func documentPictures(_ text: String, folder: String) -> [String: Data] {
+        pictures(MarkdownPage.imageReferences(in: MarkdownPage.frontmatter(text).body, folder: folder))
+    }
+
+    private static func pictures(_ images: [MarkdownPage.Image]) -> [String: Data] {
         var found: [String: Data] = [:]
         var budget = MarkdownPage.maxImageBytes
-        for image in MarkdownPage.imageReferences(in: MarkdownPage.frontmatter(text).body, folder: folder).prefix(MarkdownPage.maxImages) {
+        for image in images.prefix(MarkdownPage.maxImages) {
             guard let data = picture(image.path, maxBytes: budget) else { continue }
             budget -= data.count
             found[image.reference] = data
@@ -171,4 +180,53 @@ public struct ReviewSource: Sendable {
               let pixels = ImageHeader.pixels(data), ImagePage.allowsPixels(width: pixels.width, height: pixels.height) else { return nil }
         return data
     }
+}
+
+// MARK: - a folder
+
+extension ReviewSource {
+    /// discard removes what was copied for a review that is not opened.
+    public func discard() { files?.discard() }
+
+    #if os(iOS)
+    private static func readFolder(_: ReviewOpenRequest, in _: URL?) throws -> ReviewSource { throw ReviewOpenError(message: "no folders here") }
+    #else
+    /// pictures are those the markdown `text` of `file`, in the folder at `root`, shows from anywhere in it.
+    static func pictures(of text: String, _ file: String, root: String) -> [String: Data] {
+        pictures(MarkdownPage.folderImageReferences(sources: MarkdownPage.imageSources(in: MarkdownPage.frontmatter(text).body), document: file, root: root))
+    }
+
+    /// readFolder reads no file but those the cards are about, each copied and then checked for the card's lines.
+    private static func readFolder(_ request: ReviewOpenRequest, in directory: URL?) throws -> ReviewSource {
+        let root = request.file
+        guard root.hasPrefix("/") else { throw ReviewOpenError(message: "the folder must be named by an absolute path") }
+        if let refusal = FileTreeReader.refusal(for: root) { throw ReviewOpenError(message: refusal) }
+        let id = UUID(), files = ReviewFiles(directory: ReviewFiles.directory(of: id, in: directory))
+        do {
+            var cards: [ReviewCard] = [], pictures = ReviewPictures()
+            if let path = request.cards {
+                cards = try ReviewCards.read(file(path, maxBytes: ReviewCards.maxBytes, what: "the cards file"))
+                let shown = try FileTreeReader(root: root).files(Set(cards.compactMap(\.anchor.path))).mapError { ReviewOpenError(message: $0.message) }.get()
+                for card in cards {
+                    guard let path = card.anchor.path, files.copy(path) == nil else { continue }
+                    guard shown.contains(path) else { throw ReviewCardsError(message: "\(card.id): \(ReviewFiles.notShown(path))") }
+                    let reader = UUID()
+                    defer { files.finish(reader) }
+                    switch files.copy(path, from: root, by: reader) {
+                    case .success(let file): if let full = files.adopt(file.version, of: path) { throw ReviewCardsError(message: "\(card.id): \(full)") }
+                    case .failure(let error): throw ReviewCardsError(message: "\(card.id): \(error.message)")
+                    }
+                }
+                try ReviewCards.check(cards, in: .folder(files))
+                pictures.cards = try cardPictures(cards, folder: folder(of: path))
+            }
+            let review = Review(id: id, title: request.title ?? URL(fileURLWithPath: root).lastPathComponent, path: root, kind: .folder,
+                                cards: cards, tag: request.tag)
+            return ReviewSource(review: review, text: "", content: .folder(files), pictures: pictures)
+        } catch {
+            files.discard()
+            throw (error as? ReviewCardsError).map { ReviewOpenError(message: $0.message) } ?? error
+        }
+    }
+    #endif
 }

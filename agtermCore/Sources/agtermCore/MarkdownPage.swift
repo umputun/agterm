@@ -94,10 +94,27 @@ public enum MarkdownPage {
         remoteImageReferences(sources: imageSources(in: markdown), folder: folder)
     }
 
+    #if !os(iOS)
+    /// folderImageReferences resolves the picture `sources` of `document` on a Files page, which may lie anywhere in its `root`.
+    public static func folderImageReferences(sources: [String], document: String, root: String) -> [Image] {
+        references(sources) { isMarkdown($0) ? nil : FileTreeReader.picture($0, in: document, root: root) }
+    }
+    #endif
+
     /// remoteImageReferences resolves picture `sources` a caller already took from its own parse, as the markdown
     /// form does.
     public static func remoteImageReferences(sources: [String], folder: String) -> [Image] {
         references(sources) { isMarkdown($0) ? nil : lexicalPath($0, folder: folder) }
+    }
+
+    /// remoteImageReferences is `folderImageReferences` for a folder on another machine, which judges each one again as it reads it.
+    public static func remoteImageReferences(sources: [String], document: String, root: String) -> [Image] {
+        references(sources) { isMarkdown($0) ? nil : FileTree.picture($0, in: document, root: root).map { root + "/" + $0 } }
+    }
+
+    /// remoteImageReferences is the same for a caller with the whole markdown text.
+    public static func remoteImageReferences(in markdown: String, document: String, root: String) -> [Image] {
+        remoteImageReferences(sources: imageSources(in: markdown), document: document, root: root)
     }
 
     /// linkGrant is what a page opened on `path` may follow links within, nil when its links stay text: a relative

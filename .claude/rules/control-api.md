@@ -1259,6 +1259,23 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   the prompt. Esc closes it as a viewer. The margin follows the
   terminal theme through the web view's appearance; the pages stay white. A presenter is handed one only when it lists
   `page.pdf`. Read back `htmlOverlays[].pdf`.
+- **A Files page** (`--folder`, wire `folder`, action `open_files`) is `HtmlSource.files`: a tree with one preview page beside it.
+  The page's owner, `FolderOwner` on the machine the folder is on, answers every `FolderRequest`, the same way for a page here and
+  for one served to another Mac or iPhone.
+  - Untrusted input is file names, contents and a viewer's requests. Each request names its root, which must be the opened folder or
+    a worktree git lists for it, and each read is resolved on the owner: nothing outside the root, no `.git`, no symlink leading out.
+  - git can run a program named in the repository's own config, so only the user's key or a command opens the page: a ⌘-click on
+    a folder still opens Finder, and `HtmlBridge` refuses a folder in `session.overlay.open` and `review.open`.
+  - A command shows exactly the DIR it is given. Only `open_files` looks for one: the pane's checkout, or the linked worktree of the
+    same repository a program of the pane works in, whichever program that is.
+  - Marks, dots and the diff share one comparison: the merge base with `refs/remotes/origin/HEAD` against the disk, else `HEAD`.
+  - The next refresh starts 2 s after the last one ended, or ten times its duration when longer, and only while the page is on screen.
+  - The preview's reports are the page's own, so `search`, `wrap`, `files`, `changes` and `expand` act on it unchanged. A command
+    that finds the user has picked another file meanwhile answers `the page was changed meanwhile`.
+  - `<state>/files.json` keeps the open folders, the selected row and whether ignored files show by repository, for the newest 100, written after a user's change only.
+  - Used on an attached session, `open_files` sends `folder.open` over the presentation stream under a clicked file's rule: this
+    Mac presents the session or leads the pane. `page.folder` covers it and the page, `page.review.folder` a folder review.
+    A viewer without them is never sent either; a review waits for one that has it.
 - A log page is a text page with `HtmlOverlay.textLog` (`--tail`, `--follow-file`, wire `tail`/`followFile`, or a plain
   click on a `TextPage.isLog` file). The request and the live `logState` ride the model, not `HtmlSource`, so
   `presentationSource`, replicas and the fork's `.text` matches are untouched, and the CLI can change following before a
@@ -1823,6 +1840,12 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   one never reaches the other by itself. A line a card or note is on is never left out of the shown changes.
 - Going to another file of a diff saves the open note first and stays when that is refused; `session overlay changes` and
   `files` do so on every review the native viewers draw.
+- **A folder review** (`review open --folder DIR`) is a Files page with a review over it. An anchor has a `path` and no side.
+  The tree is live; a file with a card or a note is copied into the review as its writer saw it, and always shows that copy, called
+  "copy" in the bar, on every screen. `ReviewFiles` keeps the copies with the review, up to 64 MB, and `ReviewVersions` says which version a
+  screen shows. A note names the version it was written on; a command's note goes on the copy, else on the version being
+  edited or awaiting confirmation, else on the file as it is then.
+  An editor already open on another version keeps its text and is told. Diff is off while an editor is open, and takes no notes.
 - A markdown review has no line numbers and an ordinary viewer's numbers stay in text and diffs; Eugene's pick, 2026-12-26.
 - A review ends in four ways only: a submit, a cancel, its session or pane gone for good, its window deleted. Hidden,
   moved, unclaimed, a closed window, a detached row, a quit and a lost viewer keep it open. Its place names its window, by

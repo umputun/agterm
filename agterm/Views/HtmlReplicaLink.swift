@@ -19,6 +19,8 @@ struct HtmlReplicaLink {
     let fetch: @MainActor @Sendable (_ path: String, _ revision: HtmlReplicaRevision) async throws -> HtmlPageResource
     let bridge: @MainActor @Sendable (_ request: Data) async throws -> String
     let logTail: @MainActor @Sendable (_ since: BoundedFile.FileStamp?) async throws -> BoundedFile.TailRead?
+    /// folder asks about a Files page's folder.
+    var folder: @MainActor @Sendable (_ request: FolderRequest) async throws -> FolderAnswer = { _ in throw PageServeClient.Failure.closed }
 
     /// over carries a page's files, bridge requests and log reads through `channel`.
     @MainActor static func over(_ channel: PageServeClient, ownPageCommandsLocal: Bool = false, review: ReviewReplica? = nil) -> HtmlReplicaLink {
@@ -36,6 +38,10 @@ struct HtmlReplicaLink {
             logTail: { [weak channel] stamp in
                 guard let channel else { throw PageServeClient.Failure.closed }
                 return try await channel.logTail(since: stamp)
+            },
+            folder: { [weak channel] request in
+                guard let channel else { throw PageServeClient.Failure.closed }
+                return try await channel.folder(request)
             })
     }
 

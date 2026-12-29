@@ -333,6 +333,31 @@ extension AppStore {
         updateHtmlOverlay(id) { $0.recordTextFiles(files) }
     }
 
+    /// pickFile shows `file`, or its `changes`, on Files page `id` and returns the page as it stands then, nil when it is gone.
+    public func pickFile(_ id: UUID, _ file: HtmlSource?, changes: Bool = false) -> HtmlOverlay? {
+        updateHtmlOverlay(id) { $0.pick(file, changes: changes) }
+        scheduleTreeChanged()
+        return htmlOverlay(withID: id)
+    }
+
+    /// setFolderState records what Files page `id` shows.
+    public func setFolderState(_ id: UUID, _ state: FolderState) {
+        guard let page = htmlOverlay(withID: id), page.folderState != state else { return }
+        updateHtmlOverlay(id) { $0.folderState = state }
+        scheduleTreeChanged()
+    }
+
+    /// folderChanged keeps what the user changed on Files page `id`, shown for another machine, for that one to remember.
+    public func folderChanged(_ id: UUID, _ change: FilePlaces.Change) {
+        updateHtmlOverlay(id) { $0.folderChange = $0.folderChange?.then(change) ?? change }
+    }
+
+    /// seedText gives the file just picked on Files page `id` the text state it had on the screen the page came from.
+    public func seedText(_ id: UUID, _ text: PresentationTextState) -> HtmlOverlay? {
+        updateHtmlOverlay(id) { $0 = Self.seeded($0, text, markdown: true) }
+        return htmlOverlay(withID: id)
+    }
+
     /// setTextWrap applies `mode` to the text page in the slot `pane` addresses, with the slot refusals of
     /// `textSearchPage`, and returns whether it now wraps.
     public func setTextWrap(_ sessionID: UUID, pane: OverlayPane?, mode: ControlToggleMode) -> Result<Bool, TextWrapFailure> {
@@ -433,7 +458,7 @@ extension AppStore {
             let local = pane.map { session.paneOverlay($0)?.html } ?? (session.htmlOverlayActive ? session.htmlOverlay : nil)
             if let local {
                 // a failed reload can leave the previous document's registrations alive in WebKit.
-                return htmlOverlayNode(local, pane: pane, zoom: local.source.kind.isText ? viewerZoom : zoom,
+                return htmlOverlayNode(local, pane: pane, zoom: local.shown.kind.isText ? viewerZoom : zoom,
                                        hidden: session.overlayOutOfSight(pane), methods: local.loadState == .loaded ? methods(local.id) : nil)
             }
             guard let page = remote[pane] else { return nil }
@@ -450,7 +475,7 @@ extension AppStore {
     }
 
     private static func textNode(_ page: HtmlOverlay, line: Int?) -> ControlTextOverlayNode {
-        let log = page.logState, file = page.source.textFile
+        let log = page.logState, file = page.shown.textFile
         return ControlTextOverlayNode(file: file ?? page.identity, language: file.flatMap(TextPage.language(forFile:)), line: line,
                                       tail: page.textLog?.tail, following: log?.following, lines: log?.report.lines,
                                       clipped: log?.report.clipped, waiting: log?.report.waiting,
@@ -480,6 +505,8 @@ extension AppStore {
         case .review(_, _, .text), .review(_, _, .diff): text = page.presenterSearches ? Self.textNode(page, line: nil) : nil
         case .document(let path), .replica(let path, .document): document = path
         case .pdf(let path), .replica(let path, .pdf): pdf = path
+        case .files where page.shown.textFile != nil, .review(_, _, .folder) where page.shown.textFile != nil: text = Self.textNode(page, line: nil)
+        case .files, .review(_, _, .folder): markdownView = page.shown.viewer == .markdown ? Self.markdownView(page) : nil
         case .unreadable, .review(_, _, .html): break
         case .text(_, let line), .replica(_, .text(let line)): text = Self.textNode(page, line: line)
         }
@@ -491,7 +518,8 @@ extension AppStore {
                                       fileDrops: page.fileDrops, chromeless: page.chromeless, zoom: zoom, id: page.id.uuidString,
                                       persistent: page.persistent, browse: page.browse, esc: page.esc?.rawValue, hidden: hidden ? true : nil,
                                       remote: remote ? true : nil, replica: page.replicaOf == nil ? nil : true,
-                                      clicked: page.clicked ? true : nil, review: page.source.reviewID?.uuidString, methods: methods)
+                                      clicked: page.clicked ? true : nil, review: page.source.reviewID?.uuidString, methods: methods,
+                                      fileTree: page.folderState?.node ?? page.filesRoot.map { ControlFileTreeNode(root: $0) })
     }
 
     /// htmlOverlay is the page in the slot `pane` addresses, or why that slot holds none.

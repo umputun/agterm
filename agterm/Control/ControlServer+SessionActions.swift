@@ -53,6 +53,9 @@ extension ControlServer: ControlActions {
             if let path = options.page?.pdfPath, case .failure(let failure) = PdfPage.check(path: path) {
                 return ControlResponse(ok: false, error: "session.overlay.open: \(failure)")
             }
+            if case .files(let root)? = options.page, let refusal = FileTreeReader.refusal(for: root) {
+                return ControlResponse(ok: false, error: "session.overlay.open: \(refusal)")
+            }
             if let page = options.page {
                 return openHtmlOverlay(in: store, sessionID: id, page: page, options: options)
             }
@@ -89,18 +92,19 @@ extension ControlServer: ControlActions {
         let alreadyOpen = options.pane == nil ? "overlay already open" : PaneOverlayError.alreadyOpen
         if let refusal = textLogRefusal(in: store, sessionID: id, options: options)
             ?? acceptFilesRefusal(in: store, sessionID: id, options: options) { return refusal }
-        let overlay = HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript,
+        var overlay = HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript,
                                   acceptFiles: options.acceptFiles, fileDrops: options.fileDrops, chromeless: options.chromeless,
                                   persistent: options.persistent, browse: options.browse,
                                   esc: options.esc, clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks,
                                   imagePixels: options.imagePixels)
+        overlay.openedFolder = options.openedFolder
         switch store.openRemotePage(id, overlay: overlay, options: options) {
         case .opened:
             if page.kind != .url { schedulePageClaimExpiry(after: AppStore.pageClaimWindow) }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: overlay.id.uuidString))
         case .slotTaken: return ControlResponse(ok: false, error: alreadyOpen)
         case .paneMissing: return ControlResponse(ok: false, error: PaneOverlayError.paneNotVisible)
-        case .unsupported: return ControlResponse(ok: false, error: OverlayHtmlError.presenter)
+        case .unsupported: return ControlResponse(ok: false, error: page.kind == .files ? OverlayHtmlError.folderRemote : OverlayHtmlError.presenter)
         case .loopback: return ControlResponse(ok: false, error: OverlayHtmlError.remoteLoopback)
         case .tooLarge: return ControlResponse(ok: false, error: OverlayHtmlError.remoteTooLarge)
         case .pointsUnsupported: return ControlResponse(ok: false, error: OverlayPointError.remote)

@@ -117,12 +117,22 @@ public struct RemotePage: Equatable, Sendable {
         }
         hidden = state.hidden
         if let requested, state.appliedSeq >= requested.seq { self.requested = nil }
-        let textChanged = state.text.map { overlay.mirror($0) } ?? overlay.dropViewerReports()
-        return wasHidden != hidden || textChanged
+        let changed: Bool
+        if overlay.source.folderRoot != nil {
+            // a screen that has not read the folder yet says nothing of it, and what the last one showed is what it opens with
+            changed = state.folder.map { overlay.mirror($0, state.text) } ?? false
+        } else {
+            changed = state.text.map { overlay.mirror($0) } ?? overlay.dropViewerReports()
+        }
+        return wasHidden != hidden || changed
     }
 
-    /// apply takes the text state a `pageResult` carried; true on the same transitions as a report.
-    mutating func apply(_ text: PresentationTextState) -> Bool { overlay.mirror(text) }
+    /// apply takes the state a `pageResult` carried; true on the same transitions as a report.
+    mutating func apply(_ result: PresentationPageResult) -> Bool {
+        guard let folder = result.folder else { return result.state.map { overlay.mirror($0) } ?? false }
+        overlay.current = folder.shown.map { HtmlPageInfo(page: folder.root + "/" + $0, title: nil, canGoBack: false, canGoForward: false) }
+        return overlay.mirror(folder, result.state)
+    }
 }
 
 /// PageRefusal is a viewer that refused a page's move, at the session's lead report count `lead`.

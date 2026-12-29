@@ -54,14 +54,16 @@ struct ReviewChannelTests {
         return replica
     }
 
-    private func attach() throws -> ReviewReplica {
+    private func attach() throws -> ReviewReplica { try attach(review.page).replica }
+
+    private func attach(_ source: HtmlSource) throws -> (replica: ReviewReplica, client: PageServeClient) {
         var ends: [Int32] = [0, 0]
         try #require(socketpair(AF_UNIX, UnixSocket.streamType, 0, &ends) == 0)
-        host.pageServeStreams[page] = PageServeStream.adopt(descriptor: ends[0], page: page, source: review.page, attachment: nil, host: host)
+        host.pageServeStreams[page] = PageServeStream.adopt(descriptor: ends[0], page: page, source: source, attachment: nil, host: host)
         let client = PageServeClient()
         let replica = ReviewReplica(client)
         client.start(Wire(ends[1]))
-        return replica
+        return (replica, client)
     }
 
     private func until(_ condition: () -> Bool) async throws {
@@ -108,6 +110,164 @@ struct ReviewChannelTests {
         #expect(model.save())
         #expect(saved == ["from a script", "a script's"])
         registry.discard(review.id)
+    }
+
+    // esc on another screen deleted the note a command had written there meanwhile
+    @Test func escOnAnotherScreenLeavesACommandsNote() async throws {
+        try open()
+        defer { registry.discard(review.id) }
+        let screen = try await connect(), model = ReviewModel(review, in: screen)
+        let first = ReviewAnchor(lines: ReviewLines(1, 1)), note = ReviewModel.Target.note(second)
+        func command(_ text: String) { _ = registry.apply(.note(second, text), to: review.id) }
+        func type(_ text: String) {
+            model.typed(text)
+            #expect(model.store())
+        }
+        func esc(leaves text: String?) async throws {
+            model.cancelEditor()
+            await screen.settled()
+            try await until { screen.current?.draft == registry.entry(review.id)?.draft }
+            #expect(registry.entry(review.id)?.draft.note(at: second) == text)
+            command("")
+            try await until { screen.current?.draft.note(at: second) == nil }
+        }
+
+        #expect(model.open(note))
+        type("mine ")
+        await screen.settled()
+        try await esc(leaves: nil)
+
+        #expect(model.open(note))
+        type("mine")
+        command("before the edit arrived")
+        await Task.yield()
+        try await esc(leaves: "before the edit arrived")
+
+        for turns in 0..<20 {
+            #expect(model.open(note))
+            command("read meanwhile")
+            for _ in 0..<turns { await Task.yield() }
+            type("mine")
+            await Task.yield()
+            try await esc(leaves: "read meanwhile")
+        }
+
+        #expect(model.open(note))
+        type("mine")
+        await screen.settled()
+        command("after the edit arrived")
+        try await esc(leaves: "after the edit arrived")
+
+        #expect(model.open(note))
+        type("mine")
+        await screen.settled()
+        #expect(screen.apply(.note(first, "elsewhere")) == nil)
+        model.cancelEditor()
+        command("while another edit was on its way")
+        try await esc(leaves: "while another edit was on its way")
+
+        #expect(model.open(note))
+        type("mine")
+        command("under the edit")
+        await screen.settled()
+        #expect(saved.contains("mine"))
+        try await esc(leaves: "under the edit")
+
+        #expect(model.open(note))
+        type("mine")
+        command("under the edit")
+        await screen.settled()
+        command("a second one")
+        try await until { model.draft.note(at: second) == "a second one" }
+        type("mine again")
+        await screen.settled()
+        try await esc(leaves: "a second one")
+    }
+
+    // a refusal that arrived after the editor had closed took the text with it
+    @Test func aFoldersNoteIsOnTheVersionItWasWrittenOnOrComesBack() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-folder-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        func write(_ name: String, _ text: String) throws { try text.write(to: base.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        try write("a.txt", "one\ntwo\n")
+        try write("b.txt", "uno\ndos\n")
+        let source = try ReviewSource.read(ReviewOpenRequest(kind: .folder, file: base.path, path: base.path), in: nil), id = source.review.id
+        try registry.create(source, place: ReviewPlace(session: UUID(), pane: nil))
+        defer { registry.discard(id) }
+        let (screen, client) = try attach(source.review.page)
+        try await screen.load()
+        let model = ReviewModel(source.review, in: screen), files = try #require(source.files)
+        func copy(_ path: String, _ reading: ReviewReading) async throws -> Int {
+            guard case .copied(let copied) = try await client.folder(.copy(path: path, reading)) else { throw CancellationError() }
+            return copied.file.version
+        }
+        func line(_ path: String, _ line: Int) -> ReviewModel.Target { .note(ReviewAnchor(path: path, lines: ReviewLines(line, line))) }
+
+        let shown = try await copy("a.txt", ReviewReading(number: 1, kept: []))
+        screen.file = ReviewShownFile(path: "a.txt", version: shown)
+        #expect(model.open(line("a.txt", 2)))
+        model.typed("on two")
+        try write("a.txt", "changed\n")
+        #expect(try await copy("a.txt", ReviewReading(number: 2, kept: [shown], editing: shown)) != shown)
+        #expect(model.save())
+        let next = try await copy("b.txt", ReviewReading(number: 3, kept: [], pending: screen.versions))
+        await screen.settled()
+        #expect(files.copy("a.txt").flatMap(files.text) == "one\ntwo\n")
+
+        _ = try await client.folder(.keeps(ReviewReading(number: 4, kept: [])))
+        func write(_ number: Int, _ text: String) {
+            screen.file = ReviewShownFile(path: "b.txt", version: next)
+            #expect(model.open(line("b.txt", number)))
+            model.typed(text)
+            #expect(model.save())
+        }
+        func comesBack(_ number: Int, _ text: String) async throws {
+            await screen.settled()
+            try await until { model.editor?.text == text }
+            #expect(model.editor?.target == line("b.txt", number))
+            #expect(!model.save())
+            model.cancelEditor()
+        }
+        write(1, "lost")
+        await Task.yield()
+        write(1, "lost and typed on")
+        try await comesBack(1, "lost and typed on")
+
+        let other = try await copy("b.txt", ReviewReading(number: 5, kept: [])), first = ReviewAnchor(path: "b.txt", lines: ReviewLines(1, 1))
+        screen.file = ReviewShownFile(path: "b.txt", version: next)
+        #expect(model.open(line("b.txt", 1)))
+        model.typed("given up")
+        #expect(model.store())
+        await Task.yield()
+        _ = try registry.apply(.note(first, "a command's"), to: id, version: other).get()
+        model.cancelEditor()
+        await screen.settled()
+        #expect(screen.problem == nil && screen.returned.isEmpty)
+        #expect(registry.entry(id)?.draft.note(at: first) == "a command's")
+        _ = try registry.apply(.note(first, ""), to: id).get()
+
+        write(1, "lost 1")
+        write(2, "lost 2")
+        #expect(model.open(.note(ReviewAnchor(path: "b.txt"))))
+        await screen.settled()
+        model.cancelEditor()
+        for number in [1, 2] { try await comesBack(number, "lost \(number)") }
+        #expect(registry.entry(id)?.draft.notes.map(\.text) == ["on two"])
+        #expect(await screen.answer(within: .seconds(3)) == .saved)
+    }
+
+    // the first answer in a review hid every card of the file on screen
+    @Test func onlyAFileFirstNotedWhileItShowsWaitsForItsText() {
+        let card = ReviewCard(id: "A1", kind: .question, text: "Which?", anchor: ReviewAnchor(path: "a.txt"), options: [.init(label: "a")])
+        let review = Review(title: "t", path: "/tmp/t", kind: .folder, cards: [card]), holder = LocalReview(review.id)
+        let versions = ReviewVersions(ReviewModel(review, in: holder), in: holder) { _ in .failed("") }
+        holder.file = ReviewShownFile(path: "a.txt", version: 1)
+        _ = versions.follow(["a.txt"])
+        #expect(!versions.hides("a.txt"))
+        holder.file = ReviewShownFile(path: "b.txt", version: 1)
+        _ = versions.follow(["a.txt", "b.txt"])
+        #expect(versions.hides("b.txt") && !versions.hides("a.txt"))
     }
 
     // autosave stripped the seeded flag before the editor was cancelled

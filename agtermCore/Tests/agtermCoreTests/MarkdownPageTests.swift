@@ -108,7 +108,7 @@ struct MarkdownPageTests {
         ("my%20doc.MD?q#f", true, "document:my doc.MD#f"), ("notes.txt", true, "text"),
     ])
     func aLinkIsFollowedOnlyAsRenderJsFollowsIt(href: String, links: Bool, expected: String) {
-        let found: String = switch MarkdownLink(href, links: links) {
+        let found: String = switch MarkdownLink(href, links: links ? .markdown : .none) {
         case .web: "web"
         case .fragment(let slug): "fragment:" + slug
         case .document(let path, let fragment): "document:" + path + (fragment.map { "#" + $0 } ?? "")

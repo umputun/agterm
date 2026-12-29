@@ -27,8 +27,14 @@ struct NativeTextDocument: Sendable {
     /// from `marks`.
     private(set) var review: ReviewDiff?
 
+    /// changes are a picked file's on a Files page, drawn as `review` is on a page with no notes; nil on any other page.
+    private(set) var changes: ReviewDiff?
+
     /// places maps a review's lines to places in its source, nil on any other page.
     var places: ReviewPlaces?
+
+    /// copied is the version of a folder review's file the text is, nil on any other page.
+    var copied: FolderAnswer.Copied?
 
     var plain: String { styled.plain }
 
@@ -72,6 +78,11 @@ struct NativeTextDocument: Sendable {
         places = ReviewPlaces(diff: review)
     }
 
+    init(changes: ReviewDiff) {
+        self.init(review: changes)
+        (review, self.changes) = (nil, changes)
+    }
+
     /// init reads a log's last read, empty while its file has shown nothing, opening in `start`.
     init(log: LogFollower.Text?, path: String, from start: TextStyle = TextStyle()) {
         self.init(text: log?.snapshot.text ?? "", path: path, log: true, expand: false, from: start)
@@ -112,7 +123,7 @@ struct NativeTextDocument: Sendable {
     }
 
     func bands(_ theme: NativeTextTheme) -> [(rows: ClosedRange<Int>, color: NSColor)] {
-        let (added, removed) = review == nil ? (theme.addedBand, theme.removedBand) : (theme.addedLine, theme.removedLine)
+        let (added, removed) = review == nil && changes == nil ? (theme.addedBand, theme.removedBand) : (theme.addedLine, theme.removedLine)
         return diff?.bands.map { ($0.rows, $0.added ? added : removed) } ?? []
     }
 
@@ -124,7 +135,11 @@ struct NativeTextDocument: Sendable {
             return Rendered(text: text)
         }
         let text = Self.draw(diff == nil ? styled : StyledText(plain: plain), theme)
-        if let diff, review == nil {
+        if let changes {
+            text.beginEditing()
+            for mark in changes.files.indices.flatMap({ marks(of: $0, theme) }) { text.addAttributes(mark.attributes, range: mark.range) }
+            text.endEditing()
+        } else if let diff, review == nil {
             text.beginEditing()
             paint(diff, into: text, theme: theme)
             text.endEditing()
@@ -246,7 +261,7 @@ struct NativeTextDocument: Sendable {
 
     /// marks are the colors of a reviewed patch's file and its changed words.
     func marks(of file: Int, _ theme: NativeTextTheme) -> [Mark] {
-        guard let diff, let review else { return [] }
+        guard let diff, let review = review ?? changes else { return [] }
         var marks: [Mark] = []
         let own = review.files[file].lines, starts = lines.starts
         color(diff.sides.filter { ($0.new.first ?? $0.old.first).map(own.contains) == true }, theme,

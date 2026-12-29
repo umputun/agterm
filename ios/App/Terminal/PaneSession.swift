@@ -188,6 +188,7 @@ final class PaneSession {
             let theme = screen.pageTheme(background: page.backgroundColor)
             page.view?.webView.overrideUserInterfaceStyle = theme.dark ? .dark : .light
             page.view?.applyTheme(theme)
+            page.files?.applyTheme(theme)
         }
     }
 

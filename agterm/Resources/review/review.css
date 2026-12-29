@@ -7,6 +7,7 @@
   --warn: var(--agterm-color-3, #c99a1e);
   --bad: var(--agterm-color-1, #c8463c);
   --on-accent: var(--page);
+  --bubble: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7.500 8.500h9M7.500 12.500h6'/%3E%3C/svg%3E");
 }
 /* missing on iOS before 26 */
 @supports (color: contrast-color(#000)) { :root { --on-accent: contrast-color(var(--accent)); } }
@@ -53,14 +54,18 @@ button:disabled { opacity: 0.35; cursor: default; }
 .file .facts { margin-left: 1ch; color: var(--muted); font-style: italic; }
 .file .top:not(:empty) { padding: 0 12px 8px; }
 
+/* the cards alone, whose height the app fits the page to: nothing here may depend on it */
+[data-format="cards"] .item img { max-height: 300px; }
+[data-format="cards"] .top:not(:empty) { padding-bottom: 6px; }
+
 /* a line with a note of the user's or an answered card under it */
 [data-noted] { --tone: var(--warn); }
 [data-noted="question"] { --tone: var(--bad); }
 [data-noted="remark"] { --tone: var(--link); }
 [data-noted="change"] { --tone: var(--done); }
 [data-noted]::before {
-  content: "✎"; position: absolute; left: 4px; width: 16px; height: 16px; margin-top: 2px; border-radius: 3px;
-  font: 12px/16px var(--mono); text-align: center; color: var(--page); background: var(--tone);
+  content: ""; position: absolute; left: 4px; width: 16px; height: 16px; margin-top: 2px; border-radius: 3px;
+  background: var(--tone); mask: var(--bubble) center / 12px 12px no-repeat, linear-gradient(#000 0 0); mask-composite: exclude;
 }
 
 /* rendered markdown */
@@ -161,7 +166,7 @@ pre.code { padding: 10px 0; overflow: visible; white-space: pre-wrap; overflow-w
 .bar .count:empty { display: none; }
 .bar .count { font-size: 13px; }
 .bar .parts { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'/%3E%3C/svg%3E"); }
-.bar .notes { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7.500 8.500h9M7.500 12.500h6'/%3E%3C/svg%3E"); }
+.bar .notes { --icon: var(--bubble); }
 .bar .questions { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='22 12 16 12 14 15 10 15 8 12 2 12'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E"); }
 .bar .hide { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); }
 .bar .hide.on { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.88 9.88a3 3 0 1 0 4.24 4.24'/%3E%3Cpath d='M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68'/%3E%3Cpath d='M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61'/%3E%3Cline x1='2' y1='2' x2='22' y2='22'/%3E%3C/svg%3E"); }

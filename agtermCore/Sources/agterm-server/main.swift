@@ -110,6 +110,7 @@ do {
     exit(1)
 }
 server.adoptReviews()
+FilePlaces.shared = FilePlaces(directory: URL(fileURLWithPath: configuration.stateDirectory, isDirectory: true))
 FileHandle.standardError.write(Data("agterm-server: serving \(configuration.socketPath)\n".utf8))
 
 var stopSources: [DispatchSourceSignal] = []

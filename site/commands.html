@@ -404,20 +404,21 @@ done</code></pre>
               <code>right</code>, omitted when none is hidden; see <a href="#overlay">session overlay hide</a>),
               <code>htmlOverlays</code> (the pages in the overlay slots as
               <code
-                >{pane?, file?, cwd?, url?, image?, markdown?, document?, text?, pdf?, state, error?, page?, title?,
-                canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, fileDrops, chromeless, persistent, browse, esc?, zoom?,
-                id, hidden?, remote?, replica?, clicked?, review?, methods?}</code
-              >, one of file, url, image, markdown, document, text, pdf and review set, <code>review</code> being the id
-              of the <a href="#review">review</a> the slot shows, with <code>text</code> (<code>file</code> is the title for a diff)
-              or <code>markdownView</code> beside it, <code>document</code> being a ⌘-clicked
-              HTML file shown with its scripts off and no bridge, <code>clicked</code> marking a page a terminal click
-              opened (see <code>browser links</code> for when a click replaces it), <code>methods</code> being the
-              sorted names a loaded local page offers to <code>agtermctl call</code>, omitted when there are none,
-              <code>text</code> being
-              <code>{file, language?, line?}</code>; <code>remote</code> marks a page shown on the presenting Mac, whose
-              live fields are as that Mac reports them, and <code>replica</code> the presenting Mac's copy, whose
-              <code>file</code> is the path on the origin for a file page, <code>state</code> being loading, loaded or
-              failed; omitted when none is open), <code>hud</code> (the message panel holding the session-wide slot —
+                >{pane?, file?, cwd?, url?, image?, markdown?, document?, text?, pdf?, fileTree?, state, error?, page?,
+                title?, canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, fileDrops, chromeless,
+                persistent, browse, esc?, zoom?, id, hidden?, remote?, replica?, clicked?, review?, methods?}</code
+              >, one of file, url, image, markdown, document, text, pdf, fileTree and review set (a review of a folder
+              also has fileTree, and a folder page the text or markdownView of its file), <code>review</code> being the
+              id of the <a href="#review">review</a> the slot shows, with <code>text</code> (<code>file</code> is the
+              title for a diff) or <code>markdownView</code> beside it, <code>document</code> being a ⌘-clicked HTML
+              file shown with its scripts off and no bridge, <code>clicked</code> marking a page a terminal click opened
+              (see <code>browser links</code> for when a click replaces it), <code>methods</code> being the sorted names
+              a loaded local page offers to <code>agtermctl call</code>, omitted when there are none,
+              <code>text</code> being <code>{file, language?, line?}</code>; <code>remote</code> marks a page shown on
+              the presenting Mac, whose live fields are as that Mac reports them, and <code>replica</code> the
+              presenting Mac's copy, whose <code>file</code> is the path on the origin for a file page,
+              <code>state</code> being loading, loaded or failed; omitted when none is open), <code>hud</code> (the
+              message panel holding the session-wide slot —
               <code
                 >{message, detail?, spinner, backgroundColor?, textColor?, sizePercent?, heightPercent?, position,
                 pane?, hideAfter, markdown, fontSize?, sticky, frame}</code
@@ -428,8 +429,9 @@ done</code></pre>
               for session-wide placement, <code>remote</code> is true on an origin while the Mac presenting the session
               draws it, and <code>replica</code> is true on that Mac for its copy), <code>reviews</code> (the session's open
               <a href="#review">reviews</a>, oldest first, each as
-              <code>{id, title, kind, pane?, open, notes, hidden?, waiting?, tag?, shownOver?, later?}</code>: <code>kind</code> is
-              <code>document</code>, <code>diff</code> or <code>html</code>, <code>open</code> counts the questions
+              <code>{id, title, kind, folder?, pane?, open, notes, hidden?, waiting?, tag?, shownOver?, later?}</code>: <code>kind</code> is
+              <code>document</code>, <code>diff</code> or <code>html</code>, <code>folder</code> is true for a review of a
+              folder, whose kind reads <code>document</code> here, <code>open</code> counts the questions
               without an answer, <code>notes</code> the notes, and <code>waiting</code> is true while no screen shows
               it, <code>shownOver</code> is the session it was moved over, and <code>later</code> the time it was put
               aside, in seconds since 1970), <code>reportedStatus</code> and <code>reportedStatusPane</code> (while a review is open, the status
@@ -2471,17 +2473,72 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
+              agtermctl session overlay open --folder DIR [--size-percent N [--width PT] [--height PT]]
+              [--background-color #rrggbb] [--follow] [--pane left|right] [--target T] [--window W]
+            </div>
+            <div class="wire">session.overlay.open</div>
+            <p>
+              Show a folder as a tree with the picked file beside it, the <a href="/docs#files">Files page</a>. DIR is
+              shown exactly as named: a worktree's path shows that worktree, the main checkout's path the main checkout.
+              The home folder, <code>/</code>, a missing folder and one that cannot be read are refused, and so are the
+              page flags, <code>--cwd</code>, <code>--block</code>, <code>--page</code> and <code>--companion</code>.
+              The page gets no bridge, and a page's own script cannot open one. The wire field is <code>folder</code>.
+              The folder is read on the machine the command runs on. A Mac or iPhone too old for the page is
+              never sent it: a Mac then refuses the open or shows the page itself, and agterm-server keeps it for a screen
+              that can.
+            </p>
+            <p>
+              Read back <code>fileTree</code> in <code>htmlOverlays</code>: <code>root</code>, the folder shown now;
+              <code>path</code> and <code>kind</code> (<code>file</code>, <code>folder</code> or
+              <code>repository</code>) of the selected row; <code>narrowed</code>, the folder shown alone;
+              <code>ignored</code> while ignored files show; <code>diff</code> while the Diff switch is on, for a file
+              without changes too; <code>base</code>, the branch the marks and changes are compared with, or
+              <code>HEAD</code>; and <code>error</code>, why the picked file is not shown. The shown file is the page's
+              <code>page</code>, with <code>text</code> or <code>markdownView</code> beside it. <code>search</code>,
+              <code>wrap</code>, <code>files</code>, <code>changes</code> and <code>expand</code> act on that file.
+            </p>
+          </div>
+          <div class="cmd">
+            <div class="sig">
+              agtermctl session overlay open-file PATH [--pane left|right] [--target T] [--window W]
+            </div>
+            <div class="wire">session.overlay.open.file</div>
+            <p>
+              Show a file of the folder page, or select a folder in it. PATH is relative to the folder the page shows.
+              The folders above it open, and ignored files are shown when it is one. In a review of a folder an open
+              note is saved first. Refused: <code>the overlay is not a folder page</code>,
+              <code>no such file in the folder shown: PATH</code>, <code>the open note could not be saved</code>, and
+              <code>the page was changed meanwhile</code> when the user picked something else first.
+              <strong>Returns</strong> the path in <code>result.text</code>.
+            </p>
+          </div>
+          <div class="cmd">
+            <div class="sig">
+              agtermctl session overlay diff on|off|toggle [--pane left|right] [--target T] [--window W]
+            </div>
+            <div class="wire">session.overlay.diff</div>
+            <p>
+              Show what changed in the folder page's file, or the file again. It stays on for the files picked next.
+              Changes are counted from where the branch left the main one, uncommitted work included, or from the last
+              commit when <code>origin</code>'s main branch is not known. It is refused outside git with
+              <code>the folder is not in a git repository</code>. <strong>Returns</strong> <code>on</code> or
+              <code>off</code> in <code>result.text</code>; read back <code>htmlOverlays[].fileTree.diff</code>.
+            </p>
+          </div>
+          <div class="cmd">
+            <div class="sig">
               agtermctl session overlay changes --next | --prev [--pane left|right] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.changes</div>
             <p>
-              Step the <code>.diff</code> or <code>.patch</code> page in the slot to its next or previous change, a
-              change being one run of removed and added lines inside a hunk. It wraps, and after the user scrolled away
-              it goes on from what is shown. It is refused <code>no diff page</code> for any other page,
-              <code>no changes</code> for a patch without any, <code>page not loaded</code> before the page exists,
-              <code>the open note could not be saved</code> in a review whose open note is too long or cannot be saved,
-              and <code>remote page: step it on the Mac that shows it</code> from a presenting agterm too old for live
-              text pages. <strong>Returns</strong> <code>result.text</code> as <code>N of M</code>; read back
+              Step the <code>.diff</code> or <code>.patch</code> page in the slot, or the changes a folder page shows,
+              to the next or previous change, a change being one run of removed and added lines inside a hunk. It wraps,
+              and after the user scrolled away it goes on from what is shown. It is refused
+              <code>no diff page</code> for any other page, <code>no changes</code> for a patch without any,
+              <code>page not loaded</code> before the page exists, <code>the open note could not be saved</code> in a
+              review whose open note is too long or cannot be saved, and
+              <code>remote page: step it on the Mac that shows it</code> from a presenting agterm too old for live text
+              pages. <strong>Returns</strong> <code>result.text</code> as <code>N of M</code>; read back
               <code>htmlOverlays[].text.changes</code>: <code>count</code> and <code>current</code> (from 1, 0 before
               any step), omitted on any other page. A <a href="#review">review</a> of a diff opens at its first change.
             </p>
@@ -3559,7 +3616,7 @@ done</code></pre>
         <section id="review">
           <h2>review</h2>
           <p>
-            Ask the user to review a document or a diff, and read the notes and answers. The
+            Ask the user to review a document, a diff or a folder of files, and read the notes and answers. The
             <a href="/docs#reviews">guide</a> shows what the user sees, and
             <a href="/docs#agtermctl-review">its reference part</a> the format of a cards file. An id may be a unique
             prefix. On a Mac that shows another host's review, a command naming that review goes to that host, until
@@ -3615,7 +3672,24 @@ done</code></pre>
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl review show ID [--content]</div>
+            <div class="sig">agtermctl review open --folder DIR [options]</div>
+            <div class="wire">review.open</div>
+            <p>
+              Review the files of a folder, shown as a tree as <code>session overlay open --folder</code> shows it. A
+              card names its file by <code>path</code>, relative to DIR, with <code>lines</code> or
+              <code>null</code> for the whole file and no <code>side</code>. The tree is live; a file with a card, and
+              one the user writes a note on, is copied into the review as it was shown. Every note and reply in the
+              answer names its file. It takes <code>--pane</code>, <code>--size-percent</code>, <code>--title</code>,
+              <code>--tag</code> and <code>--wait</code>; <code>--fit</code> and <code>--render</code> are refused.
+            </p>
+            <p class="note">
+              The copies of one review may take 64 MB. Cards that need more are refused at the open, and a note that
+              needs more is not saved and says why. A review of a folder waits for a screen that can show one.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review show ID [--content [--path P]]</div>
             <div class="wire">review.show</div>
             <p>
               Print a review with its cards, notes and answers so far, before the user has submitted anything, or the
@@ -3626,18 +3700,20 @@ done</code></pre>
               An ended one adds <code>answer</code>.
             </p>
             <p>
-              <code>--content</code> prints the text under review instead: the document as it was opened, or the diff with
-              three lines around each change and every line with a card or a note. With <code>--json</code> it is
-              <code>content</code> beside the rest, and <code>pictures</code> is <code>true</code> when the review
-              holds picture files that a markdown document or a card names. It is refused once the review has ended.
+              <code>--content</code> prints the text under review instead: the document as it was opened, or the diff
+              with three lines around each change and every line with a card or a note. With <code>--json</code> it is
+              <code>content</code> beside the rest, and <code>pictures</code> is <code>true</code> when the review holds
+              picture files that a markdown document or a card names. In a review of a folder <code>--path</code> names
+              the file whose copy to print, and a file with no copy, a picture or a PDF is refused. It is refused once
+              the review has ended.
             </p>
             <p class="note">
               Before the end the draft is not in the shape of the answer. <code>draft.notes</code> is a list of
               <code>anchor</code> and <code>text</code>; <code>draft.replies</code> is an object keyed by card id, with
-              <code>picks</code>, <code>text</code>, <code>none</code> and <code>seeded</code> (true while the picks
-              are the ones the card came with). A card has an <code>anchor</code> too. An anchor has
-              <code>lines</code> as <code>{&quot;first&quot;: 3, &quot;last&quot;: 5}</code>, omitted for the whole
-              file, and in a diff <code>path</code> and <code>side</code>.
+              <code>picks</code>, <code>text</code>, <code>none</code> and <code>seeded</code> (true while the picks are
+              the ones the card came with). A card has an <code>anchor</code> too. An anchor has <code>lines</code> as
+              <code>{&quot;first&quot;: 3, &quot;last&quot;: 5}</code>, omitted for the whole file, in a diff
+              <code>path</code> and <code>side</code>, and in a folder <code>path</code>.
             </p>
           </div>
 
@@ -3646,8 +3722,10 @@ done</code></pre>
             <div class="wire">review.note</div>
             <p>
               Write a note, replacing the one at that place; an empty text removes it. <code>--file</code> is a note
-              about the whole document, or the whole file <code>--path</code> names in a diff. <code>--side</code> says
-              which side of a diff the lines count on, <code>new</code> by default.
+              about the whole document, or the whole file <code>--path</code> names in a diff or a folder. In a folder
+              the note goes on the review's copy of the file, else on the version being edited or awaiting
+              confirmation, else on the file as it is now, which is then copied. <code>--side</code> says which side of a
+              diff the lines count on, <code>new</code> by default.
             </p>
           </div>
 

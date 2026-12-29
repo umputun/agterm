@@ -16,8 +16,15 @@ final class NativeReview {
     var stop: Stop? { didSet { pointed = nil } }
     /// pointed is the line under the pointer while the keys are in a card.
     var pointed: ReviewAnchor?
+    /// place is what the page shows of a folder review, whose cards and notes are shared by the pages of its files; nil for
+    /// a review of its own.
+    let place: FolderReviewPlace?
+    private var hidesNotes = false
     /// notesHidden leaves the cards and notes out of the text.
-    var notesHidden = false
+    var notesHidden: Bool {
+        get { place?.review.notesHidden ?? hidesNotes }
+        set { if let place { place.review.notesHidden = newValue } else { hidesNotes = newValue } }
+    }
     private var closed = false
     private(set) var places = ReviewPlaces(count: 0) { didSet { found = [:] } }
     // looked up for every card at every key
@@ -55,6 +62,7 @@ final class NativeReview {
     init(_ source: ReviewSource, in holder: any ReviewHolder, page: NativeTextPage) {
         self.source = source
         model = ReviewModel(source.review, in: holder)
+        place = nil
         self.page = page
         model.onChange = { [weak self] in
             self?.fill()
@@ -65,8 +73,32 @@ final class NativeReview {
         model.onLeave = { [weak page] in page?.closePage?() }
     }
 
+    /// init draws what `place` names of a folder review, whose model the review of the folder closes.
+    init(_ place: FolderReviewPlace, page: NativeTextPage) {
+        source = place.review.source
+        model = place.review.model
+        self.place = place
+        self.page = page
+        fillBar()
+    }
+
+    /// changed follows a change of a folder review's model.
+    func changed() {
+        // the review itself opened the editor again, on text it took and then refused
+        if let editing, editorBox == nil, draws(editing) { showEditor(editing) } else { fill() }
+        page?.refillReviewList()
+    }
+
+    /// draws is whether `id` is about the file on this page.
+    func draws(_ id: NativeReviewItem.Key) -> Bool { place == nil || place?.noted == anchor(of: id).path }
+
     func close() {
         guard !closed else { return }
+        guard place == nil else {
+            closed = true
+            editorBox = nil
+            return
+        }
         if !model.close() { ReviewRegistry.shared.noteLoss(review.id) }
         closed = true
         ReviewRegistry.shared.removeScreen(self, of: review.id)
@@ -74,16 +106,25 @@ final class NativeReview {
     }
 
     /// saveAgain retries what the disk refused.
-    func saveAgain() { model.saveAgain(diff.map { ReviewAnchor(path: $0.files.first?.path) } ?? ReviewAnchor()) }
+    func saveAgain() {
+        // a folder's needs a path, and one of no file changes nothing
+        model.saveAgain(ReviewAnchor(path: place == nil ? diff?.files.first?.path : ""))
+    }
 
     // MARK: Editor
 
     /// write opens an item's text for editing, or gives the keyboard back to the editor already open.
     func write(_ target: NativeReviewItem.Key) {
+        if let place, case .note(let anchor) = target, model.editor == nil, !place.review.versions.canWrite(anchor) { return }
         guard model.open(target) else {
             fill()
             return focusEditor()
         }
+        showEditor(target)
+        place?.review.changed()
+    }
+
+    private func showEditor(_ target: NativeReviewItem.Key) {
         page?.bar.filesFocused = false
         let box = AskEditorBox(askID: "review")
         var wantsFocus = true
@@ -120,7 +161,7 @@ final class NativeReview {
         reveal(editor.target)
     }
 
-    private func editorClosed(_ target: NativeReviewItem.Key) {
+    func editorClosed(_ target: NativeReviewItem.Key) {
         let held = editorBox?.owns(view?.window?.firstResponder) == true
         editorBox = nil
         // a note left empty is gone, and its line is current again
@@ -174,6 +215,7 @@ final class NativeReview {
     }
 
     func focusPage() {
+        if place?.part == .cards { return place?.review.focusFile() ?? () }
         guard let view, let window = view.window, !GhosttySurfaceView.paletteOwnsFocus(in: window) else { return }
         window.makeFirstResponder(view.body)
     }
@@ -211,9 +253,15 @@ final class NativeReview {
 
     /// take follows the document about to be shown, whose lines the places are counted in.
     func take(_ document: NativeTextDocument) {
-        places = document.places ?? ReviewPlaces(count: document.lines.lineCount)
+        // nothing can be written on a folder review's changes, nor on the line its cards alone are above
+        places = place.map { $0.part != .text } == true ? ReviewPlaces(count: 0) : document.places ?? ReviewPlaces(count: document.lines.lineCount)
+        places.path = place?.path
         lines = document.lines
         ready = true
+        if let place {
+            if let path = place.noted, let copied = document.copied { place.review.painted(copied, of: path) }
+            guard place.part == .text else { return }
+        }
         if let diff = document.review {
             self.diff = diff
             view?.largestNumber = places.largestLine
@@ -243,8 +291,9 @@ final class NativeReview {
         view.cards?.show(items.filter { $0.spot != .hidden || $0.item.id == editing }, strips: strips, heading: heading, keepingPlace: keepingPlace)
         if diff != nil { page.listDiff() }
         drawStop()
-        drawPencils()
+        drawNoted()
         fillBar()
+        if place?.part == .cards { place?.review.cardsDrawn() }
         if keepingPlace { page.widenDiff(to: draft.notes.map(\.anchor)) }
     }
 
@@ -274,22 +323,22 @@ final class NativeReview {
 
     // cells side by side are one line of the source, marked beside the first
     // a note's own color wins over a card's on the same line
-    private func drawPencils() {
+    private func drawNoted() {
         guard let page, let view else { return }
-        var pencils: [Int: NSColor] = [:]
+        var noted: [Int: NSColor] = [:]
         func mark(_ anchor: ReviewAnchor, _ tone: NativeReviewItem.Tone) {
             guard anchor.lines != nil, let rows = lines(of: anchor) else { return }
             if let diff {
                 // a run on one side can go over changed lines of the other
-                for row in rows where diff.layout.rows[row].kind != (anchor.side == .old ? .added : .removed) { shown(row).map { pencils[$0] = page.theme.color(of: tone) } }
+                for row in rows where diff.layout.rows[row].kind != (anchor.side == .old ? .added : .removed) { shown(row).map { noted[$0] = page.theme.color(of: tone) } }
                 return
             }
             guard let line = shown(places.group(of: rows.upperBound).lowerBound) else { return }
-            pencils[line] = page.theme.color(of: tone)
+            noted[line] = page.theme.color(of: tone)
         }
         for card in review.cards.reversed() where draft.isAnswered(card) { mark(card.anchor, NativeReviewItem.Tone(card.kind)) }
         for note in draft.notes { mark(note.anchor, .note) }
-        view.pencils = pencils
+        view.noted = noted
     }
 
     private func items(_ page: NativeTextPage) -> [(item: NativeReviewItem, spot: NativeReviewLayout.Spot)] {
@@ -321,6 +370,7 @@ final class NativeReview {
 
     /// position orders places as they follow each other in the text, a whole file before its first line.
     func position(of anchor: ReviewAnchor) -> Double {
+        if let place { return place.review.position(in: anchor.path, line: Double(lines(of: anchor)?.upperBound ?? anchor.lines?.first ?? -1)) }
         if let rows = lines(of: anchor) { return Double(rows.upperBound) }
         guard let diff, let file = diff.file(of: anchor), anchor.path != nil else { return -1 }
         return Double(diff.files[file].lines.lowerBound) - 0.5
@@ -336,6 +386,7 @@ final class NativeReview {
 
     private func spot(of anchor: ReviewAnchor) -> NativeReviewLayout.Spot {
         if diff != nil, file(of: anchor) != page?.file { return .hidden }
+        if let place, place.noted != anchor.path || place.review.versions.hides(place.noted) { return .hidden }
         guard let found = lines(of: anchor) else { return .top }
         let rows = places.group(of: found.upperBound)
         guard let first = shown(rows.lowerBound), let last = shown(rows.upperBound) else { return .hidden }
@@ -482,7 +533,7 @@ final class NativeReview {
         for link in ReviewCard.links(in: text).reversed() where !link.isImage && picture(link.target) != nil {
             text.insert("!", at: link.start)
         }
-        let laid = NativeMarkdown(NativeMarkdown.parse(text), embedding: Self.embed(source.pictures.cards), links: false, keepsBreaks: true)
+        let laid = NativeMarkdown(NativeMarkdown.parse(text), embedding: Self.embed(source.pictures.cards), links: .none, keepsBreaks: true)
         parsed[card.id] = laid
         return laid
     }
@@ -504,7 +555,7 @@ final class NativeReview {
             if !traits.isEmpty { attributes[.font] = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: font.pointSize) ?? font }
             if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if intent.contains(.code) { (attributes[.foregroundColor], attributes[.backgroundColor]) = (theme.codeColor, theme.tintColor) }
-            if let link = run.link, case .web(let url) = MarkdownLink(link.relativeString, links: false) {
+            if let link = run.link, case .web(let url) = MarkdownLink(link.relativeString, links: .none) {
                 (attributes[.foregroundColor], attributes[.reviewLink]) = (theme.linkColor, url)
             }
             drawn.append(NSAttributedString(string: String(parsed[run.range].characters), attributes: attributes))
@@ -539,7 +590,7 @@ final class NativeReview {
     }
 }
 
-private extension NativeReviewItem.Key {
+extension NativeReviewItem.Key {
     var cardID: String? { if case .card(let id) = self { id } else { nil } }
 }
 

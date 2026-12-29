@@ -16,14 +16,14 @@ extension ControlDispatcher {
         }
         switch request.cmd {
         case .reviewShow where args?.content == true:
-            return await showContent(id)
+            return await showContent(id, path: args?.path)
         case .reviewShow, .reviewResult:
             return Self.reviewReply(id)
         case .reviewNote:
             guard let anchor = args?.anchor, let text = args?.text else {
                 return ControlResponse(ok: false, error: "review.note requires a place and a text")
             }
-            return edit([.note(anchor, text)], of: id)
+            return reply(await registry.note(anchor, text, in: id), id)
         case .reviewAnswer:
             guard let answers = args?.answers, !answers.cards.isEmpty else {
                 return ControlResponse(ok: false, error: "review.answer requires a card and an answer")
@@ -65,6 +65,7 @@ extension ControlDispatcher {
         if open.kind == .html, !["html", "htm"].contains((open.file as NSString).pathExtension.lowercased()) {
             return ControlResponse(ok: false, error: "review.open: --render takes an .html or .htm file, not \((open.file as NSString).lastPathComponent)")
         }
+        if open.kind == .folder, open.fit == true { return ControlResponse(ok: false, error: "review.open: --fit takes a text, not a folder") }
         if open.kind == .html, open.fit == true { return ControlResponse(ok: false, error: "review.open: --fit takes a text, not a rendered page") }
         if percent != nil, open.fit == true { return ControlResponse(ok: false, error: "review.open: --fit and --size-percent exclude each other") }
         return await actions.openReview(request.target, window: request.args?.window,
@@ -73,16 +74,32 @@ extension ControlDispatcher {
 
     // without a revision a command applies to the draft as it is now
     private func edit(_ edits: [ReviewEdit], of id: UUID, revision: Int? = nil) -> ControlResponse {
-        switch ReviewRegistry.shared.apply(edits, to: id, revision: revision) {
+        reply(ReviewRegistry.shared.apply(edits, to: id, revision: revision), id)
+    }
+
+    private func reply(_ result: Result<Int, ReviewFailure>, _ id: UUID) -> ControlResponse {
+        switch result {
         case .success: return Self.reviewReply(id)
         case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
         }
     }
 
     /// showContent describes open review `id` with its text; the text of a large diff takes a while to cut.
-    private func showContent(_ id: UUID) async -> ControlResponse {
+    private func showContent(_ id: UUID, path: String?) async -> ControlResponse {
         let registry = ReviewRegistry.shared
         guard let entry = registry.entry(id) else { return ControlResponse(ok: false, error: "review.show: an ended review keeps no text") }
+        if case .folder(let files?)? = registry.source(id)?.content {
+            guard let path else { return ControlResponse(ok: false, error: "review.show: name a file of the folder with --path") }
+            guard let copy = files.copy(path) else { return ControlResponse(ok: false, error: "review.show: the review has no copy of \(path)") }
+            guard let text = await Task.detached(operation: { files.text(of: copy) }).value else {
+                return ControlResponse(ok: false, error: "review.show: \(path) has no text")
+            }
+            var review = ControlReview(entry)
+            review.pictures = registry.source(id)?.pictures != ReviewPictures() || FileManager.default.fileExists(atPath: ReviewFiles.pictures(beside: copy.content))
+            review.content = text
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, review: review))
+        }
+        guard path == nil else { return ControlResponse(ok: false, error: "review.show: --path is for a review of a folder") }
         guard let source = registry.source(id), let body = ReviewResource.text.body(of: id, in: registry) else {
             return ControlResponse(ok: false, error: "review.show: the reviewed text cannot be read")
         }

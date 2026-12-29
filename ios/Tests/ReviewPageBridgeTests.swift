@@ -99,6 +99,43 @@ struct ReviewPageBridgeTests {
         #expect(origin.draft?.notes.map(\.text) == ["typed last"])
     }
 
+    @Test func goingBackToTheFilesTakesTheLastTextOrStays() async throws {
+        let (origin, harness, web) = try await open("one\ntwo\n", cards: #"[{"kind": "remark", "lines": "1", "text": "hm"}]"#)
+        defer { ReviewRegistry.shared.discard(origin.source.review.id) }
+        let bridge = try #require(harness.pane.pages.pages.first?.view?.reviewPage)
+        try await appears(".row", in: web)
+        _ = try await run("document.querySelectorAll('.row')[1].click()", in: web)
+        try await appears(".editor textarea", in: web)
+        _ = try await run("document.querySelector('.editor textarea').value = 'typed last'", in: web)
+        _ = try await run("window.kept = agtermReview.last; agtermReview.last = () => { throw new Error('busy') }", in: web)
+        #expect(await !bridge.leaveFile())
+        try await appears(".editor textarea", in: web)
+
+        _ = try await run("agtermReview.last = window.kept", in: web)
+        #expect(await bridge.leaveFile())
+        #expect(await eventually { origin.draft?.notes.map(\.text) == ["typed last"] })
+    }
+
+    // a slow file left behind took the page from the one opened after it, whose notes then went on the wrong text
+    @Test func theLastFileAskedForIsTheOneOnThePage() async throws {
+        let (origin, harness, web) = try await open("one\n", cards: #"[{"kind": "remark", "lines": "1", "text": "hm"}]"#)
+        defer { ReviewRegistry.shared.discard(origin.source.review.id) }
+        let bridge = try #require(harness.pane.pages.pages.first?.view?.reviewPage)
+        try await appears(".row", in: web)
+        var marked: [String] = []
+        @MainActor func show(_ name: String, _ text: String) async -> Bool {
+            let source = ReviewSource(review: origin.source.review, text: text, content: .document(text, blocks: false))
+            return await bridge.show(source, ReviewPageFile(path: name, hasText: true), shown: { marked.append(name) })
+        }
+        _ = try await run("window.load = agtermReview.load; agtermReview.load = async it => { await new Promise(done => setTimeout(done, 50)); return window.load(it) }", in: web)
+        let slow = Task { await show("slow.txt", String(repeating: "slow\n", count: 20000)) }
+        await Task.yield()
+        #expect(await show("quick.txt", "quick\n"))
+        _ = await slow.value
+        #expect(marked.last == "quick.txt")
+        #expect(try await run("return document.querySelectorAll('.row').length", in: web) as? Int == 1)
+    }
+
     @Test func aPageThatNeverGaveItsLastTextIsNotCalledSaved() async throws {
         let (origin, harness, web) = try await open("one\ntwo\n", cards: #"[{"kind": "remark", "lines": "1", "text": "hm"}]"#)
         let id = origin.source.review.id

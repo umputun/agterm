@@ -10,6 +10,8 @@ public struct ReviewPlaces: Sendable {
     }
 
     private let layout: Layout
+    /// path is the file the text is one of in a folder review: the anchors here name it, and one of another file has no lines.
+    public var path: String?
 
     /// init reads a text file of `count` lines; `records` is the first shown line of each source line once its records are
     /// laid out, then the shown line count.
@@ -36,6 +38,11 @@ public struct ReviewPlaces: Sendable {
     /// anchor is the place a note on shown line `line` is about, nil for a line that is no part of the source or is blank in
     /// rendered markdown.
     public func anchor(at line: Int) -> ReviewAnchor? {
+        let anchor = place(of: line)
+        return path == nil ? anchor : anchor.map { ReviewAnchor(path: path, side: $0.side, lines: $0.lines) }
+    }
+
+    private func place(of line: Int) -> ReviewAnchor? {
         switch layout {
         case .text(let count, nil): return line < count ? Self.anchor(line + 1) : nil
         case .text(_, let records?):
@@ -70,6 +77,7 @@ public struct ReviewPlaces: Sendable {
     /// lines are the shown lines `anchor` is about, nil when none is, as for a whole file or a place this layout does not
     /// show.
     public func lines(of anchor: ReviewAnchor) -> ClosedRange<Int>? {
+        guard path == nil || anchor.path == path else { return nil }
         switch layout {
         case .text(let count, let records):
             guard let lines = anchor.lines, lines.last <= records.map({ $0.count - 1 }) ?? count else { return nil }
@@ -95,6 +103,8 @@ public struct ReviewPlaces: Sendable {
 
     // a line that draws nothing, such as a fence or a table's separator, belongs to the block it touches
     private static func find(_ lines: ReviewLines, in blocks: [ReviewLines?], source: [Bool]) -> ClosedRange<Int>? {
+        // a note made on a newer text can come before that text does
+        guard lines.last <= source.count else { return nil }
         let first = blocks.firstIndex { $0.map { $0.first <= lines.last && $0.last >= lines.first } == true }
         let last = blocks.lastIndex { $0.map { $0.first <= lines.last && $0.last >= lines.first } == true }
         if let first, let last { return first...last }

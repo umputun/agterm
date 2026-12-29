@@ -14,7 +14,9 @@ struct ReplicaPageTests {
         page.queueText(TextPageAction.wrap(.on).command(page: origin, seq: 1), perform: { _ in
             for await _ in gate { break }
             shown = false
-            return (ControlResponse(ok: true, result: ControlResult(id: "s", text: "wrapped")), PresentationTextState(wrap: true))
+            return (ControlResponse(ok: true, result: ControlResult(id: "s", text: "wrapped")),
+                    PresentationPageState(page: origin, title: nil, address: nil, load: .loaded, error: nil, canGoBack: false, canGoForward: false,
+                                          hidden: false, appliedSeq: 0, text: PresentationTextState(wrap: true)))
         }, answer: { answers.append($0) })
         page.queueText(TextPageAction.search(.next).command(page: origin, seq: 2), perform: { _ in shown ? (ControlResponse(ok: true), nil) : nil },
                        answer: { answers.append($0) })

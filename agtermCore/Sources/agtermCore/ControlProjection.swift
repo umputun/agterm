@@ -630,6 +630,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     public let review: String?
     /// methods is the sorted `group.method` names `session.overlay.call` can reach now, omitted when there are none.
     public let methods: [String]?
+    /// fileTree is a folder page's tree, omitted for any other page.
+    public let fileTree: ControlFileTreeNode?
 
     public init(pane: String?, file: String? = nil, cwd: String? = nil, url: String? = nil, image: String? = nil,
                 markdown: String? = nil, document: String? = nil, pdf: String? = nil, text: ControlTextOverlayNode? = nil,
@@ -639,8 +641,9 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
                 fileDrops: Bool = false, chromeless: Bool = false,
                 zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false, esc: String? = nil,
                 hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil, review: String? = nil,
-                methods: [String]? = nil) {
+                methods: [String]? = nil, fileTree: ControlFileTreeNode? = nil) {
         self.id = id
+        self.fileTree = fileTree
         self.review = review
         self.methods = methods
         self.clicked = clicked
@@ -676,7 +679,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case pane, file, cwd, url, image, markdown, document, pdf, text, markdownView, state, error, page, title, canGoBack, canGoForward, navigation, javascript
-        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked, review, methods
+        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked, review, methods, fileTree
     }
 
     public init(from decoder: Decoder) throws {
@@ -713,6 +716,39 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         clicked = try c.decodeIfPresent(Bool.self, forKey: .clicked)
         review = try c.decodeIfPresent(String.self, forKey: .review)
         methods = try c.decodeIfPresent([String].self, forKey: .methods)
+        fileTree = try c.decodeIfPresent(ControlFileTreeNode.self, forKey: .fileTree)
+    }
+}
+
+/// ControlFileTreeNode is a folder page's tree as `tree` reports it. The file beside the tree is the page's own `page`.
+public struct ControlFileTreeNode: Codable, Sendable, Equatable {
+    /// root is the folder shown now, another worktree's after a switch.
+    public let root: String
+    /// path is the selected row, relative to the root, and kind `file`, `folder` or `repository`; omitted with none selected.
+    public let path: String?
+    public let kind: String?
+    /// narrowed is the folder whose content is shown alone, omitted for the whole tree.
+    public let narrowed: String?
+    /// ignored is true while files git ignores are shown, omitted otherwise.
+    public let ignored: Bool?
+    /// diff is true while the Diff switch is on, for a file without changes too, omitted otherwise.
+    public let diff: Bool?
+    /// base is what the marks and the diff compare with: the main branch's name, or `HEAD` for the last commit; omitted
+    /// outside git and with no commits.
+    public let base: String?
+    /// error says why the picked file is not shown.
+    public let error: String?
+
+    public init(root: String, path: String? = nil, kind: String? = nil, narrowed: String? = nil, ignored: Bool? = nil,
+                diff: Bool? = nil, base: String? = nil, error: String? = nil) {
+        self.root = root
+        self.path = path
+        self.kind = kind
+        self.narrowed = narrowed
+        self.ignored = ignored
+        self.diff = diff
+        self.base = base
+        self.error = error
     }
 }
 

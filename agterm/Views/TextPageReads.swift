@@ -38,4 +38,15 @@ struct TextPageReads {
             }
         })
     }
+
+    /// pictures are those a folder review keeps for the markdown copy at `content`.
+    static func pictures(beside content: String, link: HtmlReplicaLink?, revision: HtmlReplicaRevision) async -> [String: Data] {
+        let path = ReviewFiles.pictures(beside: content)
+        let data: Data? = if let link {
+            try? await link.read(path, revision: revision, limit: 2 * MarkdownPage.maxImageBytes, local: ("", "")).get()
+        } else {
+            await Task.detached { try? Data(contentsOf: URL(fileURLWithPath: path)) }.value
+        }
+        return data.flatMap { try? JSONDecoder().decode([String: Data].self, from: $0) } ?? [:]
+    }
 }

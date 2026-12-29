@@ -13,6 +13,7 @@ public enum Action: String, CaseIterable, Sendable {
     case toggleSplit = "toggle_split", toggleHorizontalSplit = "toggle_horizontal_split"
     case toggleScratch = "toggle_scratch", toggleTerminalZoom = "toggle_terminal_zoom", toggleOverlay = "toggle_overlay"
     case reloadPage = "reload_page"
+    case openFiles = "open_files"
     case toggleSearch = "toggle_search"
     case toggleSidebar = "toggle_sidebar", selectTheme = "select_theme", toggleFullscreen = "toggle_fullscreen"
     case toggleFlaggedView = "toggle_flagged_view", toggleFlag = "toggle_flag", focusWorkspace = "focus_workspace"
@@ -56,7 +57,7 @@ public enum Action: String, CaseIterable, Sendable {
              .closeSession, .reopenRecent, .undoClose, .clearStatus,
              .increaseFontSize, .decreaseFontSize, .resetFontSize,
              .toggleSplit, .toggleHorizontalSplit, .toggleScratch, .toggleTerminalZoom, .toggleOverlay,
-             .reloadPage, .toggleSearch, .toggleSidebar, .selectTheme, .toggleFullscreen,
+             .reloadPage, .openFiles, .toggleSearch, .toggleSidebar, .selectTheme, .toggleFullscreen,
              .toggleFlaggedView, .toggleFlag, .focusWorkspace, .toggleWorkspaceFilter,
              .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse, .focusLeftPane, .focusRightPane,
              .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession,
@@ -130,7 +131,7 @@ public enum Action: String, CaseIterable, Sendable {
              .clearStatus, .previousVisibleSession, .nextVisibleSession, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
              .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
              .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
-             .newRemoteSession, .newRootSession,
+             .newRemoteSession, .newRootSession, .openFiles,
              .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed:
             return nil
         }

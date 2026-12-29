@@ -20,6 +20,8 @@ final class PhonePage: Identifiable {
     /// record is nil for a link opened on the phone, which the origin does not know of.
     @ObservationIgnored fileprivate var record: ReplicaPage?
     fileprivate(set) var view: HtmlOverlayPage?
+    /// files is the page of a folder, whose picked file has a web view of its own; `view` is then its review's page.
+    fileprivate(set) var files: PhoneFiles?
     @ObservationIgnored fileprivate var channel: PageServeClient?
     @ObservationIgnored fileprivate var review: ReviewReplica?
     /// cutShort is a channel lost while the page loaded: WebKit still reports it loaded, without the files it missed.
@@ -97,6 +99,8 @@ final class PanePages {
     @ObservationIgnored private var applyScheduled = false
     /// link is the link open over `pane`, kept through a lost connection until its page is closed.
     @ObservationIgnored private var link: Link?
+    /// lists are the folder pages taken down with their list in front, by the origin's page, until it shows again.
+    @ObservationIgnored private var lists: [UUID: PhoneFiles.LeftOff] = [:]
     /// saves are the reviews still sending what was typed on pages already gone.
     @ObservationIgnored private var saves: [UUID: Task<Void, Never>] = [:]
     private static let saveTime: Duration = .seconds(3)
@@ -221,7 +225,15 @@ final class PanePages {
         let replica = channel.map {
             env.ownSession ? Self.currentChannel(of: page, local: env.ownCommandsLocal, refused: env.refused) : HtmlReplicaLink.over($0, review: review)
         }
-        page.view = env.build(page.overlay, self, page.backgroundColor, replica)
+        if let root = page.overlay.source.folderRoot, let replica {
+            let color = page.backgroundColor, build = env.build
+            let files = PhoneFiles(page, root: root, link: replica, host: self) { build($0, $1, color, $2) }
+            page.files = files
+            if review != nil { page.view = build(page.overlay, files, color, replica) }
+            files.start(from: page.record.flatMap { lists.removeValue(forKey: $0.origin) })
+        } else {
+            page.view = env.build(page.overlay, self, page.backgroundColor, replica)
+        }
         if env.ownSession, env.ownCommandsLocal {
             let id = page.id
             page.view?.dispatchLocal = { [weak self] data, reply in
@@ -389,7 +401,8 @@ final class PanePages {
         }
         if command.action.answersWithResult {
             // the review's page has cards between its lines and none of the text viewer's controls
-            guard page.review == nil else { return answerRefusal(command, error: "a review on a phone has no text controls") }
+            let isFolders = page.files != nil && [.openFile, .diff].contains(command.action)
+            guard page.review == nil || isFolders || page.files?.file != nil else { return answerRefusal(command, error: "a review on a phone has no text controls") }
             return queueText(command, on: page)
         }
         var refusal: String?
@@ -405,7 +418,7 @@ final class PanePages {
         case .back: refusal = page.view?.navigate(.back)
         case .forward: refusal = page.view?.navigate(.forward)
         case .browser: refusal = page.view?.navigate(.browser)
-        case .resize, .follow, .search, .wrap, .expand, .changes, .files: break
+        case .resize, .follow, .search, .wrap, .expand, .changes, .files, .openFile, .diff: break
         }
         if let refusal { Self.logger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(refusal, privacy: .public)") }
         page.record?.noteApplied(command.seq)
@@ -429,6 +442,7 @@ final class PanePages {
         for page in pages {
             let seen = page === top && interactive
             page.view?.setOnScreen(seen)
+            page.files?.setOnScreen(seen)
             if !seen { page.view?.webView.endEditing(true) }
         }
     }
@@ -438,10 +452,13 @@ final class PanePages {
         page.record?.queueText(command, perform: { [weak self] action in
             guard let self, let current = pages.first(where: { $0.id == id }) else { return nil }
             let actions = TextPageActions(slot: .success(current.overlay), remote: false, markdown: false, sessionID: session,
-                                          sink: self) { pageID in self.pages.first { $0.id == pageID }?.view?.textPage }
+                                          sink: self, folder: { pageID in self.pages.first { $0.id == pageID }?.files }, steps: { pageID in
+                let page = self.pages.first { $0.id == pageID }
+                return page?.files == nil ? page?.view?.textPage : page?.files?.file?.view.textPage
+            })
             let response = await actions.run(action)
             guard let after = pages.first(where: { $0.id == id }) else { return nil }
-            return (response, AppStore.textState(after.overlay))
+            return (response, Self.state(of: after))
         }, answer: { [weak self] result in
             if !result.ok { Self.logger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(result.error ?? "", privacy: .public)") }
             self?.env.answer(.pageResult(result))
@@ -455,7 +472,7 @@ final class PanePages {
 
     private func reload(_ page: PhonePage, target: HtmlReloadTarget) -> String? {
         if let failure = page.overlay.requestReload(target) { return failure.message }
-        page.view?.apply(page.overlay)
+        apply(page)
         changed(page.id)
         return nil
     }
@@ -485,8 +502,10 @@ final class PanePages {
         page.channel?.onClose = nil
         page.forward?.stop()
         page.forward = nil
+        if let files = page.files, let record = page.record { lists[record.origin] = files.leftOff }
+        page.files?.close()
         page.view?.close()
-        page.view = nil
+        (page.files, page.view) = (nil, nil)
         if let review = page.review { finish(review, of: page.id) } else { page.channel?.close("page closed") }
     }
 
@@ -530,16 +549,21 @@ final class PanePages {
         let ids = pendingStates
         pendingStates.removeAll()
         for page in pages where ids.contains(page.id) {
-            let overlay = page.overlay
-            guard let origin = overlay.replicaOf, let record = page.record else { continue }
-            let state = PresentationPageState(page: origin.uuidString, title: overlay.current?.title, address: overlay.current?.page,
-                                              load: overlay.loadState, error: overlay.loadError,
-                                              canGoBack: overlay.current?.canGoBack ?? false,
-                                              canGoForward: overlay.current?.canGoForward ?? false,
-                                              hidden: page.hidden, appliedSeq: record.appliedSeq,
-                                              text: AppStore.textState(overlay))
+            guard let record = page.record, var state = Self.state(of: page) else { continue }
+            (state.folderChange, page.overlay.folderChange) = (page.overlay.folderChange, nil)
             env.answer(.pageState(record.stamped(state)))
         }
+    }
+
+    private static func state(of page: PhonePage) -> PresentationPageState? {
+        let overlay = page.overlay
+        guard let origin = overlay.replicaOf, let record = page.record else { return nil }
+        return PresentationPageState(page: origin.uuidString, title: overlay.current?.title, address: overlay.current?.page,
+                                     load: overlay.loadState, error: overlay.loadError,
+                                     canGoBack: overlay.current?.canGoBack ?? false,
+                                     canGoForward: overlay.current?.canGoForward ?? false,
+                                     hidden: page.hidden, appliedSeq: record.appliedSeq,
+                                     text: AppStore.textState(overlay), folder: overlay.folderState?.bounded)
     }
 
     /// update changes page `id`'s model value, hands it to the web view on the next turn, as the Mac's view update does,
@@ -557,11 +581,18 @@ final class PanePages {
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.applyPending() } }
     }
 
+    /// change is `update` for the folder page itself.
+    func change(_ id: UUID, _ change: (inout HtmlOverlay) -> Void) { update(id, change) }
+
+    private func apply(_ page: PhonePage) {
+        if let files = page.files { files.apply(page.overlay) } else { page.view?.apply(page.overlay) }
+    }
+
     private func applyPending() {
         applyScheduled = false
         let ids = pendingApply
         pendingApply.removeAll()
-        for page in pages where ids.contains(page.id) { page.view?.apply(page.overlay) }
+        for page in pages where ids.contains(page.id) { apply(page) }
     }
 }
 

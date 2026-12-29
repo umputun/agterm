@@ -70,7 +70,7 @@ extension ControlServer {
 
     /// remoteLinkPageHidden says whether this Mac would hide a page or panel over `id`: a HUD already up, which a new
     /// one would replace, other than a refusal panel the page replaces anyway, or what `remotePanelCovered` names.
-    private func remoteLinkPageHidden(_ id: UUID) -> Bool {
+    func remoteLinkPageHidden(_ id: UUID) -> Bool {
         guard let session = library.store(forSession: id)?.session(withID: id) else { return true }
         if session.hudActive, !showsRemoteLinkRefusal(id) { return true }
         return remotePanelCovered(id)

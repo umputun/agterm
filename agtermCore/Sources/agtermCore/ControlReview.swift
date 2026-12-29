@@ -11,17 +11,19 @@ public struct ControlReviewArgs: Codable, Sendable, Equatable {
     public var text: String?
     /// answers are what `review.answer` and `review.submit` put on cards.
     public var answers: ReviewAnswers?
-    /// content asks `review.show` for the reviewed text too.
+    /// content asks `review.show` for the reviewed text too, in a folder that of the file at `path`.
     public var content: Bool?
+    public var path: String?
 
     public init(id: String? = nil, open: ReviewOpenRequest? = nil, anchor: ReviewAnchor? = nil, text: String? = nil,
-                answers: ReviewAnswers? = nil, content: Bool? = nil) {
+                answers: ReviewAnswers? = nil, content: Bool? = nil, path: String? = nil) {
         self.id = id
         self.open = open
         self.anchor = anchor
         self.text = text
         self.answers = answers
         self.content = content
+        self.path = path
     }
 }
 
@@ -123,7 +125,10 @@ public struct ControlReview: Codable, Sendable, Equatable {
 public struct ControlReviewNode: Codable, Sendable, Equatable {
     public let id: String
     public let title: String
+    /// kind is `document` for a review of a folder, which an `agtermctl` before folders could not read the tree with.
     public let kind: ReviewKind
+    /// folder is true for a review of a folder, omitted otherwise.
+    public let folder: Bool?
     /// pane is the pane role the review covers, omitted for the whole session.
     public let pane: String?
     /// open counts the questions with no answer, notes the notes written so far.
@@ -145,7 +150,8 @@ extension AppStore {
         let nodes = session.openReviews.compactMap { review -> ControlReviewNode? in
             guard let entry = ReviewRegistry.shared.entry(review.id) else { return nil }
             let host = entry.visit.map { self.session(withID: $0.session) } ?? session
-            return ControlReviewNode(id: review.id.uuidString, title: entry.review.title, kind: entry.review.kind,
+            return ControlReviewNode(id: review.id.uuidString, title: entry.review.title,
+                                     kind: entry.review.kind == .folder ? .document : entry.review.kind, folder: entry.review.kind == .folder ? true : nil,
                                      pane: session.reviewSlot(review.pane)??.rawValue,
                                      open: entry.draft.unanswered(in: entry.review).count, notes: entry.draft.notes.count,
                                      hidden: entry.shownAt.hidden ? true : nil, waiting: host?.showsReview(review.id) == true ? nil : true,
@@ -164,7 +170,7 @@ extension ControlRequest {
         let review = args?.review
         switch cmd {
         // `review result` prints the answer alone, and this reply is the whole review
-        case .reviewShow where review?.content == true: return (["review", "show", "--content"], [id])
+        case .reviewShow where review?.content == true: return (["review", "show", "--content"] + (review?.path.map { ["--path=\($0)"] } ?? []), [id])
         case .reviewShow, .reviewResult: return (["review", "show"], [id])
         case .reviewSubmit: return (["review", "submit"] + Self.words(review?.answers), [id])
         case .reviewCancel: return (["review", "cancel"], [id])

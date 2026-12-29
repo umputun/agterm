@@ -25,6 +25,10 @@ let stop = null;
 let frozen = 0;
 // the text of an editor the page is about to draw anew, which the app may not have heard to the end yet
 let kept = null;
+// parted is the file of a folder last taken off the page, with its place, which its changes give back
+let parted = null;
+// returning is the place a file comes back to once its cards are drawn, which move its lines
+let returning = null;
 const drawn = new Map();
 const itemEls = new WeakSet();
 // a reviewed page's elements reach here too, and one can name a field of its form after any property read off it
@@ -253,12 +257,13 @@ const draw = () => {
     view.remove(d);
     drawn.delete(key);
   }
-  for (const item of state.items) {
+  const here = state.items.filter((item) => !item.elsewhere);
+  for (const item of here) {
     let d = drawn.get(item.key);
     if (!d) drawn.set(item.key, d = buildItem(item));
     updateItem(d, item);
   }
-  view.put(state.items.map((item) => drawn.get(item.key)));
+  view.put(here.map((item) => drawn.get(item.key)));
   // a class, since older WebKit does not look at a :has() rule again when the editor comes or goes
   for (const el of document.querySelectorAll('.writing')) el.classList.remove('writing');
   const area = editor()?.editor.area;
@@ -345,6 +350,8 @@ const from = (all, by) => {
   return (after < 0 ? all.length : after) - (by > 0 ? 1 : 0);
 };
 const items = () => Array.from(document.querySelectorAll('.item'));
+// listed is every item in the order of the text, those of a folder's other files among them
+const listed = () => (state.items.some((item) => item.elsewhere) ? state.items : items().map((el) => drawn.get(el.dataset.key).item));
 const go = (el, then = () => {}) => {
   const {key} = el.dataset;
   const act = () => {
@@ -385,7 +392,7 @@ const showNotes = (on) => {
 };
 const toggleNotes = () => showNotes(document.body.classList.contains('notes-off'));
 const tellShown = () => send('shown', {
-  hidden: document.body.classList.contains('notes-off'), parts: view.parts().length, listing: listKind !== null,
+  hidden: document.body.classList.contains('notes-off'), parts: view.parts().length, listing: listKind !== null, height: view.height?.() ?? bar?.offsetHeight ?? 0,
 });
 
 // MARK: lists
@@ -398,21 +405,31 @@ const closeList = () => {
   listEl.remove();
   tellShown();
 };
+// firstLine is what a list says of a card, whose pictures a template never loads
+const firstLine = (card) => {
+  const text = make('', '', 'template');
+  text.innerHTML = cardText.render(showPictures(card.text));
+  return text.content.textContent.trim().split('\n')[0] || card.text;
+};
+const goTo = (item, writes) => {
+  const d = drawn.get(item.key);
+  if (!d) return send('go', {key: item.key, writes});
+  go(d.el, () => { if (writes) write({key: item.key}); });
+};
 const rowsOf = (kind) => {
   if (kind === 'parts') return view.parts().map((part) => ({...part, key: part.el ?? part.index, go: () => view.goPart(part)}));
   const rank = (item) => (item.kind === 'question' ? (item.open ? 0 : 1) : item.kind === 'remark' ? 2 : 3);
-  const found = items().map((el) => drawn.get(el.dataset.key)).filter((d) => (d.item.kind === 'note') === (kind === 'notes'));
-  if (kind === 'questions') found.sort((a, b) => rank(a.item) - rank(b.item));
-  return found.map((d) => ({
-    el: d.el,
-    key: d.item.key,
-    kind: d.item.kind,
-    done: d.item.kind !== 'note' && !d.item.open,
-    label: d.item.short,
-    text: [d.item.path, kind === 'notes' ? d.item.text.replaceAll('\n', ' ')
-      : d.el.querySelector('.text').textContent.trim().split('\n')[0] || content.cards[d.item.card].text].filter(Boolean).join('  '),
+  const found = listed().filter((item) => (item.kind === 'note') === (kind === 'notes'));
+  if (kind === 'questions') found.sort((a, b) => rank(a) - rank(b));
+  return found.map((item) => ({
+    el: drawn.get(item.key)?.el,
+    key: item.key,
+    kind: item.kind,
+    done: item.kind !== 'note' && !item.open,
+    label: item.short,
+    text: [item.path, kind === 'notes' ? item.text.replaceAll('\n', ' ') : firstLine(content.cards[item.card])].filter(Boolean).join('  '),
     // a touch screen would raise its keyboard over the choices
-    go: () => go(d.el, () => { if (kind === 'questions' && !touch) write({key: d.item.key}); }),
+    go: () => goTo(item, kind === 'questions' && !touch),
   }));
 };
 const openList = (kind) => {
@@ -421,7 +438,7 @@ const openList = (kind) => {
   if (!rows.length) return;
   closeList();
   listKind = kind;
-  let at = Math.max(0, kind === 'parts' ? view.currentPart() : rows.findIndex((row) => row.el === stop?.el));
+  let at = Math.max(0, kind === 'parts' ? view.currentPart() : rows.findIndex((row) => row.el && row.el === stop?.el));
   const filter = make('', '', 'input');
   const body = make('rows');
   let shown = [];
@@ -509,7 +526,10 @@ const buildBar = () => {
   bar.append(controls, make('problem'));
   add('again', 'Not saved, try again', () => send('again'), bar);
   document.body.prepend(bar);
-  new ResizeObserver(() => document.body.style.setProperty('--bar-height', `${bar.offsetHeight}px`)).observe(bar);
+  new ResizeObserver(() => {
+    document.body.style.setProperty('--bar-height', `${bar.offsetHeight}px`);
+    if (view) tellShown();
+  }).observe(bar);
 };
 let savingTimer = 0;
 const drawBar = () => {
@@ -518,7 +538,7 @@ const drawBar = () => {
   const {notes, cards, unanswered, open, alert, problem, unsaved, saving, submit, cancel, away, whole, wholeFits} = state.bar;
   const {parts, file} = barButtons;
   parts.hidden = view.parts().length < 2;
-  file.disabled = !!state.pause;
+  file.disabled = !!state.pause || !state.bar.fileNote;
   barButtons.notes.lastChild.textContent = notes || '';
   barButtons.notes.disabled = !notes;
   barButtons.questions.hidden = !cards;
@@ -682,6 +702,14 @@ const flow = (sheet, lineSelector, {topOf, part = () => document} = {}) => {
     },
     remove: (d) => (d.row || d.el).remove(),
     relayout() {},
+    place() {
+      const el = this.lines().find((line) => this.isShown(line));
+      return el && {line: el.dataset.ls, top: el.getBoundingClientRect().top};
+    },
+    restore({line, top}) {
+      const el = this.lines().find((other) => Number(other.dataset.ls) >= Number(line));
+      if (el) scrollBy({top: el.getBoundingClientRect().top - top, behavior: 'instant'});
+    },
     isShown: (el) => {
       const r = el.getBoundingClientRect();
       return r.height > 0 && r.bottom > visibleTop() && r.top < innerHeight;
@@ -735,23 +763,37 @@ const writeOnClick = (sheet, selector) => sheet.addEventListener('click', (ev) =
 globalThis.agtermReview = {
   // load lays a text out; a second one is the same review with other lines shown, whose top line stays where it was
   load(next) {
-    const place = view?.place?.(), open = editor();
+    const place = view?.place?.(), open = editor(), isMoved = !!content && content.path !== next.path;
+    if (isMoved) {
+      closeList();
+      if (content.path) parted = {path: content.path, place};
+    }
     kept = open ? {id: open.editor.id, text: open.editor.area.value} : null;
     if (view) for (const d of drawn.values()) view.remove(d);
     drawn.clear();
     stop = null;
     content = next;
+    // the old sheet goes with what listened to it
+    const sheet = make();
+    sheet.id = 'sheet';
+    document.querySelector('body > .top')?.remove();
+    document.getElementById('sheet').replaceWith(sheet);
+    if (isMoved) scrollTo({top: 0, behavior: 'instant'});
     cardText = markdown({breaks: true}, content.pictures);
     document.body.dataset.format = content.format;
     return Promise.resolve(formats[content.format]()).then((made) => {
       view = made;
-      if (place) view.restore?.(place);
+      const isDiff = content.format === 'diff';
+      if (isDiff && !isMoved && place) view.restore(place);
+      returning = !isDiff && isMoved && parted?.path === content.path ? parted.place : null;
       tellShown();
     });
   },
   state(next) {
     state = next;
     draw();
+    if (returning) view.restore?.(returning);
+    returning = null;
   },
   // last is the text in the open editor, if there is one, which takes no more until the app has dealt with `flush`, if any
   last(flush) {
@@ -771,18 +813,23 @@ globalThis.agtermReview = {
   // unanswered goes to the first of `keys`; true when it opens that one's editor
   unanswered(keys) {
     showNotes(true);
-    const first = items().find((el) => keys.includes(el.dataset.key));
+    const first = listed().find((item) => keys.includes(item.key));
     if (!first) return false;
-    const writes = !first.querySelector('.choice');
-    go(first, () => { if (writes) write({key: first.dataset.key}); });
+    const writes = !content.cards[first.card].options.length;
+    goTo(first, writes);
     return writes;
+  },
+  // show goes to an item once its file is on the page, and opens its text with `writes`
+  show(key, writes) {
+    if (drawn.has(key)) goTo(drawn.get(key).item, writes);
   },
   back,
   theme: () => view?.theme?.(),
 };
 const revealOpen = () => {
   // a phone on its side leaves about one line over the keyboard, which the bar would take
-  document.body.classList.toggle('short', touch && visualViewport.height < 140);
+  // the page of the cards alone is that low by itself
+  document.body.classList.toggle('short', touch && visualViewport.height < 140 && (content?.format !== 'cards' || !!editor()));
   const open = editor();
   if (!open || !view) return;
   view.relayout();

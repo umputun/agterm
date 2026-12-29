@@ -11,14 +11,17 @@ extension ServerActions {
         case .failure(let refusal): return refusal.response
         case .success(let session): id = session.id
         }
-        let request = options.request
+        let request = options.request, directory = ReviewRegistry.shared.directory
         let source: ReviewSource
-        switch await Task.detached(operation: { Result { try ReviewSource.read(request) } }).value {
+        switch await Task.detached(operation: { Result { try ReviewSource.read(request, in: directory) } }).value {
         case .success(let read): source = read
         case .failure(let error):
             return ControlResponse(ok: false, error: "review.open: \((error as? ReviewOpenError)?.message ?? error.localizedDescription)")
         }
-        guard let session = store.session(withID: id) else { return ControlResponse(ok: false, error: "no such session: \(target ?? "active")") }
+        guard let session = store.session(withID: id) else {
+            source.discard()
+            return ControlResponse(ok: false, error: "no such session: \(target ?? "active")")
+        }
         let wasBlocked = session.agentIndicator.status == .blocked
         switch store.openReview(source, in: id, pane: options.pane, sizePercent: options.sizePercent) {
         case .failure(let error): return ControlResponse(ok: false, error: "review.open: \(error.message)")

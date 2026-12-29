@@ -75,6 +75,7 @@ final class SettingsModel {
         applyFlaggedViewLayout()
         GhosttyApp.shared.setSessionInfoDisplay(settings.effectiveSessionInfoDisplay)
         applyHtmlOverlayZoom()
+        applyFileListWidth()
         TerminalInputSource.shared.setTarget(settings.terminalInputSource, mode: settings.effectiveInputSourceMode)
         ensureStarterKeymap()
         loadKeymap()
@@ -371,7 +372,7 @@ final class SettingsModel {
     /// stepZoom moves the size `page` shares, the text viewers' or the web pages', by a font binding action and
     /// persists it. Saves and mirrors only: no chrome or config depends on it.
     func stepZoom(_ action: String, of page: HtmlOverlay) {
-        let text = page.source.kind.isText
+        let text = page.shown.kind.isText
         let shown = text ? settings.effectiveViewerZoom : settings.effectiveHtmlOverlayZoom
         guard let zoom = HtmlZoom.applying(fontAction: action, to: shown) else { return }
         settings[keyPath: text ? \AppSettings.viewerZoom : \.htmlOverlayZoom] = zoom == 1 ? nil : zoom
@@ -821,6 +822,14 @@ final class SettingsModel {
 
     private func applyHtmlOverlayZoom() {
         HtmlOverlayRegistry.shared.setZoom(settings.effectiveHtmlOverlayZoom, viewers: settings.effectiveViewerZoom)
+    }
+
+    private func applyFileListWidth() {
+        ListWidth.shared.stored = settings.effectiveFileListWidth
+        ListWidth.shared.save = { [weak self] in
+            self?.settings.fileListWidth = $0
+            try? self?.save()
+        }
     }
 
     private func applyAutoHideSidebarInactiveWindows() {

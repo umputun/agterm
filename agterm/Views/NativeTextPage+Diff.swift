@@ -2,6 +2,31 @@ import AppKit
 import SwiftUI
 import agtermCore
 
+// MARK: - a picked file's changes
+
+extension NativeTextPage {
+    /// number gives the gutter the old and the new line numbers of `changes`.
+    func number(_ changes: ReviewDiff, _ document: NativeTextDocument) {
+        textView.largestNumber = document.places?.largestLine
+        textView.sides = { line in
+            guard changes.layout.rows.indices.contains(line) else { return nil }
+            let numbers = changes.numbers(of: line)
+            return (numbers.old, numbers.new, changes.layout.rows[line].kind)
+        }
+    }
+
+    /// resume reports again what the page holds, once it is back from behind another one with its id.
+    func resume() {
+        if !query.isEmpty, let revision = sink?.setTextSearch(id, query: query) {
+            searchRevision = revision
+            reportSearch()
+        }
+        if let expanded = bar.expanded { sink?.setTextExpand(id, expanded: expanded) }
+        if document?.isDiff == true { reportChanges() }
+        showFile()
+    }
+}
+
 // MARK: - reviewed diff
 
 /// A reviewed diff shows one file at a time. The document holds every file's lines, and the view the ones of the open file
@@ -359,7 +384,7 @@ struct NativeReviewFiles: View {
         .foregroundStyle(model.foreground)
         .background(model.foreground.opacity(0.04))
         .background(model.background)
-        .overlay(alignment: .trailing) { Rectangle().fill(model.filesFocused ? model.accent : model.rule).frame(width: model.filesFocused ? 2 : 1) }
+        .overlay(alignment: .trailing) { Rectangle().fill(model.rule).frame(width: 1) }
         .accessibilityIdentifier("review.files")
     }
 
@@ -375,7 +400,7 @@ struct NativeReviewFiles: View {
                 (Text(row.folder).foregroundStyle(model.foreground.opacity(0.5)) + Text(row.name)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 if row.notes > 0 {
-                    HStack(spacing: 2) { Image(systemName: "pencil"); Text("\(row.notes)").monospacedDigit() }
+                    HStack(spacing: 3) { Image(systemName: "text.bubble"); Text("\(row.notes)").monospacedDigit() }
                         .font(.system(size: 11)).foregroundStyle(model.warning)
                         .accessibilityLabel(row.notes == 1 ? "1 note" : "\(row.notes) notes")
                 }

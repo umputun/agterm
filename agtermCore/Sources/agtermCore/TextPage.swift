@@ -315,15 +315,17 @@ public enum TextPage {
     /// offer Expand; with `expand` it shows its records laid out, `data-records` mapping each file line to its first shown line for the gutter. A
     /// log page stays raw, since its follow shift and search restore count file lines. `top`, the file line a rebuilt
     /// page of either reopens under its bar, replaces `anchor`, a pixel offset that belongs to the other layout.
+    /// `changes` lays the text out as the patch of one file, without its header and with that file's line numbers.
     public static func html(text: String, language: String?, line: Int?, style: String, log: TextLogState? = nil,
                             anchor: Double? = nil, search: SearchState? = nil, change: Int? = nil,
                             entered: Bool = false, file: Int? = nil, wrap: Bool = false, expand: Bool = false,
-                            top: Int? = nil) -> String {
+                            top: Int? = nil, changes: Bool = false) -> String {
         var text = text
+        let language = changes ? diffLanguage : language
         let table = language.map(tableLanguages.contains) ?? false
         let records = log == nil && (table || language == recordsLanguage)
         let layout = records && expand ? expanded(text, language: language) : nil
-        let language = grammar(language)
+        let grammar = Self.grammar(language)
         var attributes = ""
         if records {
             attributes += table ? " data-table" : " data-jsonl"
@@ -334,8 +336,8 @@ public enum TextPage {
             if let top, top >= 0 { attributes += " data-top=\"\(top)\"" }
         }
         let highlighted = text.utf8.count <= maxHighlightBytes
-        if log == nil, language == diffLanguage {
-            attributes += " data-diff"
+        if log == nil, grammar == diffLanguage {
+            attributes += changes ? " data-diff=\"file\"" : " data-diff"
             if let change, change > 0 { attributes += " data-change=\"\(change)\"" }
             if entered { attributes += " data-entered" }
             if let file, file > 0 { attributes += " data-file=\"\(file)\"" }
@@ -345,7 +347,7 @@ public enum TextPage {
             if !files.isEmpty, let json = try? encoder.encode(files) {
                 attributes += " data-files=\"\(MarkdownPage.escaped(String(decoding: json, as: UTF8.self)))\""
             }
-            let sections = diffSections(in: text)
+            let sections = changes ? [] : diffSections(in: text)
             if !sections.isEmpty, let json = try? encoder.encode(sections) {
                 attributes += " data-sections=\"\(MarkdownPage.escaped(String(decoding: json, as: UTF8.self)))\""
             }
@@ -356,8 +358,8 @@ public enum TextPage {
                 attributes += " data-query=\"\(MarkdownPage.escaped(search.query))\" data-current=\"\(search.current)\""
             }
         }
-        if let language, highlighted {
-            attributes += " data-language=\"\(MarkdownPage.escaped(language))\""
+        if let grammar, highlighted {
+            attributes += " data-language=\"\(MarkdownPage.escaped(grammar))\""
         }
         if let log {
             attributes += " data-log data-following=\"\(log.following)\""
