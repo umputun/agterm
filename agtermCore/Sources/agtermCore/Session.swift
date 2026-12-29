@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// One shell, backed by a single libghostty surface.
+/// One sidebar session: a main terminal and an optional split, each a `TerminalBlock`, plus its scratch and overlays.
 ///
-/// `@MainActor`, so implicitly `Sendable` via isolation — never make it an `actor`. `surface` is
+/// `@MainActor`, so implicitly `Sendable` via isolation — never make it an `actor`. `TerminalBlock.surface` is
 /// `@ObservationIgnored` so assigning the lazy NSView never churns observation; `customName`/`currentCwd`
 /// are observed, so the sidebar refreshes on a rename or PWD report. "Ephemeral" below means absent from
 /// `SessionSnapshot`, so it never survives a relaunch.
@@ -14,7 +14,8 @@ public final class Session: Identifiable {
     /// The main pane's terminal, always with an `initialCwd`: observers run synchronously, so a replacement is complete
     /// before it is assigned.
     private(set) var terminal: TerminalBlock
-    /// The split pane's terminal, shown or hidden; never nil while `hasSplit`.
+    /// The split pane's terminal, shown or hidden. It can exist before `hasSplit` is set, and promotion and respawn drop
+    /// it just before clearing `hasSplit`, so read it as an optional.
     private(set) var splitTerminal: TerminalBlock?
     var untrackedTerminal: TerminalBlock { _terminal }
     var untrackedSplitTerminal: TerminalBlock? { _splitTerminal }
@@ -256,7 +257,8 @@ public final class Session: Identifiable {
         primarySurfaceHostRevision &+= 1
     }
 
-    /// createSplitTerminal gives the session its split pane's terminal; call it before `hasSplit` or any split value is set.
+    /// createSplitTerminal gives the session its split pane's terminal. Call only when no split terminal exists.
+    /// Setting `hasSplit` to true or assigning a non-nil `splitInitialCommand` also creates a missing terminal.
     public func createSplitTerminal(id: UUID = UUID(), initialCwd: String? = nil, initialCommand: String? = nil,
                                     commandWait: Bool = false) {
         precondition(_splitTerminal == nil, "the session already has a split terminal")
@@ -311,8 +313,8 @@ public final class Session: Identifiable {
     public var isSplit: Bool = false
 
     /// Whether the session HAS a split pane at all, shown or hidden/maximized, unlike `isSplit`. Stays true
-    /// across a hide, cleared only by `closeSplit`, so the sidebar + title-bar indicators persist while hidden.
-    /// Declaring a split that has no terminal yet gives it a fresh one, so the two never disagree.
+    /// across a hide, cleared when the split closes, is promoted or its session respawns, so the sidebar + title-bar
+    /// indicators persist while hidden. Declaring a split that has no terminal yet gives it a fresh one.
     public var hasSplit: Bool = false {
         didSet { if hasSplit, _splitTerminal == nil { createSplitTerminal() } }
     }

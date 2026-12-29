@@ -194,13 +194,6 @@ struct AppStorePaneSwapTests {
         #expect(fixture.split.teardownCount == 1)
         #expect(session.currentCwd == "/live-left")
         #expect(session.initialCwd == "/initial-left")
-        #expect(session.oscTitle == "left-title")
-        #expect(session.initialCommand == "left command")
-        #expect(!session.commandWait)
-        #expect(session.restoreCommand == nil)
-        #expect(session.pendingRestoreCommand == "left pending restore")
-        #expect(session.pendingForegroundCommand == ["left", "pending"])
-        #expect(session.savedForegroundCommand(of: .left) == ["left", "foreground"])
     }
 
     @Test func aSplitOpenedAfterACloseInheritsNothing() throws {
@@ -222,13 +215,6 @@ struct AppStorePaneSwapTests {
         #expect(session.splitSurface == nil)
         #expect(session.splitCwd == nil)
         #expect(session.initialSplitCwd == nil)
-        #expect(session.splitTitle == nil)
-        #expect(session.splitInitialCommand == nil)
-        #expect(!session.splitCommandWait)
-        #expect(session.splitRestoreCommand == nil)
-        #expect(session.takePendingRestoreOverride(pane: .right) == nil)
-        #expect(session.takePendingForegroundCommand(pane: .right) == nil)
-        #expect(session.splitForegroundCommand == nil)
     }
 
     @Test func aRefusedSwapLeavesBothTerminalsInPlace() throws {

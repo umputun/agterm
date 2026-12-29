@@ -1,13 +1,14 @@
 import Foundation
 import Observation
 
-/// TerminalBlock is one shell with its launch, restore and reported state, which move with it when its pane swaps
+/// TerminalBlock is one pane's terminal with its launch, restore and reported state, which move with it when its pane swaps
 /// sides or is promoted. `Session` holds one per pane; overlays, backgrounds and status follow a pane too, but
 /// `AppStore` still moves those itself.
 @Observable
 @MainActor
 final class TerminalBlock: Identifiable {
-    /// id is the pane identity the shell, its daemon and its mailbox are known by; another shell is another block.
+    /// id is the pane identity its daemon and mailbox are known by. Restarting or respawning a shell in place keeps the
+    /// same block and ID.
     let id: UUID
     var currentCwd: String?
     var title: String?

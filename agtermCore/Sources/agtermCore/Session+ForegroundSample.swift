@@ -12,7 +12,7 @@ extension Session {
     /// it again; nil clears the slot. Pass only a program running in `launchDirectory(of:)`. Returns whether the slot
     /// changed: a `cd` alone already hides the old sample from a save, but not from the file.
     public func recordForegroundSample(_ argv: [String]?, pane: StatusPane) -> Bool {
-        // a sample is read off the main actor, so its split may have closed meanwhile
+        // a session may have no split, and the scratch is never sampled
         guard let block = terminal(of: pane) else { return false }
         let before = (block.foregroundCommand, block.sampledDirectory)
         block.foregroundCommand = argv
