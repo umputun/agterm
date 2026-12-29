@@ -138,7 +138,7 @@ public final class PageServeStream {
     }
 
     /// The origin assigns one instance per connection, including when a viewer reconnects to the same page.
-    public let instanceID = UUID()
+    let instanceID = UUID()
     public let page: UUID
     public let attachment: Attachment?
     public let resourceSlots = PageServeAdmission(limit: PageServeStream.resourceLimit)

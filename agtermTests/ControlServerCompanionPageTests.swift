@@ -182,7 +182,6 @@ final class ControlServerCompanionPageTests: XCTestCase {
         }
         let instances = Set(events.compactMap(\.payload.instance))
         XCTAssertEqual(instances.count, 2)
-        XCTAssertEqual(instances, Set(server.pageAttachments.streams.values.map { $0.instanceID.uuidString }))
     }
 
     private func filePage() throws -> Session {

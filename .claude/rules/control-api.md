@@ -3086,7 +3086,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   (bound to the page, the owning viewer's token and a 30-second deadline) is the claim, and the origin adopts
   the connection as a `PageServeStream`. It serves only files inside the grant (the page file alone without
   `--cwd`), off the main actor in 64 KiB chunks, and dispatches each bridge request through `HtmlBridge`
-  against the page's place at dispatch time. Resource and bridge requests have separate nonblocking limits
+  against the page's place at dispatch time.
+  `page.emit` is the exception: it goes to `PageServeHost.emitPageEvent` without `HtmlBridge`'s checks.
+  Resource and bridge requests have separate nonblocking limits
   (`PageServeStream.resourceLimit`, `PageServeStream.bridgeLimit`); past one the request fails `too many requests in flight`,
   or the page ends when the bounded writer queue cannot take that refusal. An admitted transfer ends in exactly
   one `end` or `failure` frame, a cancel included, and a bridge call in one `reply` or `failure`. The presenter's
