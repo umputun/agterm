@@ -240,9 +240,25 @@ session drag are out of scope.
 - `agterm-session-host` is a persistent responsibility root for Live daemons in one state directory.
   Reuse it across app restarts; host death leaves its panes orphaned and later panes can start a
   replacement host.
-- Each helper build and login session has its own host endpoint, `session-host-<key>` under the zmx socket
-  directory: the key is the first 12 hex digits of the helper image's `LC_UUID` plus the audit session id
-  (`agterm-session-host key`). An update or a forced logout therefore starts a new host for new panes
+- Live panes and their host run from `LiveBundle.url`, one copy of the app at `<stateDir>/host/agterm.app`; the
+  installed bundle is used only when the copy cannot be made.
+  tccd looks the responsible process up by path, and Sparkle moves the old app to its cache and deletes it, so a host
+  of the installed bundle loses Accessibility, Screen Recording and the microphone at the next update.
+  Measured on 27.3.1: a missing path denies within seconds, any valid agterm at that path is accepted, a different build
+  included, and the grant returns once one is there.
+  The local network is allowed per signing id and path, and the running helper's `LC_UUID` must match the file there:
+  the copy's path can bring one new system question, and access still stops under a host older than the copy.
+- A Debug build makes no copy: its bundle is never deleted, and each new state directory would bring that question again.
+  Check the copy with a signed Release build in an isolated state directory; reuse one directory for the same reason.
+- The copy is refreshed on the first launch after an update that runs Live or retires a leftover host, file by file
+  (`BundleRefresh`): deleting and renaming the bundle refused 3 or 4 checks in each of 6 runs.
+  Renaming over each file refuses only checks running while the main executable changes: 51 of 4883 with four sessions
+  checking nonstop through 40 refreshes. The main executable goes last; moved in directory order, all checks failed for 100 ms.
+  A leftover `.staged-agterm.app` marks an interrupted refresh, which the next launch redoes.
+  A copy per version was rejected: sessions that never close would keep every version on disk.
+- Each helper build, bundle path and login session has its own host endpoint, `session-host-<key>` under the zmx socket
+  directory: the key is 12 hex digits hashed from the helper image's `LC_UUID` and the bundle path, plus the audit session
+  id (`agterm-session-host key`). An update or a forced logout therefore starts a new host for new panes
   (#971), and the old one stays the root of its existing daemons, since responsibility cannot be moved.
   The fixed `session-host` directory is a build predating keys; it is never served again.
 - On macOS 27 and later the client starts the host as a launchd job in `gui/<uid>` (`HostJob`), so the host
@@ -258,7 +274,9 @@ session drag are out of scope.
 - A host whose panes are gone is retired, never killed: after every launch's reap `HostRetirer` runs
   `agterm-session-host stop <dir>` off the main thread, which asks every other endpoint to stop and a host
   refuses while it roots a live daemon. Reset Live Sessions… moves panes off an earlier host (`staleHost`),
-  and the relaunch's retirement then ends it. The stop client (`ClientConnector.stopExisting`) checks the
+  and the relaunch's retirement then ends it.
+  A host refuses a `stop` from another bundle path, and `HostBackend.daemonPID` compares the exact zmx path, so an idle
+  host from 0.50.0 or earlier, or one beside a daemon of that path, stays until logout. The stop client (`ClientConnector.stopExisting`) checks the
   host's socket credentials, pid, hello and self-responsibility but never its image; pane creation keeps
   the image check.
 - The app finds hosts from their pidfiles (`LiveAttributionProbe.publishedHost`): a pid counts when its

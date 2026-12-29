@@ -49,7 +49,7 @@ enum ZmxLaunch {
 
     /// sessionHostPath is the helper this app's panes run, so its key names the host they create.
     static var sessionHostPath: String {
-        sessionHostExecutablePath(bundleURL: Bundle.main.bundleURL, environment: ProcessInfo.processInfo.environment,
+        sessionHostExecutablePath(bundleURL: LiveBundle.url, environment: ProcessInfo.processInfo.environment,
                                   allowDebugOverride: allowDebugOverride)
     }
 
@@ -87,7 +87,7 @@ enum ZmxLaunch {
             logger.error("zmx configuration failed for \(pane, privacy: .public) pane: missing pane identity")
             return nil
         }
-        let runtime = Runtime(bundleURL: Bundle.main.bundleURL,
+        let runtime = Runtime(bundleURL: LiveBundle.url,
                               environment: ProcessInfo.processInfo.environment,
                               passwordDatabaseShell: passwordDatabaseLoginShell(),
                               commandShell: GhosttyApp.shared.liveCommandShell,

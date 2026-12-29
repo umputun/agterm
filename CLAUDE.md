@@ -224,11 +224,11 @@ C-boundary concurrency before changing the bridge.
   `git diff agtermCore/Package.resolved > "$TMPDIR/pkg.diff" && git apply -R "$TMPDIR/pkg.diff"`.
 - An XCUITest or hosted test run that times out at runner init (`Timed out while enabling automation mode`)
   or waits with zero test cases started: see `.claude/rules/ui-tests.md` before retrying or restarting.
-- A TCC-gated tool run from a shell in the live terminal (`screencapture`, XCUITest) can be denied after a
-  deploy replaces the app under a running `agterm-session-host`, even with an existing grant.
-  `codesign -v <pid>` reports the code on disk does not match, and tccd logs
-  `Failed to match existing code requirement`. Check both before calling a permission missing;
-  a Debug instance can capture its own view in-process instead.
+- A TCC-gated tool run from a shell in the live terminal (`screencapture`, XCUITest) can be denied although the grant
+  exists, when the file at its `agterm-session-host`'s path is gone or ad-hoc signed (`windows.md`, Live session host).
+  tccd then logs `proc_pidpath_audittoken() failed` or `Failed to match existing code requirement`; look for them before
+  calling a permission missing. A `codesign -v <pid>` mismatch alone is normal for a host older than the last update.
+  A Debug instance can capture its own view in-process instead.
 - After the helper binary is replaced, nehelper refuses Local Network for about 30 s while it rebuilds its
   UUID cache (`Caching 0 UUID(s)`, then `Caching 1 UUID(s) for com.umputun.agterm`); retry a failed LAN
   probe after that before treating it as a failure.
