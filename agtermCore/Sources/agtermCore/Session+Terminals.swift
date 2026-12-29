@@ -2,7 +2,8 @@ import Foundation
 
 /// The per-pane properties callers address a session's two terminals by, each kept in that pane's `TerminalBlock`.
 /// State a view must not observe goes through the untracked references, or reading a surface would subscribe to swaps.
-/// A split value set with no split terminal is dropped: a report or sample can arrive after its pane closed.
+/// A split value set with no split terminal is dropped, since a title or cwd report can arrive after its pane closed.
+/// Only a non-nil `splitInitialCommand` creates the terminal, for a caller that sets it before showing the split.
 extension Session {
     /// Stable process identity for the primary pane. It follows a promoted split survivor.
     public var paneIdentity: UUID { terminal.id }
@@ -90,10 +91,16 @@ extension Session {
     /// into the split role by a swap keeps its exec lifecycle across restore.
     public var splitInitialCommand: String? {
         get { untrackedSplitTerminal?.initialCommand }
-        set { untrackedSplitTerminal?.initialCommand = newValue }
+        set {
+            if let split = untrackedSplitTerminal {
+                split.initialCommand = newValue
+            } else if let newValue {
+                createSplitTerminal(initialCommand: newValue)
+            }
+        }
     }
 
-    /// The split pane's hold-after-exit policy, meaningful only with `splitInitialCommand`.
+    /// The split pane's hold-after-exit policy, meaningful only with `splitInitialCommand`, which is set first.
     public var splitCommandWait: Bool {
         get { untrackedSplitTerminal?.commandWait ?? false }
         set { untrackedSplitTerminal?.commandWait = newValue }

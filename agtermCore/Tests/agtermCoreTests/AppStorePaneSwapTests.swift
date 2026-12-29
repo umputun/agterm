@@ -287,6 +287,23 @@ struct AppStorePaneSwapTests {
         #expect(session.splitTerminal == nil)
     }
 
+    @Test func aLaunchCommandSetBeforeTheSplitShowsReachesItsTerminal() throws {
+        let store = makeStore()
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+
+        session.splitInitialCommand = "ssh split-host"
+        session.splitCommandWait = true
+        let identity = try #require(session.splitPaneIdentity)
+        #expect(!session.hasSplit)
+        #expect(!session.isSplit)
+
+        store.setSplitVisibility(session.id, shown: true)
+
+        #expect(session.splitPaneIdentity == identity)
+        #expect(session.splitInitialCommand == "ssh split-host")
+        #expect(session.splitCommandWait)
+    }
+
     @Test func aLateReportOrAClearedValueCreatesNoSplit() {
         let session = Session(initialCwd: "/a")
 
