@@ -13,7 +13,9 @@ extension EnvironmentValues {
 
 extension NativeTextView {
     // a hit test from the window can answer with a hidden session's page: all of them are mounted at the same place
-    func viewUnderPointer(at point: NSPoint) -> NSView? { takesPointer ? hitTest(superview?.convert(point, from: nil) ?? point) : nil }
+    func viewUnderPointer(at point: NSPoint) -> NSView? {
+        takesPointer && !isUnderChrome(at: point) ? hitTest(superview?.convert(point, from: nil) ?? point) : nil
+    }
 
     /// host is the card, list, panel or other direct part of the page that `view` is in.
     func host(of view: NSView) -> NSView? { sequence(first: view, next: \.superview).first { $0.superview === self || $0.superview === body } }
@@ -21,6 +23,12 @@ extension NativeTextView {
 
 extension NSView {
     var enclosingPage: NativeTextView? { sequence(first: self, next: \.superview).lazy.compactMap { $0 as? NativeTextView }.first }
+
+    /// isUnderChrome is whether an ask or a resize handle lies over part of the page there.
+    func isUnderChrome(at point: NSPoint) -> Bool {
+        guard let window else { return true }
+        return isOnSplitDivider(at: point) || SidebarHandle.covers(point, in: window) || HudLinkClick.askCovers(point, in: window)
+    }
 
     // tracking areas still fire under a covering view
     func isOnTop(at point: NSPoint) -> Bool { enclosingPage?.viewUnderPointer(at: point) === self }
@@ -81,7 +89,7 @@ private final class PointerAnchor: NSView {
 
     /// ownsPointer is whether the pointer is over the card, list or panel the control is in. Outside a page SwiftUI answers.
     var ownsPointer: Bool {
-        guard let window else { return false }
+        guard let window, !isUnderChrome(at: window.mouseLocationOutsideOfEventStream) else { return false }
         page = enclosingPage
         inPage = page != nil
         guard let page else { return true }
@@ -95,4 +103,25 @@ private struct PointerAnchorHost: NSViewRepresentable {
 
     func makeNSView(context _: Context) -> PointerAnchor { anchor }
     func updateNSView(_: PointerAnchor, context _: Context) {}
+}
+
+/// SidebarHandle marks the sidebar's resize handle, which overhangs the page beside it.
+struct SidebarHandle: NSViewRepresentable {
+    final class MarkerView: NSView {
+        override func hitTest(_: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { SidebarHandle.shown.remove(self) } else { SidebarHandle.shown.add(self) }
+        }
+    }
+
+    private static let shown = NSHashTable<MarkerView>.weakObjects()
+
+    static func covers(_ point: NSPoint, in window: NSWindow) -> Bool {
+        shown.allObjects.contains { $0.window === window && $0.bounds.contains($0.convert(point, from: nil)) }
+    }
+
+    func makeNSView(context _: Context) -> MarkerView { MarkerView() }
+    func updateNSView(_: MarkerView, context _: Context) {}
 }

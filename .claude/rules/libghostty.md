@@ -390,6 +390,7 @@ paths:
   click.
   `pointerStyle` and cursor rects lose to the page's text view, and two nested setters flicker.
   Hidden and covered pages get the moves too: ask the page (`takesPointer`, `viewUnderPointer`), never the window.
+  What covers only part of a page (an ask, a divider, the sidebar handle) is asked per point in `isUnderChrome`; `takesPointer` is for the whole page.
   Only a real mouse shows this: hosted tests' synthetic events do not reach the hover tracking.
   Post `CGEvent` moves over a Debug window with a second session open and read `NSCursor.currentSystem`.
 - Reproduce manually with stacked sessions and `printf '\033]22;crosshair\007'`. What libghostty asks for

@@ -16,9 +16,11 @@ struct HtmlOverlayView: View {
     let visible: Bool
     /// floatsOverPanes is whether live panes show behind the panel, which must not take a drop aimed at its strip.
     var floatsOverPanes = false
-    /// toolTipsShown is `visible` minus what covers the page and its strip without hiding them: a window modal, an ask or
-    /// a floating panel.
-    let toolTipsShown: Bool
+    /// uncovered is `visible` minus what covers the whole page and its strip without hiding them: a window modal or a
+    /// floating panel.
+    let uncovered: Bool
+    /// asked is whether an ask is over the page, or over a part of it.
+    let asked: Bool
     /// hideShown follows the title-bar overlays button; without it nothing on screen shows how to get a hidden page back.
     let hideShown: Bool
     /// onClose replaces the strip's close for a page companion, whose close is the session's own.
@@ -53,16 +55,20 @@ struct HtmlOverlayView: View {
             }
             HtmlWebViewHost(store: store, session: session, overlay: overlay, backgroundColor: backgroundColor,
                             isActive: isActive, visible: visible,
-                            toolTipsShown: toolTipsShown && overlay.loadState != .failed && !overlay.awaitsFirstContent)
+                            toolTipsShown: toolTipsShown && loaded, takesPointer: uncovered && loaded)
                 .background(pageBackground, ignoresSafeAreaEdges: [])
                 .overlay {
                     if overlay.loadState == .failed { failure }
                     if overlay.awaitsFirstContent { loading }
                 }
         }
-        .environment(\.showsPointer, toolTipsShown)
+        .environment(\.showsPointer, uncovered)
         .onChange(of: toolTipsShown, initial: true) { _, shown in nativePage?.bar.toolTipsShown = shown }
     }
+
+    private var toolTipsShown: Bool { uncovered && !asked }
+
+    private var loaded: Bool { overlay.loadState != .failed && !overlay.awaitsFirstContent }
 
     // with the title bar hidden the strip lies in the window's top safe area, and a fill below it that ignores the
     // safe area, as a color background does by default, grows up over the strip
@@ -358,6 +364,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
     let isActive: Bool
     let visible: Bool
     let toolTipsShown: Bool
+    let takesPointer: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -371,7 +378,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
         page.setDropsEnabled(visible)
         page.setOnScreen(visible)
         (view as? HtmlOverlayWebView)?.toolTipsShown = toolTipsShown
-        (view as? NativeTextView)?.takesPointer = toolTipsShown
+        (view as? NativeTextView)?.takesPointer = takesPointer
         guard isActive else {
             context.coordinator.didFocus = false
             if page.holdsFocus { view.window?.makeFirstResponder(nil) }

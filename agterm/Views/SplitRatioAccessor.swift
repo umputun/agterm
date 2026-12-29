@@ -13,6 +13,12 @@ extension NSView {
         }
         return nil
     }
+
+    // ask this split because a window hit can reach another session's divider
+    func isOnSplitDivider(at pointInWindow: NSPoint) -> Bool {
+        guard let split = enclosingSplitView(), let parent = split.superview else { return false }
+        return split.hitTest(parent.convert(pointInWindow, from: nil)) === split
+    }
 }
 
 /// Bridges to the AppKit `NSSplitView` under SwiftUI's `HSplitView`/`VSplitView` to (1) persist and restore the split
