@@ -195,6 +195,32 @@ final class RemoteCatalogMirrorTests {
         #expect(pool.lease("pane:\(kept.panes[0].identity)") == pool.lease("pane:\(UUID())"))
     }
 
+    // the incoming directory was written before the swap, so it also replaced the one that moves right
+    @Test func aSwapThenTheEndOfBothPanesOnTheServerKeepsTheirDirectories() throws {
+        let left = pane(), right = pane()
+        let entry = session(panes: [left, right])
+        _ = open([entry])
+        let row = try #require(store.session(withID: entry.id))
+        row.currentCwd = "/left"
+        var swapped = entry.fields
+        swapped.primary = right.identity
+        swapped.cwd = "/right"
+
+        delta(1, .sessionChanged(swapped))
+
+        #expect(row.splitPaneIdentity == left.identity)
+        #expect(row.currentCwd == "/right")
+        #expect(row.splitCwd == "/left")
+
+        var ended = swapped
+        ended.lifecycle = .ended
+        delta(2, .paneRemoved(right.identity, session: entry.id))
+        delta(3, .paneRemoved(left.identity, session: entry.id))
+        delta(4, .sessionChanged(ended))
+
+        #expect(row.currentCwd == "/right")
+    }
+
     @Test func aKilledPrimaryPromotesASplitWhoseAttachHasNotStarted() throws {
         let left = pane(), right = pane()
         let entry = session(panes: [left, right])

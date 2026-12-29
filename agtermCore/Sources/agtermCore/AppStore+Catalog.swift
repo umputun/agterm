@@ -163,16 +163,22 @@ extension AppStore {
         return session
     }
 
-    /// updateCatalogSession moves an existing row to `entry`: name, cwd, parent, lifecycle, then its panes. It
-    /// returns the panes that need a fresh attach. A live session listing no pane is between two catalog
-    /// changes and keeps its layout, and an ended one keeps its surfaces, which hold the last screen. A Mac origin's
-    /// ended row lists its held panes, so its layout keeps following the origin's.
+    /// updateCatalogSession moves an existing row to `entry` and returns the panes that need a fresh attach. A live
+    /// session listing no pane is between two catalog changes and keeps its layout, and an ended one keeps its
+    /// surfaces, which hold the last screen. A Mac origin's ended row lists its held panes, so its layout keeps
+    /// following the origin's.
     func updateCatalogSession(_ session: Session, to entry: CatalogSession, context: CatalogRowContext) -> [UUID] {
         let fields = entry.fields
         let host = context.host
         let name = catalogCustomName(fields)
         if session.customName != name { session.customName = name }
-        if session.currentCwd != fields.cwd { session.currentCwd = TerminalText.sanitized(fields.cwd) }
+        // `cwd` belongs to `fields.primary`, which takes the main slot only once the panes are reconciled; an entry
+        // listing no pane reconciles none, so its row may hold another one for good
+        defer {
+            if session.paneIdentity == fields.primary || entry.panes.isEmpty, session.currentCwd != fields.cwd {
+                session.currentCwd = TerminalText.sanitized(fields.cwd)
+            }
+        }
         // a promotion that keeps the flat order moves no row, so nothing else reports the regroup
         if session.parentID != fields.parent {
             // a companion with no snooze of its own leaves its old parent's episode behind
