@@ -17,7 +17,6 @@ enum ControlSocketTestClient {
         return reply(on: fd)
     }
 
-    /// send returns the connection with `request` written and its reply unread; the caller closes it.
     static func send(_ request: ControlRequest, at path: String) -> Int32? {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }

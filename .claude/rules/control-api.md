@@ -281,7 +281,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.paste.text`, `.selectall`, `.text`, `.search`, `.status`,
   `.flag`, `.snooze`, `.unsnooze`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
   `.overlay.reload`, `.overlay.navigate`,
-  `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.page`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
+  `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.page`, `.overlay.call`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
   `.overlay.show`, `.overlay.toggle`, `.overlay.follow`, `.overlay.search`, `.overlay.changes`, `.overlay.files`, `.overlay.wrap`, `.overlay.expand`,
   `.hud.open`, `.hud.update`,
   `.hud.close`
@@ -948,6 +948,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   or forwarding anything, so the script can finish initializing after a move.
   Bind a call to the current document and registration. Pass data through WebKit arguments to a fixed
   dispatcher. Leave the accept loop free while waiting. The handler may call `agterm.request` itself.
+  `callAsyncJavaScript` in the page's own world passes it a user gesture, so a handler can write the clipboard.
+  A local page can already do that through a command it sends, which is why this is accepted for local pages only.
+  On a replica the commands run on the origin host while the gesture belongs to the viewer, so before calls reach replicas,
+  every call moves to the pending-reply delivery of `HtmlOverlayFileDrop`, which passes none; file drops stay on it.
 - `session.overlay.page` reads a file or URL page's main frame (`HtmlOverlayPage.readDocument`): one
   `callAsyncJavaScript` in the `agterm-read` world, which runs no page code and so passes no user gesture on, returning
   address, title and body together so `page` names the document read. Only where it renders: a slot with
@@ -1453,6 +1457,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
   `session.companion.page.attach` and `sidebar.panel.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
   `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
+  So is `session.overlay.call`: only the local socket calls into a page.
   `insert` and `insert.submit` are refused as well: a page must not type into another editor.
   So is `action.run`: it acts on the Mac's current selection, which can be another session than the page's.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
