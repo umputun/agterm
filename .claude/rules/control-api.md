@@ -1021,8 +1021,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   load in flight (explicit, or started by the page) end `loaded` or `failed`: a policy cancel of its main
   frame reports `navigation blocked: URL` and the `WebKitErrorDomain` 102 that follows is ignored. An
   unreported 102, WebKit dropping a response it cannot show, restores `loaded` over a document the web
-  content process still shows, and fails a load that never committed. A failed page shows its error in the panel
-  and keeps the keyboard; its keys are in the Esc bullet below.
+  content process still shows, and fails a load that never committed.
+  A cancel (`NSURLErrorCancelled`) does the same when no other load follows it, which is a page's own `window.stop()`.
+  A failed page shows its error in the panel and keeps the keyboard; its keys are in the Esc bullet below.
 - A page gets its own `WKWebsiteDataStore.nonPersistent()`, set before the web view exists, so browser
   storage lives exactly as long as the overlay and is shared with no other. `NSAllowsLocalNetworking` in
   Info.plist lets plain http reach local addresses (not only loopback, and for file pages too), and its

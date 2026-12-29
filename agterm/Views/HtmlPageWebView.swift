@@ -402,8 +402,8 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         // a review's handler stays until the last of what the user did is in
         if let reviewPage { reviewPage.close() } else { webView.configuration.userContentController.removeAllScriptMessageHandlers() }
         observations.removeAll()
-        webView.stopLoading()
         webView.navigationDelegate = nil
+        webView.stopLoading()
         webView.uiDelegate = nil
         webView.removeFromSuperview()
     }
@@ -429,8 +429,10 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         case .file(let path, let grantRoot?):
             webView.loadFileURL(URL(fileURLWithPath: path), allowingReadAccessTo: URL(fileURLWithPath: grantRoot))
         case .file(let path, nil):
+            textLoad += 1
             do {
-                webView.loadHTMLString(try String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8), baseURL: nil)
+                let html = try String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8)
+                if let navigation = webView.loadHTMLString(html, baseURL: nil) { builtNavigations.append((navigation, textLoad)) }
             } catch {
                 fail(error.localizedDescription)
             }
@@ -718,12 +720,15 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     // reports its own cancel of a pending load, and the superseding load has its own outcome
     private func reportFailure(_ error: Error) {
         let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
+        // a cancel with nothing loading after it is the page's own window.stop(). A reload, or a page replacing its own
+        // navigation, also reads so until its start, which WebKit reports right after this and which sets `loading` again
+        let cancelled = nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+        if cancelled, webView.isLoading { return }
         // "Frame load interrupted", 102 in the legacy WebKit domain: a policy cancel this page already reported,
         // a clicked link's redirect handed to the browser, or WebKit dropping a response it cannot show; each
         // leaves any document already shown in place
         // a link page also keeps its document when a followed link cannot be read
-        if nsError.domain == "WebKitErrorDomain" && nsError.code == 102 || overlay.markdownLinks != nil {
+        if cancelled || nsError.domain == "WebKitErrorDomain" && nsError.code == 102 || overlay.markdownLinks != nil {
             guard loadPending else { return }
             guard committed else { return fail(nsError.localizedDescription) }
             replicaCanEmit = replica != nil && overlay.javascript
