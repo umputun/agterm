@@ -8,6 +8,7 @@ excluded:
   - .build                      # SwiftPM build (root)
   - agtermCore/.build           # SwiftPM build + vendored checkouts
   - .claude/worktrees           # concurrent git worktrees (gitignored) carry their own .build/checkouts
+  - .revmux                     # saved review records (gitignored) can hold probe tests
   - GhosttyKit.xcframework
   - ios/ghostty-vt.xcframework
   - agterm/Resources
