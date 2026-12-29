@@ -23,7 +23,8 @@ extension AppStore {
                             liveReset: ControlLiveResetReadback? = nil, indexUnsaved: Bool = false,
                             flaggedLayout: FlaggedViewLayout? = nil, htmlZoom: Double? = nil,
                             linkOpenMode: LinkOpenMode? = nil, sidebarDensity: SidebarDensity? = nil,
-                            sidebarWorkspaceWeight: SidebarWorkspaceWeight? = nil, viewerZoom: Double? = nil) -> ControlTree {
+                            sidebarWorkspaceWeight: SidebarWorkspaceWeight? = nil, viewerZoom: Double? = nil,
+                            pageMethods: (UUID) -> [String]? = { _ in nil }) -> ControlTree {
         let activeID = selectedSessionID
         // `currentWorkspaceID`, not the selected session's owner: an EMPTY destination selects nothing, so
         // deriving this from the selection alone made `tree` name the workspace `workspace.go` just left.
@@ -129,7 +130,7 @@ extension AppStore {
                                           liveHostStale: mainStale ? true : nil, splitLiveHostStale: splitStale ? true : nil,
                                           presentation: presentationNode(of: session), presenters: presentersNode(of: session),
                                           remoteOverlays: remoteOverlayNodes(of: session),
-                                          htmlOverlays: htmlOverlayNodes(session, zoom: htmlZoom, viewerZoom: viewerZoom),
+                                          htmlOverlays: htmlOverlayNodes(session, zoom: htmlZoom, viewerZoom: viewerZoom, methods: pageMethods),
                                           hiddenOverlays: hiddenOverlaysNode(session),
                                           lastSelectedAt: session.lastSelectedAt?.timeIntervalSince1970,
                                           tint: session.tint?.color.rawValue, tintOn: session.tint?.parts.map(\.rawValue),

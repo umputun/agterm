@@ -81,7 +81,8 @@ extension ControlServer {
             linkOpenMode: settingsModel.settings.effectiveLinkOpenMode,
             sidebarDensity: GhosttyApp.shared.sidebarDensity,
             sidebarWorkspaceWeight: GhosttyApp.shared.sidebarWorkspaceWeight,
-            viewerZoom: HtmlOverlayRegistry.shared.viewerZoom
+            viewerZoom: HtmlOverlayRegistry.shared.viewerZoom,
+            pageMethods: { HtmlOverlayRegistry.shared.existingWeb($0)?.calls?.offered }
         )
         tree.remote = windowID.flatMap(library.remoteNode(for:))
         tree.catalogViewers = windowID.flatMap(originViewers)

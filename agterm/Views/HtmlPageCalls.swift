@@ -29,6 +29,11 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
         self.shown = shown
     }
 
+    /// offered lists the current document's registered names in sorted order.
+    var offered: [String]? {
+        methods.isEmpty ? nil : methods.keys.sorted()
+    }
+
     /// call runs `call.method` in the page's current document and waits for its answer. Giving up at `deadline` does not
     /// stop the handler.
     func call(_ call: PageCall, deadline: Duration = .seconds(30)) async -> PageCallOutcome {

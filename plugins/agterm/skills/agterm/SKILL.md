@@ -3,10 +3,10 @@ name: agterm
 description: >
   Drive agterm via agtermctl:
   manage/move/snooze sessions, companions, workspaces, top-level sessions; checked close; split panes; toggle scratch; run/hide/show overlays;
-  read exit status; show HTML/file drops, URLs/dev servers in overlays/page rows, read/call pages;
-  post a HUD/caption/notification/sidebar activity line/progress bar/HTML panel; message panes; show a picker/question/input; get a file/diff reviewed; show images/markdown/code/JSONL/PDF; type
+  read exit status; show HTML/file drops, URLs/dev servers in overlays/page rows, find/read/call pages;
+  post HUD/caption/notification/sidebar activity line/progress bar/HTML panel; message panes; show picker/question/input; get a file/diff reviewed; show images/markdown/code/JSONL/PDF; type
   into a pane by id or a page/question field, restart a pane, copy selection, set clipboard, paste files/images, search scrollback; manage windows/font size/
-  theme; reload/edit keymap/event hooks/agterm-scoped ghostty config; run a custom command/file renderer; read
+  theme; reload/edit keymap/event hooks/agterm-scoped ghostty config; run custom command/file renderer; read
   a closed window's screen; subscribe to status/lifecycle/selection/
   pane/tree/launch events; wait on agent status.
   Covers addressing, session links, AGTERM_* variables,
@@ -1251,7 +1251,8 @@ A button outside a form needs `type="button"`.
 - To change an open page without a reload (add an answer beside a half-written comment), open it with `--html --js`,
   register functions in it with `await agterm.expose("comments", {reply({text}) { ... }})`, and once the page has loaded and
   registered them run one with `agtermctl call "${page}:comments.reply" --args JSON`, `page` being the full
-  `result.pageID` from open. Local file pages of a session only. Error codes and when a retry can repeat work: "Call a file page" in reference.md.
+  `result.pageID` from open. For a page you did not open, find the ID by `htmlOverlays[].methods` in each open window's
+  `tree --json`, and ask the user when several match. Local file pages of a session only. Error codes and when a retry can repeat work: "Call a file page" in reference.md.
 - A page that should take files dropped or pasted on it (an inbox, an attachment picker) opens with
   `--js --accept-files`. agterm turns each drop or paste of files, or of an image offered alone, into paths,
   like a pane paste, and fires `agterm:files` on `window` with `{paths, kind: "drop"|"paste", x?, y?}`

@@ -424,13 +424,17 @@ extension AppStore {
     }
 
     /// htmlOverlayNodes lists the pages in `session`'s slots, session-wide first: a local page as its web view last
-    /// reported it, a page shown on the presenting Mac as that Mac last reported it, with no zoom of this Mac's.
-    func htmlOverlayNodes(_ session: Session, zoom: Double?, viewerZoom: Double?) -> [ControlHtmlOverlayNode]? {
+    /// reported it, a page shown on the presenting Mac as that Mac last reported it, with no zoom of this
+    /// Mac's and no methods, which only a local page can have.
+    func htmlOverlayNodes(_ session: Session, zoom: Double?, viewerZoom: Double?,
+                          methods: (UUID) -> [String]? = { _ in nil }) -> [ControlHtmlOverlayNode]? {
         let remote = Dictionary(remotePageNodes(session).map { ($0.pane, $0.page) }, uniquingKeysWith: { first, _ in first })
         let nodes = ([nil] + OverlayPane.allCases).compactMap { (pane: OverlayPane?) -> ControlHtmlOverlayNode? in
             let local = pane.map { session.paneOverlay($0)?.html } ?? (session.htmlOverlayActive ? session.htmlOverlay : nil)
             if let local {
-                return htmlOverlayNode(local, pane: pane, zoom: local.source.kind.isText ? viewerZoom : zoom, hidden: session.overlayOutOfSight(pane))
+                // A failed reload can leave the previous document's registrations alive in WebKit.
+                return htmlOverlayNode(local, pane: pane, zoom: local.source.kind.isText ? viewerZoom : zoom,
+                                       hidden: session.overlayOutOfSight(pane), methods: local.loadState == .loaded ? methods(local.id) : nil)
             }
             guard let page = remote[pane] else { return nil }
             return htmlOverlayNode(page.overlay, pane: pane, zoom: nil, hidden: page.hidden, remote: true)
@@ -460,7 +464,7 @@ extension AppStore {
     }
 
     private func htmlOverlayNode(_ page: HtmlOverlay, pane: OverlayPane?, zoom: Double?, hidden: Bool,
-                                 remote: Bool = false) -> ControlHtmlOverlayNode {
+                                 remote: Bool = false, methods: [String]? = nil) -> ControlHtmlOverlayNode {
         var file: String?, cwd: String?, url: String?, image: String?, markdown: String?, document: String?, pdf: String?
         var text: ControlTextOverlayNode?
         var markdownView: ControlMarkdownViewNode?
@@ -487,7 +491,7 @@ extension AppStore {
                                       fileDrops: page.fileDrops, chromeless: page.chromeless, zoom: zoom, id: page.id.uuidString,
                                       persistent: page.persistent, browse: page.browse, esc: page.esc?.rawValue, hidden: hidden ? true : nil,
                                       remote: remote ? true : nil, replica: page.replicaOf == nil ? nil : true,
-                                      clicked: page.clicked ? true : nil, review: page.source.reviewID?.uuidString)
+                                      clicked: page.clicked ? true : nil, review: page.source.reviewID?.uuidString, methods: methods)
     }
 
     /// htmlOverlay is the page in the slot `pane` addresses, or why that slot holds none.

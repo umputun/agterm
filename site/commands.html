@@ -267,6 +267,24 @@ agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the m
               device, <code>agterm.expose()</code> returns a cleanup function that does nothing and registers
               no handlers. The guard lets the example run on older viewers that lack <code>expose</code>.
             </p>
+            <p>
+              To find a page another script opened, read <code>htmlOverlays[].methods</code> in
+              <code class="nowrap">tree --json</code>: the sorted names registered now, omitted when there are none
+              and while the page is not loaded. <code>tree</code> covers one window, so ask each open one.
+              This looks for pages that offer <code>comments.reply</code>:
+            </p>
+            <pre><code>agtermctl window list --json | jq -r '.result.windows[] | select(.open) | .id' |
+while IFS= read -r window; do
+  agtermctl tree --json --window "$window" &lt;/dev/null | jq -c --arg window "$window" '
+    .result.tree.workspaces[].sessions[] as $s | $s.htmlOverlays[]?
+    | select((.methods // []) | index("comments.reply"))
+    | {window: $window, session: $s.id, name: $s.name, pane, page: .id, file, title}'
+done</code></pre>
+            <p>
+              Each line names a window, a session and the page UUID to call. Two pages of the same file are separate
+              matches. With more than one, choose by session or ask the user, never by order or by which is in front.
+              The list is a snapshot, so a call can still answer <code>no_method</code>.
+            </p>
             <p>A failed call exits nonzero. Scripts can check the reply's <code>code</code> when present.</p>
             <ul>
               <li><code>invalid_args</code> means the request is malformed.</li>
@@ -388,12 +406,14 @@ agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the m
               <code
                 >{pane?, file?, cwd?, url?, image?, markdown?, document?, text?, pdf?, state, error?, page?, title?,
                 canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, fileDrops, chromeless, persistent, browse, esc?, zoom?,
-                id, hidden?, remote?, replica?, clicked?, review?}</code
+                id, hidden?, remote?, replica?, clicked?, review?, methods?}</code
               >, one of file, url, image, markdown, document, text, pdf and review set, <code>review</code> being the id
               of the <a href="#review">review</a> the slot shows, with <code>text</code> (<code>file</code> is the title for a diff)
               or <code>markdownView</code> beside it, <code>document</code> being a ⌘-clicked
               HTML file shown with its scripts off and no bridge, <code>clicked</code> marking a page a terminal click
-              opened (see <code>browser links</code> for when a click replaces it), <code>text</code> being
+              opened (see <code>browser links</code> for when a click replaces it), <code>methods</code> being the
+              sorted names a loaded local page offers to <code>agtermctl call</code>, omitted when there are none,
+              <code>text</code> being
               <code>{file, language?, line?}</code>; <code>remote</code> marks a page shown on the presenting Mac, whose
               live fields are as that Mac reports them, and <code>replica</code> the presenting Mac's copy, whose
               <code>file</code> is the path on the origin for a file page, <code>state</code> being loading, loaded or
