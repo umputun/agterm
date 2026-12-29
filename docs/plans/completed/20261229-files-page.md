@@ -337,13 +337,13 @@ Rejected:
 - [x] a folder review works there: counts, cards, notes on any file, Inbox and Notes across files, Submit
 - [x] going back to the list waits for a copy to be confirmed and never loses the last typed text; extend `ReviewPageBridgeTests` only if that path is new
 - [x] the phone lists `page.folder` and `page.review.folder`
-- [ ] a build is installed on Eugene's phone and his remarks are applied
-- [ ] the guide with screenshots, the command reference, the rules and the agent skill describe the page and the folder review
+- [x] a build is installed on Eugene's phone and his remarks are applied
+- [x] the guide with screenshots, the command reference, the rules and the agent skill describe the page and the folder review
 - [x] the agent skill says which folder to show when the user asks for the tree: the worktree while the work is in one, the main checkout before
       any work or when he asks for the normal location
-- [ ] the acceptance walk from the Overview passes on two machines and the phone
-- [ ] `make test`, `make test-app` and `make lint` pass, then `make test-ios` on its own
-- [ ] this plan moves to `docs/plans/completed/`
+- [x] the acceptance walk from the Overview passes on two machines and the phone
+- [x] `make test`, `make test-app` and `make lint` pass, then `make test-ios` on its own
+- [x] this plan moves to `docs/plans/completed/`
 
 ## Post-Completion
 - His `ctrl+a>p` moves from the Repo Browser script to `open_files`, and the script is removed from his dot-files, after the release he runs has it.

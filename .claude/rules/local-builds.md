@@ -108,6 +108,8 @@ paths:
   It covers push alerts too: the relay enrolls ad-hoc builds (category 5, `push-relay/src/index.js`).
   Pass `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` on the archive so `devicectl device info apps` shows
   which build the phone runs.
+  An `xcodebuild` run that finds the account's keychain login missing removes the account from Xcode, and the export
+  fails with `No Accounts`: Eugene signs in again in Xcode ▸ Settings ▸ Apple Accounts, and the export then works.
   When the command-line export fails with `No Accounts` (DVTDeveloperAccountManager logs `missing Xcode-Username`)
   while Xcode ▸ Settings ▸ Accounts shows the team, `open -a Xcode <archive>` and Eugene exports it from
   Organizer ▸ Distribute App ▸ Release Testing; install that .ipa.
