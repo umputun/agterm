@@ -247,7 +247,7 @@ paths:
   that run no code: a crash, a force quit, SIGTERM, a power loss. It has no setting, command or read-back by decision.
   Its samples differ from the other captures because nobody is asking for them and a replay starts in the pane's directory:
   - only a program whose kernel cwd is the directory the next launch starts the pane in is kept, compared by device and inode;
-  - the slot carries that directory (`Session.sampledDirectories`), and `savedForegroundCommand` leaves a sample out of a
+  - the slot carries that directory (`TerminalBlock.sampledDirectory`), and `savedForegroundCommand` leaves a sample out of a
     save once the pane has moved. Writing the slot any other way drops the stamp, so exit and on-demand captures are exempt;
   - a failed pid lookup keeps the previous sample; a shell, an unreadable argv or another directory clears it;
   - a Live pane is read through its daemon, so a split hidden since the launch counts. With no daemon either, its waiting

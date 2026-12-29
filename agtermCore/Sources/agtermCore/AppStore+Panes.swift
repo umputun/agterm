@@ -100,8 +100,7 @@ extension AppStore {
         session.isSplit = shown
         // a NEW split focuses the new (right) pane; RE-showing a hidden one keeps the pane focused before
         // hiding, so a hide/show round-trip (the tmux-style zoom script) doesn't jerk focus right. hiding
-        // leaves `hasSplit`/`splitFocused` set — indicators persist, the focused pane shows maximized — and
-        // only `closeSplit` clears them.
+        // leaves `hasSplit`/`splitFocused` set: indicators persist, the focused pane shows maximized.
         if session.isSplit {
             let isNewSplit = !session.hasSplit
             // a caller with its own launch for the pane has created the terminal already
