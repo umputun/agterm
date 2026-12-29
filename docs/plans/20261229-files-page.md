@@ -309,7 +309,7 @@ Rejected:
 - Test: `agtermCore/Tests/agtermCoreTests/{ReviewRegistryTests,ReviewChannelTests,AppStoreRemotePageTests}.swift`
 
 - [x] `review open --folder` checks every card's file and lines before anything shows, and copies those files at once
-- [x] cards and notes work on lines of any text file and on any file as a whole, pictures and PDFs included; the tree shows a pencil and the number of notes
+- [x] cards and notes work on lines of any text file and on any file as a whole, pictures and PDFs included; the tree shows a speech bubble and the number of notes
 - [x] Inbox and Notes list the whole review and jump to the file; Submit, Cancel, Later and the blocked state are today's
 - [x] a copied file is labelled, stays reachable after it is deleted, filtered out or narrowed away, and survives an agterm restart
 - [x] typed text reaches the owner before the file or the screen changes; a refused copy keeps the editor open with its text and the reason

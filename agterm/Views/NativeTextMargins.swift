@@ -78,7 +78,7 @@ final class NativeTextHeader: NSView {
 }
 
 /// NativeTextGutter numbers the visible file lines at each line's first row, so a wrapped line's other rows stay blank. In a
-/// review it also shows a plus beside the current line and a pencil beside one something is written on; a click writes there.
+/// review it also shows a plus beside the current line and a bubble beside one something is written on; a click writes there.
 final class NativeTextGutter: NSView {
     weak var page: NativeTextView?
     private(set) var thickness: CGFloat = 0
@@ -282,13 +282,13 @@ final class NativeTextGutter: NSView {
 
     private func drawIcon(_ line: Int, _ page: NativeTextView, x: CGFloat, middle: CGFloat) {
         let theme = page.theme, scale = theme.scale
-        guard page.cursor?.lowerBound == line || page.pencils[line] != nil else { return }
+        guard page.cursor?.lowerBound == line || page.noted[line] != nil else { return }
         let side = 16 * scale
         let box = NSRect(x: x, y: middle - side / 2, width: side, height: side)
-        (page.pencils[line] ?? theme.accentColor).setFill()
+        (page.noted[line] ?? theme.accentColor).setFill()
         NSBezierPath(roundedRect: box, xRadius: 3 * scale, yRadius: 3 * scale).fill()
         let look = NSImage.SymbolConfiguration(pointSize: 10 * scale, weight: .bold).applying(.init(paletteColors: [theme.backgroundColor]))
-        guard let icon = NSImage(systemSymbolName: page.pencils[line] == nil ? "plus" : "pencil", accessibilityDescription: nil)?
+        guard let icon = NSImage(systemSymbolName: page.noted[line] == nil ? "plus" : "text.bubble", accessibilityDescription: nil)?
             .withSymbolConfiguration(look) else { return }
         icon.draw(in: NSRect(x: box.midX - icon.size.width / 2, y: box.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height),
                   from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

@@ -164,7 +164,7 @@ struct FilesTreeView: View {
                 Text(row.name).lineLimit(1).truncationMode(.middle).strikethrough(row.mark == .deleted)
                 Spacer(minLength: 0)
                 if let notes = model.notes[row.path] {
-                    HStack(spacing: 2) { Image(systemName: "pencil"); Text("\(notes)").monospacedDigit() }
+                    HStack(spacing: 3) { Image(systemName: "text.bubble"); Text("\(notes)").monospacedDigit() }
                         .font(.system(size: 11)).foregroundStyle(isSelected ? model.foreground : Color(nsColor: model.theme.color(of: .note)))
                         .accessibilityLabel(notes == 1 ? "1 note" : "\(notes) notes")
                 }

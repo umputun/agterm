@@ -81,8 +81,8 @@ final class NativeTextView: NSView, OverlayPageView {
     var takesPointer = true
     /// takesNotes keeps the gutter of a review: a gutter in every format, with room for the icon beside a line.
     var takesNotes = false { didSet { fitGutter(); fitInset() } }
-    /// pencils are the shown lines something is written on, with the icon's color.
-    var pencils: [Int: NSColor] = [:] { didSet { if pencils != oldValue { gutter?.needsDisplay = true } } }
+    /// noted are the shown lines something is written on, with their mark's color.
+    var noted: [Int: NSColor] = [:] { didSet { if noted != oldValue { gutter?.needsDisplay = true } } }
 
     // the terminal's own drag types: a page on screen claims every drop the terminal beneath would take
     static let dropTypes: [NSPasteboard.PasteboardType] = [.fileURL, .string, .URL, .png, .tiff]
@@ -887,7 +887,7 @@ class NativeTextBody: NativeTableText {
         if let change = page.change {
             page.theme.changeRule.setFill()
             for piece in page.pieces(change) {
-                NSRect(x: 0, y: piece.lowerBound, width: 4 * page.theme.zoom, height: piece.upperBound - piece.lowerBound).fill()
+                NSRect(x: 0, y: piece.lowerBound, width: 2 * page.theme.zoom, height: piece.upperBound - piece.lowerBound).fill()
             }
         }
         let glyphs = layout.glyphRange(forBoundingRect: rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y), in: container)

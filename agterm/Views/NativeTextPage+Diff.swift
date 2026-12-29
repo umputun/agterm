@@ -400,7 +400,7 @@ struct NativeReviewFiles: View {
                 (Text(row.folder).foregroundStyle(model.foreground.opacity(0.5)) + Text(row.name)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 if row.notes > 0 {
-                    HStack(spacing: 2) { Image(systemName: "pencil"); Text("\(row.notes)").monospacedDigit() }
+                    HStack(spacing: 3) { Image(systemName: "text.bubble"); Text("\(row.notes)").monospacedDigit() }
                         .font(.system(size: 11)).foregroundStyle(model.warning)
                         .accessibilityLabel(row.notes == 1 ? "1 note" : "\(row.notes) notes")
                 }

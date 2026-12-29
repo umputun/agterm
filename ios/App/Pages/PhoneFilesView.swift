@@ -202,7 +202,7 @@ private struct PhoneFilesList: View {
                 Text(row.name).lineLimit(1).truncationMode(.middle).strikethrough(row.mark == .deleted)
                 Spacer(minLength: 0)
                 if let notes = files.notes[row.path] {
-                    HStack(spacing: 2) { Image(systemName: "pencil"); Text("\(notes)").monospacedDigit() }
+                    HStack(spacing: 3) { Image(systemName: "text.bubble"); Text("\(notes)").monospacedDigit() }
                         .font(.footnote).foregroundStyle(palette(3))
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(notes == 1 ? "1 note" : "\(notes) notes")

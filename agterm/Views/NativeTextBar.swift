@@ -113,8 +113,6 @@ struct NativeTextControls: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            // first, since the controls after it come and go with the file; one that cannot be shown keeps the way back from its changes
-            if let folder = model.folder { FilesDiffToggle(model: folder, foreground: model.foreground, toolTipsShown: toolTipsShown) }
             Group {
                 if let following = model.following {
                     toggle(following ? "Follow" : "Paused", symbol: "arrow.down.square", isOn: following,
@@ -124,6 +122,11 @@ struct NativeTextControls: View {
                     toggle("Wrap", symbol: "arrow.uturn.down.square", isOn: model.wrapped,
                            help: model.wrapped ? "Unwrap long lines (w)" : "Wrap long lines (w)") { model.page?.toggleWrap() }
                 }
+            }
+            .disabled(!model.ready)
+            // a file that cannot be shown keeps the way back from its changes
+            if let folder = model.folder { FilesDiffToggle(model: folder, foreground: model.foreground, toolTipsShown: toolTipsShown) }
+            Group {
                 if let expanded = model.expanded {
                     toggle(model.columns ? "Columns" : "Expand", symbol: model.columns ? "tablecells" : "curlybraces.square", isOn: expanded,
                            help: expanded ? "Show records as written (e)" : model.columns ? "Line up columns (e)" : "Lay records out (e)") {

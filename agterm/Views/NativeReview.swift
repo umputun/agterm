@@ -291,7 +291,7 @@ final class NativeReview {
         view.cards?.show(items.filter { $0.spot != .hidden || $0.item.id == editing }, strips: strips, heading: heading, keepingPlace: keepingPlace)
         if diff != nil { page.listDiff() }
         drawStop()
-        drawPencils()
+        drawNoted()
         fillBar()
         if place?.part == .cards { place?.review.cardsDrawn() }
         if keepingPlace { page.widenDiff(to: draft.notes.map(\.anchor)) }
@@ -323,22 +323,22 @@ final class NativeReview {
 
     // cells side by side are one line of the source, marked beside the first
     // a note's own color wins over a card's on the same line
-    private func drawPencils() {
+    private func drawNoted() {
         guard let page, let view else { return }
-        var pencils: [Int: NSColor] = [:]
+        var noted: [Int: NSColor] = [:]
         func mark(_ anchor: ReviewAnchor, _ tone: NativeReviewItem.Tone) {
             guard anchor.lines != nil, let rows = lines(of: anchor) else { return }
             if let diff {
                 // a run on one side can go over changed lines of the other
-                for row in rows where diff.layout.rows[row].kind != (anchor.side == .old ? .added : .removed) { shown(row).map { pencils[$0] = page.theme.color(of: tone) } }
+                for row in rows where diff.layout.rows[row].kind != (anchor.side == .old ? .added : .removed) { shown(row).map { noted[$0] = page.theme.color(of: tone) } }
                 return
             }
             guard let line = shown(places.group(of: rows.upperBound).lowerBound) else { return }
-            pencils[line] = page.theme.color(of: tone)
+            noted[line] = page.theme.color(of: tone)
         }
         for card in review.cards.reversed() where draft.isAnswered(card) { mark(card.anchor, NativeReviewItem.Tone(card.kind)) }
         for note in draft.notes { mark(note.anchor, .note) }
-        view.pencils = pencils
+        view.noted = noted
     }
 
     private func items(_ page: NativeTextPage) -> [(item: NativeReviewItem, spot: NativeReviewLayout.Spot)] {

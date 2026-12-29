@@ -74,7 +74,7 @@ body { padding-top: 35px; }
 .agterm-change {
   position: absolute; left: 0; right: 0; pointer-events: none;
   background: color-mix(in srgb, var(--agterm-color-12, #6ca0dc) 4%, transparent);
-  box-shadow: inset 4px 0 0 var(--agterm-color-12, #6ca0dc);
+  box-shadow: inset 2px 0 0 var(--agterm-color-12, #6ca0dc);
 }
 /* positioned, so the row bands drawn before them in the page paint under the text */
 .agterm-diff > pre, .agterm-diff > .agterm-gutter { position: relative; }
