@@ -102,6 +102,8 @@ final class ControlServerRemoteCompanionsTests: XCTestCase {
                                                        page: .file(path: "/srv/report.html", grantRoot: "/srv"))
         let reply = await server.createPageCompanion(row.id.uuidString, window: nil, options: options)
         let local = try XCTUnwrap(reply.result?.pageID.flatMap(UUID.init(uuidString:)))
+        XCTAssertEqual(reply.result?.originPageID, pageID)
+        XCTAssertNotEqual(local.uuidString, pageID)
 
         launcher.helpers.last?.exit()
         let deadline = Date().addingTimeInterval(5)

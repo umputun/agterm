@@ -268,21 +268,25 @@ agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the m
               no handlers. The guard lets the example run on older viewers that lack <code>expose</code>.
             </p>
             <p>
-              To wake a script on a save, check for older viewers in the save handler.
+              Check in the save handler because sidebar panels and older viewers lack <code>agterm.emit</code>.
             </p>
             <pre><code>if (typeof window.agterm?.emit === "function") {
   await agterm.emit("comments.changed", {revision: 3})
 } else {
-  document.body.append("This viewer does not support page events.")
+  document.body.append("Page events are unavailable here.")
 }</code></pre>
             <p>
               Listen on the host that opened the page with <code>agtermctl events --kind page --json</code> and match
-              <code>payload.page</code> against the page ID from open and <code>payload.event</code> against
+              <code>payload.page</code> against <code>result.originPageID</code> from open when present, otherwise
+              <code>result.pageID</code>. Keep using <code>result.pageID</code> for <code>result --page</code>.
+              Match <code>payload.event</code> against
               <code>comments.changed</code>. All readers and matching hooks can see <code>payload.data</code>.
               Use a name of the form <code>group.event</code> with no spaces, control characters or colons.
               The name and the JSON text together can take up to 16 KiB in UTF-8. Data can nest up to 64 levels.
               The promise resolves when the host records the event. It rejects invalid input and fails if the host
-              refuses the event, is unreachable or lacks support. Emit on changes to avoid filling the shared 4096-event history.
+              refuses the event, is unreachable or lacks support. A dropped connection can take minutes to detect.
+              The host may have recorded the event before the reply was lost, so include an ID or revision
+              to let listeners ignore duplicates on retry. Emit on changes to avoid filling the shared 4096-event history.
             </p>
             <p>
               To find a page another script opened, read <code>htmlOverlays[].methods</code> in

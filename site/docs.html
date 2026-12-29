@@ -1802,18 +1802,19 @@ done</code></pre>
 <p><code>methods</code> is left out while a page is loading, after it fails to load, and when it offers nothing. The list can change right after you read it, so a call can still fail with <code>no_method</code>.</p>
 <p>The error codes and limits are in the <a href="/commands">command reference</a>.</p>
 <h3 id="page-bridge-emit">Send an event from a page</h3>
-<p>A <code>--html --js</code> session page can tell a script when someone saves a comment. Check for older viewers in the save handler.</p>
+<p>A <code>--html --js</code> session page can tell a script when someone saves a comment. Sidebar panels and older viewers lack <code>agterm.emit</code>, so check in the save handler.</p>
 <pre class="javascript"><code>if (typeof window.agterm?.emit === "function") {
   await agterm.emit("comments.changed", {revision: 3})
 } else {
-  document.body.append("This viewer does not support page events.")
+  document.body.append("Page events are unavailable here.")
 }</code></pre>
-<p>Start the listener on the host that opened the page before saving. Set <code>page</code> to the ID from opening the page so the script ignores saves in a second copy of the same file.</p>
+<p>Start the listener on the host that opened the page before saving. From the open reply, set <code>page</code> to <code>result.originPageID</code> when present, otherwise <code>result.pageID</code>. A remote companion has a separate local ID. Keep using <code>result.pageID</code> for <code>result --page</code>.</p>
 <pre class="bash"><code>agtermctl events --kind page --json |
   jq --unbuffered -c --arg page "$page" '
     .payload | select(.page == $page and .event == "comments.changed") | .data'</code></pre>
 <p>This prints <code>{"revision":3}</code>. You can leave out the second argument. Every event reader and any <code>on page</code> hook can see the data, so keep private notes on the page.</p>
-<p>The promise resolves when the host records the event, even when you save on another Mac or a phone. It rejects invalid input and fails if the host refuses the event, is unreachable or lacks support. The host supplies <code>payload.page</code> and <code>payload.instance</code>. Two viewers of the same page have different instance IDs. Reconnecting gives the viewer a new one.</p>
+<p>The promise resolves when the host records the event, even when you save on another Mac or a phone. It rejects invalid input and fails if the host refuses the event, is unreachable or lacks support. If the connection drops after recording but before the reply, delivery is uncertain and the promise may take minutes to reject. Include an ID or revision so the listener can ignore duplicate saves on retry.</p>
+<p>The host supplies <code>payload.page</code> and <code>payload.instance</code>. Two viewers of the same page have different instance IDs. Reconnecting gives the viewer a new one.</p>
 <p>Use a name like <code>group.event</code>. The name and JSON together must fit in 16 KiB. See the <a href="/commands">command reference</a> for limits. Emit on changes. All event kinds share 4096 history entries, so sending every pointer move can push other events out.</p>
 <h3 id="page-bridge-files">Files dropped or pasted on a page</h3>
 <p>A page opened with <code>--html</code>, <code>--js</code> and <code>--accept-files</code> takes a drop or ⌘V of files the way a <a href="#terminals-paste">pane</a> does, as paths. The files never reach the page itself, so it gets no contents and no <code>drop</code> or <code>paste</code> event for them. Instead <code>window</code> receives <code>agterm:files</code>:</p>
