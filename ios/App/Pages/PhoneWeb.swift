@@ -161,6 +161,7 @@ extension TerminalScreen {
         var (red, green, blue): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
         rgb.getRed(&red, green: &green, blue: &blue, alpha: nil)
         return HtmlOverlayTheme(background: shown, foreground: hex(colors.foreground),
+                                sidebarBackground: look.sidebarBackground ?? look.background,
                                 dark: ThemeBrightness.isDark(red: Double(red), green: Double(green), blue: Double(blue)),
                                 palette: colors.palette.map(hex))
     }

@@ -2253,9 +2253,11 @@ done</code></pre>
               pass a named file. For self-contained HTML, zsh's <code>=(...)</code> with <code>--block</code> keeps the
               file until the page closes. A page that styles nothing takes the terminal theme's colors, with
               <code>--background-color</code> replacing the background; any CSS the page sets wins. Every page also gets
-              the theme as CSS variables, <code>--agterm-background</code>, <code>--agterm-foreground</code> and
-              <code>--agterm-color-0</code> to <code>15</code> (the ANSI palette), for pages built to match the
-              terminal; a theme change reloads a file page and reaches a URL page at its next load. The page's own
+              the theme as CSS variables, <code>--agterm-background</code>, <code>--agterm-foreground</code>,
+              <code>--agterm-sidebar-background</code> (the sidebar's color, which <code>--background-color</code>
+              does not change) and <code>--agterm-color-0</code> to <code>15</code> (the ANSI palette), for pages
+              built to match the terminal; a theme change reloads a file page and reaches a URL page at its next
+              load, and a changed sidebar tint alone reaches both at the next load. The page's own
               JavaScript is off unless <code>--js</code> is passed, so generated pages should be static HTML, CSS and
               SVG; images and stylesheets load. <code>tree</code> reports <code>javascript</code> for each page. A
               clicked http(s) link opens in the default browser once the user confirms a prompt naming its origin, and

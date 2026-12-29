@@ -32,7 +32,8 @@ struct NativeTextTheme: Sendable, Equatable {
 
     /// everything else is worked out from these four.
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.source == rhs.source && lhs.zoom == rhs.zoom && lhs.fontFamily == rhs.fontFamily && lhs.fontSize == rhs.fontSize
+        lhs.source.hasSameTerminalColors(as: rhs.source) && lhs.zoom == rhs.zoom
+            && lhs.fontFamily == rhs.fontFamily && lhs.fontSize == rhs.fontSize
     }
 
     // page.css's fallbacks, used when the theme leaves a slot empty

@@ -621,34 +621,42 @@ public enum HtmlNavigation: String, CaseIterable, Sendable {
     case back, forward, browser, finder
 }
 
-/// HtmlOverlayTheme is the terminal theme as a page sees it. Every page gets it as custom properties
-/// (`--agterm-background`, `--agterm-foreground`, `--agterm-color-0` to `15`) that apply nothing until the page
-/// uses them; a themed page, one agterm shows from a file, also gets the scheme and text color as its default
-/// look. All of it sits at zero specificity. A file page's background is painted behind its transparent web view
+/// HtmlOverlayTheme is the terminal theme as a page sees it. Every page gets it as `--agterm-*` custom properties
+/// that apply nothing until the page uses them; a themed page, one agterm shows from a file, also gets the scheme
+/// and text color as its default look. All of it sits at zero specificity. A file page's background is painted behind its transparent web view
 /// instead of set in CSS, because a CSS background on `html` would stop an authored `body` background filling
 /// the canvas.
 public struct HtmlOverlayTheme: Equatable, Sendable {
     public let background: String
     public let foreground: String
+    /// sidebarBackground is the sidebar's own color, which a page's own background leaves as it is.
+    public let sidebarBackground: String
     public let dark: Bool
     /// palette holds the 16 ANSI colors by slot, an invalid entry kept empty so the others keep their index;
     /// empty when the theme did not supply exactly 16.
     public let palette: [String]
 
     /// init takes `#rrggbb` colors; anything else falls back to a plain dark or light pair, since the values
-    /// end up inside a stylesheet.
-    public init(background: String, foreground: String, dark: Bool, palette: [String] = []) {
+    /// end up inside a stylesheet. Without a valid `sidebarBackground` the sidebar's color is the background.
+    public init(background: String, foreground: String, sidebarBackground: String? = nil, dark: Bool, palette: [String] = []) {
         let valid = WatermarkConfig.isValidColorHex(background) && WatermarkConfig.isValidColorHex(foreground)
         self.background = valid ? background : (dark ? "#1e1e1e" : "#ffffff")
         self.foreground = valid ? foreground : (dark ? "#d4d4d4" : "#1e1e1e")
+        self.sidebarBackground = sidebarBackground.flatMap { WatermarkConfig.isValidColorHex($0) ? $0 : nil } ?? self.background
         self.dark = dark
         self.palette = palette.count == 16 ? palette.map { WatermarkConfig.isValidColorHex($0) ? $0 : "" } : []
+    }
+
+    /// hasSameTerminalColors ignores the sidebar's color, so a changed tint keeps what the user typed or selected.
+    public func hasSameTerminalColors(as other: Self) -> Bool {
+        background == other.background && foreground == other.foreground && dark == other.dark && palette == other.palette
     }
 
     public func stylesheet(themed: Bool) -> String {
         let look = themed ? "color-scheme: \(dark ? "dark" : "light"); color: \(foreground); " : ""
         let slots = palette.enumerated().compactMap { $1.isEmpty ? nil : "--agterm-color-\($0): \($1); " }.joined()
-        return ":where(html) { \(look)--agterm-background: \(background); --agterm-foreground: \(foreground); \(slots)}"
+        return ":where(html) { \(look)--agterm-background: \(background); --agterm-foreground: \(foreground); "
+            + "--agterm-sidebar-background: \(sidebarBackground); \(slots)}"
     }
 
     /// script prepends the stylesheet as element `agterm-theme`; it runs at document start, before the page's

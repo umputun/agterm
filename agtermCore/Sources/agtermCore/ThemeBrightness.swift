@@ -18,11 +18,7 @@ public enum ThemeBrightness {
     /// The disclosure triangle sits on this washed color, not the raw background, so this is what the
     /// appearance pin classifies — a near-threshold theme plus a strong tint can cross the midpoint.
     public static func isDark(red: Double, green: Double, blue: Double, shiftAmount: Double) -> Bool {
-        let opacity = min(1, abs(shiftAmount))
-        // compositing Color(white: w).opacity(o) over c gives c*(1-o) + w*o; lighten washes white (w=1),
-        // darken washes black (w=0), so the added term is `opacity` when lightening and 0 when darkening.
-        let added = shiftAmount < 0 ? opacity : 0
-        func wash(_ c: Double) -> Double { c * (1 - opacity) + added }
-        return isDark(red: wash(red), green: wash(green), blue: wash(blue))
+        func shifted(_ component: Double) -> Double { AppSettings.sidebarShifted(component, by: shiftAmount) }
+        return isDark(red: shifted(red), green: shifted(green), blue: shifted(blue))
     }
 }

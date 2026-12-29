@@ -862,6 +862,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         Double(min(10, max(0, strength)) - 5) * 0.06
     }
 
+    /// sidebarShifted is an sRGB color component (0...1) of the terminal background as the sidebar shows it,
+    /// under the wash `shiftAmount` stands for.
+    public static func sidebarShifted(_ component: Double, by shiftAmount: Double) -> Double {
+        let opacity = min(1, abs(shiftAmount))
+        return component * (1 - opacity) + (shiftAmount < 0 ? opacity : 0)
+    }
+
     /// Bounds a raw sidebar row-text point size to `sidebarFontSizeRange`, so a stray persisted or
     /// out-of-range value can't produce a degenerate row.
     public static func clampSidebarFontSize(_ size: Double) -> Double {

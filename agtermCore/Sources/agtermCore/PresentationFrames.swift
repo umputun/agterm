@@ -522,6 +522,8 @@ public struct PresentationAppearance: Codable, Equatable, Sendable {
     /// colors are `#rrggbb`, except `cursor`: a raw ghostty color value, nil when unset or drawn in the cell's colors.
     public var foreground: String?
     public var background: String?
+    /// sidebarBackground is the origin's sidebar color, nil from an origin that does not send it.
+    public var sidebarBackground: String?
     public var cursor: String?
     /// palette holds the first 16 palette colors.
     public var palette: [String]
@@ -535,10 +537,11 @@ public struct PresentationAppearance: Codable, Equatable, Sendable {
     public static let empty = PresentationAppearance(foreground: nil, background: nil, cursor: nil, palette: [],
                                                      cursorStyle: nil, cursorBlink: nil)
 
-    public init(foreground: String?, background: String?, cursor: String?, palette: [String], cursorStyle: String?,
-                cursorBlink: Bool?) {
+    public init(foreground: String?, background: String?, sidebarBackground: String? = nil, cursor: String?,
+                palette: [String], cursorStyle: String?, cursorBlink: Bool?) {
         self.foreground = foreground
         self.background = background
+        self.sidebarBackground = sidebarBackground
         self.cursor = cursor
         self.palette = palette
         self.cursorStyle = cursorStyle
