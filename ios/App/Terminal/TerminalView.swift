@@ -772,8 +772,9 @@ struct KeyRow: View {
     let compose: () -> Void
     let composable: Bool
     let draftWaiting: Bool
-    /// covered is compose open over the pane, which takes every key until it closes.
+    /// covered is whether compose or a shown page is over the keys.
     var covered = false
+    var reconnecting = false
     @State private var repeater: KeyRepeat?
     @State private var pasteRefused = false
 
@@ -803,6 +804,8 @@ struct KeyRow: View {
                     .accessibilityValue(draftWaiting ? "Draft waiting" : "")
                     .disabled(!composable)
             }
+            // on each row, since an accessibilityHidden(false) outside brings hidden keys back
+            .accessibilityHidden(covered)
             GridRow {
                 button("keyboard", system: keyboard ? "keyboard.chevron.compact.down" : "keyboard") { keyboard.toggle() }
                 ArrowKey(key: .left, name: "left", repeater: repeater, send: { screen.input.key($0) })
@@ -813,6 +816,8 @@ struct KeyRow: View {
                     .gridCellColumns(2)
             }
             .disabled(!typable)
+            .opacity(reconnecting ? 0 : 1)
+            .accessibilityHidden(covered || reconnecting)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)

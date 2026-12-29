@@ -44,19 +44,20 @@ struct PaneView: View {
                             if pane.showsOpeningIndicator { ProgressView().controlSize(.large) }
                         }
                         .anchorPreference(key: TerminalArea.self, value: .bounds) { $0 }
+                        .accessibilityHidden(pageBar.covering != nil)
                         // hidden rather than removed: taking it out of the layout would resize the pane
                         KeyRow(screen: pane.screen, keyboard: $keyboard, compose: startCompose, composable: composable,
-                               draftWaiting: draftWaiting, covered: compose != nil)
-                            .opacity(compose == nil && !pane.reconnecting ? 1 : 0)
-                            .allowsHitTesting(compose == nil && !pane.reconnecting)
-                            .accessibilityHidden(compose != nil || pane.reconnecting)
+                               draftWaiting: draftWaiting, covered: compose != nil || pageBar.covering != nil, reconnecting: pane.reconnecting)
+                            .opacity(compose == nil ? 1 : 0)
+                            .allowsHitTesting(compose == nil)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keyRowHeight = $0 }
-                            .overlay {
-                                if pane.reconnecting, compose == nil, pageBar.covering == nil { reconnectingBanner }
+                            .overlay(alignment: .bottom) {
+                                if pane.reconnecting, compose == nil, pageBar.covering == nil {
+                                    reconnectingBanner.minimumScaleFactor(0.5).frame(height: keyRowHeight / 2)
+                                }
                             }
                     }
                     .allowsHitTesting(pageBar.covering == nil)
-                    .accessibilityHidden(pageBar.covering != nil)
                     VStack(spacing: 0) {
                         PageLayer(pages: pane.pages, interactive: pane.pageInput, switchPane: switchPane, paneBefore: (shownIndex ?? 0) > 0) { pane.screen.pageTheme(background: $0) }
                         pageBar.navigation
