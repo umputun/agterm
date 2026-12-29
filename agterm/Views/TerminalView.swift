@@ -2,6 +2,23 @@ import agtermCore
 import GhosttyKit
 import SwiftUI
 
+/// GeometryReader can run after close. A later open can even have the same command.
+@MainActor
+struct PaneOverlayMount {
+    let pane: OverlayPane
+    let overlay: PaneOverlay
+
+    init?(_ pane: OverlayPane, in session: Session) {
+        guard let overlay = session.paneOverlay(pane), overlay.html == nil else { return nil }
+        self.pane = pane
+        self.overlay = overlay
+    }
+
+    func isCurrent(in session: Session) -> Bool {
+        session.paneOverlay(pane)?.mountID == overlay.mountID
+    }
+}
+
 /// Bridges one session's libghostty surface (a `GhosttySurfaceView`) into SwiftUI.
 ///
 /// The surface is owned by the `Session` (`session.surface`), not the representable: `makeNSView` returns
@@ -19,6 +36,7 @@ struct TerminalView: View {
     let session: Session
     let surfaceKeyPath: ReferenceWritableKeyPath<Session, (any TerminalSurface)?>
     let makeSurface: (Session) -> GhosttySurfaceView
+    var paneOverlay: PaneOverlayMount?
     var isActive = true
     var deckVisible = true
     var reportsFocusChange = true
@@ -27,8 +45,8 @@ struct TerminalView: View {
     @State private var linkHover = LinkHoverModel()
 
     var body: some View {
-        TerminalSurfaceHost(session: session, surfaceKeyPath: surfaceKeyPath, makeSurface: makeSurface, isActive: isActive,
-                            deckVisible: deckVisible, reportsFocusChange: reportsFocusChange, viewOnly: viewOnly,
+        TerminalSurfaceHost(session: session, surfaceKeyPath: surfaceKeyPath, makeSurface: makeSurface, paneOverlay: paneOverlay,
+                            isActive: isActive, deckVisible: deckVisible, reportsFocusChange: reportsFocusChange, viewOnly: viewOnly,
                             onScreen: onScreen, linkHover: linkHover)
             .overlay(alignment: .bottomLeading) { LinkHoverLabel(model: linkHover) }
     }
@@ -42,6 +60,7 @@ private struct TerminalSurfaceHost: NSViewRepresentable {
     /// Lazily creates a `GhosttySurfaceView` for the session and stores it in the slot.
     /// Supplied by the app target (a primary or split factory).
     let makeSurface: (Session) -> GhosttySurfaceView
+    let paneOverlay: PaneOverlayMount?
     /// Whether this is the active (visible) pane in the deck. Every session's surface stays mounted, so
     /// a view only auto-grabs focus when active — otherwise every mounted pane would fight for it.
     var isActive = true
@@ -64,7 +83,8 @@ private struct TerminalSurfaceHost: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> GhosttySurfaceView {
+    func makeNSView(context: Context) -> NSView {
+        if let paneOverlay, !paneOverlay.isCurrent(in: session) { return NSView() }
         let view = (session[keyPath: surfaceKeyPath] as? GhosttySurfaceView) ?? makeSurface(session)
         view.hostClaim = context.coordinator
         session[keyPath: surfaceKeyPath] = view
@@ -80,9 +100,9 @@ private struct TerminalSurfaceHost: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ nsView: GhosttySurfaceView, context: Context) {
+    func updateNSView(_ nsView: NSView, context: Context) {
         // the outgoing host can still update after another host mounts the same surface
-        guard nsView.hostClaim === context.coordinator else { return }
+        guard let nsView = nsView as? GhosttySurfaceView, nsView.hostClaim === context.coordinator else { return }
         // keep the auto-focus gate in sync with selection, set BEFORE createSurface (which fires the overlay
         // auto-focus) so a background slot never starts the focus-grab retry.
         nsView.focusSession = session
@@ -128,7 +148,7 @@ private struct TerminalSurfaceHost: NSViewRepresentable {
         window.makeFirstResponder(nsView)
     }
 
-    static func dismantleNSView(_: GhosttySurfaceView, coordinator _: Coordinator) {
+    static func dismantleNSView(_: NSView, coordinator _: Coordinator) {
         // no-op: the surface outlives the representable; only an explicit teardown() may free it.
     }
 

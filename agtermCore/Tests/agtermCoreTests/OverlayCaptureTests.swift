@@ -4,7 +4,8 @@ import Testing
 
 struct OverlayCaptureTests {
     // a dash or zsh `/bin/sh` started with a dash on argv[0] ran ~/.profile before the overlay command
-    @Test func surfaceCommandStartsANonLoginShellUnderExecDashL() throws {
+    @Test(arguments: [nil, "", #"case "$0" in -*) exit 9 ;; esac; exit 7"#] as [String?])
+    func surfaceCommandRequiresAPayloadAndUsesANonLoginShell(_ command: String?) async throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("agterm-overlay-surface-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmp) }
@@ -13,13 +14,23 @@ struct OverlayCaptureTests {
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
         proc.arguments = ["--noprofile", "--norc", "-c", "exec -l \(OverlayCapture.surfaceCommand)"]
         var env = ProcessInfo.processInfo.environment
-        env[OverlayCapture.cmdEnvKey] = #"case "$0" in -*) exit 9 ;; esac; exit 7"#
+        env[OverlayCapture.cmdEnvKey] = command
         env[OverlayCapture.codeEnvKey] = tmp.path
         proc.environment = env
 
+        proc.standardError = FileHandle.nullDevice
         try proc.run()
-        proc.waitUntilExit()
-
+        defer { if proc.isRunning { proc.terminate() } }
+        let deadline = ContinuousClock.now + .seconds(60)
+        while proc.isRunning, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(!proc.isRunning, "overlay shell did not exit")
+        guard command?.isEmpty == false else {
+            #expect(proc.terminationStatus != 0)
+            #expect(!FileManager.default.fileExists(atPath: tmp.path))
+            return
+        }
         #expect(proc.terminationStatus == 0)
         let text = try String(contentsOf: tmp, encoding: .utf8)
         #expect(OverlayCapture.parseExitCode(text) == 7)

@@ -7,7 +7,7 @@ public enum OverlayCapture {
     public static let cmdEnvKey = "AGTERM_OVL_CMD"
     public static let codeEnvKey = "AGTERM_OVL_CODE"
 
-    public static let shellLine = #"( eval "$AGTERM_OVL_CMD" ); echo $? > "$AGTERM_OVL_CODE""#
+    public static let shellLine = #": "${AGTERM_OVL_CMD:?overlay command missing}"; ( eval "$AGTERM_OVL_CMD" ); echo $? > "$AGTERM_OVL_CODE""#
 
     /// `env` takes the dash libghostty's `exec -l` puts on argv[0], so `/bin/sh` starts non-login.
     public static let surfaceCommand = "/usr/bin/env /bin/sh -c '\(shellLine)'"
