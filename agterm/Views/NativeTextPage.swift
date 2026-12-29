@@ -28,6 +28,8 @@ final class NativeTextPage: OverlayPage {
     /// raw is the text the last read returned, kept so Expand lays it out again without a read.
     var raw: String?
     private(set) var selectPane: (() -> Void)?
+    /// taken runs when the user puts the keyboard in the page: a press on its text or a control that takes it, or its Find.
+    private(set) var taken: (() -> Void)?
     /// follower reads a log page's file, nil on any other page.
     var follower: LogFollower?
     var document: NativeTextDocument?
@@ -196,12 +198,11 @@ final class NativeTextPage: OverlayPage {
             slot.session.splitFocused = pane == .right
         }
         textView.body.onFocus = selectPane
-        // mirrors deferMouseToAsk: a click on a session-wide page beside a pane ask selects the uncovered pane
-        textView.body.onClick = { [weak self, weak store] in
+        taken = { [weak store] in store?.pageTaken(id) }
+        textView.body.onClick = { [weak self] in
             self?.closeFiles(refocus: false)
             self?.bar.filesFocused = false
-            guard let slot = store?.htmlOverlaySlot(id), slot.pane == nil, let target = slot.session.askTargetPane else { return }
-            slot.session.splitFocused = target == .left
+            self?.taken?()
         }
         textView.body.onUserInput = { [weak store] in store?.noteUserActivity() }
         // a cancel steps back one layer: the file list closes first, then Find, then the page; a hidden page closes at once

@@ -72,6 +72,8 @@ struct AskTextEditor: NSViewRepresentable {
     var routesVertical = false
     /// onFocus runs when the editor takes first responder, so a click into it can move the list cursor or select its pane.
     var onFocus: (() -> Void)?
+    /// onPress runs before a mouse press in the multiline editor moves its caret.
+    var onPress: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -142,6 +144,7 @@ struct AskTextEditor: NSViewRepresentable {
             textView.delegate = context.coordinator
             textView.onSubmit = { context.coordinator.onKey(.activate) }
             textView.onFocus = { [weak coordinator = context.coordinator] in coordinator?.onFocus?() }
+            textView.onPress = { [weak coordinator = context.coordinator] in coordinator?.onPress?() }
             textView.setAccessibilityIdentifier("ask-input")
             scroll.documentView = textView
             view = scroll
@@ -168,6 +171,7 @@ struct AskTextEditor: NSViewRepresentable {
         private(set) var onText: (String) -> Void = { _ in }
         private(set) var onKey: (AskKey) -> Void = { _ in }
         private(set) var onFocus: (() -> Void)?
+        private(set) var onPress: (() -> Void)?
         private var mode: ControlAskInputMode = .line
         private var foreground: NSColor = .textColor
         private var routesVertical = false
@@ -176,6 +180,7 @@ struct AskTextEditor: NSViewRepresentable {
             onText = editor.onText
             onKey = editor.onKey
             onFocus = editor.onFocus
+            onPress = editor.onPress
             mode = editor.mode
             foreground = editor.foreground
             routesVertical = editor.routesVertical
@@ -338,11 +343,17 @@ final class AskTextScrollView: NSScrollView {
 final class AskTextView: NSTextView {
     var onSubmit: (() -> Void)?
     var onFocus: (() -> Void)?
+    var onPress: (() -> Void)?
 
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
         if became { onFocus?() }
         return became
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onPress?()
+        super.mouseDown(with: event)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

@@ -4,9 +4,9 @@ import XCTest
 
 @MainActor
 final class NativeReviewTests: HtmlPageTestCase {
-    private func openReview(_ name: String, _ text: String, cards: [ReviewCard] = [], pane: OverlayPane? = nil) async throws -> (NativeTextPage, NativeReview, NSWindow) {
+    private func openReview(_ name: String, _ text: String, cards: [ReviewCard] = [], pane: OverlayPane? = nil, fit: Bool = false) async throws -> (NativeTextPage, NativeReview, NSWindow) {
         let review = Review(title: name, path: name, kind: .document, cards: cards)
-        let source = ReviewSource(review: review, text: text, content: ReviewSource.content(text, of: review))
+        let source = ReviewSource(review: review, text: text, content: ReviewSource.content(text, of: review), fit: fit)
         _ = try store.openReview(source, in: session.id, pane: pane).get()
         func shown() -> HtmlOverlay? { pane.map { session.paneOverlay($0)?.html } ?? current }
         let page = try XCTUnwrap(registry.page(for: try XCTUnwrap(shown()), store: store) as? NativeTextPage)
@@ -90,8 +90,7 @@ final class NativeReviewTests: HtmlPageTestCase {
         store.toggleSplit(session.id)
         let (page, review, window) = try await openReview("notes.txt", "one\ntwo\n", cards: [card], pane: .right)
         session.splitFocused = false
-        func texts(in view: NSView) -> [NativeReviewTextView] { view.subviews.flatMap { ($0 as? NativeReviewTextView).map { [$0] } ?? texts(in: $0) } }
-        try await waitFor("the card draws") { texts(in: page.view).count == 2 }
+        try await waitFor("the card draws") { self.texts(in: page.view).count == 2 }
         for text in texts(in: page.view) {
             session.splitFocused = false
             XCTAssertTrue(window.makeFirstResponder(text))
@@ -105,6 +104,95 @@ final class NativeReviewTests: HtmlPageTestCase {
         session.splitFocused = false
         XCTAssertTrue(window.makeFirstResponder(editor))
         XCTAssertTrue(session.splitFocused)
+    }
+
+    private func texts(in view: NSView) -> [NativeReviewTextView] {
+        view.subviews.flatMap { ($0 as? NativeReviewTextView).map { [$0] } ?? texts(in: $0) }
+    }
+
+    private func doubleClick(_ view: NSView, in window: NSWindow) throws {
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(NSPoint(x: 8, y: 8), to: nil), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                             eventNumber: 0, clickCount: 2, pressure: 1))
+        }
+        NSApp.postEvent(try event(.leftMouseUp), atStart: false)
+        view.mouseDown(with: try event(.leftMouseDown))
+    }
+
+    // regression: only a click on the document's own text took the keys from a question over one pane
+    func testAPressAnywhereInAReviewTakesTheKeysFromAPanesQuestion() async throws {
+        let card = ReviewCard(id: "A1", kind: .remark, text: "a remark", anchor: ReviewAnchor(lines: ReviewLines(1, 1)))
+        store.toggleSplit(session.id)
+        let (page, review, window) = try await openReview("notes.txt", "one\ntwo\n", cards: [card])
+        try await waitFor("the card draws") { !self.texts(in: page.view).isEmpty }
+        let text = try XCTUnwrap(texts(in: page.view).first)
+        XCTAssertTrue(session.openAsk(PendingAsk(id: UUID().uuidString, title: "Continue?", buttons: [ControlAskButton(id: "yes", label: "Yes")]),
+                                      paneIdentity: session.splitPaneIdentity))
+        defer { session.cancelPendingAsk() }
+
+        session.splitFocused = true
+        XCTAssertTrue(window.makeFirstResponder(text))
+        XCTAssertTrue(session.splitFocused, "focus alone leaves the question its keys")
+        try doubleClick(text, in: window)
+        XCTAssertFalse(session.splitFocused)
+
+        session.splitFocused = true
+        session.scratchActive = true
+        try doubleClick(text, in: window)
+        XCTAssertTrue(session.splitFocused, "a question the scratch hides moves nothing")
+        session.scratchActive = false
+
+        review.write(.card("A1"))
+        try await waitFor("the editor takes the keyboard") { review.editorBox?.owns(window.firstResponder) == true }
+        XCTAssertTrue(session.splitFocused, "an editor that opens leaves the question its keys")
+        try doubleClick(try XCTUnwrap(window.firstResponder as? AskTextView), in: window)
+        XCTAssertFalse(session.splitFocused)
+
+        session.splitFocused = true
+        window.makeFirstResponder(nil)
+        review.takeKeys()
+        review.model.cancelEditor()
+        XCTAssertFalse(session.splitFocused)
+        XCTAssertTrue(window.firstResponder === page.textView.body, "a button that closes an unfocused editor leaves the keys in the page")
+
+        session.splitFocused = true
+        page.focusSearch()
+        try await waitFor("Find takes the keyboard") { (window.firstResponder as? NSTextView)?.isFieldEditor == true }
+        try await waitFor("Find selects the pane beside the question") { !self.session.splitFocused }
+    }
+
+    // regression: a click within a third of a second of a switch to the other pane lost the keyboard to that pane
+    func testAPressInAReviewEndsAPaneSwitchStillSettling() async throws {
+        let library = WindowLibrary(directory: directory.appendingPathComponent("library")), actions = AppActions(library: library)
+        GhosttySurfaceView.actions = actions
+        defer { GhosttySurfaceView.actions = nil }
+        let card = ReviewCard(id: "A1", kind: .remark, text: "a remark", anchor: ReviewAnchor(lines: ReviewLines(1, 1)))
+        store.toggleSplit(session.id)
+        let (page, _, window) = try await openReview("notes.txt", "one\ntwo\n", cards: [card], pane: .right)
+        try await waitFor("the card draws") { !self.texts(in: page.view).isEmpty }
+        let terminal = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        defer { terminal.teardown(); terminal.removeFromSuperview() }
+        window.contentView?.addSubview(terminal)
+        session.surface = terminal
+
+        for view in [page.textView.body, try XCTUnwrap(texts(in: page.view).first)] as [NSView] {
+            session.splitFocused = false
+            actions.focusSplitPane(session, wantSplit: false)
+            XCTAssertTrue(window.firstResponder === terminal)
+            let running = try XCTUnwrap(actions.focusGeneration[session.id])
+            XCTAssertTrue(window.makeFirstResponder(view))
+            try doubleClick(view, in: window)
+            actions.focusSplitPane(session, wantSplit: false, attempt: 1, generation: running)
+            XCTAssertTrue(window.firstResponder === view)
+        }
+    }
+
+    // regression: a review with cards on an empty file ignored --fit
+    func testAReviewOfAnEmptyFileFitsItsCards() async throws {
+        let card = ReviewCard(id: "A1", kind: .question, text: "which?", options: [.init(label: "one")])
+        _ = try await openReview("empty.txt", "", cards: [card], fit: true)
+        XCTAssertNotNil(session.overlayPoints.height)
     }
 
     // an answer typed over a pick was refused with the pick still in it, and closing the editor lost the text

@@ -217,6 +217,35 @@ final class AppActionsFocusTests: XCTestCase {
         }
     }
 
+    // regression: a click within a third of a second of a switch to the other pane lost the keyboard to that pane
+    func testAPressInATerminalEndsAPaneSwitchStillSettling() throws {
+        let pair = try makePair(), store = try XCTUnwrap(pair.library.store(for: pair.front))
+        let session = try XCTUnwrap(store.activeSession), host = windows[0]
+        GhosttySurfaceView.actions = pair.actions
+        defer { GhosttySurfaceView.actions = nil }
+        store.toggleSplit(session.id)
+        let left = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        let right = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "cat")
+        defer { [left, right].forEach { $0.teardown(); $0.removeFromSuperview() } }
+        for view in [left, right] {
+            view.frame = NSRect(x: 0, y: 0, width: 200, height: 300)
+            view.session = session
+            host.contentView?.addSubview(view)
+        }
+        (session.surface, session.splitSurface) = (left, right)
+        right.createSurface()
+        XCTAssertTrue(right.isRealized)
+        pair.actions.focusSplitPane(session, wantSplit: false)
+        XCTAssertTrue(host.firstResponder === left)
+        let running = try XCTUnwrap(pair.actions.focusGeneration[pair.front])
+
+        right.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 20, y: 20), modifierFlags: [], timestamp: 0,
+                                                               windowNumber: host.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        pair.actions.focusSplitPane(session, wantSplit: false, attempt: 1, generation: running)
+
+        XCTAssertTrue(host.firstResponder === right)
+    }
+
     func testAttentionPickKeepsTheCapturedPaneAfterAnAutoResetClears() throws {
         let pair = try makePair()
         let session = try addSession(to: pair.backStore,

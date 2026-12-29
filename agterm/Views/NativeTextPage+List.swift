@@ -85,6 +85,12 @@ extension NativeTextPage {
         }
     }
 
+    /// barFieldFocused hears Find or the file filter take the keyboard, by the user unless the page is putting it back.
+    func barFieldFocused() {
+        if !resumesField { taken?() }
+        fieldFocused()
+    }
+
     func fieldReturn() -> PageFieldReturn? {
         if findHoldsFocus {
             return PageFieldReturn(page: id) { [weak self] in

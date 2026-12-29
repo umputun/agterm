@@ -520,6 +520,15 @@ final class NativeReview {
 
     func selectPane() { page?.selectPane?() }
 
+    func pressed() { page?.taken?() }
+
+    /// takeKeys is a press on a card's or an editor's button. A button takes no keyboard itself, so the page gets it.
+    func takeKeys() {
+        pressed()
+        guard let page, !page.holdsFocus, let window = view?.window, !GhosttySurfaceView.paletteOwnsFocus(in: window) else { return }
+        window.makeFirstResponder(page.focusView)
+    }
+
     /// pass hands a key pressed in a card's text to the page.
     func pass(_ event: NSEvent) {
         guard let body = view?.body else { return }

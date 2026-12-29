@@ -247,6 +247,19 @@ final class HtmlOverlayRegistry {
     }
 }
 
+extension AppStore {
+    /// pageTaken hears the user put the keyboard in page `id`, which ends a pane switch still settling in its window.
+    /// Focus the app restores by itself never comes here, or it would take the keys from a question.
+    func pageTaken(_ id: UUID) {
+        guard let slot = htmlOverlaySlot(id) else { return }
+        GhosttySurfaceView.actions?.supersedePaneFocus(for: slot.session)
+        // mirrors deferMouseToAsk: a session-wide page beside a shown pane ask selects the uncovered pane, or the
+        // next refocus hands the keys back to the ask
+        guard slot.pane == nil, let target = slot.session.askTargetPane, slot.session.askCovers(target) else { return }
+        slot.session.splitFocused = target == .left
+    }
+}
+
 extension HtmlOverlayPage {
     /// wire gives the page what only the Mac's store and AppKit view provide.
     func wire(to store: AppStore) {
@@ -268,12 +281,7 @@ extension HtmlOverlayPage {
         }
         webView.loadFailed = { [weak store] in store?.htmlOverlay(withID: id)?.loadState == .failed }
         webView.awaitsFirstContent = { [weak store] in store?.htmlOverlay(withID: id)?.awaitsFirstContent == true }
-        // mirrors deferMouseToAsk: a click on a session-wide page beside a pane ask selects the uncovered pane,
-        // or the next refocus hands the keys back to the ask
-        webView.onClick = { [weak store] in
-            guard let slot = store?.htmlOverlaySlot(id), slot.pane == nil, let target = slot.session.askTargetPane else { return }
-            slot.session.splitFocused = target == .left
-        }
+        webView.onClick = { [weak store] in store?.pageTaken(id) }
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }
         // an unhandled Esc returns only after the web process replies, so the page must still hold the keyboard then
@@ -282,6 +290,7 @@ extension HtmlOverlayPage {
                   !GhosttySurfaceView.paletteOwnsFocus(in: webView.window) else { return }
             if let reviewPage { reviewPage.stepBack() } else { store?.escapeHtmlOverlay(id) }
         }
+        reviewPage?.taken = { [weak store] in store?.pageTaken(id) }
         if let reviewPage, let review = overlay.source.reviewID {
             reviewPage.end = { [weak store] exit, done in done(store?.closeReview(review, exit)) }
         }

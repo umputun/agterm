@@ -119,11 +119,18 @@ struct NativeReviewedPage: ReviewedPage {
     func stepBack() { _ = page.stepBack() }
     func cancel() { page.cancelReview() }
     func later() { page.review?.model.later() }
-    func submit() { page.review?.submit() }
+    func submit() {
+        page.review?.submit()
+        // a question still open can have opened its editor
+        if isWriting { page.taken?() }
+    }
     func saveAgain() { page.review?.saveAgain() }
     func toggleList(_ list: NativeTextBarModel.List) { page.toggleList(list) }
     func toggleNotes() { page.review?.toggleNotes() }
-    func writeFileNote() { page.review?.writeFileNote() }
+    func writeFileNote() {
+        page.taken?()
+        page.review?.writeFileNote()
+    }
 }
 
 /// OverlayPageView marks the view a page mounts, so a key check can tell a focused page from a terminal by walking up
