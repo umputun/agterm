@@ -41,6 +41,34 @@ struct EventCommandsTests {
         #expect(try JSONDecoder().decode(ControlEvent.self, from: Data(lines[0].utf8)) == event)
     }
 
+    @Test func aPageEventsDataReachesBothOutputs() throws {
+        var payload = ControlEventPayload()
+        payload.page = "p1"
+        payload.event = "comments.changed"
+        payload.pageData = .object(["url": .string("a/b\n"), "ids": .array([.integer(1), .null])])
+        var events = [ControlEvent(seq: 1, ts: 0, kind: .page, session: "s1", payload: payload)]
+        payload.pageData = nil
+        events.append(ControlEvent(seq: 2, ts: 0, kind: .page, session: "s1", payload: payload))
+        let response = ControlResponse(ok: true, result: ControlResult(events: ControlEventBatch(run: run, next: 2, items: events)))
+        var lines: [String] = []
+        let dependencies = EventStreamDependencies(
+            send: { request in
+                #expect(request.args?.kinds == ["page"])
+                return response
+            }, sleep: { _ in }, writeLine: { lines.append($0) }
+        )
+        for arguments in [["--kind", "page", "--json"], ["--kind", "page"]] {
+            let command = try Events.parse(arguments)
+            var state = command.makeState()
+            try command.poll(state: &state, dependencies: dependencies)
+        }
+
+        try #require(lines.count == 4)
+        #expect(try lines.prefix(2).map { try JSONDecoder().decode(ControlEvent.self, from: Data($0.utf8)) } == events)
+        #expect(lines[2].hasSuffix(#" page s1 comments.changed page=p1 data={"ids":[1,null],"url":"a/b\n"}"#))
+        #expect(lines[3].hasSuffix(" page s1 comments.changed page=p1"))
+    }
+
     @Test func aRefusedConnectBacksOffAndResumesFromTheSameCursor() throws {
         var outcomes: [ControlResponse?] = Array(repeating: nil, count: 6) + [
             ControlResponse(ok: true, result: ControlResult(events: ControlEventBatch(run: run, next: 9, items: []))),

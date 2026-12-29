@@ -268,6 +268,15 @@ agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the m
               no handlers. The guard lets the example run on older viewers that lack <code>expose</code>.
             </p>
             <p>
+              To wake a script on a save, call <code>await agterm.emit("comments.changed", {revision: 3})</code>
+              from the page. Listen with <code>agtermctl events --kind page --json</code> and match
+              <code>payload.page</code> against the page ID from open and <code>payload.event</code> against
+              <code>comments.changed</code>. All readers and matching hooks can see <code>payload.data</code>.
+              Use a name of the form <code>group.event</code> with no spaces, control characters or colons.
+              The name and the JSON text together can take up to 16 KiB in UTF-8. Data can nest up to 64 levels.
+              An invalid name or value rejects the promise. On a replica, <code>emit</code> does nothing.
+            </p>
+            <p>
               To find a page another script opened, read <code>htmlOverlays[].methods</code> in
               <code class="nowrap">tree --json</code>: the sorted names registered now, omitted when there are none
               and while the page is not loaded. <code>tree</code> covers one window, so ask each open one.
@@ -640,7 +649,9 @@ done</code></pre>
               program overlay), <code>link-lost</code> (a remote pane's connection dropped) or
               <code>disabled</code> (<code>progress-style = false</code>). The human line reads
               <code>HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]</code>; agterm-server
-              emits it only for bars set with <code>session progress</code>, their expiry and restart included), and
+              emits it only for bars set with <code>session progress</code>, their expiry and restart included),
+              <code>page</code> (a local file page called <code>agterm.emit</code>, carrying the page ID as
+              <code>page</code>, the event name as <code>event</code> and optional JSON <code>data</code>), and
               <code>review.opened</code>, <code>review.changed</code>, <code>review.later</code> and <code>review.ended</code> (a
               <a href="#review">review</a>: its id as <code>review</code>, its <code>title</code> and
               <code>revision</code>, which counts the edits, and at the end <code>outcome</code> and <code>by</code>; the

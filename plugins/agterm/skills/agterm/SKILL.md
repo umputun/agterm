@@ -339,6 +339,7 @@ selection moved; carries the session that lost it as `previous`), `tree.changed`
 `pane.scratch`, `pane.focused` (a session's selection moved between its two split panes; carries the
 pane and its `paneID`), `remote.opened`, `remote.closed`, `app.launched` (once per app run, when hooks and
 the socket are ready), `message` (mail queued for a pane; carries `paneID`, `from` and `messageID`, never the body) and
+`page` (a local file page called `agterm.emit`; carries `page`, `event` and optional `data`),
 `opener.run` (an `open` rule ran on a clicked file; carries `path`, `selector`, `pane`, and `host` for a copied file) and
 `progress` (a pane's or program overlay's OSC 9;4 progress report or `session progress` write started, paused, errored, resumed or cleared; carries
 `pane` (`left`, `right`, `scratch`, `overlay`, `overlay-left` or `overlay-right`), `transition`,
@@ -1253,6 +1254,9 @@ A button outside a form needs `type="button"`.
   registered them run one with `agtermctl call "${page}:comments.reply" --args JSON`, `page` being the full
   `result.pageID` from open. For a page you did not open, find the ID by `htmlOverlays[].methods` in each open window's
   `tree --json`, and ask the user when several match. Local file pages of a session only. Error codes and when a retry can repeat work: "Call a file page" in reference.md.
+- A local `--html --js` session page can tell a waiting script about a save with
+  `await agterm.emit("comments.changed", {revision: 3})`. Follow `agtermctl events --kind page --json`
+  and match both `payload.page` and `payload.event`. Any event reader can see `payload.data`.
 - A page that should take files dropped or pasted on it (an inbox, an attachment picker) opens with
   `--js --accept-files`. agterm turns each drop or paste of files, or of an image offered alone, into paths,
   like a pane paste, and fires `agterm:files` on `window` with `{paths, kind: "drop"|"paste", x?, y?}`

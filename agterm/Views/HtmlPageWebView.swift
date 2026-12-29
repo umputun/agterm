@@ -659,6 +659,9 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard !isStale(navigation) else { return }
+        #if os(macOS)
+        calls?.loadStarted()
+        #endif
         loadPending = true
         sink?.setHtmlLoadState(id, state: .loading, error: nil)
     }
@@ -666,7 +669,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_: WKWebView, didCommit _: WKNavigation!) {
         #if os(macOS)
         webView.fileDrop?.documentChanged()
-        calls?.documentChanged()
+        calls?.documentCommitted()
         #endif
         committed = true
         shownURL = webView.url

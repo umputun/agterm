@@ -148,6 +148,16 @@ final class ControlServerMacCatalogTests: XCTestCase {
         try XCTUnwrap(library.store(for: window)?.workspaces.first)
     }
 
+    func testPageEventsSkipTheCatalogPaneScan() throws {
+        let id = try window()
+        _ = try subscribe(window: id.uuidString)
+        server.originSignatures[id] = nil
+        server.originEvent(ControlEvent(seq: 1, ts: 0, kind: .page, window: id.uuidString))
+        XCTAssertNil(server.originSignatures[id])
+        server.originEvent(ControlEvent(seq: 2, ts: 0, kind: .treeChanged, window: id.uuidString))
+        XCTAssertNotNil(server.originSignatures[id])
+    }
+
     func testAHelloForAWindowGetsItsCatalogAndARowOnceItsPaneRuns() throws {
         let window = try window()
         let session = try session()

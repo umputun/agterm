@@ -125,11 +125,21 @@ enum EventFormatter {
             return (([time, event.kind.rawValue, name, p.title ?? "-"] as [String])
                 + [p.review.map { "id=\($0)" }, p.revision.map { "revision=\($0)" }, p.pane.map { "pane=\($0)" },
                    p.outcome.map { "outcome=\($0)" }, p.by.map { "by=\($0)" }].compactMap { $0 }).joined(separator: " ")
+        case .page:
+            let p = event.payload
+            return "\(time) \(event.kind.rawValue) \(event.session ?? "-") \(p.event ?? "-") page=\(p.page ?? "-")"
+                + (p.pageData.map { " data=\(compact($0))" } ?? "")
         case .progress:
             let p = event.payload
             return (([time, event.kind.rawValue, name, p.pane ?? "-", p.transition ?? "-"] as [String]) + [p.state].compactMap { $0 }
                 + [p.percent.map { "\($0)%" }, p.reason.map { "reason=\($0)" }].compactMap { $0 }).joined(separator: " ")
         }
+    }
+
+    private static func compact(_ value: ControlJSON) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "-"
     }
 }
 
@@ -137,7 +147,10 @@ struct Events: ParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Continuously print control events.")
 
     @OptionGroup var options: BasicOptions
-    @Option(name: .customLong("kind"), help: "Event kind; repeat or comma-separate values.")
+    @Option(name: .customLong("kind"), help: """
+        Event kind; repeat or comma-separate values. One of \(ControlEventKind.allCases.map(\.rawValue).joined(separator: ", ")). \
+        A page event is one a local --html --js page sent with agterm.emit.
+        """)
     var kindFields: [String] = []
     @Option(name: .customLong("run"), help: "App-run UUID paired with --after.") var runID: String?
     @Option(name: .long, help: "Sequence cursor paired with --run.") var after: String?

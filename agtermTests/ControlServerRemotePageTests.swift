@@ -141,13 +141,14 @@ final class ControlServerRemotePageTests: XCTestCase {
         XCTAssertTrue(bridged[0].contains(#""cmd":"tree""#))
     }
 
-    func testReplicaCanExposeAndRemoveWithoutRegisteringOrForwardingCalls() async throws {
+    func testReplicaCanExposeRemoveAndEmitWithoutRegisteringOrForwarding() async throws {
         let fix = try fixture(files: [
             "/docs/index.html": html("""
                 <title>Loading</title><script type=module>
                 const remove = await agterm.expose('comments', {reply: () => true});
                 await remove();
                 await remove();
+                await agterm.emit('comments.changed', {revision: 1});
                 document.title = 'Initialized';
                 </script>
                 """),

@@ -21,6 +21,7 @@ public enum ControlEventKind: String, Codable, CaseIterable, Sendable, Equatable
     case reviewChanged = "review.changed"
     case reviewLater = "review.later"
     case reviewEnded = "review.ended"
+    case page
 }
 
 /// Kind-specific event data. Optional fields keep the encoded payload compact while preserving one
@@ -71,6 +72,15 @@ public struct ControlEventPayload: Codable, Sendable, Equatable {
     public var revision: Int?
     public var outcome: String?
     public var by: String?
+    /// The `page` event's page id, the name its document passed to `agterm.emit`, and the JSON sent with it: nil when
+    /// none was, `.null` for an explicit null.
+    public var page: String?
+    public var event: String?
+    var data: PageEventData?
+    public var pageData: ControlJSON? {
+        get { try? data?.value }
+        set { data = newValue.map(PageEventData.decoded) }
+    }
 
     public init(name: String? = nil, status: String? = nil, pane: String? = nil,
                 blink: Bool? = nil, color: String? = nil, shape: String? = nil,
@@ -100,6 +110,14 @@ public struct ControlEventPayload: Codable, Sendable, Equatable {
         self.body = body
         self.host = host
         self.paneID = paneID
+    }
+}
+
+private extension KeyedDecodingContainer {
+    // keeps an explicit null in payload.data, as ControlResult does for result.value
+    func decodeIfPresent(_: PageEventData.Type, forKey key: Key) throws -> PageEventData? {
+        guard contains(key) else { return nil }
+        return try decode(PageEventData.self, forKey: key)
     }
 }
 

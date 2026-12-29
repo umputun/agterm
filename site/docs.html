@@ -1659,6 +1659,10 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
 <td>a pane's <a href="#notifications-progress">progress report</a> starts, pauses, shows an error, resumes or clears; a change of percent alone fires nothing</td>
 </tr>
 <tr>
+<td><code>page</code></td>
+<td>a local file page calls <a href="#page-bridge-emit"><code>agterm.emit</code></a>. The payload carries the page ID, the event name and any data the page supplied.</td>
+</tr>
+<tr>
 <td><code>review.opened</code>, <code>review.changed</code>, <code>review.later</code>, <code>review.ended</code></td>
 <td>a <a href="#reviews">review</a> opens, gets an edit, is put aside for later or ends; carries its id as <code>review</code>, its <code>title</code> and <code>revision</code>, and at the end <code>outcome</code> (<code>submitted</code> or <code>cancelled</code>) and <code>by</code></td>
 </tr>
@@ -1797,6 +1801,13 @@ done</code></pre>
 <p>Each line is one open page, with its window, its session and the <code>page</code> ID to call. Two pages showing the same file are two lines with different IDs. If more than one matches, choose by session or ask the user; do not take the first one or the one in front.</p>
 <p><code>methods</code> is left out while a page is loading, after it fails to load, and when it offers nothing. The list can change right after you read it, so a call can still fail with <code>no_method</code>.</p>
 <p>The error codes and limits are in the <a href="/commands">command reference</a>.</p>
+<h3 id="page-bridge-emit">Send an event from a page</h3>
+<p>On a local <code>--html --js</code> session page, the save handler can tell a script when someone saves a comment. Have it call <code>await agterm.emit("comments.changed", {revision: 3})</code>. Start the listener before saving. Set <code>page</code> to the ID from opening the page so the script ignores saves in a second copy of the same file.</p>
+<pre class="bash"><code>agtermctl events --kind page --json |
+  jq --unbuffered -c --arg page "$page" '
+    .payload | select(.page == $page and .event == "comments.changed") | .data'</code></pre>
+<p>This prints <code>{"revision":3}</code>. You can leave out the second argument. Every event reader and any <code>on page</code> hook can see the data, so keep private notes on the page. A script that needs the current comments can call the page when it gets an event and read them again if it loses its cursor.</p>
+<p>Use a name like <code>group.event</code>. The name and JSON together must fit in 16 KiB. See the <a href="/commands">command reference</a> for limits. A copy shown on another device sends nothing.</p>
 <h3 id="page-bridge-files">Files dropped or pasted on a page</h3>
 <p>A page opened with <code>--html</code>, <code>--js</code> and <code>--accept-files</code> takes a drop or ⌘V of files the way a <a href="#terminals-paste">pane</a> does, as paths. The files never reach the page itself, so it gets no contents and no <code>drop</code> or <code>paste</code> event for them. Instead <code>window</code> receives <code>agterm:files</code>:</p>
 <pre class="html"><code>&lt;!-- inbox.html, opened with --js --accept-files --&gt;

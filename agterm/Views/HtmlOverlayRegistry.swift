@@ -270,9 +270,8 @@ extension HtmlOverlayPage {
             if overlay.javascript { webView.fileDrop?.install(on: webView.configuration.userContentController) }
         }
         if replica == nil, HtmlPageCalls.accepts(overlay) {
-            calls = HtmlPageCalls(page: self) { [weak store] in
-                store?.htmlOverlaySlot(id) == nil ? nil : store?.htmlOverlay(withID: id)
-            }
+            calls = HtmlPageCalls(page: self, slot: { [weak store] in store?.htmlOverlaySlot(id) },
+                                  emit: { [weak store] in store?.emitPageEvent($0, from: id, in: $1) })
         }
         webView.leavesFileDrops = overlay.fileDrops
         webView.onFocus = { [weak store] in

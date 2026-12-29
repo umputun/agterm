@@ -23,6 +23,15 @@ extension AppStore {
                                                       path: path, selector: selector))
     }
 
+    /// emitPageEvent records a script's event in the session that currently holds the page.
+    public func emitPageEvent(_ event: PageEvent, from id: UUID, in slot: HtmlOverlaySlot) {
+        var payload = ControlEventPayload()
+        payload.page = id.uuidString
+        payload.event = event.name
+        payload.data = event.data
+        emitControlEvent(.page, workspace: slot.workspaceID, session: slot.session.id, payload: payload)
+    }
+
     func scheduleTreeChanged() {
         emitControlEvent(.treeChanged)
         scheduleCompanionsFlush()

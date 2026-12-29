@@ -100,6 +100,10 @@ The event kinds and payloads are:
   way as a successful one. The human line reads
   `HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]`. agterm-server emits it only for
   bars set with `session progress`, their expiry and restart included.
+- `page`: a local session file page called `agterm.emit`. Match `payload.page` against the page ID from
+  open and `payload.event` against the name the page sent. The optional JSON value is in `payload.data`.
+  Human output is `HH:MM:SS page SESSION GROUP.EVENT page=ID [data=JSON]`. An older CLI that does
+  not recognize `page` exits if it receives one in an unfiltered stream.
 - `review.opened`, `review.changed`, `review.later`, `review.ended`: a review opened, took an edit, was put aside, or ended. The payload has its id as
   `review`, `title` and `revision` (the count of edits), and at the end `outcome` (`submitted` or `cancelled`) and `by`.
   Human line: `HH:MM:SS review.ended NAME TITLE id=ID revision=N [pane=PANE] outcome=OUTCOME by=WHO`.
@@ -2617,6 +2621,14 @@ agtermctl call keymap.run --target active --args '{"name":"my-command"}'
 ```
 
 `act --list` and `call --list` print the names known to this CLI without connecting to the app.
+
+### Send a page event
+
+From a local session file page opened with `--js`, call `await agterm.emit("comments.changed", {revision: 3})`.
+Use `group.event` with no whitespace, control characters or colons. Omit the data to send just the name.
+An explicit `null` stays null. The name and serialized data share 16 KiB in UTF-8. Data may nest 64 levels.
+The promise rejects invalid input. A replica sends nothing. Keep private text out of events, which all
+readers and matching hooks can see. For the latest state after a gap, call the page again.
 
 ### Call a file page
 
