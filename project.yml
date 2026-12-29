@@ -193,7 +193,6 @@ targets:
           # releases is done authoritatively by scripts/release.sh AFTER xcodebuild returns (so it
           # can't be clobbered by Xcode's own final code-sign, which also adds the required timestamp).
           codesign --force --options runtime --sign - "$cli_dest"
-          codesign --force --options runtime --sign - "$host_dest"
           codesign --force --options runtime --sign - "$zmx_dest"
           # re-seal the whole app: this phase can run AFTER Xcode's own code-sign on incremental
           # builds, so adding the helper would otherwise break the seal. --deep because a clean
@@ -201,6 +200,9 @@ targets:
           # SECOND pass instead: --deep applies them to every nested binary, and helpers carry no app
           # TCC entitlements.
           codesign --force --deep --options runtime --sign - "$CODESIGNING_FOLDER_PATH"
+          # --deep resets the ad-hoc signing identifier to one holding the helper's build UUID, and macOS
+          # remembers Local Network access by signing identifier and path.
+          codesign --force --options runtime --identifier agterm-session-host --sign - "$host_dest"
           # CODE_SIGN_ENTITLEMENTS, not a literal path: Debug and Release use different files.
           codesign --force --options runtime --entitlements "$SRCROOT/$CODE_SIGN_ENTITLEMENTS" --sign - "$CODESIGNING_FOLDER_PATH"
     dependencies:
