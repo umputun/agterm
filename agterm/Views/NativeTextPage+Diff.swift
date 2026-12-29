@@ -271,6 +271,17 @@ extension NativeTextBody {
         return page?.cards?.strips(in: NSRect(x: page?.visibleArea.minX ?? 0, y: point.y, width: 1, height: 1)).first { $0.strip.opens }?.strip
     }
 
+    func pointsAtStrip(_ event: NSEvent, covered: Bool) -> Bool {
+        hotStrip = covered ? nil : strip(at: convert(event.locationInWindow, from: nil))
+        if hotStrip != nil { NSCursor.pointingHand.set() }
+        return covered || hotStrip != nil
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hotStrip = nil
+    }
+
     func drawStrips(in rect: NSRect) {
         guard let page, let cards = page.cards else { return }
         let theme = page.theme
@@ -376,6 +387,7 @@ struct NativeReviewFiles: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
+        .pointer(.pointingHand)
         .onHover { hovered = $0 ? row.index : hovered == row.index ? nil : hovered }
         .toolTip(([row.path] + row.facts).joined(separator: "\n"), isShown: model.toolTipsShown)
         .accessibilityAddTraits(isOpen ? .isSelected : [])

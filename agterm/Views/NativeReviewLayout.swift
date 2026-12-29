@@ -351,8 +351,6 @@ final class NativeReviewLayout: NSObject {
         heading.map { ($0, NSRect(x: view.visibleArea.minX, y: view.body.margin, width: view.visibleArea.width, height: view.theme.lineHeight)) }
     }
 
-    func covers(_ point: NSPoint) -> Bool { cards.values.contains { !$0.host.view.isHidden && $0.host.view.frame.contains(point) } }
-
     func close() {
         cards.values.forEach { $0.host.view.removeFromSuperview() }
         cards = [:]

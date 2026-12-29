@@ -3,6 +3,7 @@ import AppKit
 /// NativeTableText is a text view whose wide markdown tables scroll sideways in place, each with its own scroll bar.
 class NativeTableText: NSTextView {
     private var bars: [NativeTableBar] = []
+    private weak var cover: NSView?
     /// pointer is where the mouse is, in the window, while AppKit turns its position into text.
     private var pointer: NSPoint?
     /// steady keeps the text's own origin for drawing and placing while the pointer's text is looked up.
@@ -100,6 +101,24 @@ class NativeTableText: NSTextView {
         return true
     }
 
+    override func mouseEntered(with event: NSEvent) {
+        if !handlesPointer(event) { super.mouseEntered(with: event) }
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if !handlesPointer(event) { super.cursorUpdate(with: event) }
+    }
+
+    /// handlesPointer returns true to skip `NSTextView`'s cursor handling.
+    func handlesPointer(_ event: NSEvent) -> Bool {
+        guard let page = enclosingPage, let hit = page.viewUnderPointer(at: event.locationInWindow) else { return true }
+        let last = cover
+        cover = hit === self ? nil : page.host(of: hit)
+        // what lies over the text sets its own pointer only where it has one
+        if let cover, cover !== last { NSCursor.arrow.set() }
+        return hit !== self
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? { pointing(event) { super.menu(for: event) } }
 
     override func quickLook(with event: NSEvent) { pointing(event) { super.quickLook(with: event) } }
@@ -156,8 +175,6 @@ class NativeTableText: NSTextView {
             if at < shown.count { bar.show(shown[at].0, in: shown[at].1) }
         }
     }
-
-    func isOnBar(_ point: NSPoint) -> Bool { bars.contains { !$0.isHidden && $0.frame.contains(point) } }
 }
 
 /// NativeMarkdownBody is a markdown page's text. Only markdown pages override `scrollWheel`, which turns off AppKit's responsive

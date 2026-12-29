@@ -94,6 +94,7 @@ struct NativeReviewItemView: View {
         Button { review.write(item.id) } label: { Color.clear.contentShape(Rectangle()) }
             .buttonStyle(.plain)
             .focusable(false)
+            .pointer(.pointingHand)
             .accessibilityLabel(label)
     }
 
@@ -159,6 +160,7 @@ struct NativeReviewItemView: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
+        .pointer(.pointingHand)
         .padding(.leading, -6 * scale)
         .onHover { hover(index, $0) }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { review.choices[card.id, default: [:]][index] = $0 }
@@ -193,6 +195,7 @@ struct NativeReviewItemView: View {
             Button { review.choose(index, of: card) } label: { highlight(index).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .focusable(false)
+                .pointer(.pointingHand)
                 .accessibilityLabel(text.string)
                 .accessibilityValue(checked ? "checked" : "")
                 .accessibilityIdentifier("review.choice")
@@ -228,6 +231,7 @@ struct NativeReviewItemView: View {
             }
         }
         .padding(10 * scale)
+        .background { Color.clear.contentShape(Rectangle()).pointer(.arrow) }
         .background(foreground.opacity(0.05), in: RoundedRectangle(cornerRadius: 10 * scale))
         .background(page, in: RoundedRectangle(cornerRadius: 10 * scale))
         .overlay {
@@ -283,6 +287,7 @@ struct NativeReviewButtonStyle: ButtonStyle {
                 .overlay { if role != .primary { shape.strokeBorder(Color(nsColor: theme.ruleColor), lineWidth: 1) } }
                 .opacity(role == .primary && (hovered || configuration.isPressed) ? 0.88 : 1)
                 .contentShape(Rectangle())
+                .pointer(.pointingHand)
                 .onHover { hovered = $0 }
         }
     }

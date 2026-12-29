@@ -287,6 +287,7 @@ struct NativeTextFileList: View {
         .background(picked ? model.accent.opacity(0.38) : hovered == row ? model.foreground.opacity(0.08) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 4))
         .contentShape(Rectangle())
+        .pointer(.pointingHand)
         .onHover { hovered = $0 ? row : hovered == row ? nil : hovered }
         // the row shows selected while pressed and picks its file on release over it, after a moment so a quick click
         // is seen; the file is taken at release, since the rows can change under the delay

@@ -177,7 +177,7 @@ enum HudLinkClick {
     }
 
     /// A terminal ask has its own slot and is drawn above the HUD, so a click on it is the ask's.
-    private static func askCovers(_ point: NSPoint, in window: NSWindow) -> Bool {
+    static func askCovers(_ point: NSPoint, in window: NSWindow) -> Bool {
         let catchers = AskKeyCatcher.KeyCatcherView.sessionCatchers.objectEnumerator()?.allObjects ?? []
         return catchers.contains { entry in
             guard let catcher = entry as? AskKeyCatcher.KeyCatcherView, catcher.window === window,

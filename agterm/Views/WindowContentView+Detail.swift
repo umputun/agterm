@@ -361,7 +361,7 @@ extension WindowContentView {
                             HtmlOverlayView(store: store, session: session, overlay: page,
                                             backgroundColor: session.overlayBackgroundColor, isActive: live,
                                             visible: live, floatsOverPanes: style.framed,
-                                            toolTipsShown: live && !chromeCovered && !session.askCoversAnyPane,
+                                            uncovered: live && !chromeCovered, asked: session.askCoversAnyPane,
                                             hideShown: shows(.overlayToggle) && session.content == .terminal,
                                             onClose: session.content == .page ? { actions.closeSession(session.id, in: store) } : nil,
                                             foreground: chromeText, background: terminalColor)
@@ -465,7 +465,7 @@ extension WindowContentView {
                     HtmlOverlayView(store: store, session: session, overlay: page,
                                     backgroundColor: session.paneOverlay(pane)?.backgroundColor, isActive: isActive,
                                     visible: deckVisible,
-                                    toolTipsShown: deckVisible && !gates.overlaid && !chromeCovered && !session.askCovers(pane),
+                                    uncovered: deckVisible && !gates.overlaid && !chromeCovered, asked: session.askCovers(pane),
                                     hideShown: shows(.overlayToggle), foreground: chromeText, background: terminalColor)
                         .overlay { paneDim(!focused, session: session, color: overlayWashColor(session, pane: pane)) }
                         .id("\(session.id.uuidString)-html-\(page.id.uuidString)")
