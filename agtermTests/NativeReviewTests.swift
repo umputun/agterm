@@ -150,6 +150,13 @@ final class NativeReviewTests: HtmlPageTestCase {
         XCTAssertFalse(session.splitFocused)
 
         session.splitFocused = true
+        window.makeFirstResponder(nil)
+        review.takeKeys()
+        review.model.cancelEditor()
+        XCTAssertFalse(session.splitFocused)
+        XCTAssertTrue(window.firstResponder === page.textView.body, "a button that closes an unfocused editor leaves the keys in the page")
+
+        session.splitFocused = true
         page.focusSearch()
         try await waitFor("Find takes the keyboard") { (window.firstResponder as? NSTextView)?.isFieldEditor == true }
         try await waitFor("Find selects the pane beside the question") { !self.session.splitFocused }
