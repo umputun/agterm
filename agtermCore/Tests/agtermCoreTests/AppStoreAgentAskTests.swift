@@ -63,8 +63,8 @@ struct AppStoreAgentAskTests {
     func aPaneThatEndsHandsBackOnlyItsOwnQuestion(end: PaneEnd) throws {
         let (host, session) = try session(headless: false)
         let split = UUID()
+        session.createSplitTerminal(id: split)
         session.hasSplit = true
-        session.splitPaneIdentity = split
         let held = HeldQuestions()
         host.heldQuestions = held
         host.mayHoldQuestion = { _, _ in true }

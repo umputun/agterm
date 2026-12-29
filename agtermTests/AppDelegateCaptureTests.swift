@@ -74,7 +74,8 @@ final class AppDelegateCaptureTests: XCTestCase {
         session.surface = GhosttySurfaceView(
             workingDirectory: state.path, env: ["AGTERM_PANE_ID": session.paneIdentity.uuidString], backedByZmx: true)
         let splitIdentity = UUID()
-        (session.hasSplit, session.splitPaneIdentity, session.initialSplitCwd) = (true, splitIdentity, state.path)
+        session.createSplitTerminal(id: splitIdentity, initialCwd: state.path)
+        session.hasSplit = true
         try daemons.start(paneID: session.paneIdentity, command: ["/bin/sleep", "603"])
         try daemons.start(paneID: splitIdentity, command: ["/bin/sleep", "604"])
         let lookup = ZmxDaemonForeground.socket(directory: daemons.socketDirectory)
@@ -123,6 +124,7 @@ final class AppDelegateCaptureTests: XCTestCase {
 
     func testHiddenNonLiveSplitStaysNilWhileShownNonLivePanesKeepTheOldPath() {
         let hidden = Session(initialCwd: "/tmp")
+        hidden.createSplitTerminal()
         hidden.splitSurface = GhosttySurfaceView(workingDirectory: "/tmp")
         hidden.hasSplit = true
         hidden.isSplit = false
@@ -142,6 +144,7 @@ final class AppDelegateCaptureTests: XCTestCase {
         shown.surface = GhosttySurfaceView(workingDirectory: "/tmp")
         let split = GhosttySurfaceView(workingDirectory: "/tmp")
         split.setPaneRole(.split)
+        shown.createSplitTerminal()
         shown.splitSurface = split
         shown.hasSplit = true
         shown.isSplit = true
@@ -241,6 +244,7 @@ final class AppDelegateCaptureTests: XCTestCase {
         let session = try XCTUnwrap(store.activeSession)
         let settings = SettingsModel(library: library, settingsStore: SettingsStore(directory: state))
         XCTAssertEqual(settings.settings.effectiveRestoreMode, .none)
+        session.createSplitTerminal()
         session.foregroundCommand = ["stale-primary"]
         session.splitForegroundCommand = ["stale-split"]
         session.pendingForegroundCommand = ["pending-primary"]

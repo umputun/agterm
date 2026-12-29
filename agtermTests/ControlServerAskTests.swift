@@ -282,7 +282,6 @@ final class ControlServerAskTests: XCTestCase {
     private func configureSplit(_ session: Session) {
         session.hasSplit = true
         session.isSplit = true
-        session.splitPaneIdentity = UUID()
         session.surface = AskTestSurface(token: "left-token")
         session.splitSurface = AskTestSurface(token: "right-token")
     }

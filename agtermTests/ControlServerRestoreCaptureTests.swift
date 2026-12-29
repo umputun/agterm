@@ -38,6 +38,7 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
 
     func testTheRefusalLeavesAnEarlierCaptureAlone() {
         for session in library.allOpenSessions() {
+            session.createSplitTerminal()
             session.foregroundCommand = ["sleep", "12345"]
             session.splitForegroundCommand = ["sleep", "12345"]
         }

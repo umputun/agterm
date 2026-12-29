@@ -64,7 +64,6 @@ struct ZmxLifecycleTests {
         let remote = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/remote",
                                                    remoteHost: "buildbox"))
         remote.hasSplit = true
-        remote.splitPaneIdentity = UUID()
 
         store.closeSession(remote.id)
         #expect(finalized.isEmpty, "its daemons live on buildbox; this finalizer only kills local ones")
@@ -80,8 +79,8 @@ struct ZmxLifecycleTests {
         let workspace = store.addWorkspace(name: "work")
         let session = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/repo"))
         let split = UUID()
+        session.createSplitTerminal(id: split)
         session.hasSplit = true
-        session.splitPaneIdentity = split
 
         #expect(store.softCloseSession(session.id, grace: 60))
         #expect(finalized.isEmpty)
@@ -100,9 +99,9 @@ struct ZmxLifecycleTests {
         let workspace = store.addWorkspace(name: "work")
         let session = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/repo"))
         let split = UUID()
+        session.createSplitTerminal(id: split)
         session.hasSplit = true
         session.isSplit = true
-        session.splitPaneIdentity = split
 
         store.closeSplit(session.id)
         #expect(finalized == [[split]])
@@ -110,11 +109,11 @@ struct ZmxLifecycleTests {
 
         finalized.removeAll()
         let promoted = UUID()
+        session.createSplitTerminal(id: promoted)
         session.surface = SpySurface()
         session.splitSurface = SpySurface()
         session.hasSplit = true
         session.isSplit = true
-        session.splitPaneIdentity = promoted
         store.closePrimaryPane(session.id)
         #expect(finalized.isEmpty)
         #expect(session.paneIdentity == promoted)

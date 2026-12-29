@@ -247,7 +247,6 @@ struct AppStoreCompanionsTests {
         _ = try store.addCompanion(to: parent.id).get()
         parent.surface = SpySurface()
         parent.hasSplit = true
-        parent.splitPaneIdentity = UUID()
         parent.splitInitialCommand = "lazygit"
         parent.splitCommandWait = true
         parent.splitForegroundCommand = ["htop"]

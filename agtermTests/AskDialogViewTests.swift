@@ -177,7 +177,6 @@ final class SessionAskTestFixture {
         actions = AppActions(library: library)
         session.hasSplit = true
         session.isSplit = true
-        session.splitPaneIdentity = UUID()
         window = SessionAskTestWindow(contentRect: CGRect(x: 0, y: 0, width: 600, height: 300),
                           styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

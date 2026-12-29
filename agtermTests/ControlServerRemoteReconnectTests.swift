@@ -151,7 +151,7 @@ final class ControlServerRemoteReconnectTests: XCTestCase {
         let splitView = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(),
                                            env: ["AGTERM_PANE_ID": split.uuidString], backedByZmx: false)
         splitView.session = session
-        session.splitPaneIdentity = split
+        session.createSplitTerminal(id: split)
         session.splitSurface = splitView
         session.hasSplit = true
         return (session, view, splitView)

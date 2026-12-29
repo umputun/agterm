@@ -9,7 +9,7 @@ struct AppStoreHudTests {
         let ws = store.addWorkspace(name: "work")
         let session = try #require(store.addSession(toWorkspace: ws.id, cwd: "/repo"))
         let splitIdentity = UUID()
-        session.splitPaneIdentity = splitIdentity
+        session.createSplitTerminal(id: splitIdentity)
         session.hasSplit = true
         session.isSplit = true
         store.openHud(session.id, spec: HudSpec(message: "split"),
@@ -18,7 +18,6 @@ struct AppStoreHudTests {
         store.closeSplit(session.id)
         #expect(!session.hudActive)
 
-        session.splitPaneIdentity = UUID()
         session.hasSplit = true
         session.isSplit = true
         store.openHud(session.id, spec: HudSpec(message: "primary"),

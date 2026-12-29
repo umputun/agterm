@@ -16,7 +16,6 @@ struct CatalogProjectionTests {
         if split {
             session.hasSplit = true
             session.isSplit = shown
-            session.splitPaneIdentity = UUID()
         }
         return session
     }

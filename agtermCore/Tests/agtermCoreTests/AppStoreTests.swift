@@ -256,6 +256,7 @@ struct AppStoreTests {
         let doomed = store.addWorkspace(name: "doomed")
         let session = store.addSession(toWorkspace: doomed.id, cwd: "/a")!
         let surface = SpySurface(); session.surface = surface
+        session.createSplitTerminal()
         let split = SpySurface(); session.splitSurface = split
         store.removeWorkspace(doomed.id)
         #expect(store.workspaces.map(\.id) == [keep.id])

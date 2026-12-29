@@ -14,7 +14,6 @@ struct AppStoreDuplicateTests {
         source.flagged = true
         source.isSplit = true
         source.hasSplit = true
-        source.splitPaneIdentity = UUID()
         source.fontSize = 18
 
         let dupe = try! #require(store.duplicateSession(source.id))

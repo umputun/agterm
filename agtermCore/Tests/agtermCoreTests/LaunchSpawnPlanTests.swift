@@ -6,7 +6,6 @@ import Testing
 struct LaunchSpawnPlanTests {
     @Test func hiddenSplitsAndUnrestoredSessionsAreNeverExpected() {
         let hidden = restored()
-        hidden.splitPaneIdentity = UUID()
         hidden.hasSplit = true
         let fresh = Session(initialCwd: "/tmp")
 
@@ -24,7 +23,6 @@ struct LaunchSpawnPlanTests {
         if split {
             session.hasSplit = true
             session.isSplit = true
-            session.splitPaneIdentity = UUID()
         }
         return session
     }

@@ -56,6 +56,7 @@ final class PaneHostIdentityTests: XCTestCase {
         let rightOverlay = Surface("overlay-right")
         let scratch = Surface("scratch")
         let overlay = Surface("overlay")
+        session.createSplitTerminal()
         session.surface = primary
         session.splitSurface = split
         session.hasSplit = true

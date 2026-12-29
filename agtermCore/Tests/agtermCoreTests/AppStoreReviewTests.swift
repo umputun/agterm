@@ -15,7 +15,6 @@ struct AppStoreReviewTests {
         let session = Session(initialCwd: "/tmp")
         session.hasSplit = true
         session.isSplit = true
-        session.splitPaneIdentity = UUID()
         store.workspaces = [Workspace(name: "work", sessions: [session])]
         return (store, session)
     }

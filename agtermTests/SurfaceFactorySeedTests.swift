@@ -83,7 +83,6 @@ final class SurfaceFactorySeedTests: XCTestCase {
     /// its capture still waiting for that spawn, and the queue drains without it.
     func testAHiddenSplitShownLaterAttachesUnarmedWithItsCaptureIntact() {
         let session = restoredSession()
-        session.splitPaneIdentity = UUID()
         session.hasSplit = true
         setPendingCapture(["split"], on: .right, session: session)
         let registry = SpawnRegistry(pacer: SpawnPacer())
@@ -178,7 +177,7 @@ final class SurfaceFactorySeedTests: XCTestCase {
         let session = try XCTUnwrap(store.addSession(toWorkspace: workspace.id, cwd: NSHomeDirectory(),
                                                      command: "ssh -tt box zmx attach primary",
                                                      remoteHost: "box"))
-        session.splitInitialCommand = "ssh -tt box zmx attach split"
+        session.createSplitTerminal(initialCommand: "ssh -tt box zmx attach split")
         session.currentCwd = stateDir.appendingPathComponent("only-on-the-remote").path
         session.hasSplit = true
         session.isSplit = true
