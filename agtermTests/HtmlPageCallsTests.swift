@@ -125,6 +125,28 @@ final class HtmlPageCallsTests: HtmlPageTestCase {
         XCTAssertEqual(restored, .value(.integer(1)))
     }
 
+    func testAPageThatStopsItsLoadStillAnswersCalls() async throws {
+        let (server, page, _) = try await openUnfinished()
+        defer { close(server) }
+        XCTAssertEqual(current?.loadState, .loading)
+        page.webView.evaluateJavaScript("window.stop(); 0", completionHandler: nil)
+        try await waitFor("stopped page") { self.current?.loadState == .loaded }
+        let answer = await page.calls?.call(request("comments.reply"))
+        XCTAssertEqual(answer, .value(.bool(true)))
+    }
+
+    func testALoadThatEndsAfterAFailedReloadLeavesThePageFailed() async throws {
+        let (server, page, file) = try await openUnfinished()
+        try FileManager.default.removeItem(at: file)
+        XCTAssertNil(store.reloadHtmlOverlay(session.id, pane: nil))
+        page.apply(try XCTUnwrap(current))
+        XCTAssertEqual(current?.loadState, .failed)
+        XCTAssertTrue(page.webView.isLoading)
+        close(server)
+        try await waitFor("first load's end") { !page.webView.isLoading }
+        XCTAssertEqual(current?.loadState, .failed)
+    }
+
     func testAReloadEndsAHeldCallAndTheNewDocumentNeverRunsIt() async throws {
         let (page, calls) = try await open("""
             window.ran = 0;
@@ -231,6 +253,32 @@ final class HtmlPageCallsTests: HtmlPageTestCase {
         let page = try registry.webPage(for: overlay, store: store)
         try await waitForScript("document.title", in: page.webView) { $0 == "Ready" }
         return (page, try XCTUnwrap(page.calls))
+    }
+
+    private func openUnfinished() async throws -> (socket: Int32, page: HtmlOverlayPage, file: URL) {
+        let server = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(server, $0, length) == 0 && listen(server, 8) == 0 && getsockname(server, $0, &length) == 0
+            }
+        }
+        guard bound else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        let file = pages.appendingPathComponent("unfinished.html")
+        try """
+            <title>Loading</title><img src="http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/"><script type=module>
+            await agterm.expose('comments', {reply: () => true});
+            document.title = 'Ready';
+            </script>
+            """.write(to: file, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .file(path: file.path, grantRoot: nil), javascript: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let page = try registry.webPage(for: overlay, store: store)
+        try await waitForScript("document.title", in: page.webView) { $0 == "Ready" }
+        return (server, page, file)
     }
 
     private func request(_ method: String, _ params: [String: ControlJSON] = [:]) -> PageCall {
