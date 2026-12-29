@@ -105,6 +105,8 @@ struct Call: RequestCommand {
         case .sessionRestart: keys = ["window", "pane", "paneID", "command", "attachPending"]
         case .zmxKill: keys = ["window", "pane", "force"]
         case .sessionOverlayClose, .sessionPaste: return ["window", "pane"]
+        case .sessionOverlaySubmit: return ["window", "pane", "value"]
+        case .sessionOverlayReload: return ["window", "pane", "current"]
         default: return nil
         }
         // The catalog checks these before dispatching an operation with a receipt.
@@ -125,6 +127,7 @@ struct Call: RequestCommand {
         case (.zmxKill, "paneID"): return message + " Use zmx.kill.pane."
         case (.sessionPaste, "text"): return message + " Use session.paste.text."
         case (.sessionPaste, "paneID"): return message + " Use pane for a clipboard paste."
+        case (.sessionOverlaySubmit, "page"), (.sessionOverlayReload, "page"): return message + " Use --target SESSION, and pane in --args only for a pane overlay."
         default: return message
         }
     }

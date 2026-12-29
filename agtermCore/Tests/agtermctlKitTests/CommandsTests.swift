@@ -54,12 +54,14 @@ struct CommandsTests {
         let fields = ["targets": #"["S1"]"#, "workspace": #""B""#, "workspaceName": #""work""#,
                       "pane": #""right""#, "paneID": #""P1""#, "sessions": #"["S1"]"#, "expectCompanions": "[]",
                       "name": #""unused""#, "text": #""hello""#, "window": #""W1""#, "undoable": "false",
-                      "force": "true", "command": #""ls""#, "attachPending": "true"]
+                      "force": "true", "command": #""ls""#, "attachPending": "true",
+                      "page": #""P1""#, "value": #""yes""#, "current": "true"]
         let commands: [String: Set<String>] = [
             "workspace.delete": [], "session.split.close": [],
             "session.close": ["targets", "undoable"], "session.terminate": ["targets", "undoable"],
             "session.restart": ["pane", "paneID", "command", "attachPending"],
             "session.overlay.close": ["pane"], "zmx.kill": ["pane", "force"], "session.paste": ["pane"],
+            "session.overlay.submit": ["pane", "value"], "session.overlay.reload": ["pane", "current"],
         ]
         for (command, allowed) in commands {
             for (key, value) in fields {
