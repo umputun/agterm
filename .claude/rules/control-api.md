@@ -943,6 +943,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `window` and `targets`. The shortcut is `agtermctl call "${page}:group.method" --args JSON`. A successful
   call carries the handler's JSON in `result.value`, including explicit null. Never retry a lost reply.
   Only the local socket can call a trusted local session file page's main frame with JavaScript enabled.
+  `tree` lists the loaded page's registered names in sorted order under `htmlOverlays[].methods`.
+  Read the current document's registrations without creating a web view and omit the field when none are callable.
   Refuse replica routing, panels, URL pages, native reviews and calls from either HTML bridge world.
   On a scripted HTML session replica, `agterm.expose` resolves to a no-op remover without registering
   or forwarding anything, so the script can finish initializing after a move.

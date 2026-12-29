@@ -51,6 +51,55 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         XCTAssertEqual(disabled?.code, .noService)
     }
 
+    func testTheTreeNamesOnlyTheMethodsEachPageOffersNow() async throws {
+        try startServer()
+        let url = pages.appendingPathComponent("review.html")
+        let html = """
+            <!doctype html><title>Loading</title><script type=module>
+            await agterm.expose('comments', {reply: () => true});
+            window.remove = await agterm.expose('comments', {pending: () => []});
+            document.title = 'Ready';
+            </script>
+            """
+        try html.write(to: url, atomically: true, encoding: .utf8)
+        let source = HtmlSource.file(path: url.path, grantRoot: pages.path)
+        let other = try XCTUnwrap(store.addSession(toWorkspace: XCTUnwrap(store.currentWorkspaceID), cwd: "/tmp"))
+        let page = try await openLoaded(HtmlOverlay(source: source, javascript: true), in: session)
+        let twin = try await openLoaded(HtmlOverlay(source: source, javascript: true), in: other)
+        let both = ["comments.pending", "comments.reply"]
+        var listed = try await listedPages()
+        XCTAssertEqual(listed, [Listed(session: session.id, page: page.id, methods: both),
+                                Listed(session: other.id, page: twin.id, methods: both)])
+
+        page.webView.evaluateJavaScript("remove().then(() => { document.title = 'Removed' }); 0", completionHandler: nil)
+        try await waitForScript("document.title", in: page.webView) { $0 == "Removed" }
+        listed = try await listedPages()
+        XCTAssertEqual(listed.map(\.methods), [["comments.reply"], both])
+
+        // the failed reload leaves the old document alive in the web view
+        try FileManager.default.removeItem(at: url)
+        XCTAssertNil(store.reloadHtmlOverlay(session.id, pane: nil))
+        listed = try await listedPages()
+        XCTAssertEqual(listed.map(\.methods), [nil, both])
+        page.apply(try XCTUnwrap(store.htmlOverlay(withID: page.id)))
+        try await waitFor("missing file") { self.store.htmlOverlay(withID: page.id)?.loadState == .failed }
+        listed = try await listedPages()
+        XCTAssertEqual(listed.map(\.methods), [nil, both])
+
+        try html.replacingOccurrences(of: "reply:", with: "resolve:").write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertNil(store.reloadHtmlOverlay(session.id, pane: nil))
+        page.apply(try XCTUnwrap(store.htmlOverlay(withID: page.id)))
+        try await waitUntilReady(page)
+        listed = try await listedPages()
+        XCTAssertEqual(listed.map(\.methods), [["comments.pending", "comments.resolve"], both])
+
+        XCTAssertTrue(store.closeHtmlOverlay(twin.id))
+        let unrealized = HtmlOverlay(source: source, javascript: true)
+        XCTAssertNil(store.openHtmlOverlay(other.id, pane: nil, overlay: unrealized, sizePercent: nil))
+        listed = try await listedPages()
+        XCTAssertEqual(listed.last, Listed(session: other.id, page: unrealized.id, methods: nil))
+    }
+
     func testAHeldCallLeavesTheSocketFreeAndCountsAcrossPages() async throws {
         try startServer()
         let page = try await openPage(in: session)
@@ -123,6 +172,35 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
             let raced = await onlyReply(on: fd)
             XCTAssertTrue(raced?.ok == true || raced?.code == .timeout, "\(String(describing: raced))")
         }
+    }
+
+    private struct Listed: Equatable {
+        let session: UUID
+        let page: UUID
+        let methods: [String]?
+    }
+
+    /// listedPages is every page entry of the socket's `tree` reply, in sidebar order.
+    private func listedPages() async throws -> [Listed] {
+        let reply = await send(ControlRequest(cmd: .tree))
+        let tree = try XCTUnwrap(reply?.result?.tree)
+        return try tree.workspaces.flatMap(\.sessions).flatMap { node in
+            try (node.htmlOverlays ?? []).map {
+                Listed(session: try XCTUnwrap(UUID(uuidString: node.id)), page: try XCTUnwrap($0.id.flatMap { UUID(uuidString: $0) }), methods: $0.methods)
+            }
+        }
+    }
+
+    private func openLoaded(_ overlay: HtmlOverlay, in session: Session) async throws -> HtmlOverlayPage {
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let page = try registry.webPage(for: overlay, store: store)
+        try await waitUntilReady(page)
+        return page
+    }
+
+    private func waitUntilReady(_ page: HtmlOverlayPage) async throws {
+        try await waitFor("page load") { self.store.htmlOverlay(withID: page.id)?.loadState == .loaded }
+        try await waitForScript("document.title", in: page.webView) { $0 == "Ready" }
     }
 
     private func openPage(in session: Session) async throws -> HtmlOverlayPage {

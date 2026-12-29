@@ -127,6 +127,7 @@ struct AppStoreTreeProjectionTests {
         #expect(!node.acceptFiles)
         #expect(node.hidden == nil)
         #expect(node.clicked == nil)
+        #expect(node.methods == nil)
     }
 
     @Test func aSessionNodeFromAnOlderServerDecodesWithNoHiddenOverlays() throws {

@@ -1786,6 +1786,16 @@ if (window.agterm?.expose) {
 <li>A call does not mean that someone clicked. Do not write a function that relies on it.</li>
 <li>Only a file page of a session on this Mac takes calls: an overlay, a page session or a page companion. A web page, a sidebar panel and a page shown on another device refuse them.</li>
 </ul>
+<p>A script that did not open the page can find it by the functions it offers. <code>htmlOverlays[].methods</code> in <code>agtermctl tree --json</code> lists them, and <code>tree</code> covers one window at a time, so ask each open window. This looks for pages that offer <code>comments.reply</code>:</p>
+<pre class="bash"><code>agtermctl window list --json | jq -r &#39;.result.windows[] | select(.open) | .id&#39; |
+while IFS= read -r window; do
+  agtermctl tree --json --window &quot;$window&quot; &lt;/dev/null | jq -c --arg window &quot;$window&quot; &#39;
+    .result.tree.workspaces[].sessions[] as $s | $s.htmlOverlays[]?
+    | select((.methods // []) | index(&quot;comments.reply&quot;))
+    | {window: $window, session: $s.id, name: $s.name, pane, page: .id, file, title}&#39;
+done</code></pre>
+<p>Each line is one open page, with its window, its session and the <code>page</code> ID to call. Two pages showing the same file are two lines with different IDs. If more than one matches, choose by session or ask the user; do not take the first one or the one in front.</p>
+<p><code>methods</code> is left out while a page is loading, after it fails to load, and when it offers nothing. The list can change right after you read it, so a call can still fail with <code>no_method</code>.</p>
 <p>The error codes and limits are in the <a href="/commands">command reference</a>.</p>
 <h3 id="page-bridge-files">Files dropped or pasted on a page</h3>
 <p>A page opened with <code>--html</code>, <code>--js</code> and <code>--accept-files</code> takes a drop or ⌘V of files the way a <a href="#terminals-paste">pane</a> does, as paths. The files never reach the page itself, so it gets no contents and no <code>drop</code> or <code>paste</code> event for them. Instead <code>window</code> receives <code>agterm:files</code>:</p>
