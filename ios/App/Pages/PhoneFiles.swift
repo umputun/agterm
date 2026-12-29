@@ -785,6 +785,8 @@ final class PhoneFilePage: HtmlPageSink {
     /// patch is the changes the page shows in place of the file.
     private(set) var patch: Data?
     private var state = HtmlLoadState.loading
+    /// isReady is true once the page read the file, or could not, since the last reload.
+    private var isReady = false
     private var waits: [CheckedContinuation<Void, Never>] = []
     private var closed = false
     private var error: String?
@@ -804,9 +806,9 @@ final class PhoneFilePage: HtmlPageSink {
         view = build(picked, self, link)
     }
 
-    /// ready waits until the page has loaded, failed or closed.
+    /// ready waits until the page has loaded what it was last given, failed or closed.
     fileprivate func ready() async {
-        if state != .loading || closed { return }
+        if isReady || closed { return }
         await withCheckedContinuation { waits.append($0) }
     }
 
@@ -822,24 +824,27 @@ final class PhoneFilePage: HtmlPageSink {
         for wait in waits { wait.resume() }
     }
 
-    /// apply passes on the part of the folder page's state that is this file's.
-    fileprivate func apply(_ overlay: HtmlOverlay) {
-        guard var picked = overlay.pickedPage(state: state, error: error), picked.source == source, picked.showsChanges == (patch != nil) else { return }
+    /// apply passes on the part of the folder page's state that is this file's, and returns false when that is another file's.
+    @discardableResult
+    fileprivate func apply(_ overlay: HtmlOverlay) -> Bool {
+        guard var picked = overlay.pickedPage(state: state, error: error), picked.source == source, picked.showsChanges == (patch != nil) else { return false }
         picked.reloadRevision += reloads
         view.apply(picked)
+        return true
     }
 
     /// reload shows the file, now at `stamp`, again and keeps the place in it.
     fileprivate func reload(_ patch: Data?, at stamp: BoundedFile.FileStamp?) {
         (self.patch, self.stamp) = (patch, stamp)
         reloads += 1
-        if let overlay = files?.overlay { apply(overlay) }
+        if let overlay = files?.overlay, apply(overlay) { isReady = false }
     }
 
     func setHtmlLoadState(_: UUID, state: HtmlLoadState, error: String?) {
         // a reload keeps what is on screen until its answer comes
         if state == .loading { return }
         (self.state, self.error) = (state, error)
+        isReady = true
         files?.loaded(self, error)
         endWaits()
     }

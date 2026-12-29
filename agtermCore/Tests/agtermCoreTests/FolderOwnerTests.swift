@@ -38,4 +38,24 @@ struct FolderOwnerTests {
             guard case .failed = owner.answer(.list(root: other, scope: .init(open: [], ignored: true), known: nil, shown: nil)) else { throw CancellationError() }
         }
     }
+
+    @Test func aFolderThatGoesAwayIsNotReadAsAnEmptyOne() throws {
+        let fm = FileManager.default, base = fm.temporaryDirectory.appendingPathComponent("agterm-folder-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        let root = base.path + "/open"
+        try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        try Data("one".utf8).write(to: URL(fileURLWithPath: root + "/a.txt"))
+        let owner = FolderOwner(folder: root)
+        _ = owner.answer(.open(root: nil))
+        func files() -> [String]? {
+            guard case .listed(_, let listing?, _) = owner.answer(.list(root: root, scope: .init(open: [], ignored: false), known: nil, shown: nil)) else { return nil }
+            return listing.entries.map(\.path)
+        }
+        #expect(files() == ["a.txt"])
+        try fm.moveItem(atPath: root, toPath: base.path + "/away")
+        #expect(files() == nil)
+        #expect(files() == nil)
+        try fm.moveItem(atPath: base.path + "/away", toPath: root)
+        #expect(files() == ["a.txt"])
+    }
 }

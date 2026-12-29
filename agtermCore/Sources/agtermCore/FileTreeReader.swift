@@ -61,13 +61,13 @@ public struct FileTreeReader: Sendable {
 
     /// list reads the folder `place` was found for.
     func list(_ place: Place, _ scope: FileTreeListing.Scope) -> Result<FileTreeListing, Failure> {
-        guard place.isGit else { return .success(plain(scope, note: place.note)) }
+        guard place.isGit else { return plain(scope, note: place.note) }
         guard let listed = git(["ls-files", "-z", "--stage", "--cached", "--others", "--deleted", "--exclude-standard"]) else {
             return .failure(Failure(message: "git did not list the files in time"))
         }
         guard listed.status == 0 else { return .failure(Self.failure(listed)) }
         // an ignored folder opened by name has nothing git would list
-        if listed.stdout.isEmpty, git(["check-ignore", "-q", "."])?.status == 0 { return .success(plain(scope, note: nil)) }
+        if listed.stdout.isEmpty, git(["check-ignore", "-q", "."])?.status == 0 { return plain(scope, note: nil) }
         let head = head(), found = head.flatMap { changed(since: $0.base) }
         var changes = found ?? [:], entries: [FileTreeListing.Entry] = [], seen: Set<String> = []
         let fields = Self.fields(listed.stdout).map(Self.listed), gone = Self.gone(fields)
@@ -150,7 +150,7 @@ public struct FileTreeReader: Sendable {
             let isFolder = field.hasSuffix("/"), path = isFolder ? String(field.dropLast()) : field
             entries.append(.init(path: path, kind: isFolder ? .folder : .file, isIgnored: true))
             guard isFolder, open.contains(path) else { continue }
-            let (found, cut) = walk(from: path, room: max(0, Self.maxEntries - entries.count)) { open.contains($0) }
+            guard let (found, cut) = walk(from: path, room: max(0, Self.maxEntries - entries.count), into: { open.contains($0) }) else { continue }
             entries += found.map { .init(path: $0.path, kind: $0.kind, isIgnored: true) }
             isCut = isCut || cut
         }
@@ -328,17 +328,24 @@ public struct FileTreeReader: Sendable {
 
     // MARK: - plain folders
 
-    private func plain(_ scope: FileTreeListing.Scope, note: String?) -> FileTreeListing {
-        let (entries, cut) = walk(from: "", room: Self.maxEntries) { scope.whole || scope.open.contains($0) }
+    private func plain(_ scope: FileTreeListing.Scope, note: String?) -> Result<FileTreeListing, Failure> {
+        guard let (entries, cut) = walk(from: "", room: Self.maxEntries, into: { scope.whole || scope.open.contains($0) }) else {
+            return .failure(Failure(message: OverlayHtmlError.folderUnread))
+        }
         let notes = [note, cut ? "only the first \(Self.maxEntries) entries are shown" : nil].compactMap { $0 }
-        return FileTreeListing(entries: entries, isGit: false, note: notes.isEmpty ? nil : notes.joined(separator: ", "))
+        return .success(FileTreeListing(entries: entries, isGit: false, note: notes.isEmpty ? nil : notes.joined(separator: ", ")))
     }
 
-    private func walk(from top: String, room: Int, into reads: (String) -> Bool) -> (entries: [FileTreeListing.Entry], cut: Bool) {
+    // nil when `top` itself cannot be read
+    private func walk(from top: String, room: Int, into reads: (String) -> Bool) -> (entries: [FileTreeListing.Entry], cut: Bool)? {
         var entries: [FileTreeListing.Entry] = [], queue = [top]
         while !queue.isEmpty {
             let folder = queue.removeFirst(), path = folder.isEmpty ? root : root + "/" + folder
-            for name in (try? FileManager.default.contentsOfDirectory(atPath: path))?.sorted() ?? [] where name.lowercased() != ".git" {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: path) else {
+                if folder == top { return nil }
+                continue
+            }
+            for name in names.sorted() where name.lowercased() != ".git" {
                 guard entries.count < room else { return (entries, true) }
                 let entry = folder.isEmpty ? name : folder + "/" + name
                 // a link is one entry and never followed, so a loop of links ends here

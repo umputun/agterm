@@ -185,6 +185,19 @@ struct ReviewChannelTests {
         #expect(await screen.answer(within: .seconds(3)) == .saved)
     }
 
+    // the first answer in a review hid every card of the file on screen
+    @Test func onlyAFileFirstNotedWhileItShowsWaitsForItsText() {
+        let card = ReviewCard(id: "A1", kind: .question, text: "Which?", anchor: ReviewAnchor(path: "a.txt"), options: [.init(label: "a")])
+        let review = Review(title: "t", path: "/tmp/t", kind: .folder, cards: [card]), holder = LocalReview(review.id)
+        let versions = ReviewVersions(ReviewModel(review, in: holder), in: holder) { _ in .failed("") }
+        holder.file = ReviewShownFile(path: "a.txt", version: 1)
+        _ = versions.follow(["a.txt"])
+        #expect(!versions.hides("a.txt"))
+        holder.file = ReviewShownFile(path: "b.txt", version: 1)
+        _ = versions.follow(["a.txt", "b.txt"])
+        #expect(versions.hides("b.txt") && !versions.hides("a.txt"))
+    }
+
     // autosave stripped the seeded flag before the editor was cancelled
     @Test func escLeavesAPrecheckedAnswerAsItCame() async throws {
         let card = ReviewCard(id: "A1", kind: .question, text: "Which?", options: [.init(label: "a", checked: true), .init(label: "b")], multi: true)

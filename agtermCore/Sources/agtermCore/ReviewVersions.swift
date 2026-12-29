@@ -18,11 +18,12 @@ public final class ReviewVersions {
     private var closed = false
     /// awaited is the shown file while the text a note from elsewhere was made on is still on its way.
     private var awaited: String?
-    private var noted: Set<String> = []
+    private var noted: Set<String>
     private var wasHeld = false
 
     public init(_ model: ReviewModel, in holder: any ReviewHolder, ask: @escaping @MainActor (FolderRequest) async -> FolderAnswer) {
         (self.model, self.holder, self.ask) = (model, holder, ask)
+        noted = model.draft.paths(in: model.review)
     }
 
     public func close() { closed = true }

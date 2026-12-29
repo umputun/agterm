@@ -271,11 +271,14 @@ public final class PageServeStream {
         if source.reviewID != nil, !ownsReview { return sendFolder(.failed("page closed"), id: id) }
         // before the note that comes behind it, which is about the version named here
         if case .keeps(let reading) = request { return sendFolder(folder.keeps(reading), id: id) }
-        if case .open(nil) = request { request = .open(root: host?.folderStore(page)?.folderRoot(page)) }
+        let isStart = if case .open(nil) = request { true } else { false }
+        if isStart { request = .open(root: host?.folderStore(page)?.folderRoot(page)) }
         DispatchQueue.global(qos: .userInitiated).async { [request] in
             let cancelled = transfers.withLock { $0.cancelled.contains(id) }
-            let answer = cancelled ? FolderAnswer.failed(PageServeFrame.cancelled) : folder.answer(request)
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.sendFolder(answer, id: id) } }
+            var answer = cancelled ? FolderAnswer.failed(PageServeFrame.cancelled) : folder.answer(request)
+            // the worktree shown last can be gone
+            if isStart, !cancelled, case .failed = answer { answer = folder.answer(.open(root: nil)) }
+            DispatchQueue.main.async { [answer] in MainActor.assumeIsolated { self.sendFolder(answer, id: id) } }
         }
     }
 
