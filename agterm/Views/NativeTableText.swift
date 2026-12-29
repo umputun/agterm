@@ -3,7 +3,7 @@ import AppKit
 /// NativeTableText is a text view whose wide markdown tables scroll sideways in place, each with its own scroll bar.
 class NativeTableText: NSTextView {
     private var bars: [NativeTableBar] = []
-    private var covered = false
+    private weak var cover: NSView?
     /// pointer is where the mouse is, in the window, while AppKit turns its position into text.
     private var pointer: NSPoint?
     /// steady keeps the text's own origin for drawing and placing while the pointer's text is looked up.
@@ -111,11 +111,12 @@ class NativeTableText: NSTextView {
 
     /// handlesPointer returns true to skip `NSTextView`'s cursor handling.
     func handlesPointer(_ event: NSEvent) -> Bool {
-        let was = covered
-        covered = !isOnTop(at: event.locationInWindow)
+        guard let page = enclosingPage, let hit = page.viewUnderPointer(at: event.locationInWindow) else { return true }
+        let last = cover
+        cover = hit === self ? nil : page.host(of: hit)
         // what lies over the text sets its own pointer only where it has one
-        if covered, !was { NSCursor.arrow.set() }
-        return covered
+        if let cover, cover !== last { NSCursor.arrow.set() }
+        return hit !== self
     }
 
     override func menu(for event: NSEvent) -> NSMenu? { pointing(event) { super.menu(for: event) } }

@@ -271,10 +271,15 @@ extension NativeTextBody {
         return page?.cards?.strips(in: NSRect(x: page?.visibleArea.minX ?? 0, y: point.y, width: 1, height: 1)).first { $0.strip.opens }?.strip
     }
 
-    func pointsAtStrip(_ event: NSEvent) -> Bool {
-        hotStrip = strip(at: convert(event.locationInWindow, from: nil))
+    func pointsAtStrip(_ event: NSEvent, covered: Bool) -> Bool {
+        hotStrip = covered ? nil : strip(at: convert(event.locationInWindow, from: nil))
         if hotStrip != nil { NSCursor.pointingHand.set() }
-        return hotStrip != nil
+        return covered || hotStrip != nil
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hotStrip = nil
     }
 
     func drawStrips(in rect: NSRect) {

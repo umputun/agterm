@@ -60,6 +60,7 @@ struct HtmlOverlayView: View {
                     if overlay.awaitsFirstContent { loading }
                 }
         }
+        .environment(\.showsPointer, toolTipsShown)
         .onChange(of: toolTipsShown, initial: true) { _, shown in nativePage?.bar.toolTipsShown = shown }
     }
 
@@ -370,6 +371,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
         page.setDropsEnabled(visible)
         page.setOnScreen(visible)
         (view as? HtmlOverlayWebView)?.toolTipsShown = toolTipsShown
+        (view as? NativeTextView)?.takesPointer = toolTipsShown
         guard isActive else {
             context.coordinator.didFocus = false
             if page.holdsFocus { view.window?.makeFirstResponder(nil) }

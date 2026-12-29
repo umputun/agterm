@@ -389,8 +389,9 @@ paths:
 - A native page's controls set their pointer per move through `pointer(_:)` (`PagePointer.swift`), on the one view that takes the
   click.
   `pointerStyle` and cursor rects lose to the page's text view, and two nested setters flicker.
+  Hidden and covered pages get the moves too: ask the page (`takesPointer`, `viewUnderPointer`), never the window.
   Only a real mouse shows this: hosted tests' synthetic events do not reach the hover tracking.
-  Post `CGEvent` moves over a Debug window and read `NSCursor.currentSystem`.
+  Post `CGEvent` moves over a Debug window with a second session open and read `NSCursor.currentSystem`.
 - Reproduce manually with stacked sessions and `printf '\033]22;crosshair\007'`. What libghostty asks for
   and what the divider paints are both verified by eye.
 

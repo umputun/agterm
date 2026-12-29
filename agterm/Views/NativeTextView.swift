@@ -77,6 +77,8 @@ final class NativeTextView: NSView, OverlayPageView {
     var cards: NativeReviewLayout?
     /// cursor is the shown lines the review's keys act on, shaded.
     var cursor: ClosedRange<Int>? { didSet { if cursor != oldValue { redrawCards() } } }
+    /// takesPointer is false while the page is hidden, covered or not loaded.
+    var takesPointer = true
     /// takesNotes keeps the gutter of a review: a gutter in every format, with room for the icon beside a line.
     var takesNotes = false { didSet { fitGutter(); fitInset() } }
     /// pencils are the shown lines something is written on, with the icon's color.
@@ -768,7 +770,7 @@ class NativeTextBody: NativeTableText {
         sizeToFit()
     }
 
-    override func handlesPointer(_ event: NSEvent) -> Bool { super.handlesPointer(event) || pointsAtStrip(event) }
+    override func handlesPointer(_ event: NSEvent) -> Bool { pointsAtStrip(event, covered: super.handlesPointer(event)) }
 
     override func mouseMoved(with event: NSEvent) {
         guard !handlesPointer(event) else { return }

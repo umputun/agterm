@@ -87,6 +87,8 @@ final class NativeTextGutter: NSView {
     // the change whose sign is under the pointer
     private var hot: ClosedRange<Int>? { didSet { if hot != oldValue { needsDisplay = true } } }
 
+    private var painted = false
+
     override var isFlipped: Bool { true }
 
     /// fit sizes the gutter to the widest line number, with text.css's 16 pt padding on each side.
@@ -119,7 +121,8 @@ final class NativeTextGutter: NSView {
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
 
     override func mouseMoved(with event: NSEvent) {
-        guard isOnTop(at: event.locationInWindow) else { return hot = nil }
+        painted = isOnTop(at: event.locationInWindow)
+        guard painted else { return hot = nil }
         let line = line(at: event)
         setPointer(line != nil || strip(at: event) != nil ? .pointingHand : .arrow)
         hot = line.flatMap { line in isOnSign(event, line) ? page?.bands.first { $0.rows.contains(line) }?.rows : nil }
@@ -128,7 +131,8 @@ final class NativeTextGutter: NSView {
 
     override func mouseExited(with event: NSEvent) {
         hot = nil
-        NSCursor.arrow.set()
+        if painted, page?.takesPointer == true { NSCursor.arrow.set() }
+        painted = false
     }
 
     private func isOnSign(_ event: NSEvent, _ line: Int) -> Bool {
