@@ -203,7 +203,7 @@ extension AppStore {
                 return .failure(.noSuchSession)
             }
             if let right {
-                copy.initialSplitCwd = right.workingDirectory
+                copy.createSplitTerminal(initialCwd: right.workingDirectory)
                 setSplitVisibility(copy.id, shown: true, axis: axis)
                 copy.splitFocused = false
                 if let ratio { applySplitRatio(ratio, forSession: copy.id) }

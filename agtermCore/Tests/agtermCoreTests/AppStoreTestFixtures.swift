@@ -24,7 +24,6 @@ extension DaemonProbe {
     session.daemonBackedPanes = [session.paneIdentity]
     if split {
         session.hasSplit = true
-        session.splitPaneIdentity = UUID()
         session.daemonBackedPanes.insert(session.splitPaneIdentity!)
     }
     return (store, session)
@@ -134,8 +133,8 @@ let attachedEndpoint = ControlZmxEndpoint(executable: "/bin/zmx", socketDirector
     var daemons: [UUID: String] = page ? [:] : [row.paneIdentity: ZmxSupport.daemonName(for: UUID())]
     if split {
         let splitPane = UUID()
+        row.createSplitTerminal(id: splitPane)
         row.hasSplit = true
-        row.splitPaneIdentity = splitPane
         daemons[splitPane] = ZmxSupport.daemonName(for: UUID())
     }
     store.bindRemote(RemoteBinding(remoteSessionID: origin, daemonsByLocalPane: daemons, presentationVersion: version,

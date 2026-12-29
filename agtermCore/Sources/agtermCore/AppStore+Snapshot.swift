@@ -124,7 +124,7 @@ extension AppStore {
         session.hasSplit = hasSplit
         session.splitAxis = hasSplit ? (snapshot.splitAxis ?? .leftRight) : .leftRight
         session.fontSize = snapshot.fontSize
-        session.initialSplitCwd = snapshot.splitCwd
+        session.initialSplitCwd = hasSplit ? snapshot.splitCwd : nil
         session.splitRatio = snapshot.splitRatio.map { min(AppStore.splitRatioMax, max(AppStore.splitRatioMin, $0)) }
         session.flagged = snapshot.flagged ?? false
         session.context = snapshot.context

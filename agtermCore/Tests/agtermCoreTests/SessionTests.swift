@@ -50,6 +50,7 @@ struct SessionTests {
 
     @Test func cwdForPaneResolvesPaneSpecificDirectory() {
         let session = Session(initialCwd: "/repo")
+        session.createSplitTerminal()
         session.currentCwd = "/repo/primary"
         session.splitCwd = "/var/log"
         #expect(session.cwd(for: .left) == "/repo/primary")
@@ -87,6 +88,7 @@ struct SessionTests {
 
     @Test func paneRoleResolvesTokenToItsCurrentSlot() {
         let session = Session(initialCwd: "/repo")
+        session.createSplitTerminal()
         session.surface = FakeSurface(paneToken: "main-tok")
         session.splitSurface = FakeSurface(paneToken: "split-tok")
         session.scratchSurface = FakeSurface(paneToken: "scratch-tok")
@@ -112,6 +114,7 @@ struct SessionTests {
     func paneAddressPrefersALiveTokenAndRefusesAnUnknownOneGivenAlone(token: String?, pane: StatusPane?,
                                                                       expected: Session.PaneAddress) {
         let session = Session(initialCwd: "/repo")
+        session.createSplitTerminal()
         session.surface = FakeSurface(paneToken: "main-tok")
         session.splitSurface = FakeSurface(paneToken: "split-tok")
 
@@ -120,6 +123,7 @@ struct SessionTests {
 
     @Test func takePendingRestoreOverrideReturnsEachPaneValueOnce() {
         let session = Session(initialCwd: "/repo")
+        session.createSplitTerminal()
         session.pendingRestoreCommand = "claude --resume main"
         session.pendingSplitRestoreCommand = "tail -f /var/log/x"
 
@@ -133,6 +137,7 @@ struct SessionTests {
     @Test func clearPendingForegroundCommandsDropsBothCapturesAndKeepsTheRestorePins() {
         // the launch parks captures in the pending slots until each surface mounts, so clearing the persisted fields alone leaves them armed.
         let session = Session(initialCwd: "/repo")
+        session.createSplitTerminal()
         session.pendingForegroundCommand = ["tee", "/tmp/m"]
         session.pendingSplitForegroundCommand = ["tail", "-f", "/var/log/x"]
         session.restoreCommand = "claude --resume main"
@@ -148,6 +153,7 @@ struct SessionTests {
     @Test func clearPendingRestoreOverridesDropsBothPayloadsAndKeepsThePins() {
         // the same object comes back on undo, so an unconsumed payload must not survive the round trip.
         let session = Session(initialCwd: "/repo")
+        session.createSplitTerminal()
         session.restoreCommand = "claude --resume main"
         session.splitRestoreCommand = "tail -f /var/log/x"
         session.pendingRestoreCommand = session.restoreCommand
@@ -170,6 +176,7 @@ struct SessionTests {
 
     @Test func focusedPaneAndRendersPaneNeverDisagreeAboutTheFocusedSide() {
         let session = Session(initialCwd: "/repo")
+        session.createSplitTerminal()
         for combination in 0..<8 {
             session.isSplit = combination & 1 != 0
             session.splitFocused = combination & 2 != 0
@@ -208,6 +215,7 @@ struct SessionTests {
     @Test func focusTargetReachesTheRequestedPaneUnderAHud() {
         let session = Session(initialCwd: "/repo")
         let primary = FakeSurface(), split = FakeSurface(), overlay = FakeSurface()
+        session.createSplitTerminal()
         session.surface = primary
         session.splitSurface = split
         session.isSplit = true

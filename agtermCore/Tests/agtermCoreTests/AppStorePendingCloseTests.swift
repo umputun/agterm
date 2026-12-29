@@ -68,7 +68,6 @@ struct AppStorePendingCloseTests {
         let session = Session(initialCwd: "/tmp", customName: name)
         if split {
             session.hasSplit = true
-            session.splitPaneIdentity = UUID()
         }
         store.workspaces[0].sessions.append(session)
         return session

@@ -104,12 +104,10 @@ extension AppStore {
         // only `closeSplit` clears them.
         if session.isSplit {
             let isNewSplit = !session.hasSplit
+            // a caller with its own launch for the pane has created the terminal already
+            if session.splitTerminal == nil { session.createSplitTerminal() }
             session.hasSplit = true
-            if isNewSplit {
-                // Every split-creating path must mint this identity before exposing the pane.
-                session.splitPaneIdentity = UUID()
-                session.splitFocused = focusesNewSplit
-            }
+            if isNewSplit { session.splitFocused = focusesNewSplit }
         }
         // hiding the split un-renders a pane, so an overlay opened on it that has not realized yet would sit
         // active with no surface and no program forever.
@@ -130,8 +128,8 @@ extension AppStore {
         return applied
     }
 
-    /// Exchanges two role-mutable pane slots and every pane-owned field. Layout stays fixed; focus follows the
-    /// terminal.
+    /// Exchanges two role-mutable panes: their terminals and what covers or marks each. Layout stays fixed; focus
+    /// follows the terminal.
     @discardableResult
     public func swapPanes(_ sessionID: UUID, allowingUnrealized: Bool = false) -> SwapRefusal? {
         guard let session = session(withID: sessionID) else { return .noSession }
@@ -154,30 +152,7 @@ extension AppStore {
             splitRole.setPaneRole(.primary)
         }
 
-        let primaryCwd = session.currentCwd ?? session.initialCwd
-        let splitCwd = session.splitCwd ?? session.initialSplitCwd ?? primaryCwd
-        (session.surface, session.splitSurface) = (session.splitSurface, session.surface)
-        if let splitPaneIdentity = session.splitPaneIdentity {
-            session.splitPaneIdentity = session.paneIdentity
-            session.paneIdentity = splitPaneIdentity
-        }
-        session.currentCwd = splitCwd
-        session.splitCwd = primaryCwd
-        session.initialSplitCwd = primaryCwd
-        (session.oscTitle, session.splitTitle) = (session.splitTitle, session.oscTitle)
-        let sampled = session.sampledDirectories
-        (session.foregroundCommand, session.splitForegroundCommand) =
-            (session.splitForegroundCommand, session.foregroundCommand)
-        (session.sampledDirectories[.left], session.sampledDirectories[.right]) = (sampled[.right], sampled[.left])
-        (session.restoreCommand, session.splitRestoreCommand) =
-            (session.splitRestoreCommand, session.restoreCommand)
-        (session.pendingRestoreCommand, session.pendingSplitRestoreCommand) =
-            (session.pendingSplitRestoreCommand, session.pendingRestoreCommand)
-        (session.pendingForegroundCommand, session.pendingSplitForegroundCommand) =
-            (session.pendingSplitForegroundCommand, session.pendingForegroundCommand)
-        (session.initialCommand, session.splitInitialCommand) =
-            (session.splitInitialCommand, session.initialCommand)
-        (session.commandWait, session.splitCommandWait) = (session.splitCommandWait, session.commandWait)
+        session.swapTerminals()
         (session.leftOverlay, session.rightOverlay) = (session.rightOverlay, session.leftOverlay)
         (session.leftOverlaySurface, session.rightOverlaySurface) =
             (session.rightOverlaySurface, session.leftOverlaySurface)
@@ -337,23 +312,21 @@ extension AppStore {
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
         heldQuestions?.handBack(pane: session.paneIdentity)
         cancelReviews(ofPanes: [session.paneIdentity], in: session)
+        let exited = session.paneIdentity
         let priorPrimary = session.surface // the exiting pane, torn down below; scopes the search reset
         if let token = session.progressToken(of: .primary) { clearProgress(token: token, reason: .closed) }
         priorPrimary?.teardown()
         survivor?.promoteToPrimaryPane()
-        session.surface = survivor
-        session.splitSurface = nil
-        session.daemonBackedPanes.remove(session.paneIdentity)
-        if heldElsewhere?().panes.contains(session.paneIdentity) != true {
-            ZmxLeadBook.shared.forget(pane: session.paneIdentity)
-            RemoteEndBook.shared.clear(pane: session.paneIdentity)
-            disposeMailboxes([session.paneIdentity])
-        }
         // the survivor's override moves left with it; its text file is keyed by the identity promoted below
         dropPaneBackground(.left, of: session)
         (session.paneBackgrounds.left, session.paneBackgrounds.right) = (session.paneBackgrounds.right, nil)
-        session.paneIdentity = session.splitPaneIdentity ?? UUID()
-        session.splitPaneIdentity = nil
+        session.promoteSplitTerminal()
+        session.daemonBackedPanes.remove(exited)
+        if heldElsewhere?().panes.contains(exited) != true {
+            ZmxLeadBook.shared.forget(pane: exited)
+            RemoteEndBook.shared.clear(pane: exited)
+            disposeMailboxes([exited])
+        }
         let wasShown = session.isSplit
         session.isSplit = false
         session.hasSplit = false
@@ -361,35 +334,6 @@ extension AppStore {
         session.dropPaneChoice()
         session.splitAxis = .leftRight
         session.splitRatio = nil // promoted to a single pane; a later split should open even, not stale
-        // creation identity follows the surviving pane, replacing the exited primary's command outright.
-        session.initialCommand = session.splitInitialCommand
-        session.commandWait = session.splitCommandWait
-        // migrate the split's metadata up, then clear the split fields so nothing describes a gone pane. cwd
-        // prefers the split's live PWD, then `initialSplitCwd` (a restored split whose shell hasn't emitted
-        // OSC yet), falling back to the exited primary's only when the split has none. title is replaced
-        // OUTRIGHT (nil clears it) so the dead primary's can't linger, likewise foregroundCommand.
-        session.currentCwd = session.splitCwd ?? session.initialSplitCwd ?? session.currentCwd
-        session.oscTitle = session.splitTitle
-        let sampledDirectory = session.sampledDirectories[.right]
-        session.foregroundCommand = session.splitForegroundCommand
-        session.sampledDirectories[.left] = sampledDirectory
-        // the restore-command override follows the survivor, BOTH halves: the persisted pin (so the next
-        // launch restores the promoted pane's command, not the dead primary's) and the payload still armed
-        // for this launch (so a surface built after promotion still runs it).
-        session.restoreCommand = session.splitRestoreCommand
-        session.pendingRestoreCommand = session.pendingSplitRestoreCommand
-        session.pendingForegroundCommand = session.pendingSplitForegroundCommand
-        session.pendingSplitForegroundCommand = nil
-        // with no survivor surface the primary factory attaches the pane, and starts it here if its daemon is gone
-        if survivor == nil, session.remoteHost == nil, let cwd = session.currentCwd { session.initialCwd = cwd }
-        session.splitCwd = nil
-        session.splitTitle = nil
-        session.initialSplitCwd = nil
-        session.splitForegroundCommand = nil
-        session.splitRestoreCommand = nil
-        session.pendingSplitRestoreCommand = nil
-        session.splitInitialCommand = nil
-        session.splitCommandWait = false
         // the pane overlays follow their panes: the exiting primary's dies with it, the survivor's moves into
         // the left slot WITH its exit code, so `session.overlay.result --pane left` still answers afterwards.
         // a torn-down left overlay and a right one changing role both move the tree's pane slots
@@ -468,21 +412,11 @@ extension AppStore {
         save()
     }
 
-    // `restore.capture` can fill the capture slot mid-run, so the captured command goes too
     func forgetSplit(of session: Session) {
         dropPaneBackground(.right, of: session)
-        session.splitPaneIdentity = nil
-        session.splitCwd = nil
-        session.initialSplitCwd = nil
-        session.splitTitle = nil
+        session.releaseSplitTerminal()
         session.splitAxis = .leftRight
         session.splitRatio = nil
-        session.splitRestoreCommand = nil
-        session.pendingSplitRestoreCommand = nil
-        session.splitForegroundCommand = nil
-        session.pendingSplitForegroundCommand = nil
-        session.splitInitialCommand = nil
-        session.splitCommandWait = false
         clearProgress(of: session.rightOverlaySurface, reason: .closed)
         session.teardownPaneOverlay(.right)
         dropRemoteOverlay(.right, of: session)

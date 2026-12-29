@@ -137,10 +137,17 @@ final class RemoteCatalogMirrorTests {
         row.splitSurface = Surface()
         row.searchActive = true
         row.searchSurface = primary
+        row.pendingRestoreCommand = "vim old"
+        let left = pane(), right = pane()
 
-        _ = mirror.receive(.snapshot(snapshot([session(entry.id, panes: [pane(), pane()])], rev: 1)))
+        let next = session(entry.id, panes: [left, right])
+        _ = mirror.receive(.snapshot(snapshot([next], rev: 1)))
 
         #expect(primary.tornDown)
+        #expect(row.paneIdentity == left.identity)
+        #expect(row.splitPaneIdentity == right.identity)
+        #expect(row.currentCwd == next.fields.cwd)
+        #expect(row.pendingRestoreCommand == nil)
         #expect(!row.searchActive)
     }
 

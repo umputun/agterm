@@ -11,29 +11,18 @@ import Observation
 @MainActor
 public final class Session: Identifiable {
     public let id: UUID
-    /// Stable process identity for the primary pane. It follows a promoted split survivor.
-    public var paneIdentity: UUID
-    /// Stable process identity for an existing split pane, including a hidden split.
-    public var splitPaneIdentity: UUID?
+    /// The main pane's terminal, always with an `initialCwd`: observers run synchronously, so a replacement is complete
+    /// before it is assigned.
+    private(set) var terminal: TerminalBlock
+    /// The split pane's terminal, shown or hidden; never nil while `hasSplit`.
+    private(set) var splitTerminal: TerminalBlock?
+    var untrackedTerminal: TerminalBlock { _terminal }
+    var untrackedSplitTerminal: TerminalBlock? { _splitTerminal }
     /// daemonBackedPanes holds the pane identities a headless origin runs as detached zmx daemons with no
     /// surface. Backing and pane-token resolution fall back to it only for a slot without a surface; the Mac
     /// leaves it empty. Not persisted: the server rebuilds it from the daemons it observes.
     public var daemonBackedPanes: Set<UUID> = []
     public var customName: String?
-    /// Live cwd from the latest OSC 7 / PWD report; the sidebar row refreshes. Persisted by `snapshot()` on
-    /// quit + structural mutations only (OSC 7 fires constantly), so a crash loses cwd since the last save.
-    public var currentCwd: String?
-    /// initialCwd is where the primary shell starts; a respawned parent restarts from its last cwd.
-    public internal(set) var initialCwd: String
-
-    /// Terminal title from the latest OSC 0/1/2 set-title report — shell `PROMPT_COMMAND`, ghostty shell
-    /// integration, or a remote host over SSH; the sidebar row refreshes on change. Ephemeral, no save.
-    public var oscTitle: String?
-
-    /// The split (right) pane's live cwd and title, reported by the surface flagged `isSplitPane`. Observed,
-    /// ephemeral, nil with no split pane; while it has focus the sidebar row and title bar derive from these.
-    public var splitCwd: String?
-    public var splitTitle: String?
 
     /// Unseen notifications fired by this session's panes while unfocused; the sidebar badge reacts. Ephemeral.
     public var unseenCount: Int = 0
@@ -256,13 +245,66 @@ public final class Session: Identifiable {
     public internal(set) var primaryRespawns = 0
     @ObservationIgnored var lastRespawnAt: Date?
 
-    /// The app-side surface (a `GhosttySurfaceView`), created lazily on first display and owned here so it
-    /// survives sidebar/detail view churn.
-    @ObservationIgnored public var surface: (any TerminalSurface)? {
-        didSet {
-            guard let oldValue, let surface, oldValue !== surface else { return }
-            primarySurfaceHostRevision &+= 1
-        }
+    func setPrimarySurface(_ surface: (any TerminalSurface)?) {
+        let replaced = _terminal.surface
+        _terminal.surface = surface
+        countSurfaceReplacement(of: replaced)
+    }
+
+    private func countSurfaceReplacement(of replaced: (any TerminalSurface)?) {
+        guard let replaced, let surface = _terminal.surface, replaced !== surface else { return }
+        primarySurfaceHostRevision &+= 1
+    }
+
+    /// createSplitTerminal gives the session its split pane's terminal; call it before `hasSplit` or any split value is set.
+    public func createSplitTerminal(id: UUID = UUID(), initialCwd: String? = nil, initialCommand: String? = nil,
+                                    commandWait: Bool = false) {
+        precondition(_splitTerminal == nil, "the session already has a split terminal")
+        splitTerminal = TerminalBlock(id: id, initialCwd: initialCwd, initialCommand: initialCommand, commandWait: commandWait)
+    }
+
+    /// replacePrimaryTerminal puts another shell in the main slot, starting where the row already is.
+    func replacePrimaryTerminal(id: UUID, initialCommand: String? = nil, commandWait: Bool = false) {
+        let replacement = TerminalBlock(id: id, initialCwd: _terminal.initialCwd, initialCommand: initialCommand, commandWait: commandWait)
+        replacement.currentCwd = _terminal.currentCwd
+        placeTerminals(primary: replacement, split: _splitTerminal)
+    }
+
+    /// swapTerminals exchanges the two terminals. `initialCwd` stays with the main slot, and each terminal takes the
+    /// directory it would launch in as its live one.
+    func swapTerminals() {
+        guard let split = _splitTerminal else { return }
+        let primary = _terminal
+        let launchCwd = primary.initialCwd
+        let primaryCwd = primary.currentCwd ?? launchCwd
+        split.currentCwd = split.currentCwd ?? split.initialCwd ?? primaryCwd
+        split.initialCwd = launchCwd
+        placeTerminals(primary: split, split: primary)
+        primary.currentCwd = primaryCwd
+        primary.initialCwd = primaryCwd
+    }
+
+    /// promoteSplitTerminal drops the main terminal for the split one, which takes the main one's directory only when
+    /// it has none.
+    func promoteSplitTerminal() {
+        guard let survivor = _splitTerminal else { return }
+        let exited = _terminal
+        survivor.currentCwd = survivor.currentCwd ?? survivor.initialCwd ?? exited.currentCwd
+        survivor.initialCwd = exited.initialCwd
+        // with no surface the primary factory attaches the pane, and starts it here if its daemon is gone
+        if survivor.surface == nil, remoteHost == nil, let cwd = survivor.currentCwd { survivor.initialCwd = cwd }
+        placeTerminals(primary: survivor, split: nil)
+    }
+
+    func releaseSplitTerminal() {
+        splitTerminal = nil
+    }
+
+    private func placeTerminals(primary: TerminalBlock, split: TerminalBlock?) {
+        let replaced = _terminal.surface
+        terminal = primary
+        splitTerminal = split
+        countSurfaceReplacement(of: replaced)
     }
 
     /// Whether the session is SHOWN as a one-level split; the detail pane shows/hides the second pane.
@@ -270,7 +312,10 @@ public final class Session: Identifiable {
 
     /// Whether the session HAS a split pane at all, shown or hidden/maximized, unlike `isSplit`. Stays true
     /// across a hide, cleared only by `closeSplit`, so the sidebar + title-bar indicators persist while hidden.
-    public var hasSplit: Bool = false
+    /// Declaring a split that has no terminal yet gives it a fresh one, so the two never disagree.
+    public var hasSplit: Bool = false {
+        didSet { if hasSplit, _splitTerminal == nil { createSplitTerminal() } }
+    }
 
     /// The split's physical arrangement. A fresh or legacy session starts left/right; changing this while
     /// both panes exist transposes their layout without replacing either terminal surface.
@@ -285,10 +330,6 @@ public final class Session: Identifiable {
     /// clamps and seeds. nil = even; never read by a SwiftUI view.
     @ObservationIgnored public var splitRatio: Double?
 
-    /// The second pane's surface, created lazily on first split and, like `surface`, surviving view churn —
-    /// hiding the split keeps the shell alive. Freed only on `closeSplit`/`closeSession`.
-    @ObservationIgnored public var splitSurface: (any TerminalSurface)?
-
     /// A pane hidden since launch has no surface yet, so its realized sibling answers for the shared launch disposition.
     public func zmxBacking(for surface: TerminalZoomSurface) -> Bool? {
         switch surface {
@@ -302,11 +343,6 @@ public final class Session: Identifiable {
     public var allPanesBackedByZmx: Bool {
         zmxBacking(for: .primary) == true && (!hasSplit || zmxBacking(for: .split) == true)
     }
-
-    /// Where the split (right) pane re-spawns on restore (the split factory reads it), from the persisted
-    /// `SessionSnapshot.splitCwd`, so each pane keeps its own cwd across a relaunch; nil for a fresh split,
-    /// which seeds from `effectiveCwd`.
-    @ObservationIgnored public var initialSplitCwd: String?
 
     /// hiddenSplitToStart is the hidden split whose shell the deck starts without showing it: another Mac attaches only
     /// a session whose every pane runs. A split replaced since then no longer matches it.
@@ -323,69 +359,10 @@ public final class Session: Identifiable {
     /// paneBackgrounds overrides `backgroundWatermark` per pane.
     @ObservationIgnored public var paneBackgrounds = PaneBackgrounds()
 
-    /// A command to run as the session's process instead of the login shell (kitty's `launch <cmd>`, ghostty's
-    /// `command`), set via `session.new --command`. The surface factory reads it once; the session closes when
-    /// the command exits. Persisted, so a command session — e.g. an `ssh …` shortcut, which escapes the
-    /// foreground-pid capture because that pane's group is led by unreadable setuid-root `login` — re-runs it
-    /// on restore in `rerun` launch mode (via `wasRestored`); a fresh session always runs it.
-    @ObservationIgnored public var initialCommand: String?
-
-    /// Whether a `--command` session HOLDS its surface after the command exits — libghostty's "press any key
-    /// to close" prompt, final output intact — instead of closing; set via `session.new --command … --wait`.
-    /// The same libghostty `wait_after_command` `overlayWait` uses, applied to the PRIMARY surface; meaningful
-    /// only with `initialCommand`. Persisted, so a restored session that re-runs its command holds again.
-    @ObservationIgnored public var commandWait: Bool = false
-
-    /// The split pane's creation command, the split analogue of `initialCommand`. Persisted so a pane moved
-    /// into the split role by a swap keeps its exec lifecycle across restore.
-    @ObservationIgnored public var splitInitialCommand: String?
-
-    /// The split pane's hold-after-exit policy, meaningful only with `splitInitialCommand`.
-    @ObservationIgnored public var splitCommandWait: Bool = false
-
     /// True when the session was rebuilt by `AppStore.restore(from:)` rather than freshly created; gates the
     /// `initialCommand` re-run on `rerun` launch mode (a fresh session always runs it, a restored one gets
     /// a plain shell in any other mode). Never persisted.
     @ObservationIgnored public var wasRestored = false
-
-    /// The main pane's foreground command (full argv) for restore-running-command, read once by the surface
-    /// factory on a launch restore, then cleared. Persisted; nil at a prompt. Capture sites and the
-    /// launch-only replay gate: `.claude/rules/settings.md`.
-    @ObservationIgnored public var foregroundCommand: [String]? { didSet { sampledDirectories[.left] = nil } }
-    /// The split (right) pane's foreground command (full argv), the split analogue of `foregroundCommand`.
-    @ObservationIgnored public var splitForegroundCommand: [String]? { didSet { sampledDirectories[.right] = nil } }
-    /// sampledDirectories marks a slot `recordForegroundSample` filled, with the directory its program ran in.
-    @ObservationIgnored var sampledDirectories: [StatusPane: String] = [:]
-
-    /// The main pane's PERSISTED restore-command override, set via `session.restore`. Tri-state: nil = no
-    /// override (auto-capture), `""` = pinned to a plain shell (suppressing both the capture and
-    /// `initialCommand`), `"cmd"` = run that shell line. STICKY, unlike the capture: never cleared on read, so
-    /// it stays set until changed. Needs its OWN slot — sharing `foregroundCommand` would let
-    /// the quit-time capture clobber it with the live process's argv.
-    @ObservationIgnored public var restoreCommand: String?
-    /// The split (right) pane's persisted restore-command override, the split analogue of `restoreCommand`.
-    @ObservationIgnored public var splitRestoreCommand: String?
-
-    /// The main pane's TRANSIENT override for its next spawn, copied from `restoreCommand` when the
-    /// session is rebuilt from its snapshot (a launch, or a reopened session, workspace or window), consumed by
-    /// `takePendingRestoreOverride(pane:)`, never persisted. A fresh or duplicated session starts nil. The
-    /// ONLY restore-override state a surface factory may read: no command written over the socket enters it,
-    /// so none executes in the session it was written to; a write only leaves `""` for a pane not started yet.
-    @ObservationIgnored public var pendingRestoreCommand: String?
-    /// The split analogue of `pendingRestoreCommand`, seeded for a shown or hidden restored split; a hidden
-    /// split keeps it until its pane is shown.
-    @ObservationIgnored public var pendingSplitRestoreCommand: String?
-
-    /// The main pane's TRANSIENT captured foreground command for THIS launch, copied from the persisted
-    /// `foregroundCommand` by an app-bootstrap restore and consumed by the surface factory. Never
-    /// serialized by `snapshot()`, which is what makes the launch-time strip durable: the persisted field
-    /// goes nil the moment the replay is armed, so no save landing before the surface spawns can write the
-    /// argv back over the file the strip just cleaned.
-    @ObservationIgnored public var pendingForegroundCommand: [String]?
-    /// The split analogue of `pendingForegroundCommand`, seeded for every surviving split (`hasSplit`),
-    /// hidden included: a hidden split builds no right surface at bootstrap, so it consumes this only if it
-    /// is later shown, and the exit capture writes it back untouched until then.
-    @ObservationIgnored public var pendingSplitForegroundCommand: [String]?
 
     /// overlayActive says the session-wide slot is occupied, by a covering program or page or by a passive HUD.
     /// Where focus, coverage or input is decided, ask `coverOverlayVisible`, `programOverlayVisible` or
@@ -692,9 +669,8 @@ public final class Session: Identifiable {
                 remoteHost: String? = nil, remoteSessionID: String? = nil, content: SessionContent = .terminal) {
         self.content = content
         self.id = id
-        self.paneIdentity = paneIdentity
-        self.splitPaneIdentity = splitPaneIdentity
-        self.initialCwd = initialCwd
+        self.terminal = TerminalBlock(id: paneIdentity, initialCwd: initialCwd)
+        self.splitTerminal = splitPaneIdentity.map { TerminalBlock(id: $0) }
         self.customName = customName
         self.remoteHost = remoteHost
         self.remoteSessionID = remoteSessionID

@@ -310,8 +310,7 @@ extension ControlServer {
             return ControlResponse(ok: false, error: "could not create the session")
         }
         if let split {
-            created.splitInitialCommand = split
-            created.splitCommandWait = true
+            created.createSplitTerminal(initialCommand: split, commandWait: true)
             store.setSplitVisibility(created.id, shown: true,
                                      axis: remote.splitAxis.flatMap(SplitAxis.init(rawValue:)) ?? .leftRight)
             // a new split focuses its right pane; an attached session opens on its left one

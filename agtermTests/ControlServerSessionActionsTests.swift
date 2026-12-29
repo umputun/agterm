@@ -376,6 +376,7 @@ final class ControlServerSessionActionsTests: XCTestCase {
         let store = try XCTUnwrap(library.activeStore)
         let owner = try XCTUnwrap(store.currentWorkspaceID)
         let session = try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory()))
+        session.createSplitTerminal()
         session.surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(),
                                              env: ["AGTERM_PANE_ID": "moving-token"])
         session.splitSurface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(),

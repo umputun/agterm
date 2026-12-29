@@ -59,6 +59,7 @@ final class ControlServerPaneLeadTests: XCTestCase {
                                                      cwd: NSHomeDirectory()))
         let (target, identity) = try pane(role: nil)
         let (other, _) = try pane(role: nil)
+        session.createSplitTerminal()
         session.surface = target
         session.splitSurface = other
         session.hasSplit = true
@@ -169,6 +170,7 @@ final class ControlServerPaneLeadTests: XCTestCase {
         PaneLead.reattach = { view, _ in taken.append(view) }
         let (left, leftID) = try pane(role: .follower)
         let (right, rightID) = try pane(role: .follower)
+        session.createSplitTerminal()
         session.surface = left
         session.splitSurface = right
         session.hasSplit = true

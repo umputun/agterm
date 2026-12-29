@@ -552,10 +552,10 @@ struct AppStoreOpenWorkTests {
 
     @Test func aReviewLeftOnAHiddenPaneByItsViewerShowsWithThePane() async throws {
         let (store, session) = try session()
+        let right = UUID()
+        session.createSplitTerminal(id: right)
         session.hasSplit = true
         session.isSplit = true
-        let right = UUID()
-        session.splitPaneIdentity = right
         setLead(.follower, pane: right)
         let viewer = try viewer(session, acquire: true)
         lead(viewer, [session.paneIdentity, right])

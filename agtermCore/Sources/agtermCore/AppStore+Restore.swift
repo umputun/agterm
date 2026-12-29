@@ -14,10 +14,10 @@ extension AppStore {
     ///
     /// Returns whether the value is now on disk: a false "cleared" would leave the old command running on every
     /// launch. A failed save is rolled back in memory, or the unchanged-value guard would swallow the retry.
-    /// Also false for an unknown id and the scratch pane.
+    /// Also false for an unknown id, the scratch pane and a right pane that does not exist.
     @discardableResult
     public func setRestoreCommand(_ value: String?, pane: StatusPane, forSession id: UUID) -> Bool {
-        guard let session = session(withID: id) else { return false }
+        guard let session = session(withID: id), pane != .right || session.splitTerminal != nil else { return false }
         let field: ReferenceWritableKeyPath<Session, String?>
         let pending: ReferenceWritableKeyPath<Session, String?>
         let surface: (any TerminalSurface)?

@@ -289,7 +289,8 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
                                                  remoteSessionID: remoteSession, content: page ? .page : .terminal))
         var daemons = page ? [:] : [row.paneIdentity: "agterm-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3"]
         if let split {
-            (row.hasSplit, row.isSplit, row.splitPaneIdentity) = (true, true, split.pane)
+            row.createSplitTerminal(id: split.pane)
+            (row.hasSplit, row.isSplit) = (true, true)
             daemons[split.pane] = split.daemon
         }
         store.bindRemote(RemoteBinding(remoteSessionID: remoteSession, daemonsByLocalPane: daemons, presentationVersion: 1,

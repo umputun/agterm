@@ -81,6 +81,7 @@ final class LaunchSeedTests: XCTestCase {
     /// so the seed must read the slot the pane occupies at spawn time.
     func testResolvingReadsTheLivePaneNotTheOneItWasBuiltIn() {
         let session = restoredSession()
+        session.createSplitTerminal()
         session.pendingForegroundCommand = ["npm", "run", "dev"]
         session.pendingSplitForegroundCommand = ["htop"]
 

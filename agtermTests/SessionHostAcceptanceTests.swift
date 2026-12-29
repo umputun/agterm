@@ -35,12 +35,12 @@ final class SessionHostAcceptanceTests: XCTestCase {
         XCTAssertTrue(attached)
         XCTAssertEqual(kill(initialClient, SIGTERM), 0)
         try fixture.waitForClients()
-        let session = Session(initialCwd: fixture.directory.path)
+        let session = Session(initialCwd: fixture.directory.path, paneIdentity: pane == .left ? id : UUID(),
+                              splitPaneIdentity: pane == .right ? id : nil)
         session.wasRestored = true
-        if pane == .left { session.paneIdentity = id } else {
+        if pane == .right {
             session.hasSplit = true
             session.isSplit = true
-            session.splitPaneIdentity = id
         }
         let zdotdir = fixture.directory.appendingPathComponent("zsh")
         try FileManager.default.createDirectory(at: zdotdir, withIntermediateDirectories: true)

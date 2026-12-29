@@ -237,9 +237,9 @@ extension AppStore {
                 if session.searchSurface === session.surface { session.clearSearch() }
                 session.surface?.teardown()
                 session.surface = nil
-                session.paneIdentity = primary.identity
-                session.initialCommand = catalogPaneCommand(primary, fields: fields, context: context)
-                session.commandWait = true
+                session.replacePrimaryTerminal(id: primary.identity,
+                                               initialCommand: catalogPaneCommand(primary, fields: fields, context: context),
+                                               commandWait: true)
                 if Self.attachable(primary, in: fields) { needsAttach.append(primary.identity) }
             }
         }
@@ -353,11 +353,11 @@ extension AppStore {
 
     private func addCatalogSplit(_ session: Session, pane: CatalogPane, fields: CatalogSessionFields,
                                  context: CatalogRowContext, claim: Bool = false) {
+        session.createSplitTerminal(id: pane.identity,
+                                    initialCommand: catalogPaneCommand(pane, fields: fields, context: context, claim: claim),
+                                    commandWait: true)
         session.hasSplit = true
-        session.splitPaneIdentity = pane.identity
         session.splitAxis = fields.axis.flatMap(SplitAxis.init(rawValue:)) ?? .leftRight
-        session.splitInitialCommand = catalogPaneCommand(pane, fields: fields, context: context, claim: claim)
-        session.splitCommandWait = true
         session.isSplit = fields.shown
         if fields.shown { emitPaneVisibility(.paneSplit, session: session, shown: true) }
     }
