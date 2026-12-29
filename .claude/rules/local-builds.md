@@ -53,6 +53,17 @@ paths:
   An instance not serving its socket (refused, or its bind failed) can still nap, about 70 to 95 s after it is hidden.
 - `scripts/run.sh` activates an existing instance instead of loading a rebuild. Use a distinct isolated
   launch for current code.
+- Eugene keeps the deployed agterm on its own macOS desktop, and a Debug window belongs there, never on the desktop he is
+  using for something else.
+  Open one only while a window of the deployed agterm is on screen: this prints how many are.
+  If the count is zero, wait and rerun the check before launching.
+  The Debug bundle id is pinned to that desktop in `com.apple.spaces`, which is not proven to place its windows.
+  ```bash
+  osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); ObjC.import("AppKit");
+    var pids = ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier("com.umputun.agterm")).map(a => a.processIdentifier);
+    ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)))
+      .filter(w => pids.includes(w.kCGWindowOwnerPID) && w.kCGWindowLayer == 0).length'
+  ```
 - Stop an isolated Live-mode Debug instance and its daemons before rebuilding the same DerivedData.
   Rewriting the bundle's `zmx` or `agterm-session-host` under running daemons can trigger
   `SIGKILL (Code Signature Invalid)`; the reports go to `~/Library/Logs/DiagnosticReports/`.
