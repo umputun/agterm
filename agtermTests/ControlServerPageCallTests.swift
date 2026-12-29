@@ -180,7 +180,6 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         let methods: [String]?
     }
 
-    /// listedPages is every page entry of the socket's `tree` reply, in sidebar order.
     private func listedPages() async throws -> [Listed] {
         let reply = await send(ControlRequest(cmd: .tree))
         let tree = try XCTUnwrap(reply?.result?.tree)

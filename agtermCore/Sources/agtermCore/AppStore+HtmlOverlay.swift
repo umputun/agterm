@@ -432,7 +432,7 @@ extension AppStore {
         let nodes = ([nil] + OverlayPane.allCases).compactMap { (pane: OverlayPane?) -> ControlHtmlOverlayNode? in
             let local = pane.map { session.paneOverlay($0)?.html } ?? (session.htmlOverlayActive ? session.htmlOverlay : nil)
             if let local {
-                // A failed reload can leave the previous document's registrations alive in WebKit.
+                // a failed reload can leave the previous document's registrations alive in WebKit.
                 return htmlOverlayNode(local, pane: pane, zoom: local.source.kind.isText ? viewerZoom : zoom,
                                        hidden: session.overlayOutOfSight(pane), methods: local.loadState == .loaded ? methods(local.id) : nil)
             }
