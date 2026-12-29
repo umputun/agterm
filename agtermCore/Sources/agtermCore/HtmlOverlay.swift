@@ -168,6 +168,9 @@ public enum HtmlPageKind: Equatable, Sendable {
 
     /// isViewer says whether the page is a file agterm draws itself.
     public var isViewer: Bool { [.text, .markdown, .image, .pdf].contains(self) }
+
+    /// isText says whether the page takes the viewers' text size: a text or markdown file, or any review.
+    public var isText: Bool { [.text, .markdown, .review].contains(self) }
 }
 
 /// PageEscape is what an Esc a URL page leaves unhandled does to it (`--esc`).
@@ -280,7 +283,7 @@ public struct TextSearch: Equatable, Sendable {
     }
 }
 
-/// HtmlZoom is the page-zoom ladder the font-size commands walk on an HTML page, one factor for every page.
+/// HtmlZoom is the ladder the font-size commands walk on a page, for the viewers' factor and the web pages' alike.
 public enum HtmlZoom {
     static let steps: [Double] = [0.5, 0.75, 0.85, 1, 1.15, 1.25, 1.5, 1.75, 2, 2.5, 3]
     static let smallest = 0.5, largest = 3.0

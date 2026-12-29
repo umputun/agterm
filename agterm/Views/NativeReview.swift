@@ -518,6 +518,8 @@ final class NativeReview {
 
     func open(_ url: URL) { page?.openWeb(url) }
 
+    func selectPane() { page?.selectPane?() }
+
     /// pass hands a key pressed in a card's text to the page.
     func pass(_ event: NSEvent) {
         guard let body = view?.body else { return }

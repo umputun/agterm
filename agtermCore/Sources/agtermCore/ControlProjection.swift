@@ -611,7 +611,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     public let browse: Bool
     /// esc is what Esc does to a URL page that leaves it unhandled, `close` or `hide`; omitted when the page keeps Esc.
     public let esc: String?
-    /// zoom is the page zoom factor, 1 at actual size. One app-wide value, so every page reports the same.
+    /// zoom is the size factor the page takes, the one of text viewers and reviews or the one of every other page; 1 by
+    /// default.
     public let zoom: Double?
     /// id is the page's identity, the one `session.overlay.result --page` reads; an older server omits it.
     public let id: String?

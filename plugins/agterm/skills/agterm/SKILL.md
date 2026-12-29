@@ -789,7 +789,7 @@ may hold the text, so check before retrying. `--submit` (pages only) then presse
 is in, Return was not pressed, so never send the text again. Never fall back to `session type`/`session paste`: the target may be
 stale. See [reference.md](reference.md#insert).
 
-**font** — `font inc|dec|reset [--pane left|right|scratch]` — change a session pane's font size (omitted/`left` = main pane, `right` = the split pane, `scratch` = the scratch terminal). Read the resulting size back from `tree` (`fontSize`/`splitFontSize`/`scratchFontSize` per pane). A pane under an HTML overlay zooms the page instead, read back as `htmlOverlays[].zoom`.
+**font** — `font inc|dec|reset [--pane left|right|scratch]` — change a session pane's font size (omitted/`left` = main pane, `right` = the split pane, `scratch` = the scratch terminal). Read the resulting size back from `tree` (`fontSize`/`splitFontSize`/`scratchFontSize` per pane). A pane under an HTML overlay changes the page instead (one size for text viewers and reviews, another for web pages, pictures and PDFs), read back as `htmlOverlays[].zoom`.
 
 **act and call** — `act NAME` queues a built-in action in the current Mac UI and returns on acceptance.
 The palette checks availability again when the action runs. Use `call COMMAND [--target T] [--args JSON]` for a wire command such as

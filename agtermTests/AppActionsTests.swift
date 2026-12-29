@@ -26,7 +26,7 @@ final class AppActionsTests: XCTestCase {
 
     override func tearDown() async throws {
         await MainActor.run {
-            HtmlOverlayRegistry.shared.setZoom(1)
+            HtmlOverlayRegistry.shared.setZoom(1, viewers: 1)
             HtmlOverlayRegistry.shared.closePageSession = nil
             actions = nil
             settings = nil

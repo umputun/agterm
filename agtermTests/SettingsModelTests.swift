@@ -22,7 +22,7 @@ final class SettingsModelTests: XCTestCase {
         await MainActor.run {
             GhosttyApp.shared.setFlaggedViewLayout(.flat)
             GhosttyApp.shared.setSidebarDensity(.standard)
-            HtmlOverlayRegistry.shared.setZoom(1)
+            HtmlOverlayRegistry.shared.setZoom(1, viewers: 1)
             model = nil
             library = nil
             try? FileManager.default.removeItem(at: stateDir)

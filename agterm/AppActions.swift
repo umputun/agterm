@@ -897,12 +897,14 @@ final class AppActions {
     func decreaseFontSize() { resizeFont("decrease_font_size:1") }
     func resetFontSize() { resizeFont("reset_font_size") }
 
-    // a page owning the keys zooms the pages instead: `focusedSurface()` would fall back to the terminal the
+    // a page owning the keys takes the step instead: `focusedSurface()` would fall back to the terminal the
     // page hides. An open dashboard hides every page, so it keeps the terminal behavior.
     private func resizeFont(_ action: String) {
         let session = frontmostDashboard?.isOpen == true ? nil : store?.activeSession
-        if Self.htmlPageOwnsKeys(responder: NSApp.keyWindow?.firstResponder, session: session) {
-            settingsModel?.stepHtmlOverlayZoom(action)
+        let responder = NSApp.keyWindow?.firstResponder
+        if Self.htmlPageOwnsKeys(responder: responder, session: session) {
+            guard let page = HtmlOverlayRegistry.shared.overlay(holding: responder) ?? session?.topmostHtmlOverlay else { return }
+            settingsModel?.stepZoom(action, of: page)
             return
         }
         focusedSurface()?.performBindingAction(action)

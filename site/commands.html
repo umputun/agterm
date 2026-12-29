@@ -4131,13 +4131,13 @@ agtermctl call keymap.run --args '{"name":"my-command"}'</code></pre>
           <h2>font</h2>
 
           <div class="cmd">
-            <div class="sig">agtermctl font inc|dec|reset [--target T] [--window W]</div>
+            <div class="sig">agtermctl font inc|dec|reset [--pane left|right|scratch] [--target T] [--window W]</div>
             <div class="wire">font.inc · font.dec · font.reset</div>
             <p>
               Increase, decrease, or reset the font size on the target session's surface — three separate commands
-              sharing one CLI subcommand. The per-session zoom is persisted. The GUI half is ⌘+ / ⌘− / ⌘0. A pane under
-              an HTML overlay zooms the page instead: one page zoom for every HTML overlay, kept across launches and
-              read back as
+              sharing one CLI subcommand. Omitted <code>--pane</code> means left; only the main pane's size is persisted. The GUI half is ⌘+ / ⌘− / ⌘0. A pane under
+              an HTML overlay changes the page instead: text viewers, markdown pages and reviews share one text size, web
+              pages, pictures and PDFs one zoom. Both are kept across launches and read back as
               <code>zoom</code> in <code>htmlOverlays</code>.
             </p>
           </div>

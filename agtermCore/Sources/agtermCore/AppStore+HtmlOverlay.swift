@@ -425,11 +425,13 @@ extension AppStore {
 
     /// htmlOverlayNodes lists the pages in `session`'s slots, session-wide first: a local page as its web view last
     /// reported it, a page shown on the presenting Mac as that Mac last reported it, with no zoom of this Mac's.
-    func htmlOverlayNodes(_ session: Session, zoom: Double?) -> [ControlHtmlOverlayNode]? {
+    func htmlOverlayNodes(_ session: Session, zoom: Double?, viewerZoom: Double?) -> [ControlHtmlOverlayNode]? {
         let remote = Dictionary(remotePageNodes(session).map { ($0.pane, $0.page) }, uniquingKeysWith: { first, _ in first })
         let nodes = ([nil] + OverlayPane.allCases).compactMap { (pane: OverlayPane?) -> ControlHtmlOverlayNode? in
             let local = pane.map { session.paneOverlay($0)?.html } ?? (session.htmlOverlayActive ? session.htmlOverlay : nil)
-            if let local { return htmlOverlayNode(local, pane: pane, zoom: zoom, hidden: session.overlayOutOfSight(pane)) }
+            if let local {
+                return htmlOverlayNode(local, pane: pane, zoom: local.source.kind.isText ? viewerZoom : zoom, hidden: session.overlayOutOfSight(pane))
+            }
             guard let page = remote[pane] else { return nil }
             return htmlOverlayNode(page.overlay, pane: pane, zoom: nil, hidden: page.hidden, remote: true)
         }

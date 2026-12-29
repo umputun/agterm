@@ -70,7 +70,7 @@ struct AskTextEditor: NSViewRepresentable {
     /// routesVertical sends Up/Down to the dialog, for the free-form row of a choice list; a standalone field
     /// keeps them as caret movement.
     var routesVertical = false
-    /// onFocus runs when the one-line field takes first responder, so a click into it can move the list cursor.
+    /// onFocus runs when the editor takes first responder, so a click into it can move the list cursor or select its pane.
     var onFocus: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -141,6 +141,7 @@ struct AskTextEditor: NSViewRepresentable {
             textView.string = text
             textView.delegate = context.coordinator
             textView.onSubmit = { context.coordinator.onKey(.activate) }
+            textView.onFocus = { [weak coordinator = context.coordinator] in coordinator?.onFocus?() }
             textView.setAccessibilityIdentifier("ask-input")
             scroll.documentView = textView
             view = scroll
@@ -336,6 +337,13 @@ final class AskTextScrollView: NSScrollView {
 /// key equivalent, only while this view is first responder and no composition is in progress.
 final class AskTextView: NSTextView {
     var onSubmit: (() -> Void)?
+    var onFocus: (() -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocus?() }
+        return became
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard window?.firstResponder === self, !hasMarkedText(), [36, 76].contains(event.keyCode),

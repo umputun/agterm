@@ -62,7 +62,7 @@ class HtmlPageTestCase: XCTestCase {
     override func tearDown() async throws {
         registry.browser = SystemBrowser()
         registry.sharing = SystemHtmlSharing()
-        registry.setZoom(1)
+        registry.setZoom(1, viewers: 1)
         registry.dispatch = nil
         registry.closePageSession = nil
         store.closeSession(session.id)
