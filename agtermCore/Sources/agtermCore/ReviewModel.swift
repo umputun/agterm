@@ -70,6 +70,7 @@ public final class ReviewModel {
         let current = holder.current
         draft = current?.draft ?? ReviewDraft(for: review)
         unsaved = current?.unsaved ?? false
+        holder.onOvertaken = { [weak self] in self?.overtaken(by: $0) }
         watch()
     }
 
@@ -128,11 +129,11 @@ public final class ReviewModel {
 
     /// send is false when the draft refused the edit; one the disk refused is in the draft and counts as taken.
     @discardableResult
-    private func send(_ edit: ReviewEdit) -> Bool {
+    private func send(_ edit: ReviewEdit, isUndo: Bool = false) -> Bool {
         refusal = nil
         // `problem` says so for as long as it lasts
         guard pause == nil else { return false }
-        if let failure = holder.apply(edit) {
+        if let failure = isUndo ? holder.undo(edit) : holder.apply(edit) {
             if case .notSaved = failure {} else { refusal = failure.message }
         }
         readDraft()
@@ -180,14 +181,23 @@ public final class ReviewModel {
     }
 
     @discardableResult
-    private func put(_ reply: ReviewReply, at target: Target) -> Bool {
+    private func put(_ reply: ReviewReply, at target: Target, isUndo: Bool = false) -> Bool {
         switch target {
-        case .card(let id): send(.reply(card: id, reply))
-        case .note(let anchor): send(.note(anchor, reply.text))
+        case .card(let id): send(.reply(card: id, reply), isUndo: isUndo)
+        case .note(let anchor): send(.note(anchor, reply.text), isUndo: isUndo)
         }
     }
 
     // MARK: Editor
+
+    /// overtaken has a cancel of the open editor restore what other hands wrote while its text was on its way.
+    private func overtaken(by edit: ReviewEdit) {
+        switch edit {
+        case .note(let anchor, let text) where editor?.target == .note(anchor): editor?.original = ReviewReply(text: text)
+        case .reply(let card, let reply) where editor?.target == .card(card): editor?.original = reply
+        default: break
+        }
+    }
 
     /// open opens an item's text for editing. A card's opens in place of any other editor, whose text is saved; a note
     /// waits for the open one. False leaves everything as it was.
@@ -239,6 +249,8 @@ public final class ReviewModel {
     /// change only with `overCommand`, for his own Save: what the editor shows is what he sends.
     private func write(overCommand: Bool) -> Bool {
         guard !closed, let editor, overCommand || editor.text != editor.stored else { return true }
+        // a change the watch has not told of yet counts too
+        readDraft()
         let held = saved(editor.target)
         guard editor.text != held.text else {
             self.editor?.stored = editor.text
@@ -296,7 +308,8 @@ public final class ReviewModel {
     /// cancelEditor puts back what the item held, unless a command changed it since the editor's own last save.
     public func cancelEditor() {
         guard let editor else { return }
-        if let written = editor.written, saved(editor.target) == written { put(editor.original, at: editor.target) }
+        readDraft()
+        if let written = editor.written, saved(editor.target) == written { put(editor.original, at: editor.target, isUndo: true) }
         closeEditor()
     }
 

@@ -112,6 +112,78 @@ struct ReviewChannelTests {
         registry.discard(review.id)
     }
 
+    // esc on another screen deleted the note a command had written there meanwhile
+    @Test func escOnAnotherScreenLeavesACommandsNote() async throws {
+        try open()
+        defer { registry.discard(review.id) }
+        let screen = try await connect(), model = ReviewModel(review, in: screen)
+        let first = ReviewAnchor(lines: ReviewLines(1, 1)), note = ReviewModel.Target.note(second)
+        func command(_ text: String) { _ = registry.apply(.note(second, text), to: review.id) }
+        func type(_ text: String) {
+            model.typed(text)
+            #expect(model.store())
+        }
+        func esc(leaves text: String?) async throws {
+            model.cancelEditor()
+            await screen.settled()
+            try await until { screen.current?.draft == registry.entry(review.id)?.draft }
+            #expect(registry.entry(review.id)?.draft.note(at: second) == text)
+            command("")
+            try await until { screen.current?.draft.note(at: second) == nil }
+        }
+
+        #expect(model.open(note))
+        type("mine ")
+        await screen.settled()
+        try await esc(leaves: nil)
+
+        #expect(model.open(note))
+        type("mine")
+        command("before the edit arrived")
+        await Task.yield()
+        try await esc(leaves: "before the edit arrived")
+
+        for turns in 0..<20 {
+            #expect(model.open(note))
+            command("read meanwhile")
+            for _ in 0..<turns { await Task.yield() }
+            type("mine")
+            await Task.yield()
+            try await esc(leaves: "read meanwhile")
+        }
+
+        #expect(model.open(note))
+        type("mine")
+        await screen.settled()
+        command("after the edit arrived")
+        try await esc(leaves: "after the edit arrived")
+
+        #expect(model.open(note))
+        type("mine")
+        await screen.settled()
+        #expect(screen.apply(.note(first, "elsewhere")) == nil)
+        model.cancelEditor()
+        command("while another edit was on its way")
+        try await esc(leaves: "while another edit was on its way")
+
+        #expect(model.open(note))
+        type("mine")
+        command("under the edit")
+        await screen.settled()
+        #expect(saved.contains("mine"))
+        try await esc(leaves: "under the edit")
+
+        #expect(model.open(note))
+        type("mine")
+        command("under the edit")
+        await screen.settled()
+        command("a second one")
+        try await until { model.draft.note(at: second) == "a second one" }
+        type("mine again")
+        await screen.settled()
+        try await esc(leaves: "a second one")
+    }
+
     // a refusal that arrived after the editor had closed took the text with it
     @Test func aFoldersNoteIsOnTheVersionItWasWrittenOnOrComesBack() async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-folder-\(UUID().uuidString)")

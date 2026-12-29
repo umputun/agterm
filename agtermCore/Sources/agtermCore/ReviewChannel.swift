@@ -171,7 +171,11 @@ public protocol ReviewHolder: AnyObject {
     var file: ReviewShownFile? { get set }
     /// returned are the notes refused after `apply` took them, each until a screen shows its text again.
     var returned: [ReviewNote] { get set }
+    /// onOvertaken is told what other hands wrote on an item while an edit of it made here was on its way.
+    var onOvertaken: (@MainActor (ReviewEdit) -> Void)? { get set }
     func apply(_ edit: ReviewEdit) -> ReviewFailure?
+    /// undo puts an item back as `edit` has it, unless other hands change it first.
+    func undo(_ edit: ReviewEdit) -> ReviewFailure?
     /// refusedTextIsGone says that the open editor, whose text `apply` refused, closed: what it stopped can go on.
     func refusedTextIsGone()
 }
@@ -185,6 +189,7 @@ final class LocalReview: ReviewHolder {
     var isTyping = false
     var file: ReviewShownFile?
     var returned: [ReviewNote] = []
+    var onOvertaken: (@MainActor (ReviewEdit) -> Void)?
 
     init(_ id: UUID, in registry: ReviewRegistry = .shared) {
         self.id = id
@@ -203,6 +208,8 @@ final class LocalReview: ReviewHolder {
         if case .failure(let failure) = registry.apply(edit, to: id, version: file?.version(for: edit)) { return failure }
         return nil
     }
+
+    func undo(_ edit: ReviewEdit) -> ReviewFailure? { apply(edit) }
 
     func refusedTextIsGone() { registry.retryMove(id) }
 }
@@ -253,6 +260,14 @@ public final class ReviewReplica: ReviewHolder {
             case .reply(let card, _): self = .card(card)
             }
         }
+
+        /// held is the edit that writes what `draft` holds here.
+        func held(in draft: ReviewDraft) -> ReviewEdit {
+            switch self {
+            case .note(let anchor): .note(anchor, draft.note(at: anchor) ?? "")
+            case .card(let card): .reply(card: card, draft.replies[card] ?? ReviewReply())
+            }
+        }
     }
 
     public private(set) var state: ReviewState?
@@ -277,12 +292,16 @@ public final class ReviewReplica: ReviewHolder {
     private struct Pending {
         let edit: ReviewEdit
         let version: Int?
+        let isUndo: Bool
+        /// isGivenUp is set on one that is not sent again when the origin did not take it.
+        var isGivenUp = false
     }
 
     private var waiting: [Pending] = []
     private var sending: Pending?
     @ObservationIgnored public var file: ReviewShownFile?
     @ObservationIgnored public var returned: [ReviewNote] = []
+    @ObservationIgnored public var onOvertaken: (@MainActor (ReviewEdit) -> Void)?
     @ObservationIgnored public var isTyping = false { didSet { tellUnsent() } }
     /// told is what the origin last heard of text held here.
     @ObservationIgnored private var told = false
@@ -319,7 +338,7 @@ public final class ReviewReplica: ReviewHolder {
     public var current: (draft: ReviewDraft, unsaved: Bool)? {
         guard let state else { return nil }
         var draft = state.draft
-        for pending in [sending].compactMap(\.self) + waiting { _ = draft.apply(pending.edit) }
+        for pending in [sending].compactMap(\.self) + waiting where !pending.isGivenUp { _ = draft.apply(pending.edit) }
         // the origin counts revisions, so the shown one is the last it confirmed
         draft.revision = state.draft.revision
         return (draft, state.unsaved)
@@ -362,8 +381,25 @@ public final class ReviewReplica: ReviewHolder {
         let fresh = try JSONDecoder().decode(ReviewState.self, from: await read(.state))
         // a read overtaken by a confirmed edit is older than what is already shown
         guard fresh.draft.revision >= state?.draft.revision ?? 0 else { return }
-        if let state, state.draft != fresh.draft { outsideChanges += 1 }
+        let before = state?.draft
+        if let before, before != fresh.draft { outsideChanges += 1 }
         state = fresh
+        if let before { overtake(before, fresh.draft) }
+    }
+
+    /// overtake finds the items with an edit on its way that other hands changed: an undo of such an item is dropped, and
+    /// with it the text it was to undo.
+    private func overtake(_ before: ReviewDraft, _ fresh: ReviewDraft) {
+        var landed = before
+        if let sending { _ = landed.apply(sending.edit) }
+        for item in Set(([sending].compactMap(\.self) + waiting).map { Item($0.edit) }) {
+            let held = item.held(in: fresh)
+            guard held != item.held(in: before), held != item.held(in: landed) else { continue }
+            let isUndone = waiting.contains { $0.isUndo && Item($0.edit) == item }
+            waiting.removeAll { $0.isUndo && Item($0.edit) == item }
+            if let sending, Item(sending.edit) == item, sending.isUndo || isUndone { self.sending?.isGivenUp = true }
+            onOvertaken?(held)
+        }
     }
 
     private func receive(_ push: ReviewPush) {
@@ -390,7 +426,11 @@ public final class ReviewReplica: ReviewHolder {
 
     // MARK: Writing
 
-    public func apply(_ edit: ReviewEdit) -> ReviewFailure? {
+    public func apply(_ edit: ReviewEdit) -> ReviewFailure? { queue(edit, isUndo: false) }
+
+    public func undo(_ edit: ReviewEdit) -> ReviewFailure? { queue(edit, isUndo: true) }
+
+    private func queue(_ edit: ReviewEdit, isUndo: Bool) -> ReviewFailure? {
         guard let state else { return .refused("the connection to the review is gone") }
         guard !client.closed else {
             if !isEnded { ReviewLosses.shared.note(state.review.id) }
@@ -407,7 +447,7 @@ public final class ReviewReplica: ReviewHolder {
         (refusal, notice) = (nil, nil)
         ReviewLosses.shared.clear(state.review.id)
         waiting.removeAll { Item($0.edit) == Item(checked) }
-        waiting.append(Pending(edit: checked, version: file?.version(for: checked)))
+        waiting.append(Pending(edit: checked, version: file?.version(for: checked), isUndo: isUndo))
         tellUnsent()
         send()
         return nil
@@ -527,9 +567,10 @@ public final class ReviewReplica: ReviewHolder {
         guard pump == nil else { return }
         pump = Task {
             while !waiting.isEmpty, let revision = state?.draft.revision {
-                let pending = waiting.removeFirst()
+                var pending = waiting.removeFirst()
                 sending = pending
                 let receipt = await ask(.edit(pending.edit, revision: revision, version: pending.version))
+                pending = sending ?? pending
                 sending = nil
                 guard let receipt else {
                     putBack(pending)
@@ -561,7 +602,10 @@ public final class ReviewReplica: ReviewHolder {
     private func take(_ receipt: ReviewReceipt, for pending: Pending) async -> Bool {
         switch receipt {
         case .done(let revision):
-            confirm(pending.edit, unsaved: false)
+            // a state read since then holds it, and maybe what came after it
+            let shown = state?.draft.revision ?? 0
+            if shown < revision { confirm(pending.edit, unsaved: false) }
+            if shown == revision { state?.unsaved = false }
             if state?.draft.revision != revision { try? await readState() }
             return true
         case .failed(.notSaved):
@@ -587,7 +631,7 @@ public final class ReviewReplica: ReviewHolder {
 
     // an edit the origin did not take is still to come, unless a newer one of the same item is
     private func putBack(_ pending: Pending) {
-        if !hasNewer(pending) { waiting.insert(pending, at: 0) }
+        if !hasNewer(pending), !pending.isGivenUp { waiting.insert(pending, at: 0) }
     }
 
     private func hasNewer(_ pending: Pending) -> Bool { waiting.contains { Item($0.edit) == Item(pending.edit) } }
