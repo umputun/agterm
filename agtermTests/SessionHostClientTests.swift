@@ -5,8 +5,11 @@ import AgtermResponsibility
 import agtermCore
 
 final class SessionHostClientTests: XCTestCase {
+    // macOS can take longer than the app's 2 s key timeout to check a fresh helper copy
     static func hostPaths(socketDirectory: String, helper: URL) throws -> SessionHost.Paths {
-        try SessionHost.paths(socketDirectory: socketDirectory, key: XCTUnwrap(HelperEndpointKey.shared.key(helper: helper.path)))
+        let key = try ZmxClient.run(.init(executablePath: helper.path, arguments: ["key"], environment: [:],
+                                          timeout: 30, mergesStderr: false))
+        return try SessionHost.paths(socketDirectory: socketDirectory, key: key.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     func testTwoRacingClientsUseOneRoot() throws {
