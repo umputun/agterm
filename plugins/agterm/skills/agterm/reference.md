@@ -1337,8 +1337,10 @@ error keeps those names for compatibility.
   Relative paths resolve against your shell's directory. A page that styles nothing takes the
   terminal theme's background, text color and light/dark scheme (`--background-color` replaces the
   background); any CSS the page sets wins. Every page also gets the theme as CSS variables,
-  `--agterm-background` (the overlay's backing), `--agterm-foreground` and `--agterm-color-0`..`15` (the ANSI
-  palette by slot); a theme change reloads a file page and reaches a URL page at its next load. Build
+  `--agterm-background` (the overlay's backing), `--agterm-foreground`, `--agterm-sidebar-background` (the
+  sidebar's color, which `--background-color` does not change) and `--agterm-color-0`..`15` (the ANSI
+  palette by slot); a theme change reloads a file page and reaches a URL page at its next load, and a changed
+  sidebar tint alone reaches both at the next load. Build
   generated pages from them, with a fallback at each use, and never declare them in the page. The page's
   own JavaScript is off unless `--js` is passed; agterm's theme script runs either way, and images and
   stylesheets load. Prefer static HTML, CSS and SVG, and pass `--js` only when the requested interaction or

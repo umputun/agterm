@@ -1370,15 +1370,18 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   rule for scheme and text color, injected at document start. Its background is NOT in CSS: the file web view
   draws no canvas (`drawsBackground`, the one private key) and the panel paints the theme or
   `--background-color` behind it, so an authored `html` or `body` background still fills the canvas.
-- Every page's rule, a URL page's included, defines `--agterm-background`, `--agterm-foreground` and
-  `--agterm-color-0..15` (`GhosttyApp.terminalPalette`, slots kept, an invalid entry omitted). A URL page gets
+- Every page's rule, a URL page's included, defines `--agterm-background`, `--agterm-foreground`,
+  `--agterm-sidebar-background` and `--agterm-color-0..15` (`GhosttyApp.terminalPalette`, slots kept, an invalid
+  entry omitted). The sidebar's is the theme background with the Sidebar Tint, never `--background-color`; a phone
+  gets it in `PresentationAppearance`, or its own session list's color in its own look. A URL page gets
   only those variables and keeps the browser's opaque canvas, because a web app styled against a white canvas
   turns unreadable over the theme backing. On the Mac that canvas is off for a new page's first frames
   (`HtmlDrawnHandler`): it follows the macOS appearance, not the theme, and would flash white on light macOS.
   Inject the rule at document start in a dedicated content world.
-  Do not evaluate theme scripts in a live document: page callbacks can inherit evaluation's user gesture.
-  Reload file pages only when their computed theme changes; URL pages receive new variables on their next
-  load. The appearance notification also fires for unrelated settings.
+  Do not evaluate theme scripts in a live authored document, only in a review's own: page callbacks can inherit evaluation's user gesture.
+  Reload file pages only when their computed theme changes, its sidebar color aside; URL pages receive new
+  variables on their next load, and so does every page but a review when only the sidebar color changed.
+  The appearance notification also fires for unrelated settings.
 - A page's own JavaScript is off unless opened with `--js` (`HtmlOverlay.javascript`, read back as
   `javascript`): `allowsContentJavaScript` is set on the configuration before the web view exists, and
   nothing enables it later. User scripts and native `evaluateJavaScript` still run, so the theme survives,

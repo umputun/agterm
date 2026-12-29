@@ -44,7 +44,8 @@ final class SystemAppearance {
 
 extension HtmlOverlayTheme {
     /// phone is the theme of a page drawn in iOS's own colors, light or dark as `system` says.
-    /// A page opened with its own `background` takes the look that stays readable on it.
+    /// A page opened with its own `background` takes the look that stays readable on it. The sidebar's color is that of
+    /// the phone's session list.
     @MainActor static func phone(background: String?, dark system: Bool) -> HtmlOverlayTheme {
         let chosen = background.flatMap { UIColor(agtermHex: $0) }
         let dark = chosen.map(\.isDark) ?? system
@@ -53,10 +54,15 @@ extension HtmlOverlayTheme {
             $0.userInterfaceStyle = dark ? .dark : .light
             $0.accessibilityContrast = .high
         }
+        let list = UITraitCollection {
+            $0.userInterfaceStyle = system ? .dark : .light
+            $0.accessibilityContrast = UIAccessibility.isDarkerSystemColorsEnabled ? .high : .normal
+        }
         let hex = { (color: UIColor) in color.resolvedColor(with: traits).agtermHex }
         let hues = [UIColor.systemRed, .systemGreen, .systemYellow, .systemBlue, .systemPurple, .systemCyan].map(hex)
         let gray = hex(.systemGray)
         return HtmlOverlayTheme(background: (chosen ?? .systemBackground.resolvedColor(with: traits)).agtermHex, foreground: hex(.label),
+                                sidebarBackground: UIColor.systemGroupedBackground.resolvedColor(with: list).agtermHex,
                                 dark: dark, palette: ["#000000"] + hues + [gray, gray] + hues + ["#ffffff"])
     }
 }
@@ -75,8 +81,9 @@ extension PresentationAppearance {
     /// and shape are left to libghostty-vt.
     @MainActor static func phone(dark: Bool) -> PresentationAppearance {
         let theme = HtmlOverlayTheme.phone(background: nil, dark: dark)
-        return PresentationAppearance(foreground: theme.foreground, background: theme.background, cursor: nil,
-                                      palette: theme.palette, cursorStyle: nil, cursorBlink: nil)
+        return PresentationAppearance(foreground: theme.foreground, background: theme.background,
+                                      sidebarBackground: theme.sidebarBackground, cursor: nil, palette: theme.palette,
+                                      cursorStyle: nil, cursorBlink: nil)
     }
 }
 

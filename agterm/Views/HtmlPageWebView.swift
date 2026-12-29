@@ -175,16 +175,18 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         loadOriginal()
     }
 
-    /// applyTheme gives later loads a changed theme. A file page wears it and reloads what it shows; a URL page
-    /// gets the variables alone, at its next load. Nothing runs in the live document: script the app evaluates
-    /// there carries a user gesture that the page's own code can borrow.
+    /// applyTheme gives later loads a changed theme. A review wears it in place. A file page reloads what it shows,
+    /// unless only the sidebar's color changed; a URL page gets the variables alone, at its next load. Nothing runs in
+    /// an authored document: script the app evaluates there carries a user gesture that the page's own code can borrow.
     func applyTheme(_ theme: HtmlOverlayTheme) {
         guard theme != self.theme else { return }
+        let reloads = !theme.hasSameTerminalColors(as: self.theme)
         self.theme = theme
         installScripts()
+        if let reviewPage { return reviewPage.wear(theme) }
+        guard reloads else { return }
         applyPdfAppearance()
         if let textPage { return textPage.loadDocument(fresh: false) }
-        if let reviewPage { return reviewPage.wear(theme) }
         if styled { reloadShown() }
     }
 

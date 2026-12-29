@@ -144,7 +144,7 @@ formats.html = async () => {
     outlines.replaceSync(outline('hover', '1px dashed', `color-mix(in srgb, ${accent} 60%, transparent)`)
       + outline('hidden', '2px dashed', color('--agterm-color-3', '#c99a1e')) + outline('cur', '1px solid', accent));
     // :where and the first place in head let every rule of the page win
-    const names = ['--agterm-background', '--agterm-foreground', ...Array.from({length: 16}, (_, i) => `--agterm-color-${i}`)];
+    const names = ['--agterm-background', '--agterm-foreground', '--agterm-sidebar-background', ...Array.from({length: 16}, (_, i) => `--agterm-color-${i}`)];
     const values = names.map((name) => [name, color(name, '')]).filter(([, value]) => value);
     themed.textContent = values.length ? `:where(:root){${values.map(([name, value]) => `${name}:${value}`).join(';')}`
       + `;color-scheme:${own.colorScheme};color:var(--agterm-foreground)}` : '';

@@ -185,6 +185,7 @@ final class HtmlOverlayRegistry {
         let foreground = GhosttyApp.shared.terminalForegroundColor ?? .white
         let srgb = background.usingColorSpace(.sRGB) ?? background
         return HtmlOverlayTheme(background: background.agtermHexString ?? "", foreground: foreground.agtermHexString ?? "",
+                                sidebarBackground: GhosttyApp.shared.sidebarBackgroundColor?.agtermHexString,
                                 dark: ThemeBrightness.isDark(red: srgb.redComponent, green: srgb.greenComponent,
                                                              blue: srgb.blueComponent),
                                 palette: GhosttyApp.shared.terminalPalette)

@@ -1226,7 +1226,8 @@ agtermctl session overlay open --url http://localhost:5173/ --js --target "$AGTE
 - Pass `--esc close` or `--esc hide` to let the user leave the page with Esc. The site gets the key first and keeps
   it by cancelling the event, as with `preventDefault()`. Without the flag Esc stays with the page. `tree` reports `esc` when set.
 
-Every page gets the terminal theme as CSS variables: `--agterm-background`, `--agterm-foreground` and
+Every page gets the terminal theme as CSS variables: `--agterm-background`, `--agterm-foreground`,
+`--agterm-sidebar-background` (the color of agterm's sidebar) and
 `--agterm-color-0` to `--agterm-color-15`, the theme's ANSI palette by slot (1 red, 2 green, 3 yellow, 4 blue,
 5 magenta, 6 cyan; 8 to 15 their bright forms). A file page also gets the theme's text color and light or
 dark scheme by default, over the theme background. Use the variables at the point of use with a fallback,
@@ -1240,7 +1241,8 @@ body { background: var(--agterm-background, Canvas); color: var(--agterm-foregro
 ```
 
 Never declare `--agterm-*` yourself, on `:root` or anywhere: your value would replace the theme's. A theme
-change reloads a file page and reaches a `--url` page at its next load. A `--url` page keeps browser styling: it gets the variables, which apply nothing
+change reloads a file page and reaches a `--url` page at its next load; a changed sidebar tint alone reaches
+both at the next load. A `--url` page keeps browser styling: it gets the variables, which apply nothing
 unless the page uses them, and none of the default look.
 
 reference.md has the full detail under `session overlay open --html`: slot conflicts and the refusals.

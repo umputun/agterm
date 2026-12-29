@@ -246,6 +246,25 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         }
     }
 
+    func testASidebarColorChangeKeepsWhatWasTypedAndReachesTheNextLoad() async throws {
+        try write("form.html", "<title>F</title><input id=t>")
+        let overlay = try open(file: "form.html", grant: pages.path)
+        let page = try registry.webPage(for: overlay, store: store)
+        try await waitFor("loaded") { self.current?.loadState == .loaded }
+        _ = try await page.webView.evaluateJavaScript("document.getElementById('t').value = 'draft'")
+        let theme = registry.theme(backgroundColor: nil)
+        page.applyTheme(HtmlOverlayTheme(background: theme.background, foreground: theme.foreground, sidebarBackground: "#123456",
+                                         dark: theme.dark, palette: theme.palette))
+        XCTAssertFalse(page.webView.isLoading)
+        let typed = try await page.webView.evaluateJavaScript("document.getElementById('t').value")
+        XCTAssertEqual(typed as? String, "draft")
+        XCTAssertNil(registry.reload(sessionID: session.id, pane: nil, target: .current, store: store))
+        try await waitFor("reloaded") { !page.webView.isLoading && self.current?.loadState == .loaded }
+        let color = try await page.webView.evaluateJavaScript(
+            "getComputedStyle(document.documentElement).getPropertyValue('--agterm-sidebar-background')")
+        XCTAssertEqual(color as? String, "#123456")
+    }
+
     func testTheFileAloneGrantKeepsSiblingScriptsOut() async throws {
         let page = try open(javascript: true)
         _ = try registry.webPage(for: page, store: store)

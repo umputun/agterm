@@ -43,8 +43,8 @@ final class GhosttyApp {
 
     var presentationAppearance: PresentationAppearance {
         PresentationAppearance(foreground: terminalForegroundColor.map(Self.hex), background: terminalBackgroundColor.map(Self.hex),
-                               cursor: terminalCursor.color, palette: terminalPalette, cursorStyle: terminalCursor.style,
-                               cursorBlink: terminalCursor.blink)
+                               sidebarBackground: sidebarBackgroundColor.map(Self.hex), cursor: terminalCursor.color,
+                               palette: terminalPalette, cursorStyle: terminalCursor.style, cursorBlink: terminalCursor.blink)
     }
 
     /// The color `SplitRatioAccessor` paints the split divider with: the configured key, else the theme.
@@ -71,6 +71,15 @@ final class GhosttyApp {
     static func configuredSplitDividerColor(from config: ghostty_config_t) -> NSColor? {
         color(from: config, key: "split-divider-color")
     }
+
+    /// sidebarBackgroundColor is the terminal background with the Sidebar Tint applied, as an opaque window shows it.
+    var sidebarBackgroundColor: NSColor? {
+        guard let bg = terminalBackgroundColor?.usingColorSpace(.sRGB) else { return nil }
+        let amount = AppSettings.sidebarShiftAmount(strength: sidebarBackgroundShift)
+        func shifted(_ component: CGFloat) -> CGFloat { AppSettings.sidebarShifted(component, by: amount) }
+        return NSColor(srgbRed: shifted(bg.redComponent), green: shifted(bg.greenComponent), blue: shifted(bg.blueComponent), alpha: 1)
+    }
+
     /// Whether the active theme reads as dark, by perceived luminance of the WASHED sidebar background (theme
     /// background plus sidebar-tint wash) — the color the disclosure triangle sits on, so a strong tint pushing
     /// a near-threshold theme past the midpoint still classifies right. Pins AppKit-drawn chrome to the theme,
