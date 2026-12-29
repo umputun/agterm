@@ -164,6 +164,27 @@ final class ControlServerCompanionPageTests: XCTestCase {
         XCTAssertTrue(store.session(withID: page.id) === page)
     }
 
+    func testTwoAttachmentsEmitForTheSamePageWithDistinctInstances() throws {
+        let overlay = HtmlOverlay(source: .file(path: docs.appendingPathComponent("index.html").path, grantRoot: docs.path), javascript: true)
+        let page = try store.addPageCompanion(to: parent.id, overlay: overlay).get()
+        var events: [ControlEvent] = []
+        server.library.onControlEvent = { if $0.kind == .page { events.append($0) } }
+        for index in 1...2 {
+            let (client, _) = try claim(try attach(page).token)
+            let answer = offMain { () -> PageServeFrame? in
+                client.send(.bridge(id: 1, request: #"{"cmd":"page.emit","args":{"event":"task.done","page":"fake","instance":"fake"}}"#))
+                return client.frame()
+            }
+            guard case .reply? = answer ?? nil else { return XCTFail("expected an acknowledgement") }
+            XCTAssertEqual(events.count, index)
+            XCTAssertEqual(events.last?.payload.page, overlay.id.uuidString)
+            XCTAssertEqual(events.last?.session, page.id.uuidString)
+        }
+        let instances = Set(events.compactMap(\.payload.instance))
+        XCTAssertEqual(instances.count, 2)
+        XCTAssertEqual(instances, Set(server.pageAttachments.streams.values.map { $0.instanceID.uuidString }))
+    }
+
     private func filePage() throws -> Session {
         let index = docs.appendingPathComponent("index.html").path
         return try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .file(path: index, grantRoot: docs.path))).get()

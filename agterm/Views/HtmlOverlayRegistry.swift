@@ -271,7 +271,7 @@ extension HtmlOverlayPage {
         }
         if replica == nil, HtmlPageCalls.accepts(overlay) {
             calls = HtmlPageCalls(page: self, slot: { [weak store] in store?.htmlOverlaySlot(id) },
-                                  emit: { [weak store] in store?.emitPageEvent($0, from: id, in: $1) })
+                                  emit: { [weak store, instanceID] in store?.emitPageEvent($0, from: id, instance: instanceID, in: $1) })
         }
         webView.leavesFileDrops = overlay.fileDrops
         webView.onFocus = { [weak store] in

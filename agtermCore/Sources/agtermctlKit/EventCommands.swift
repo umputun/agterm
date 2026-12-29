@@ -127,7 +127,8 @@ enum EventFormatter {
                    p.outcome.map { "outcome=\($0)" }, p.by.map { "by=\($0)" }].compactMap { $0 }).joined(separator: " ")
         case .page:
             let p = event.payload
-            return "\(time) \(event.kind.rawValue) \(event.session ?? "-") \(p.event ?? "-") page=\(p.page ?? "-")"
+            return "\(time) \(event.kind.rawValue) \(name) \(p.event ?? "-") page=\(p.page ?? "-")"
+                + (p.instance.map { " instance=\($0)" } ?? "")
                 + (p.pageData.map { " data=\(compact($0))" } ?? "")
         case .progress:
             let p = event.payload
@@ -149,7 +150,7 @@ struct Events: ParsableCommand {
     @OptionGroup var options: BasicOptions
     @Option(name: .customLong("kind"), help: """
         Event kind; repeat or comma-separate values. One of \(ControlEventKind.allCases.map(\.rawValue).joined(separator: ", ")). \
-        A page event is one a local --html --js page sent with agterm.emit.
+        A --html --js session page sends page events with agterm.emit. Listen on the host that opened the page.
         """)
     var kindFields: [String] = []
     @Option(name: .customLong("run"), help: "App-run UUID paired with --after.") var runID: String?

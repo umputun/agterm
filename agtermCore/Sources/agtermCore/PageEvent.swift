@@ -9,7 +9,7 @@ public struct PageEvent: Equatable, Sendable {
     static let maxDepth = 64
 
     /// name is `group.event`.
-    public let name: String
+    let name: String
     let data: PageEventData?
 
     /// parse validates what a page sent; `json` is its data as JSON text.

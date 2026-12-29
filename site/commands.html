@@ -268,13 +268,21 @@ agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the m
               no handlers. The guard lets the example run on older viewers that lack <code>expose</code>.
             </p>
             <p>
-              To wake a script on a save, call <code>await agterm.emit("comments.changed", {revision: 3})</code>
-              from the page. Listen with <code>agtermctl events --kind page --json</code> and match
+              To wake a script on a save, check for older viewers in the save handler.
+            </p>
+            <pre><code>if (typeof window.agterm?.emit === "function") {
+  await agterm.emit("comments.changed", {revision: 3})
+} else {
+  document.body.append("This viewer does not support page events.")
+}</code></pre>
+            <p>
+              Listen on the host that opened the page with <code>agtermctl events --kind page --json</code> and match
               <code>payload.page</code> against the page ID from open and <code>payload.event</code> against
               <code>comments.changed</code>. All readers and matching hooks can see <code>payload.data</code>.
               Use a name of the form <code>group.event</code> with no spaces, control characters or colons.
               The name and the JSON text together can take up to 16 KiB in UTF-8. Data can nest up to 64 levels.
-              An invalid name or value rejects the promise. On a replica, <code>emit</code> does nothing.
+              The promise resolves when the host records the event. It rejects invalid input and fails if the host
+              refuses the event, is unreachable or lacks support. Emit on changes to avoid filling the shared 4096-event history.
             </p>
             <p>
               To find a page another script opened, read <code>htmlOverlays[].methods</code> in
@@ -650,8 +658,8 @@ done</code></pre>
               <code>disabled</code> (<code>progress-style = false</code>). The human line reads
               <code>HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]</code>; agterm-server
               emits it only for bars set with <code>session progress</code>, their expiry and restart included),
-              <code>page</code> (a local file page called <code>agterm.emit</code>, carrying the page ID as
-              <code>page</code>, the event name as <code>event</code> and optional JSON <code>data</code>), and
+              <code>page</code> (a session file page called <code>agterm.emit</code>, carrying the session name as <code>name</code>, the page ID as
+              <code>page</code>, the local view or remote connection ID as <code>instance</code>, the event name as <code>event</code> and optional JSON <code>data</code>), and
               <code>review.opened</code>, <code>review.changed</code>, <code>review.later</code> and <code>review.ended</code> (a
               <a href="#review">review</a>: its id as <code>review</code>, its <code>title</code> and
               <code>revision</code>, which counts the edits, and at the end <code>outcome</code> and <code>by</code>; the

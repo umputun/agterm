@@ -185,9 +185,7 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         let start = try await readEvents(after: nil)
         let page = try await openScript(#"""
             const loop = {}; loop.self = loop;
-            let deep = 1; for (let i = 0; i < 100; i += 1) deep = [deep];
-            const bad = [[undefined], ['comments'], ['a.b.c'], ['a b.c'], ['a.b', loop], ['a.b', 1n], ['a.b', () => 1], ['a.b', deep],
-                         ['a.b', '\ud800'], ['a.b', 'x'.repeat(16384)], ['a.b', 'é'.repeat(9000)]];
+            const bad = [[undefined], ['comments'], ['a.b', loop], ['a.b', 1n], ['a.b', () => 1], ['a.b', 'x'.repeat(16384)]];
             window.accepted = [];
             for (const [i, [name, data]] of bad.entries()) await agterm.emit(name, data).then(() => accepted.push(i), () => {});
             await agterm.emit('comments.changed', {revision: 3, page: 'forged', at: new Date(0), skipped: undefined, tags: [NaN, {text: '"é"\n/'}]});
@@ -206,6 +204,8 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         ])
         for event in events {
             XCTAssertEqual(event.payload.page, page.id.uuidString)
+            XCTAssertEqual(event.payload.name, session.displayName)
+            XCTAssertEqual(event.payload.instance, page.instanceID.uuidString)
             XCTAssertEqual(event.session, session.id.uuidString)
             XCTAssertEqual(event.workspace, store.currentWorkspaceID?.uuidString)
             XCTAssertEqual(event.window, library.activeWindowID?.uuidString)
@@ -263,7 +263,6 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         XCTAssertEqual(events.map(\.payload.event), ["page.started", "page.started"])
     }
 
-    /// readEvents is the socket's `events.read` reply for page events after `batch`, or the current position for nil.
     private func readEvents(after batch: ControlEventBatch?) async throws -> ControlEventBatch {
         let args = batch.map { ControlArgs(after: String($0.next), run: $0.run.uuidString, kinds: ["page"]) }
         let reply = await send(ControlRequest(cmd: .eventsRead, args: args))

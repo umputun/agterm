@@ -72,15 +72,13 @@ public struct ControlEventPayload: Codable, Sendable, Equatable {
     public var revision: Int?
     public var outcome: String?
     public var by: String?
-    /// The `page` event's page id, the name its document passed to `agterm.emit`, and the JSON sent with it: nil when
+    /// The `page` event's page and instance ids, the name its document passed to `agterm.emit`, and the JSON sent with it: nil when
     /// none was, `.null` for an explicit null.
     public var page: String?
+    public var instance: String?
     public var event: String?
     var data: PageEventData?
-    public var pageData: ControlJSON? {
-        get { try? data?.value }
-        set { data = newValue.map(PageEventData.decoded) }
-    }
+    public var pageData: ControlJSON? { try? data?.value }
 
     public init(name: String? = nil, status: String? = nil, pane: String? = nil,
                 blink: Bool? = nil, color: String? = nil, shape: String? = nil,

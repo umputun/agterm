@@ -281,17 +281,7 @@ extension HtmlPageCalls {
             if (new TextEncoder().encode(json).length > \(maxValueBytes)) throw oversized;
             return json;
           };
-          // the length check only saves sending text agterm would refuse; the limits themselves are agterm's
-          const emit = async (event, data) => {
-            if (typeof event !== 'string') throw new TypeError('emit: pass an event name, such as comments.changed');
-            const body = {event};
-            if (data !== undefined) {
-              body.data = JSON.stringify(data);
-              if (body.data === undefined) throw new TypeError('emit: the data is not JSON');
-              if (body.data.length > \(PageEvent.maxBytes)) throw new Error('\(PageEventError.tooLarge.message)');
-            }
-            await handler.postMessage(body);
-          };
+          const emit = \(HtmlOverlayBridge.emitScript("handler.postMessage(body)"));
           const describe = (error) => {
             try {
               return String(error instanceof Error ? error.message : error).slice(0, 1000);

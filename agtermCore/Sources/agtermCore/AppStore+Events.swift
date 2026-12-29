@@ -24,12 +24,47 @@ extension AppStore {
     }
 
     /// emitPageEvent records a script's event in the session that currently holds the page.
-    public func emitPageEvent(_ event: PageEvent, from id: UUID, in slot: HtmlOverlaySlot) {
-        var payload = ControlEventPayload()
+    public func emitPageEvent(_ event: PageEvent, from id: UUID, instance: UUID, in slot: HtmlOverlaySlot) {
+        var payload = ControlEventPayload(name: slot.session.displayName)
+        payload.instance = instance.uuidString
         payload.page = id.uuidString
         payload.event = event.name
         payload.data = event.data
         emitControlEvent(.page, workspace: slot.workspaceID, session: slot.session.id, payload: payload)
+    }
+
+    /// A page row can have several attached viewers. A handed-over overlay has one connected presenter.
+    public func emitRemotePageEvent(_ event: PageEvent, from stream: PageServeStream, attachments: PageAttachmentBook,
+                                    hub: PresentationHub) -> Bool {
+        guard controlEventSink != nil else { return false }
+        let slot: HtmlOverlaySlot
+        let overlay: HtmlOverlay
+        if let attachment = stream.attachment {
+            guard attachments.streams[attachment.claim] === stream, let current = htmlOverlaySlot(stream.page),
+                  current.session.id == attachment.session, current.session.content == .page,
+                  let page = Self.htmlOverlay(in: current) else { return false }
+            slot = current
+            overlay = page
+        } else {
+            guard let current = presentedPageSlot(stream.page, hub: hub),
+                  let page = current.session.remoteOverlays.slot(job: stream.page.uuidString)?.page?.overlay else { return false }
+            slot = current
+            overlay = page
+        }
+        guard case .file = overlay.source, overlay.javascript, overlay.replicaOf == nil else { return false }
+        emitPageEvent(event, from: stream.page, instance: stream.instanceID, in: slot)
+        return true
+    }
+
+    public func presentedPageSlot(_ page: UUID, hub: PresentationHub) -> HtmlOverlaySlot? {
+        for workspace in workspaces {
+            for session in workspace.sessions {
+                guard let slot = session.remoteOverlays.slot(job: page.uuidString), slot.page?.overlay.id == page,
+                      let owner = slot.owner, hub.isConnected(owner: owner) else { continue }
+                return (session, slot.pane, workspace.id)
+            }
+        }
+        return nil
     }
 
     func scheduleTreeChanged() {

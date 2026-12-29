@@ -67,10 +67,10 @@ struct ControlEventProtocolTests {
                 + ##""seq":16,"session":"sess","ts":16.5,"window":"win","workspace":"work"}"##,
             ##"{"kind":"progress","payload":{"name":"api","pane":"right","reason":"expired","transition":"cleared"},"##
                 + ##""seq":17,"session":"sess","ts":17.5,"window":"win","workspace":"work"}"##,
-            ##"{"kind":"page","payload":{"data":{"revision":3,"tags":[{"ok":true},null]},"event":"comments.changed","page":"p1"},"##
+            ##"{"kind":"page","payload":{"data":{"revision":3,"tags":[{"ok":true},null]},"event":"comments.changed","instance":"i1","page":"p1"},"##
                 + ##""seq":18,"session":"sess","ts":1.5,"window":"win","workspace":"work"}"##,
-            ##"{"kind":"page","payload":{"event":"comments.changed","page":"p1"},"seq":19,"session":"sess","ts":1.5,"window":"win","workspace":"work"}"##,
-            ##"{"kind":"page","payload":{"data":null,"event":"comments.changed","page":"p1"},"##
+            ##"{"kind":"page","payload":{"event":"comments.changed","instance":"i1","page":"p1"},"seq":19,"session":"sess","ts":1.5,"window":"win","workspace":"work"}"##,
+            ##"{"kind":"page","payload":{"data":null,"event":"comments.changed","instance":"i1","page":"p1"},"##
                 + ##""seq":20,"session":"sess","ts":1.5,"window":"win","workspace":"work"}"##,
         ]
 
@@ -82,8 +82,9 @@ struct ControlEventProtocolTests {
     private func pageEvent(seq: UInt64, data: ControlJSON?) -> ControlEvent {
         var payload = ControlEventPayload()
         payload.page = "p1"
+        payload.instance = "i1"
         payload.event = "comments.changed"
-        payload.pageData = data
+        payload.data = data.map(PageEventData.decoded)
         return ControlEvent(seq: seq, ts: 1.5, kind: .page, window: "win", workspace: "work", session: "sess", payload: payload)
     }
 

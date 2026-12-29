@@ -13,6 +13,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     let id: UUID
+    let instanceID = UUID()
     let webView: HtmlOverlayWebView
     let backgroundColor: String?
     private(set) var overlay: HtmlOverlay
@@ -45,6 +46,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var loadPending = false
     // a document this web content process still shows, which an interrupted load leaves in place
     private var committed = false
+    private var replicaCanEmit = false
     // the address of the document a browsing page shows; nil until its first commit, when the page
     // reports its source instead
     private var shownURL: URL?
@@ -270,6 +272,9 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     func handleBridgeRequest(_ body: Any, mainFrame: Bool, reply: @escaping @MainActor (Any?, String?) -> Void) {
         guard mainFrame else { return reply(nil, "requests from frames are refused") }
         guard sink?.pageShown(id) == true else { return reply(nil, "page closed") }
+        if (body as? [String: Any])?["cmd"] as? String == "page.emit", !replicaCanEmit {
+            return reply(nil, "page unavailable")
+        }
         guard JSONSerialization.isValidJSONObject(body), let data = try? JSONSerialization.data(withJSONObject: body) else {
             return reply(nil, "invalid request")
         }
@@ -324,6 +329,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         textPage?.apply(overlay)
         closeIfRequested()
         guard overlay.reloadRevision != appliedRevision else { return }
+        replicaCanEmit = false
         appliedRevision = overlay.reloadRevision
         revision.value = overlay.reloadRevision
         if overlay.reloadTarget == .current { reloadShown() } else { loadOriginal() }
@@ -662,6 +668,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         #if os(macOS)
         calls?.loadStarted()
         #endif
+        replicaCanEmit = false
         loadPending = true
         sink?.setHtmlLoadState(id, state: .loading, error: nil)
     }
@@ -671,6 +678,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView.fileDrop?.documentChanged()
         calls?.documentCommitted()
         #endif
+        replicaCanEmit = replica != nil && overlay.javascript
         committed = true
         shownURL = webView.url
         reportPage()
@@ -717,6 +725,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         if nsError.domain == "WebKitErrorDomain" && nsError.code == 102 || overlay.markdownLinks != nil {
             guard loadPending else { return }
             guard committed else { return fail(nsError.localizedDescription) }
+            replicaCanEmit = replica != nil && overlay.javascript
             loadPending = false
             sink?.setHtmlLoadState(id, state: .loaded, error: nil)
             reportPage()
@@ -726,6 +735,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func fail(_ message: String) {
+        replicaCanEmit = false
         loadPending = false
         staged?.clear()
         sink?.setHtmlLoadState(id, state: .failed, error: message)

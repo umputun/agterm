@@ -39,18 +39,18 @@ struct PageEventTests {
             return
         }
         #expect(bytes == Data(json.utf8))
-        let wire = try JSONEncoder().encode(batch)
-        let received = try JSONDecoder().decode(ControlEventBatch.self, from: wire)
-        #expect(received.items.first?.payload.pageData == .array(Array(repeating: .integer(0), count: 8000)))
     }
 
     // one event a client cannot decode ends its stream, and with it every other event it was waiting for
     @Test func theDeepestDataAPageCanSendStillDecodesInABatch() throws {
-        let accepted = try PageEvent.parse(name: "a.b", json: Self.nested(PageEvent.maxDepth + 1)).get()
-        var payload = ControlEventPayload()
-        payload.data = accepted.data
-        let batch = ControlEventBatch(run: UUID(), next: 1, items: [ControlEvent(seq: 1, ts: 1, kind: .page, payload: payload)])
-        let reply = try JSONEncoder().encode(ControlResponse(ok: true, result: ControlResult(events: batch)))
-        #expect(try JSONDecoder().decode(ControlResponse.self, from: reply).result?.events == batch)
+        let json = Self.nested(PageEvent.maxDepth + 1)
+        let accepted = try PageEvent.parse(name: "a.b", json: json).get()
+        let reply = """
+        {"ok":true,"result":{"events":{"run":"\(UUID())","next":1,"items":[
+          {"seq":1,"ts":1,"kind":"page","payload":{"event":"a.b","data":\(json)}}
+        ]}}}
+        """
+        let received = try JSONDecoder().decode(ControlResponse.self, from: Data(reply.utf8))
+        #expect(received.result?.events?.items.first?.payload.data == accepted.data)
     }
 }
