@@ -164,6 +164,14 @@ final class ControlServerSessionActionsTests: XCTestCase {
 
         let saved = SettingsStore(directory: stateDir).load()
         XCTAssertEqual([saved.viewerZoom, saved.htmlOverlayZoom], [1.15, 0.85])
+
+        // a covered right pane whose terminal had not started was refused, though the page over it can zoom
+        let right = { self.server.font(viewer.id.uuidString, window: nil, pane: .right, action: "reset_font_size") }
+        XCTAssertEqual(right().error, "session has no split pane")
+        store.toggleSplit(viewer.id)
+        XCTAssertNil(viewer.splitSurface)
+        XCTAssertTrue(right().ok)
+        XCTAssertEqual(text.theme.zoom, 1)
     }
 
     func testASplitAnotherMacAttachesLeavesTheFocusedPaneAndTheKeyboardAlone() async throws {

@@ -63,10 +63,8 @@ extension ControlServer {
             case nil, .left:
                 chosen = session.addressableSurface
             case .right:
-                guard let split = session.splitSurface else {
-                    return ControlResponse(ok: false, error: Self.missingSplit(session))
-                }
-                chosen = split
+                guard session.hasSplit else { return ControlResponse(ok: false, error: Self.missingSplit(session)) }
+                chosen = session.splitSurface
             case .scratch:
                 guard let scratch = session.scratchSurface else {
                     return ControlResponse(ok: false, error: "session has no scratch terminal")
