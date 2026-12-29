@@ -3062,7 +3062,7 @@ Settings ▸ General ▸ Restore sessions. The note under it is a reminder that 
 <ul>
 <li>a tool in a session created before session-host support asks for the microphone after every update;</li>
 <li>a session needs a Live fix that reaches only new sessions;</li>
-<li>a session under an older build's session host cannot use the microphone after an update;</li>
+<li>a session started by agterm 0.50.0 or earlier lost the microphone, screen recording or computer control after an update;</li>
 <li>a session under an older build's or another login's session host cannot reach the local network.</li>
 </ul>
 <p>For the session host problems, one pane can move to the current host without the reset: <code>agtermctl session restart</code> replaces just that pane's shell and running program and runs the command you give it with <code>--command</code> (<a href="https://github.com/umputun/agterm/blob/master/docs/troubleshooting.md#a-live-session-started-before-an-update-or-a-logout-cannot-use-the-microphone-or-the-local-network">troubleshooting</a>). A terminal started against a shell from before agterm 0.32.0 cannot report its attachment, so the restart refuses it after 10 seconds and changes nothing; use the reset for that pane.</p>

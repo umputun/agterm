@@ -4661,9 +4661,10 @@ agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the m
               version of a tool in it asks for the microphone again. A live session also keeps the zmx it was created
               with through app updates, so after an update that changes zmx it misses the change; the reset covers every
               session created before the recorded first launch with this zmx build. A session started under an earlier
-              agterm build or login keeps that version's host, which can block microphone or local network access after
-              an update; the reset moves it to the current host, and at every launch agterm asks each earlier host to
-              stop, which it does once no live session runs under it. The reset ends those sessions' processes at the
+              agterm build or login keeps that version's host, which can block local network access after an update, and
+              the microphone, screen recording and computer control when agterm 0.50.0 or earlier started it; the reset moves it to the current host, and at every launch agterm asks each earlier host to
+              stop, which it normally does once no live session runs under it. After an update from agterm 0.50.0 or earlier
+              an idle host can stay until logout, which does no harm. The reset ends those sessions' processes at the
               next launch and recreates them under the host, starting their captured commands again where possible;
               other supervised sessions are left alone. agterm quits and reopens itself right after answering, so
               running work in the affected sessions stops, agent conversations may need to be resumed by hand, and a

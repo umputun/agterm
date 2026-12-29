@@ -438,6 +438,8 @@ struct agtermApp: App {
                               sweeper: ProcessSweeper())
         let foregroundResolver = ZmxForegroundResolver(leaderProvider: { client.sessionLeaderPIDs() })
         let context = LaunchSpawnContext()
+        // ahead of a Live sessions reset, whose deadline would otherwise pay for the copy
+        if ghostty.launchRestoreMode == .live { _ = LiveBundle.url }
         let library = WindowLibrary(
             directory: stateDirectory,
             paneFinalizer: {

@@ -340,7 +340,7 @@ Read `liveAttribution` and `splitLiveAttribution` in `agtermctl tree --json`;
 the [tree reference](https://agterm.com/commands#tree) defines the values.
 A pane marked `supervisor` under the current session host keeps microphone requests attributed to agterm
 after you quit and relaunch agterm. App Data is expected to behave the same, but has not been checked.
-A pane under an earlier host can lose the microphone after an update; see the next section.
+A pane started by agterm 0.50.0 or earlier can lose the microphone after an update; see the next section.
 
 A pane reads `app` when its daemon was created without the session host, either by an older agterm or
 because the host could not start; it remains attributed to the running agterm. When that agterm quits,
@@ -366,10 +366,11 @@ System Settings ▸ Privacy & Security ▸ Microphone.
 
 ## A live session started before an update or a logout cannot use the microphone or the local network
 
-After an update, a command in a live session cannot record from the microphone (Claude Code voice mode
-reports `No audio detected from microphone`, `ffmpeg` reports `Cannot use MacBook Pro Microphone`) or
-fails to reach a host on your network (`No route to host`, `EHOSTUNREACH`), while the same command works
-in a new session. After a logout and login, a command in a session started before the logout can fail to
+After an update, a command in a live session started by agterm 0.50.0 or earlier cannot take screenshots, control the
+computer or record from the microphone (Claude Code voice mode
+reports `No audio detected from microphone`, `ffmpeg` reports `Cannot use MacBook Pro Microphone`), or a command in
+any older live session fails to reach a host on your network (`No route to host`, `EHOSTUNREACH`), while the same
+command works in a new session. After a logout and login, a command in a session started before the logout can fail to
 reach services of the ended login. Reported examples: `No user exists for uid 501`;
 `security list-keychains` reports `One or more parameters passed to a function were not valid`;
 `security find-identity -v -p codesigning` finds `0 valid identities`, so `codesign` reports
@@ -379,8 +380,14 @@ reach services of the ended login. Reported examples: `No user exists for uid 50
 A live session whose pane reads `supervisor` was started through a small helper process, the session
 host, and stays tied to the host that started it. Since [#971](https://github.com/umputun/agterm/issues/971)
 a changed helper build or a new login gets its own host, so new sessions start under the current one; a session that was already running keeps its earlier host, because macOS cannot move a running
-process to another. An update deletes the earlier host's program file, and macOS can then refuse that
-session's microphone requests. On macOS 27 and later the host can run as a job inside the login session,
+process to another. A host started by agterm 0.50.0 or earlier runs from the installed app. An update deletes that app,
+and macOS can then refuse the session's microphone, screen recording and accessibility requests, computer control
+included. Later versions run the host from a copy of the app in agterm's data folder
+(`~/Library/Application Support/agterm/host`), which each update replaces, so their sessions keep these permissions.
+If that copy cannot be made, agterm logs `live bundle copy failed` and uses the installed app as before.
+Local network access can still stop in a session started before an update. The first time a session uses your network
+after agterm moves to that copy, macOS may ask to allow `agterm-session-` to find devices on local networks; allow it if
+you need that access. Until then, connections to your network can fail. On macOS 27 and later the host can run as a job inside the login session,
 so after a logout it can end with it: a session that survived then reads `orphaned` instead, as described in
 the previous section, and the reset and the one-pane restart below move it the same way.
 
@@ -397,7 +404,8 @@ new shell. Pass `--command`: without it the restart refuses a pane at a shell pr
 shell from before agterm 0.32.0 cannot report its attachment, so the restart refuses it after 10 seconds and changes
 nothing; use the reset for that pane.
 After a successful restart, `agtermctl tree` should show the pane as `supervisor` without
-`(earlier helper)`. At every launch agterm asks each earlier host to stop, and one stops once no live session runs under it. The single
+`(earlier helper)`. At every launch agterm asks each earlier host to stop, and one normally stops once no live session runs under it. After an
+update from agterm 0.50.0 or earlier an idle host can stay until you log out, which does no harm. The single
 shared host that agterm used before #971 counts as an earlier host.
 
 ## Live sessions close when macOS force-quits a program started in one

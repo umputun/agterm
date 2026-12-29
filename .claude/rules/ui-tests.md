@@ -177,9 +177,9 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   test case runs. The block is at runner initialization, so app code under test cannot reach it; it is not
   a defect in the diff under test. The timeout is intermittent: one retry passed on the same stale host
   minutes after a failure (2026-09-26), so retry once before treating it as blocking.
-  [Unverified] cause: TCC attributes the authorization to the responsible process,
-  `/Applications/agterm.app/Contents/MacOS/agterm-session-host` hosting that shell; when a deploy replaced
-  the app after that process launched, the running image stops matching the file and tccd logs
+  [Unverified] cause: TCC attributes the authorization to the responsible process, the `agterm-session-host`
+  hosting that shell (`ps` shows its path, `windows.md` says where it runs from); when an update replaced
+  that file after the process launched, the running image stops matching the file and tccd logs
   `IDENTITY_ATTRIBUTION: Failed to copy signing info for <pid> ... #-67034` (errSecCSStaticCodeChanged) in
   the same window. The correlation is measured; the causal link to the timeout is not. Diagnose with
   `log show --predicate 'subsystem == "com.apple.TCC"' --last 6m --style compact` plus

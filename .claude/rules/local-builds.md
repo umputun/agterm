@@ -74,7 +74,8 @@ paths:
 - `make deploy` signs with the keychain's Developer ID through `scripts/sign.sh`, as `release.sh` does, and installs
   ad-hoc without one. The Accessibility and Screen Recording grants a released build earned require that team
   signature, so an ad-hoc deploy fails them with `Failed to match existing code requirement` though the toggles
-  show on. tccd checks the bundle on disk, so a signed redeploy satisfies them at once, with no relaunch.
+  show on. tccd checks the bundle on disk, so a signed redeploy satisfies them at once for agterm itself; a Live pane
+  needs one relaunch, which refreshes the copy its host runs from (`windows.md`, Live session host).
   A signed deploy needs Apple's timestamp server; unreachable, signing fails before the installed app is touched.
 - A Debug build launched with `AGTERM_STATE_DIR` unset or empty adopts
   `~/Library/Application Support/agterm-debug` (`DebugStateDirectory`), exporting it so its shells and

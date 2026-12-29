@@ -255,12 +255,11 @@ public enum SessionHost {
     /// root daemons, so cleanup and attribution include it.
     public static let legacyEndpoint = "session-host"
 
-    /// endpointKey names the host of one helper build in one login session: a new build or a new login
-    /// gets a fresh host, while the earlier one keeps rooting the daemons it created. `imageUUID` is the
+    /// endpointKey names the host of one helper build at one bundle path in one login session: a change of any
+    /// gets a fresh host. The path counts because a host refuses clients of another bundle. `imageUUID` is the
     /// helper's loaded Mach-O UUID, `auditSession` the caller's audit session id.
-    public static func endpointKey(imageUUID: UUID, auditSession: Int32) -> String {
-        let hex = imageUUID.uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        return "\(hex.prefix(12))-\(auditSession)"
+    public static func endpointKey(imageUUID: UUID, bundlePath: String, auditSession: Int32) -> String {
+        "\(ZmxSupport.stableHash("\(imageUUID.uuidString) \(bundlePath)").prefix(12))-\(auditSession)"
     }
 
     /// endpointName is the directory under the socket directory holding the host for `key`.

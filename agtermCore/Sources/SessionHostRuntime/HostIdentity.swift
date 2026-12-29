@@ -49,7 +49,7 @@ enum HostIdentity {
         guard let uuid = loadedImageUUID() else { throw HostFailure.invalidIdentity }
         var info = auditinfo_addr_t()
         try hostCheck(getaudit_addr(&info, Int32(MemoryLayout<auditinfo_addr_t>.size)))
-        return SessionHost.endpointKey(imageUUID: uuid, auditSession: info.ai_asid)
+        return SessionHost.endpointKey(imageUUID: uuid, bundlePath: try read(pid: getpid()).bundlePath, auditSession: info.ai_asid)
     }
 
     private static func loadedImageUUID() -> UUID? {
