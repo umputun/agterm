@@ -11,17 +11,19 @@ public struct ControlReviewArgs: Codable, Sendable, Equatable {
     public var text: String?
     /// answers are what `review.answer` and `review.submit` put on cards.
     public var answers: ReviewAnswers?
-    /// content asks `review.show` for the reviewed text too.
+    /// content asks `review.show` for the reviewed text too, in a folder that of the file at `path`.
     public var content: Bool?
+    public var path: String?
 
     public init(id: String? = nil, open: ReviewOpenRequest? = nil, anchor: ReviewAnchor? = nil, text: String? = nil,
-                answers: ReviewAnswers? = nil, content: Bool? = nil) {
+                answers: ReviewAnswers? = nil, content: Bool? = nil, path: String? = nil) {
         self.id = id
         self.open = open
         self.anchor = anchor
         self.text = text
         self.answers = answers
         self.content = content
+        self.path = path
     }
 }
 
@@ -164,7 +166,7 @@ extension ControlRequest {
         let review = args?.review
         switch cmd {
         // `review result` prints the answer alone, and this reply is the whole review
-        case .reviewShow where review?.content == true: return (["review", "show", "--content"], [id])
+        case .reviewShow where review?.content == true: return (["review", "show", "--content"] + (review?.path.map { ["--path=\($0)"] } ?? []), [id])
         case .reviewShow, .reviewResult: return (["review", "show"], [id])
         case .reviewSubmit: return (["review", "submit"] + Self.words(review?.answers), [id])
         case .reviewCancel: return (["review", "cancel"], [id])

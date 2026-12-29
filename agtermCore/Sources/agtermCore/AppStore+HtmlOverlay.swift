@@ -505,8 +505,8 @@ extension AppStore {
         case .review(_, _, .text), .review(_, _, .diff): text = page.presenterSearches ? Self.textNode(page, line: nil) : nil
         case .document(let path), .replica(let path, .document): document = path
         case .pdf(let path), .replica(let path, .pdf): pdf = path
-        case .files where page.shown.textFile != nil: text = Self.textNode(page, line: nil)
-        case .files: markdownView = page.shown.viewer == .markdown ? Self.markdownView(page) : nil
+        case .files where page.shown.textFile != nil, .review(_, _, .folder) where page.shown.textFile != nil: text = Self.textNode(page, line: nil)
+        case .files, .review(_, _, .folder): markdownView = page.shown.viewer == .markdown ? Self.markdownView(page) : nil
         case .unreadable, .review(_, _, .html): break
         case .text(_, let line), .replica(_, .text(let line)): text = Self.textNode(page, line: line)
         }

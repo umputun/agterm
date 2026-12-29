@@ -11,9 +11,9 @@ extension ServerActions {
         case .failure(let refusal): return refusal.response
         case .success(let session): id = session.id
         }
-        let request = options.request
+        let request = options.request, directory = ReviewRegistry.shared.directory
         let source: ReviewSource
-        switch await Task.detached(operation: { Result { try ReviewSource.read(request) } }).value {
+        switch await Task.detached(operation: { Result { try ReviewSource.read(request, in: directory) } }).value {
         case .success(let read): source = read
         case .failure(let error):
             return ControlResponse(ok: false, error: "review.open: \((error as? ReviewOpenError)?.message ?? error.localizedDescription)")

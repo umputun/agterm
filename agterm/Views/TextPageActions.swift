@@ -106,7 +106,7 @@ struct TextPageActions {
         switch slot {
         case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
         case .success(let page):
-            guard page.source.kind == .files else { return ControlResponse(ok: false, error: OverlayHtmlError.notFolder) }
+            guard page.source.folderRoot != nil else { return ControlResponse(ok: false, error: OverlayHtmlError.notFolder) }
             guard let loaded = folder(page.id) else { return ControlResponse(ok: false, error: OverlayHtmlError.notRealized) }
             switch await run(loaded) {
             case .failure(let failure): return ControlResponse(ok: false, error: failure.message)

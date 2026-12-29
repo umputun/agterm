@@ -18,6 +18,8 @@ final class FilesModel {
     var isGit = true
     /// showsDiff is the Diff switch, which stays as it was set from file to file.
     var showsDiff = false
+    /// isWriting is true while a note is open, which the shown file has to stay for.
+    var isWriting = false
     /// base is what the marks and the diff compare with, nil outside git and when git could not compare.
     var base: FileTreeListing.Base?
     /// changeNote is what the shown file's diff cannot show as lines.
@@ -27,6 +29,12 @@ final class FilesModel {
     var message: String?
     /// text is the shown file's own page when it is a text or markdown file.
     var text: NativeTextPage?
+    /// cards is a folder review's page above a file without text of its own, with the cards and notes on it.
+    var cards: NativeTextPage?
+    /// notes counts a folder review's notes on each file.
+    var notes: [String: Int] = [:]
+    /// isCopy is true while the shown file is a review's copy of it, whatever the file holds now.
+    var isCopy = false
     /// focused is true while the tree or its filter has the keyboard.
     var focused = false { didSet { page?.treeTook(keys: focused) } }
     var filterRequest = 0
@@ -156,6 +164,11 @@ struct FilesTreeView: View {
                     .frame(width: 16)
                 Text(row.name).lineLimit(1).truncationMode(.middle).strikethrough(row.mark == .deleted)
                 Spacer(minLength: 0)
+                if let notes = model.notes[row.path] {
+                    HStack(spacing: 2) { Image(systemName: "pencil"); Text("\(notes)").monospacedDigit() }
+                        .font(.system(size: 11)).foregroundStyle(isSelected ? model.foreground : Color(nsColor: model.theme.color(of: .note)))
+                        .accessibilityLabel(notes == 1 ? "1 note" : "\(notes) notes")
+                }
                 if let mark = row.mark {
                     Text(mark.rawValue).font(.system(size: 11, weight: .bold, design: .monospaced))
                         // the theme's yellow is lost on the picked row's color
@@ -226,6 +239,7 @@ struct FilesDiffToggle: View {
             NativeTextToggle(title: "Diff", symbol: "plusminus.circle", isOn: model.showsDiff,
                              help: model.showsDiff ? "Show the file (d)" : "Show changes \(model.base?.text ?? "") (d)",
                              foreground: foreground, toolTipsShown: toolTipsShown) { model.page?.setDiff(!model.showsDiff) }
+                .disabled(model.isWriting)
                 .accessibilityIdentifier("files.diff")
         }
     }

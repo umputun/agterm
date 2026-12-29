@@ -53,7 +53,7 @@ final class HtmlOverlayRegistry {
     func page(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
               replica: HtmlReplicaLink? = nil) -> any OverlayPage {
         if let page = pages[overlay.id] { return page }
-        if case .files(let root) = overlay.source {
+        if let root = overlay.source.folderRoot {
             let page = FilesPage(overlay: overlay, root: root, store: store, backgroundColor: backgroundColor, theme: theme(backgroundColor: backgroundColor),
                                  replica: replica)
             pages[overlay.id] = page
@@ -86,18 +86,28 @@ final class HtmlOverlayRegistry {
 
     /// pickedPage builds the page of the file picked on a Files page. It is that page's own: never registered here, and
     /// closed by it.
-    func pickedPage(for overlay: HtmlOverlay, sink: any HtmlPageSink, store: AppStore, backgroundColor: String?,
-                    replica: HtmlReplicaLink?) -> any OverlayPage {
-        let theme = theme(backgroundColor: backgroundColor)
+    func pickedPage(for overlay: HtmlOverlay, sink: any HtmlPageSink, store: AppStore, files: FilesPage,
+                    place: FolderReviewPlace?) -> any OverlayPage {
+        let backgroundColor = files.backgroundColor, theme = theme(backgroundColor: backgroundColor), replica = files.replica
         if NativeTextPage.shows(overlay) {
             let page = NativeTextPage(overlay: overlay, sink: sink, backgroundColor: backgroundColor, theme: theme, zoom: viewerZoom,
-                                      replica: replica, browser: browser)
+                                      replica: replica, browser: browser, place: place)
             page.wire(to: store)
             return page
         }
         let page = HtmlOverlayPage(overlay: overlay, sink: sink, backgroundColor: backgroundColor, theme: theme, browser: browser,
                                    sharing: sharing, storage: .ready(.nonPersistent()), replica: replica) { $0.wire(to: store) }
         page.setZoom(zoom)
+        return page
+    }
+
+    /// cardsPage builds the page with the cards of a file that has no text of its own, which reports nothing.
+    func cardsPage(_ place: FolderReviewPlace, store: AppStore, files: FilesPage) -> NativeTextPage {
+        var overlay = HtmlOverlay(source: .text(path: "", line: nil), id: files.id)
+        overlay.loadState = .loaded
+        let page = NativeTextPage(overlay: overlay, sink: nil, backgroundColor: files.backgroundColor, theme: theme(backgroundColor: files.backgroundColor),
+                                  zoom: viewerZoom, replica: files.replica, browser: browser, place: place)
+        page.wire(to: store)
         return page
     }
 

@@ -299,7 +299,7 @@ Rejected:
 ### Task 5: Folder reviews on the Mac and the server
 
 **Files:**
-- Create: `agtermCore/Sources/agtermCore/ReviewFolder.swift`, `agterm/Views/FilesPage+Review.swift`
+- Create: `agtermCore/Sources/agtermCore/ReviewFiles.swift`, `agterm/Views/{FilesPage+Review,FolderReview}.swift`
 - Modify: `agtermCore/Sources/agtermCore/{Review,ReviewSource,ReviewAnchors,ReviewPlaces,ReviewRegistry,ReviewModel,ReviewChannel,ReviewCards,ReviewPage}.swift`
 - Modify: `agtermCore/Sources/agtermCore/{PageServeStream+Review,AppStore+RemoteReview,HtmlOverlay,HtmlBridge,PresentationHub,ZmxLead}.swift`
 - Modify: `agtermCore/Sources/agtermCore/{AppStore+HtmlOverlay,PageServeStream,FolderRequest}.swift`
@@ -308,20 +308,20 @@ Rejected:
 - Modify: `agterm/Views/{NativeReview,NativeReviewKeys,NativeTextPage+Review,FilesPage,FilesTreeView}.swift`
 - Test: `agtermCore/Tests/agtermCoreTests/{ReviewRegistryTests,ReviewChannelTests,AppStoreRemotePageTests}.swift`
 
-- [ ] `review open --folder` checks every card's file and lines before anything shows, and copies those files at once
-- [ ] cards and notes work on lines of any text file and on any file as a whole, pictures and PDFs included; the tree shows a pencil and the number of notes
-- [ ] Inbox and Notes list the whole review and jump to the file; Submit, Cancel, Later and the blocked state are today's
-- [ ] a copied file is labelled, stays reachable after it is deleted, filtered out or narrowed away, and survives an agterm restart
-- [ ] typed text reaches the owner before the file or the screen changes; a refused copy keeps the editor open with its text and the reason
-- [ ] it works on another Mac and a Linux host; with a viewer that cannot show it the review waits and that viewer stays connected
-- [ ] test: a file changed or deleted after its first note, read again from disk, still has its note on the original text, and notes on
+- [x] `review open --folder` checks every card's file and lines before anything shows, and copies those files at once
+- [x] cards and notes work on lines of any text file and on any file as a whole, pictures and PDFs included; the tree shows a pencil and the number of notes
+- [x] Inbox and Notes list the whole review and jump to the file; Submit, Cancel, Later and the blocked state are today's
+- [x] a copied file is labelled, stays reachable after it is deleted, filtered out or narrowed away, and survives an agterm restart
+- [x] typed text reaches the owner before the file or the screen changes; a refused copy keeps the editor open with its text and the reason
+- [x] it works on another Mac and a Linux host; with a viewer that cannot show it the review waits and that viewer stays connected
+- [x] test: a file changed or deleted after its first note, read again from disk, still has its note on the original text, and notes on
       the same line of two files stay apart
-- [ ] test: a refresh that arrives as the editor opens still copies the text on screen; with that version gone the copy is refused and the
+- [x] test: a refresh that arrives as the editor opens still copies the text on screen; with that version gone the copy is refused and the
       typed text is still in the editor; a note saved at once, then a switch to another file while the owner has not answered, is kept; a command's
       note that needs more space than is left is refused while an editor holds its copy
-- [ ] test: a card naming a file through a symlink that leads out of the folder is refused (extends Task 4's case)
-- [ ] test: a viewer with `page.review` and `page.folder` but without `page.review.folder` is never sent a folder review (extends Task 4's test)
-- [ ] test: `review note` with a path and lines lands on the file's lines in a folder review
+- [x] test: a card naming a file through a symlink that leads out of the folder is refused (extends Task 4's case)
+- [x] test: a viewer with `page.review` and `page.folder` but without `page.review.folder` is never sent a folder review (extends Task 4's test)
+- [x] test: `review note` with a path and lines lands on the file's lines in a folder review
 
 ### Task 6: The iPhone, documentation and the gate
 

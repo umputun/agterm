@@ -150,9 +150,11 @@ struct AppStorePageMoveTests {
         #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
     }
 
-    @Test func aViewerWithoutFoldersIsNeverSentOne() throws {
-        let kinds = PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageFolderKind }
-        let page = HtmlOverlay(source: .files(root: "/tmp/docs"))
+    @Test(arguments: [false, true])
+    func aViewerWithoutFoldersIsNeverSentOne(isReview: Bool) throws {
+        let missing = isReview ? PresentationHub.pageFolderReviewKind : PresentationHub.pageFolderKind
+        let kinds = PresentationHub.supportedKinds.filter { $0 != missing }, review = Review(title: "docs", path: "/tmp/docs", kind: .folder)
+        let page = HtmlOverlay(source: isReview ? review.page : .files(root: "/tmp/docs"))
         let led = try session()
         let leading = try viewer(led, acquire: true, kinds: kinds)
         #expect(open(led, page) == .unsupported)

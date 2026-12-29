@@ -9,9 +9,9 @@ extension ControlServer {
         case .failure(let response): return response
         case .success(let resolved): (store, id) = resolved
         }
-        let request = options.request
+        let request = options.request, directory = ReviewRegistry.shared.directory
         let source: ReviewSource
-        switch await Task.detached(priority: .userInitiated, operation: { Result { try ReviewSource.read(request) } }).value {
+        switch await Task.detached(priority: .userInitiated, operation: { Result { try ReviewSource.read(request, in: directory) } }).value {
         case .success(let read): source = read
         case .failure(let error):
             return ControlResponse(ok: false, error: "review.open: \((error as? ReviewOpenError)?.message ?? error.localizedDescription)")

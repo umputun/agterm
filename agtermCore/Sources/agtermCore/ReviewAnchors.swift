@@ -5,6 +5,8 @@ public enum ReviewContent: Sendable {
     /// document is a file's lines; in `blocks` text (markdown, HTML) a blank line draws nothing a card could sit on.
     case document(lines: [String], blocks: Bool)
     case patch(ReviewPatch)
+    /// folder is a folder's files, whose lines only the machine that keeps the review checks: nil on any other.
+    case folder(ReviewFiles?)
 
     /// document splits `text` the way the viewers number it: any line break ends a line, a last one adds none.
     public static func document(_ text: String, blocks: Bool) -> ReviewContent {
@@ -35,6 +37,15 @@ public enum ReviewContent: Sendable {
                 return "lines \(range.label) are not on the \(side.rawValue) side of \(path)"
             }
             return nil
+        case .folder(let files):
+            guard let path = anchor.path else { return "a folder needs the path of a file in it" }
+            guard anchor.side == nil else { return "side is for a diff" }
+            guard let files else { return nil }
+            switch files.content(path) {
+            case .failure(let error): return error.message
+            case .success(let content?): return content.problem(with: ReviewAnchor(lines: anchor.lines))
+            case .success(nil): return anchor.lines == nil ? nil : "\(path) has no lines"
+            }
         }
     }
 
@@ -43,6 +54,8 @@ public enum ReviewContent: Sendable {
     public func check(_ edit: ReviewEdit, review: Review) -> Result<ReviewEdit, ReviewEditError> {
         switch edit {
         case .note(let anchor, let text):
+            // taking a note away needs no copy of its file
+            if case .folder = self, anchor.path != nil, edit.isBlankNote { return .success(edit) }
             if let problem = problem(with: anchor) { return .failure(ReviewEditError(message: problem)) }
             guard text.utf8.count <= ReviewText.maxBytes else {
                 return .failure(ReviewEditError(message: "text is over \(ReviewText.maxBytes >> 10) KB"))
@@ -64,10 +77,11 @@ public enum ReviewContent: Sendable {
         return found.allSatisfy { file.lines[$0].kind == .added } ? "+" : " "
     }
 
-    /// order sorts notes as an answer lists them: the whole document or file first, then by line, files in patch order.
+    /// order sorts notes as an answer lists them: the whole document or file first, then by line, files as the page lists them.
     func order(_ lhs: ReviewAnchor, _ rhs: ReviewAnchor) -> Bool {
-        if lhs.path != rhs.path, case .patch(let patch) = self {
-            return patch.index(of: lhs.path ?? "") ?? 0 < patch.index(of: rhs.path ?? "") ?? 0
+        if let left = lhs.path, let right = rhs.path, left != right {
+            guard case .patch(let patch) = self else { return FileTree.precedes(left, right) }
+            return patch.index(of: left) ?? 0 < patch.index(of: right) ?? 0
         }
         return position(lhs) < position(rhs)
     }

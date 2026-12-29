@@ -9,6 +9,10 @@ public enum FolderRequest: Codable, Sendable {
     case list(root: String, scope: FileTreeListing.Scope, known: Int?, shown: String?)
     case find(root: String, path: String)
     case file(root: String, path: String, showsDiff: Bool)
+    /// copy asks a folder review for the version of `path` to show, keeps tells it what the page needs of those it has. Only
+    /// a review page sends either.
+    case copy(path: String, ReviewReading)
+    case keeps(ReviewReading)
 }
 
 /// FolderAnswer answers a `FolderRequest`.
@@ -19,7 +23,20 @@ public enum FolderAnswer: Codable, Sendable {
     /// found is nil for a path that is not in the folder.
     case found(FileTreeListing.Entry?)
     case file(File)
+    case copied(Copied)
+    /// kept says why the version with the open editor cannot get a note, nil when it can.
+    case kept(refusal: String?)
     case failed(String)
+
+    public struct Copied: Codable, Sendable {
+        public let file: ReviewFile
+        /// isCopy is a version with a card or a note, which the review shows whatever the file holds now.
+        public let isCopy: Bool
+        /// refusal is why no note can go on this version.
+        public let refusal: String?
+        /// stamp is the file's own when `file` was read, nil for one read earlier.
+        public let stamp: BoundedFile.FileStamp?
+    }
 
     public struct Opened: Codable, Sendable {
         public let root: String

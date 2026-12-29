@@ -74,6 +74,15 @@ public enum HtmlSource: Equatable, Sendable {
         case .text, .diff: return .text
         case .markdown: return .markdown
         case .html: return .review
+        case .folder: return .files
+        }
+    }
+
+    /// folderRoot is the folder a Files page or a folder review opens with, nil for any other page.
+    public var folderRoot: String? {
+        switch self {
+        case .files(let root), .review(_, _, .folder(let root)): return root
+        default: return nil
         }
     }
 
@@ -357,8 +366,7 @@ public struct HtmlOverlay: Equatable, Sendable {
     var folderPlace: FolderPlace?
     /// filesRoot is the folder a Files page shows now, nil on any other page.
     public var filesRoot: String? {
-        guard case .files(let root) = source else { return nil }
-        return folderState?.root ?? root
+        source.folderRoot.map { folderState?.root ?? $0 }
     }
     /// shown is the file the page's keys, search and text size act on: the picked one of a Files page.
     public var shown: HtmlSource { picked ?? source }

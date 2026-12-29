@@ -32,7 +32,7 @@ final class ReviewChannelState {
 
 extension PageServeStream {
     /// ownsReview is whether this channel is the one its page is shown through now.
-    private var ownsReview: Bool {
+    var ownsReview: Bool {
         guard !ending, attachment == nil, !review.finished, let id = source.reviewID else { return false }
         return review.draining ? ReviewRegistry.shared.isDraining(id, from: self) : host?.pageServeStreams[page] === self
     }
@@ -70,8 +70,8 @@ extension PageServeStream {
             guard case .flushed = request else { return answer(id, .failed(.refused("the review was not read yet"))) }
         }
         switch request {
-        case .edit(let edit, let revision):
-            let result = registry.apply(edit, to: reviewID, revision: revision)
+        case .edit(let edit, let revision, let version):
+            let result = registry.apply(edit, to: reviewID, revision: revision, version: version)
             if case .failure(.stale) = result {} else { review.seen = registry.version(reviewID) }
             switch result {
             case .success, .failure(.notSaved): if review.draining { limitDrain() }

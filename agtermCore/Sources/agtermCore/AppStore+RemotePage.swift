@@ -178,7 +178,7 @@ extension AppStore {
     /// a CSV or TSV page, which it would report back while showing the file raw.
     /// A Files page asks for its state itself, once the page is its own.
     func textSeed(_ overlay: HtmlOverlay, owner: Int) -> PresentationTextState? {
-        guard overlay.source.kind != .files else { return nil }
+        guard overlay.source.folderRoot == nil else { return nil }
         var seed = Self.textState(overlay, markdown: true)
         if overlay.isTable, presentationHub?.supports(PresentationHub.pageTableKind, owner: owner) != true { seed?.expand = nil }
         return seed

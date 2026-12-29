@@ -101,7 +101,7 @@ extension AppStore {
             return .failed(OverlayResultError.viewerGone)
         }
         guard hub.supports(PresentationHub.pageTextKind, owner: owner) else { return .local }
-        let isFolder = slot.page?.overlay.source.kind == .files
+        let isFolder = slot.page?.overlay.source.folderRoot != nil
         switch action {
         case .openFile, .diff: if !isFolder { return .local }
         default: break

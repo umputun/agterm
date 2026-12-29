@@ -11,12 +11,15 @@ final class FilesView: NSView, OverlayPageView, ListDividerHost {
     private let message: NSHostingView<FilesMessage>
     private let divider = ListDivider()
     private var file: NSView?
+    private var cards: FilesCards?
     private var droppedKeys = Set<UInt16>()
     private var dropsEnabled = false
     var onKey: ((NSEvent) -> Bool)?
     var onCancel: (() -> Void)?
     var onFocus: (() -> Void)?
     var onUserInput: (() -> Void)?
+    /// onSubmit is ⌘↵ anywhere on the page; true when a review took it.
+    var onSubmit: ((NSEvent) -> Bool)?
     /// pageHidden is true while the failure covers the page.
     var pageHidden: (() -> Bool)?
     var filterFocused = false { didSet { markFocus() } }
@@ -55,6 +58,14 @@ final class FilesView: NSView, OverlayPageView, ListDividerHost {
         layoutSubtreeIfNeeded()
     }
 
+    /// setCards puts a review's cards above the file.
+    func setCards(_ text: NativeTextView?) {
+        cards?.removeFromSuperview()
+        cards = text.map(FilesCards.init)
+        if let cards { addSubview(cards, positioned: .above, relativeTo: nil) }
+        needsLayout = true
+    }
+
     func paint() { appearance = NSAppearance(named: model.theme.syntax.isDark ? .darkAqua : .aqua) }
 
     private func markFocus() {
@@ -66,8 +77,10 @@ final class FilesView: NSView, OverlayPageView, ListDividerHost {
         super.layout()
         let width = ListWidth.shared.drawn(in: bounds.width), rest = NSRect(x: width, y: 0, width: max(0, bounds.width - width), height: bounds.height)
         divider.place(tree, width: width, height: bounds.height)
-        message.frame = rest
-        file?.frame = rest
+        let top = min(cards?.height(at: rest.width) ?? 0, (rest.height / 2).rounded()), below = NSRect(x: rest.minX, y: 0, width: rest.width, height: rest.height - top)
+        cards?.frame = NSRect(x: rest.minX, y: below.maxY, width: rest.width, height: top)
+        message.frame = below
+        file?.frame = below
     }
 
     override func setFrameSize(_ size: NSSize) {
@@ -96,6 +109,12 @@ final class FilesView: NSView, OverlayPageView, ListDividerHost {
             return
         }
         if HtmlOverlayWebView.cancels(event, hidden: true) { onCancel?() }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let held = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
+        if held, pageHidden?() != true, onSubmit?(event) == true { return true }
+        return super.performKeyEquivalent(with: event)
     }
 
     override func keyUp(with event: NSEvent) {

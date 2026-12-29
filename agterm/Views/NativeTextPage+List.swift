@@ -48,7 +48,7 @@ extension NativeTextPage {
         let current = list == .parts ? file : review?.currentRow(of: list)
         bar.selected = filter.isEmpty ? bar.rows.firstIndex { $0.index == current } ?? 0 : 0
         let width = min(560, textView.bounds.width - 12)
-        let room = textView.bounds.height - 12
+        let room = (review?.place?.listRoom?() ?? textView.bounds.height) - 12
         let height = min(room, 400, 46 + CGFloat(max(bar.rows.count, 1)) * 22)
         // a review's lists open from buttons on the right and cover what they lead to least in the middle
         let left = list == .parts ? bar.partsX : (textView.bounds.width - width) / 2

@@ -82,6 +82,50 @@ struct ReviewRegistryTests {
         #expect(registry.answer(id)?.replies.map(\.picks) == [["y"], ["y"]])
     }
 
+    private func folder(_ files: [String: String]) throws -> (root: String, source: ReviewSource) {
+        let root = directory.appendingPathComponent("folder").path
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        for (name, text) in files { try text.write(toFile: root + "/" + name, atomically: true, encoding: .utf8) }
+        return (root, try ReviewSource.read(ReviewOpenRequest(kind: .folder, file: root, path: root), in: directory))
+    }
+
+    @Test func aFoldersNotesStayOnTheTextTheyWereWrittenFor() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (root, source) = try folder(["a.txt": "one\ntwo\n", "b.txt": "uno\ndos\n"])
+        let id = source.review.id, line = ReviewLines(2, 2)
+        let first = ReviewRegistry(directory: directory)
+        try first.create(source, place: ReviewPlace(session: UUID(), pane: nil))
+        for name in ["a.txt", "b.txt"] { _ = try await first.note(ReviewAnchor(path: name, lines: line), "on \(name)", in: id).get() }
+        #expect(throws: ReviewFailure.self) { try first.apply(.note(ReviewAnchor(path: "a.txt", lines: ReviewLines(3, 3)), "past the end"), to: id).get() }
+        try "changed\n".write(toFile: root + "/a.txt", atomically: true, encoding: .utf8)
+        try FileManager.default.removeItem(atPath: root + "/b.txt")
+
+        let second = ReviewRegistry()
+        second.load(from: directory)
+        let files = try #require(second.source(id)?.files)
+        #expect(files.copies.map { files.text(of: $0) } == ["one\ntwo\n", "uno\ndos\n"])
+        _ = try await second.note(ReviewAnchor(path: "b.txt", lines: line), "still on b", in: id).get()
+        #expect(second.end(id, .submitted, by: .user) == nil)
+        #expect(second.answer(id)?.notes.map(\.path) == ["a.txt", "b.txt"])
+        #expect(second.answer(id)?.notes.map(\.text) == ["on a.txt", "still on b"])
+    }
+
+    @Test func aCommandsNoteFindsNoRoomWhileAnEditorHoldsItsCopy() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (_, source) = try folder(["a.txt": "one\n"])
+        let id = source.review.id, files = try #require(source.files), page = UUID(), note = ReviewAnchor(path: "a.txt")
+        let registry = ReviewRegistry(directory: directory)
+        try registry.create(source, place: ReviewPlace(session: UUID(), pane: nil))
+        files.take(ReviewReading(number: 1, kept: []), by: page)
+        let big = try #require(try files.write("big.pdf", Data(count: ReviewFiles.maxBytes), for: 1, by: page))
+        files.take(ReviewReading(number: 2, kept: [big.version], editing: big.version), by: page)
+        #expect(await registry.note(note, "from a command", in: id) == .failure(.refused(ReviewFiles.full)))
+        #expect(registry.apply(.note(ReviewAnchor(path: "big.pdf"), "typed"), to: id, version: big.version) == .success(1))
+        #expect(registry.apply(.note(ReviewAnchor(path: "big.pdf"), ""), to: id) == .success(2))
+        files.finish(page)
+        #expect(await registry.note(note, "from a command", in: id) == .success(3))
+    }
+
     @Test func aNoteTheDiskRefusesStaysAndHoldsBackASubmit() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = source()

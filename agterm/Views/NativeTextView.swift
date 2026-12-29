@@ -11,7 +11,7 @@ final class NativeTextView: NSView, OverlayPageView {
     private let leftEdge = NativeTextEdge(fadesLeft: true)
     private let rightEdge = NativeTextEdge(fadesLeft: false)
     private let header = NativeTextHeader()
-    private var list: NSView?
+    private(set) var list: NSView?
     private var find: NSView?
     /// panel is the file list a reviewed diff has beside its text while the view is wide enough.
     var panel: NSView? { didSet { oldValue?.removeFromSuperview(); divider.follow(panel, in: self, above: gutter); needsLayout = true } }

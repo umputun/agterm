@@ -78,6 +78,10 @@ public struct FileTreeListing: Codable, Equatable, Sendable {
         self.isGit = isGit
         self.note = note
     }
+
+    func adding(_ more: [Entry]) -> FileTreeListing {
+        more.isEmpty ? self : FileTreeListing(entries: entries + more, branch: branch, base: base, isGit: isGit, note: note)
+    }
 }
 
 /// FileTree is a folder page's tree: the listing under the open folders, the filter and the selected row.
@@ -332,6 +336,15 @@ public struct FileTree: Sendable {
     }
 
     static func parent(of path: String) -> String { path.lastIndex(of: "/").map { String(path[..<$0]) } ?? "" }
+
+    /// precedes orders two paths as the tree lists them, a folder's content before the files beside it.
+    public static func precedes(_ left: String, _ right: String) -> Bool {
+        let left = left.split(separator: "/"), right = right.split(separator: "/")
+        guard let at = zip(left, right).enumerated().first(where: { $1.0 != $1.1 })?.offset else { return left.count < right.count }
+        let isFolder = (at + 1 < left.count, at + 1 < right.count)
+        if isFolder.0 != isFolder.1 { return isFolder.0 }
+        return (left[at].lowercased(), left[at]) < (right[at].lowercased(), right[at])
+    }
 
     /// parents are the folders `path` is in, the closest first.
     public static func parents(of path: String) -> [String] {

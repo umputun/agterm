@@ -27,6 +27,12 @@ struct FolderOwnerTests {
             #expect(file(refused) == nil, "\(refused)")
             #expect(owner.content(root + "/" + refused) == nil, "\(refused)")
         }
+        let cards = base.path + "/cards.json"
+        for (card, opens) in [("in.png", true), ("out.png", false), ("up/secret.png", false)] {
+            try Data(#"[{"kind": "remark", "text": "x", "path": "\#(card)", "lines": null}]"#.utf8).write(to: URL(fileURLWithPath: cards))
+            let source = try? ReviewSource.read(ReviewOpenRequest(kind: .folder, file: root, path: root, cards: cards), in: base)
+            #expect((source != nil) == opens, "\(card)")
+        }
         for other in [base.path, "/"] {
             guard case .failed = owner.answer(.open(root: other)) else { throw CancellationError() }
             guard case .failed = owner.answer(.list(root: other, scope: .init(open: [], ignored: true), known: nil, shown: nil)) else { throw CancellationError() }

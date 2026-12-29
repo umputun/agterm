@@ -33,6 +33,9 @@ struct NativeTextDocument: Sendable {
     /// places maps a review's lines to places in its source, nil on any other page.
     var places: ReviewPlaces?
 
+    /// copied is the version of a folder review's file the text is, nil on any other page.
+    var copied: FolderAnswer.Copied?
+
     var plain: String { styled.plain }
 
     /// Rendered is attributed text built off the main actor and handed to the view, which copies it into its storage.

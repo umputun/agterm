@@ -43,7 +43,7 @@ struct HtmlOverlayView: View {
                 VStack(spacing: 0) {
                     strip(native)
                     Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
-                    if let native, controlsBelow, NativeTextControls.shown(native.bar) {
+                    if controlsBelow, hasControls(native) {
                         controlsRow(native)
                         Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
                     }
@@ -83,7 +83,7 @@ struct HtmlOverlayView: View {
     }
 
     private var filesPage: FilesPage? {
-        guard overlay.source.kind == .files else { return nil }
+        guard overlay.source.folderRoot != nil else { return nil }
         return HtmlOverlayRegistry.shared.viewPage(for: overlay, store: store, backgroundColor: backgroundColor) as? FilesPage
     }
 
@@ -107,21 +107,17 @@ struct HtmlOverlayView: View {
                         registry.reload(overlay.id, target: .current, store: store)
                     }
                 }
-                if let native, !controlsBelow, NativeTextControls.shown(native.bar) {
-                    NativeTextControls(model: native.bar, toolTipsShown: toolTipsShown)
+                if !controlsBelow, hasControls(native) {
+                    controls(native)
                         .fixedSize()
                         .onGeometryChange(for: CGFloat.self, of: \.size.width) { controlsWidth = $0; fitControls() }
-                }
-                if native == nil, let filesPage {
-                    FilesDiffToggle(model: filesPage.model, foreground: foreground, toolTipsShown: toolTipsShown)
-                        .foregroundStyle(foreground.opacity(0.7))
                 }
             }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { leftWidth = $0; fitControls() }
             label
             HStack(spacing: 0) {
                 pageButtons
-                    .padding(.trailing, hideShown && overlay.source.reviewID != nil ? 10 : 0)
+                    .padding(.trailing, (hideShown || filesPage != nil) && overlay.source.reviewID != nil ? 10 : 0)
                     .onGeometryChange(for: CGFloat.self, of: \.size.width) { rightWidth = $0; fitControls() }
                 if let reviewed = reviewedPage {
                     NativeReviewActions(page: reviewed, form: actionsForm, hasPanel: hasPanel, foreground: foreground, toolTipsShown: toolTipsShown)
@@ -142,8 +138,8 @@ struct HtmlOverlayView: View {
     private var pageButtons: some View {
         HStack(spacing: 10) {
             if let filesPage {
-                FilesComparison(model: filesPage.model, foreground: foreground, showsBase: stripWidth > 480, toolTipsShown: toolTipsShown)
-                FilesBranch(model: filesPage.model, foreground: foreground, showsName: stripWidth > 480, toolTipsShown: toolTipsShown)
+                FilesComparison(model: filesPage.model, foreground: foreground, showsBase: hasRoom, toolTipsShown: toolTipsShown)
+                FilesBranch(model: filesPage.model, foreground: foreground, showsName: hasRoom, toolTipsShown: toolTipsShown)
             }
             if overlay.navigation {
                 switch overlay.source {
@@ -174,6 +170,9 @@ struct HtmlOverlayView: View {
         }
     }
 
+    // counted with a review's buttons at their least, or the names coming and going would move them
+    private var hasRoom: Bool { stripWidth - (overlay.source.reviewID == nil ? 0 : actionsWidths[.icons] ?? 0) > 480 }
+
     private var hasPanel: Bool { stripWidth + 20 >= NativeTextView.panelRoom }
 
     // each form's width is measured out of sight, so the choice never depends on the form shown; a button asking for a
@@ -194,9 +193,23 @@ struct HtmlOverlayView: View {
         .accessibilityHidden(true)
     }
 
-    private func controlsRow(_ native: NativeTextPage) -> some View {
-        HStack(spacing: 0) {
+    private func hasControls(_ native: NativeTextPage?) -> Bool {
+        native.map { NativeTextControls.shown($0.bar) } ?? (filesPage?.model.isGit == true)
+    }
+
+    // beside a file with no text, a folder's Diff switch is the only one
+    @ViewBuilder private func controls(_ native: NativeTextPage?) -> some View {
+        if let native {
             NativeTextControls(model: native.bar, toolTipsShown: toolTipsShown)
+        } else if let filesPage {
+            FilesDiffToggle(model: filesPage.model, foreground: foreground, toolTipsShown: toolTipsShown)
+                .foregroundStyle(foreground.opacity(0.7))
+        }
+    }
+
+    private func controlsRow(_ native: NativeTextPage?) -> some View {
+        HStack(spacing: 0) {
+            controls(native)
                 .onGeometryChange(for: CGFloat.self, of: \.size.width) { measureBelow($0) }
             Spacer(minLength: 0)
         }
@@ -216,7 +229,7 @@ struct HtmlOverlayView: View {
         let title = overlay.isUntitledDiff ? StripLayout.spacing : 80 + 2 * StripLayout.spacing
         func room(beside left: CGFloat) -> CGFloat { stripWidth - left - rightWidth - title }
         let icons = overlay.source.reviewID == nil ? 0 : actionsWidths[.icons] ?? 0
-        let below = NativeTextPage.shows(overlay) && room(beside: full) < icons
+        let below = (NativeTextPage.shows(overlay) || filesPage != nil) && room(beside: full) < icons
         if below != controlsBelow { controlsBelow = below }
         let rest = room(beside: below ? bare : full)
         let form = NativeReviewActions.Form.allCases.first { (actionsWidths[$0] ?? .infinity) <= rest } ?? .icons
@@ -260,6 +273,7 @@ struct HtmlOverlayView: View {
         return HStack(spacing: 0) {
             if !folder.isEmpty { Text(folder + "/").lineLimit(1).truncationMode(.head).foregroundStyle(foreground.opacity(0.5)) }
             Text(name).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+            if filesPage?.model.isCopy == true { Text("copy").lineLimit(1).foregroundStyle(foreground.opacity(0.5)).padding(.leading, 6).layoutPriority(2) }
         }
         .toolTip(overlay.current?.page ?? path, isShown: toolTipsShown)
         .accessibilityElement(children: .combine)

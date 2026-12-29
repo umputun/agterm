@@ -163,7 +163,7 @@ public final class PageServeStream {
         self.owner = owner
         self.host = host
         self.mimeType = mimeType
-        if case .files(let root) = source { folder = FolderOwner(folder: root) } else { folder = nil }
+        folder = FolderOwner(source)
     }
 
     /// adopt starts the channel for page `page` on `descriptor`, or closes the descriptor when `source` is nil: a
@@ -211,7 +211,8 @@ public final class PageServeStream {
     /// receive runs one admitted request; its slot is released once its last frame is queued for the writer.
     func receive(_ frame: PageServeFrame) {
         switch frame {
-        case .resource(let id, let name) where source.reviewID != nil: serveReview(id: id, name: name)
+        case .resource(let id, let name) where source.reviewID != nil && !name.hasPrefix("/"): serveReview(id: id, name: name)
+        case .resource(let id, _) where source.reviewID != nil && !ownsReview: serve(id: id, mimeType: "", body: nil)
         case .resource(let id, let path): serve(id: id, path: path)
         case .review(let id, let data): takeReview(id: id, data: data)
         case .logTail(let id, let stamp): serveLog(id: id, stamp: stamp)
@@ -267,6 +268,9 @@ public final class PageServeStream {
         guard let folder, var request = try? JSONDecoder().decode(FolderRequest.self, from: data) else {
             return serve(id: id, mimeType: "", refusal: "not a folder page", body: nil)
         }
+        if source.reviewID != nil, !ownsReview { return sendFolder(.failed("page closed"), id: id) }
+        // before the note that comes behind it, which is about the version named here
+        if case .keeps(let reading) = request { return sendFolder(folder.keeps(reading), id: id) }
         if case .open(nil) = request { request = .open(root: host?.folderStore(page)?.folderRoot(page)) }
         DispatchQueue.global(qos: .userInitiated).async { [request] in
             let cancelled = transfers.withLock { $0.cancelled.contains(id) }

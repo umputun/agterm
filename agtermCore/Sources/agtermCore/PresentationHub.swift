@@ -98,7 +98,7 @@ public final class PresentationHub {
                                         pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
                                         jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind, pickSearchKind,
-                                        statusRestoredKind, pageReviewKind, linkSaveKind, pageFolderKind]
+                                        statusRestoredKind, pageReviewKind, linkSaveKind, pageFolderKind, pageFolderReviewKind]
                                         + pageKinds + pickKinds
     /// nameKind is the capability of taking the session's manual name and of sending `rename`, answered by
     /// `rename.result`.
@@ -174,6 +174,8 @@ public final class PresentationHub {
     public static let pagePdfKind = "page.pdf"
     /// pageReviewKind advertises the review page source and its channel.
     public static let pageReviewKind = "page.review"
+    /// pageFolderReviewKind advertises reviews of a folder, which an older viewer cannot read.
+    public static let pageFolderReviewKind = "page.review.folder"
     /// pageFolderKind advertises Files pages, on the origin the `folder.open` a viewer sends for one too.
     public static let pageFolderKind = "page.folder"
     /// pageLinksKind advertises a markdown page that follows its links under `PresentationPage.markdownLinks`; an older

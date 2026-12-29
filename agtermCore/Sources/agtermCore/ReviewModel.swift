@@ -101,9 +101,22 @@ public final class ReviewModel {
             Task { @MainActor in
                 self?.watch()
                 self?.readDraft()
+                self?.takeBack()
                 self?.onChange?()
             }
         }
+    }
+
+    /// takeBack shows a note the review refused after it was saved in its editor again, once no other one is open.
+    private func takeBack() {
+        guard !closed, let returned = holder.returned.first else { return }
+        let target = Target.note(returned.anchor)
+        if editor == nil, open(target) { editor?.text = returned.text }
+        guard editor?.target == target else { return }
+        holder.returned.removeFirst()
+        editor?.stored = saved(target).text
+        holder.isTyping = true
+        wasRefused = true
     }
 
     private func readDraft() {
@@ -132,8 +145,15 @@ public final class ReviewModel {
         onChange?()
     }
 
+    /// retract takes back a reported `problem` that no longer holds.
+    public func retract(_ problem: String) {
+        guard refusal == problem else { return }
+        refusal = nil
+        onChange?()
+    }
+
     /// saveAgain retries what the disk refused; the draft keeps it, so any edit writes it all, a note on `file` unchanged
-    /// included.
+    /// or missing included.
     public func saveAgain(_ file: ReviewAnchor) {
         send(.note(file, draft.note(at: file) ?? ""))
         onChange?()
@@ -176,7 +196,7 @@ public final class ReviewModel {
         if let editor {
             if editor.target == target { return false }
             if case .note = target { return false }
-            guard leave() else { return false }
+            guard leave(), self.editor == nil else { return false }
         }
         disarm()
         let held = saved(target)
@@ -245,6 +265,8 @@ public final class ReviewModel {
             (wasRefused, refusal) = (false, nil)
             holder.refusedTextIsGone()
         }
+        // first, so the screen that hears of the close draws the editor open now
+        takeBack()
         onEditorClosed?(target)
     }
 
@@ -331,7 +353,7 @@ public final class ReviewModel {
     /// send.
     @discardableResult
     public func submit(asks: Bool = false) -> Submitted {
-        guard save() else { return .unsaved }
+        guard save(), editor == nil else { return .unsaved }
         let blocking = Set(draft.blocking(in: review).map(\.id))
         if !blocking.isEmpty {
             missing = blocking

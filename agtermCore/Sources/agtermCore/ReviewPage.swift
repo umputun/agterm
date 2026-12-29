@@ -107,7 +107,7 @@ public struct ReviewPageDocument: Sendable {
         let format = switch source.review.kind {
         case .diff: "diff"
         case .html: "html"
-        case .document: isMarkdown ? "markdown" : "text"
+        case .document, .folder: isMarkdown ? "markdown" : "text"
         }
         let diff: ReviewDiff? = if case .patch(let patch) = source.content { ReviewDiff(patch) } else { nil }
         var load = Load(format: format, text: diff?.text ?? page?.text ?? text, strip: strip, cards: Dictionary(uniqueKeysWithValues: cards),

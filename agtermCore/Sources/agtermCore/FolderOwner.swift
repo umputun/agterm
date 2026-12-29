@@ -2,7 +2,8 @@
 import Foundation
 
 /// FolderOwner answers a Files page on the machine its folder is on. It reads the opened folder and, for the top of a
-/// checkout, the repository's other worktrees. Every call blocks.
+/// checkout, the repository's other worktrees. For a folder review it reads the review's copies too, and lists those whose
+/// file is gone. Every call blocks.
 public final class FolderOwner: Sendable {
     private struct Root {
         let reader: FileTreeReader
@@ -20,8 +21,23 @@ public final class FolderOwner: Sendable {
 
     private let folder: String
     private let state = Locked(State())
+    private let files: ReviewFiles?
+    private let reader = UUID()
 
-    public init(folder: String) { self.folder = folder }
+    /// init takes the `files` of a folder review, nil for a Files page.
+    init(folder: String, files: ReviewFiles? = nil) {
+        self.folder = folder
+        self.files = files
+    }
+
+    /// init is for the page of `source`, nil for one that shows no folder.
+    @MainActor
+    public convenience init?(_ source: HtmlSource) {
+        guard let folder = source.folderRoot else { return nil }
+        self.init(folder: folder, files: source.reviewID.flatMap { ReviewRegistry.shared.source($0)?.files })
+    }
+
+    deinit { files?.finish(reader) }
 
     public func answer(_ request: FolderRequest) -> FolderAnswer {
         switch request {
@@ -29,23 +45,29 @@ public final class FolderOwner: Sendable {
         case .list(let root, let scope, let known, let shown): list(root, scope, known, shown)
         case .find(let root, let path): find(root, path)
         case .file(let root, let path, let showsDiff): file(root, path, showsDiff)
+        case .copy(let path, let reading): copy(path, reading)
+        case .keeps(let reading): keeps(reading)
         }
     }
 
     /// content is the file at an absolute `path`, nil outside the folders the page has opened.
     func content(_ path: String) -> RemotePageResources.ContentResource? {
+        if let copy = files?.resource(path) { return copy }
         let readers = state.withLock { $0.roots.values.map(\.reader) }
         return readers.lazy.compactMap { reader in FileTree.relative(path, to: reader.root).flatMap(reader.locate) }.first.flatMap(RemotePageResources.whole)
     }
 
     private func open(_ root: String) -> FolderAnswer {
         let reader = FileTreeReader(root: root)
-        if root != folder, !isWorktree(root) { return .failed(OverlayHtmlError.folderMissing(root)) }
+        if root != folder, files != nil || !isWorktree(root) { return .failed(OverlayHtmlError.folderMissing(root)) }
         switch reader.place() {
-        case .failure(let failure): return .failed(failure.message)
+        case .failure(let failure):
+            // the copies are still there to answer on
+            guard files != nil else { return .failed(failure.message) }
+            return .opened(.init(root: root, isGit: false, worktrees: [], place: FolderPlace(root: root, key: root, prefix: "")))
         case .success(let place):
             state.withLock { $0.roots[root] = Root(reader: reader, place: place) }
-            return .opened(.init(root: root, isGit: place.isGit, worktrees: place.hasWorktrees ? reader.worktrees() : [],
+            return .opened(.init(root: root, isGit: place.isGit, worktrees: files == nil && place.hasWorktrees ? reader.worktrees() : [],
                                  place: FolderPlace(root: root, key: place.key, prefix: place.prefix)))
         }
     }
@@ -61,11 +83,12 @@ public final class FolderOwner: Sendable {
             state.readings += 1
             return (state.roots[root], state.readings)
         }
-        guard let found else { return .failed(OverlayHtmlError.folderMissing(root)) }
+        guard let found else { return copiesAlone(OverlayHtmlError.folderMissing(root)) }
         let stamp = shown.flatMap(found.reader.locate).flatMap(BoundedFile.stamp)
         switch found.reader.list(found.place, scope) {
-        case .failure(let failure): return .failed(failure.message)
-        case .success(let listing):
+        case .failure(let failure): return copiesAlone(failure.message)
+        case .success(let read):
+            let listing = read.adding(gone(from: found.reader, besides: read))
             return state.withLock { state in
                 var kept = state.roots[root] ?? found
                 // a reading that ends after a later one is not the newest
@@ -79,12 +102,55 @@ public final class FolderOwner: Sendable {
         }
     }
 
+    /// copiesAlone lists a review's copies when the folder itself cannot be read, `reason` being why.
+    private func copiesAlone(_ reason: String) -> FolderAnswer {
+        guard let files else { return .failed(reason) }
+        let entries = files.copies.map { FileTreeListing.Entry(path: $0.path, mark: .deleted) }
+        return .listed(version: 0, listing: FileTreeListing(entries: entries, isGit: false, note: reason), stamp: nil)
+    }
+
+    // the copies whose file is not in the folder any more
+    private func gone(from reader: FileTreeReader, besides listing: FileTreeListing) -> [FileTreeListing.Entry] {
+        guard let copies = files?.copies, !copies.isEmpty else { return [] }
+        let listed = Set(listing.entries.map(\.path))
+        return copies.filter { !listed.contains($0.path) && reader.locate($0.path).flatMap(BoundedFile.stamp) == nil }
+            .map { FileTreeListing.Entry(path: $0.path, mark: .deleted) }
+    }
+
     private func find(_ root: String, _ path: String) -> FolderAnswer {
-        guard let found = state.withLock({ $0.roots[root] }) else { return .failed(OverlayHtmlError.folderMissing(root)) }
-        guard found.reader.locate(path) != nil else { return .found(nil) }
+        let copy = files?.copy(path).map { FileTreeListing.Entry(path: $0.path, mark: .deleted) }
+        guard let found = state.withLock({ $0.roots[root] }) else {
+            return files == nil ? .failed(OverlayHtmlError.folderMissing(root)) : .found(copy)
+        }
+        guard found.reader.locate(path) != nil else { return .found(copy) }
         if let entry = found.listing?.entries.first(where: { $0.path == path }) { return .found(entry) }
         let scope = FileTreeListing.Scope(open: Set(FileTree.parents(of: path)), ignored: true)
-        return .found((try? found.reader.list(found.place, scope).get()).flatMap { FileTree.Nodes($0).entry(path) })
+        return .found((try? found.reader.list(found.place, scope).get()).flatMap { FileTree.Nodes($0).entry(path) } ?? copy)
+    }
+
+    /// keeps tells the review what the page needs of its versions.
+    func keeps(_ reading: ReviewReading) -> FolderAnswer {
+        guard let files else { return .failed(OverlayHtmlError.noFolderReview) }
+        files.take(reading, by: reader)
+        return .kept(refusal: reading.editing.flatMap(files.refusal))
+    }
+
+    private func copy(_ path: String, _ reading: ReviewReading) -> FolderAnswer {
+        guard let files else { return .failed(OverlayHtmlError.noFolderReview) }
+        files.take(reading, by: reader)
+        func answer(_ file: ReviewFile, _ stamp: BoundedFile.FileStamp?) -> FolderAnswer {
+            .copied(.init(file: file, isCopy: files.copy(path)?.version == file.version, refusal: files.refusal(of: file.version), stamp: stamp))
+        }
+        if let known = files.known(path, by: reader) { return answer(known, nil) }
+        guard let located = FileTreeReader(root: folder).locate(path) else { return .failed(OverlayHtmlError.notInFolder(path)) }
+        let stamp = BoundedFile.stamp(path: located)
+        guard stamp != nil else { return .failed("\(path) cannot be read") }
+        do {
+            guard let file = try files.read(path, at: located, root: folder, for: reading.number, by: reader) else { return .failed(PageServeFrame.cancelled) }
+            return answer(file, stamp)
+        } catch {
+            return .failed("\(path) could not be copied: \(error.localizedDescription)")
+        }
     }
 
     private func file(_ root: String, _ path: String, _ showsDiff: Bool) -> FolderAnswer {

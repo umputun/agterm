@@ -118,7 +118,7 @@ public struct RemotePage: Equatable, Sendable {
         hidden = state.hidden
         if let requested, state.appliedSeq >= requested.seq { self.requested = nil }
         let changed: Bool
-        if overlay.source.kind == .files {
+        if overlay.source.folderRoot != nil {
             // a screen that has not read the folder yet says nothing of it, and what the last one showed is what it opens with
             changed = state.folder.map { overlay.mirror($0, state.text) } ?? false
         } else {

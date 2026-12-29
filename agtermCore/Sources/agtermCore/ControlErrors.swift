@@ -98,6 +98,7 @@ public enum OverlayHtmlError {
     public static func notInFolder(_ path: String) -> String { "no such file in the folder shown: \(path)" }
     /// folderMoved: the user picked something else, or closed the page, before the command was done.
     public static let folderMoved = "the page was changed meanwhile"
+    public static let noFolderReview = "the page is not a review of a folder"
     public static let folderWithoutGit = "the folder is not in a git repository"
     public static let folderRemote = "the Mac or phone showing this session cannot show a folder (update agterm there)"
     public static let lineWithoutText = "session.overlay.open: --line requires --text"

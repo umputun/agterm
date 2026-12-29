@@ -115,7 +115,7 @@ extension HtmlOverlay {
 
     /// pick shows `file` on a Files page, dropping what was found in the one before; wrapping stays as it was set.
     public mutating func pick(_ file: HtmlSource?, changes: Bool = false) {
-        guard source.kind == .files, picked != file || showsChanges != changes else { return }
+        guard source.folderRoot != nil, picked != file || showsChanges != changes else { return }
         if textSearch != nil { searchRevision += 1 }
         textSearch = nil
         textChanges = nil
