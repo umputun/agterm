@@ -28,7 +28,7 @@ final class NativeTextPage: OverlayPage {
     /// raw is the text the last read returned, kept so Expand lays it out again without a read.
     var raw: String?
     private(set) var selectPane: (() -> Void)?
-    /// taken runs when the user puts the keyboard in the page: a press on its text, a card or an editor, or its Find.
+    /// taken runs when the user puts the keyboard in the page: a press on its text or a control that takes it, or its Find.
     private(set) var taken: (() -> Void)?
     /// follower reads a log page's file, nil on any other page.
     var follower: LogFollower?

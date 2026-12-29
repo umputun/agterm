@@ -366,6 +366,7 @@ struct NativeReviewFiles: View {
     private func line(_ row: Row) -> some View {
         let isOpen = row.index == model.openFile
         return Button {
+            model.page?.taken?()
             model.page?.review?.focusPage()
             model.page?.openFile(row.index)
         } label: {

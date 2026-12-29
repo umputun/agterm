@@ -761,14 +761,21 @@ globalThis.agtermReview = {
     if (flush) open.editor.area.readOnly = true;
     return {editor: open.editor.id, text: open.editor.area.value};
   },
-  list: (kind) => openList(kind),
+  // list opens or closes a list; true when it opened
+  list(kind) {
+    openList(kind);
+    return listKind === kind;
+  },
   toggleNotes,
   fileNote: writeFileNote,
+  // unanswered goes to the first of `keys`; true when it opens that one's editor
   unanswered(keys) {
     showNotes(true);
     const first = items().find((el) => keys.includes(el.dataset.key));
-    if (!first) return;
-    go(first, () => { if (!first.querySelector('.choice')) write({key: first.dataset.key}); });
+    if (!first) return false;
+    const writes = !first.querySelector('.choice');
+    go(first, () => { if (writes) write({key: first.dataset.key}); });
+    return writes;
   },
   back,
   theme: () => view?.theme?.(),

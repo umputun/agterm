@@ -91,7 +91,7 @@ struct NativeReviewItemView: View {
     }
 
     private func writeButton(_ label: String) -> some View {
-        Button { review.write(item.id) } label: { Color.clear.contentShape(Rectangle()) }
+        Button { review.pressed(); review.write(item.id) } label: { Color.clear.contentShape(Rectangle()) }
             .buttonStyle(.plain)
             .focusable(false)
             .pointer(.pointingHand)
@@ -149,7 +149,7 @@ struct NativeReviewItemView: View {
 
     private func selectAll(_ card: ReviewCard) -> some View {
         let index = card.options.count + 1
-        return Button { review.choose(index, of: card) } label: {
+        return Button { review.pressed(); review.choose(index, of: card) } label: {
             Text(item.reply.picks.count == card.options.count ? "unselect all" : "select all")
                 .font(smallFont)
                 .foregroundStyle(Color(nsColor: item.theme.linkColor))
@@ -192,7 +192,7 @@ struct NativeReviewItemView: View {
         .padding(.horizontal, 6 * scale)
         .padding(.vertical, 1 * scale)
         .background {
-            Button { review.choose(index, of: card) } label: { highlight(index).contentShape(Rectangle()) }
+            Button { review.pressed(); review.choose(index, of: card) } label: { highlight(index).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .focusable(false)
                 .pointer(.pointingHand)
@@ -241,7 +241,7 @@ struct NativeReviewItemView: View {
     }
 
     private func button(_ title: String, _ role: NativeReviewButtonStyle.Role, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
+        Button(title) { review.pressed(); action() }
             .buttonStyle(NativeReviewButtonStyle(role: role, theme: item.theme))
             .focusable(false)
     }

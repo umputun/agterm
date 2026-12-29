@@ -290,6 +290,7 @@ extension HtmlOverlayPage {
                   !GhosttySurfaceView.paletteOwnsFocus(in: webView.window) else { return }
             if let reviewPage { reviewPage.stepBack() } else { store?.escapeHtmlOverlay(id) }
         }
+        reviewPage?.taken = { [weak store] in store?.pageTaken(id) }
         if let reviewPage, let review = overlay.source.reviewID {
             reviewPage.end = { [weak store] exit, done in done(store?.closeReview(review, exit)) }
         }

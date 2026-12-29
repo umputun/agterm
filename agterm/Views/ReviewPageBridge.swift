@@ -31,6 +31,8 @@ final class ReviewPageBridge {
 
     let strip = Strip()
     private(set) var model: ReviewModel?
+    /// taken runs when the user puts the keyboard in the page other than by a click on it, nil where nothing competes for it.
+    var taken: (() -> Void)?
     /// end lets go of a review this machine keeps.
     var end: (@MainActor (ReviewExit, @escaping @MainActor (ReviewFailure?) -> Void) -> Void)?
     let replica: ReviewReplica?
@@ -209,6 +211,12 @@ final class ReviewPageBridge {
         Task { _ = try? await run(script, arguments) }
     }
 
+    /// open runs a script that answers whether it put the keyboard in the page.
+    private func open(_ script: String, _ arguments: [String: Any]) {
+        guard isFilled else { return }
+        Task { if try await run(script, arguments) as? Bool == true { taken?() } }
+    }
+
     private func showStatus() {
         guard let status = page?.status ?? model?.status, strip.status != status else { return }
         strip.status = status
@@ -258,7 +266,7 @@ final class ReviewPageBridge {
         case .none: break
         case .unanswered(let keys):
             push()
-            tell("agtermReview.unanswered(keys)", ["keys": keys])
+            open("return agtermReview.unanswered(keys)", ["keys": keys])
         case .whole:
             guard let page, !isLayingOut else { return }
             page.whole.toggle()
@@ -302,9 +310,12 @@ final class ReviewPageBridge {
 
     func toggleNotes() { tell("agtermReview.toggleNotes()") }
 
-    func writeFileNote() { tell("agtermReview.fileNote()") }
+    func writeFileNote() {
+        taken?()
+        tell("agtermReview.fileNote()")
+    }
 
-    func showList(_ kind: String) { tell("agtermReview.list(kind)", ["kind": kind]) }
+    func showList(_ kind: String) { open("return agtermReview.list(kind)", ["kind": kind]) }
 
     // MARK: Leaving
 
