@@ -137,15 +137,8 @@ struct HtmlOverlayView: View {
 
     private var pageButtons: some View {
         HStack(spacing: 10) {
-            if let branch = filesPage?.model.branch, stripWidth > 480 {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.triangle.branch").font(.system(size: 11))
-                    CappedTextLayout { Text(branch).lineLimit(1).truncationMode(.middle) }
-                }
-                .foregroundStyle(foreground.opacity(0.55))
-                .toolTip(branch, isShown: toolTipsShown)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("files.branch")
+            if let filesPage {
+                FilesBranch(model: filesPage.model, foreground: foreground, showsName: stripWidth > 480, toolTipsShown: toolTipsShown)
             }
             if overlay.navigation {
                 switch overlay.source {
@@ -324,7 +317,8 @@ struct HtmlOverlayView: View {
 
     private var sourceText: String {
         switch overlay.source {
-        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path), .files(let path): path
+        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path): path
+        case .files(let root): overlay.filesRoot ?? root
         case .url(let url): url.absoluteString
         case .unreadable(let reason): reason
         case .review(_, let title, _): title

@@ -10,7 +10,7 @@ enum MarkdownDocumentRead {
     @MainActor
     static func document(_ path: String, grant: MarkdownLinkGrant?, folder: String? = nil, replica: HtmlReplicaLink?,
                          revision: HtmlReplicaRevision) async -> Result<NativeTextDocument, Failure> {
-        let links = grant != nil
+        let links: MarkdownLink.Reach = grant != nil ? .markdown : folder != nil ? .any : .none
         if let replica {
             if let grant, MarkdownPage.lexicalPath(path, folder: grant.root) == nil {
                 return .failure(Failure(description: MarkdownFile.Failure.unreadable(path).description))
@@ -37,7 +37,7 @@ enum MarkdownDocumentRead {
     // the file and its pictures come from the other Mac, the bytes judged here as a local file's would be
     @MainActor
     private static func remote(_ path: String, replica: HtmlReplicaLink, revision: HtmlReplicaRevision,
-                               links: Bool) async -> Result<NativeTextDocument, Failure> {
+                               links: MarkdownLink.Reach) async -> Result<NativeTextDocument, Failure> {
         let local = (MarkdownFile.Failure.tooLarge(path).description, MarkdownFile.Failure.unreadable(path).description)
         let data: Data
         switch await replica.read(path, revision: revision, limit: MarkdownPage.maxBytes, local: local) {

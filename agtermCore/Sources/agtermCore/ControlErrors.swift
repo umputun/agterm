@@ -93,6 +93,11 @@ public enum OverlayHtmlError {
     public static let folderTooBroad = "the folder must not be / or the home directory"
     public static func folderMissing(_ path: String) -> String { "no such folder: \(path)" }
     public static func folderUnreadable(_ path: String) -> String { "unreadable folder: \(path)" }
+    /// notFolder: `open-file` picks a file in a tree, which only a folder page has.
+    public static let notFolder = "the overlay is not a folder page"
+    public static func notInFolder(_ path: String) -> String { "no such file in the folder shown: \(path)" }
+    /// folderMoved: the user picked something else while the page was still looking for the file.
+    public static let folderMoved = "another file was picked meanwhile"
     /// folderRemote: a viewer has no way to list a folder of another machine.
     public static let folderRemote = "a folder cannot be shown on another Mac or phone"
     public static let lineWithoutText = "session.overlay.open: --line requires --text"

@@ -95,7 +95,8 @@ public enum HtmlBridge {
                                                    .sessionOverlayNavigate, .sessionOverlaySubmit,
                                                    .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle,
                                                    .sessionOverlayFollow, .sessionOverlaySearch, .sessionOverlayChanges,
-                                                   .sessionOverlayFiles, .sessionOverlayWrap, .sessionOverlayExpand]
+                                                   .sessionOverlayFiles, .sessionOverlayOpenFile, .sessionOverlayWrap,
+                                                   .sessionOverlayExpand]
     // these read `args.targets` in place of `target`
     private static let batched: Set<Command> = [.sessionClose, .sessionTerminate, .sessionMove, .sessionDetach]
     // these take their window only as `args.window`

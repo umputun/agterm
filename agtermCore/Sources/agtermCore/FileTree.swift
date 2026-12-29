@@ -14,11 +14,14 @@ public struct FileTreeListing: Equatable, Sendable {
         public let path: String
         public let kind: Kind
         public let mark: Mark?
+        /// isIgnored is a file or folder git is told to leave out.
+        public let isIgnored: Bool
 
-        public init(path: String, kind: Kind = .file, mark: Mark? = nil) {
+        public init(path: String, kind: Kind = .file, mark: Mark? = nil, isIgnored: Bool = false) {
             self.path = path
             self.kind = kind
             self.mark = mark
+            self.isIgnored = isIgnored
         }
     }
 
@@ -48,6 +51,7 @@ public struct FileTree: Sendable {
         public let mark: FileTreeListing.Mark?
         /// holdsMark is a folder with a marked file somewhere in it.
         public let holdsMark: Bool
+        public let isIgnored: Bool
 
         public var id: String { path }
         /// name is shown as text, so a character that would move or hide the rest of the line is spelled out.
@@ -79,7 +83,8 @@ public struct FileTree: Sendable {
                 add(entry)
                 files.append(entry)
             }
-            for folder in folders where !clashes.contains(folder) { add(.init(path: folder, kind: .folder)) }
+            let ignored = Set(listing.entries.filter { $0.kind == .folder && $0.isIgnored }.map(\.path))
+            for folder in folders where !clashes.contains(folder) { add(.init(path: folder, kind: .folder, isIgnored: ignored.contains(folder))) }
             self.children = children.mapValues { entries in
                 entries.map { (($0.kind == .file ? 1 : 0), $0.path.lowercased(), $0) }.sorted { ($0.0, $0.1, $0.2.path) < ($1.0, $1.1, $1.2.path) }.map(\.2)
             }
@@ -87,6 +92,8 @@ public struct FileTree: Sendable {
             self.files = files
             isGit = listing.isGit
         }
+
+        public func entry(_ path: String) -> FileTreeListing.Entry? { children[FileTree.parent(of: path)]?.first { $0.path == path } }
     }
 
     /// symbol is the SF Symbol a row is drawn with.
@@ -120,6 +127,8 @@ public struct FileTree: Sendable {
     private var nodes = Nodes(FileTreeListing(entries: [], isGit: true))
     public private(set) var open: Set<String> = []
     public private(set) var filter = ""
+    /// base is the folder whose content is shown alone, empty for the whole tree.
+    public private(set) var base = ""
     /// matches is the count of files the filter found, one past `maxMatches` when it stopped there; nil with no filter.
     public private(set) var matches: Int?
     public private(set) var rows: [Row] = []
@@ -129,17 +138,38 @@ public struct FileTree: Sendable {
 
     public var selectedRow: Row? { rows.first { $0.path == selected } }
 
-    public func entry(_ path: String) -> FileTreeListing.Entry? { nodes.children[Self.parent(of: path)]?.first { $0.path == path } }
+    public func entry(_ path: String) -> FileTreeListing.Entry? { nodes.entry(path) }
 
     /// lacks is true when `path` is gone, false when it is only in a folder that was not read.
     public func lacks(_ path: String) -> Bool {
         entry(path) == nil && (nodes.isGit || !filter.isEmpty || open.isSuperset(of: Self.parents(of: path)))
     }
 
+    /// restore is the place a page opens at, set before its first listing; `folder` is shown open whatever was remembered.
+    public mutating func restore(_ place: FilePlaces.Place, folder: String?) {
+        open = place.open
+        for path in [place.selected, folder].compactMap({ $0 }) { open.formUnion(Self.parents(of: path)) }
+        if let folder { open.insert(folder) }
+        selected = place.selected ?? folder
+    }
+
+    /// narrow shows the content of `folder` alone, or the whole tree for an empty one.
+    public mutating func narrow(to folder: String) {
+        guard folder != base else { return }
+        let left = base
+        base = folder
+        if folder.isEmpty { return reveal(selected ?? left) }
+        // outside git only an open folder is read
+        open.formUnion([folder] + Self.parents(of: folder))
+        fill()
+        if selectedRow == nil { selected = rows.first?.path }
+    }
+
     /// take shows a newer listing. A selected row that is gone gives way to the one that takes its place.
     public mutating func take(_ nodes: Nodes) {
         let index = rows.firstIndex { $0.path == selected }
         self.nodes = nodes
+        if !base.isEmpty, entry(base)?.kind != .folder { base = "" }
         fill()
         if !filter.isEmpty, selectedRow?.kind != .file { return selected = rows.first { $0.kind == .file }?.path ?? selected }
         guard selectedRow == nil else { return }
@@ -162,9 +192,16 @@ public struct FileTree: Sendable {
         if rows.contains(where: { $0.path == path }) { selected = path }
     }
 
+    /// openParents opens the folders `path` is in.
+    public mutating func openParents(of path: String) {
+        open.formUnion(Self.parents(of: path))
+        fill()
+    }
+
     /// reveal selects `path`, opening the folders it is in.
     public mutating func reveal(_ path: String) {
         open.formUnion(Self.parents(of: path))
+        if !base.isEmpty, !path.hasPrefix(base + "/") { base = "" }
         selected = path
         fill()
     }
@@ -196,7 +233,8 @@ public struct FileTree: Sendable {
         guard let row = selectedRow, filter.isEmpty else { return }
         if row.kind == .folder, row.isOpen { return setOpen(row.path, false) }
         let folder = Self.parent(of: row.path)
-        if !folder.isEmpty { selected = folder }
+        guard !folder.isEmpty else { return }
+        if folder == base { reveal(folder) } else { selected = folder }
     }
 
     private mutating func fill() {
@@ -205,7 +243,8 @@ public struct FileTree: Sendable {
         if !filter.isEmpty {
             let needle = filter.lowercased()
             var found = 0, paths: Set<String> = []
-            for entry in nodes.files where entry.path.lowercased().contains(needle) {
+            let inside = base.isEmpty ? "" : base + "/"
+            for entry in nodes.files where entry.path.hasPrefix(inside) && entry.path.dropFirst(inside.count).lowercased().contains(needle) {
                 found += 1
                 guard found <= Self.maxMatches else { break }
                 paths.insert(entry.path)
@@ -218,11 +257,12 @@ public struct FileTree: Sendable {
             for entry in nodes.children[folder] ?? [] {
                 if let kept, !kept.contains(entry.path) { continue }
                 let isOpen = entry.kind == .folder && (kept != nil || open.contains(entry.path))
-                rows.append(Row(path: entry.path, depth: depth, kind: entry.kind, isOpen: isOpen, mark: entry.mark, holdsMark: nodes.marked.contains(entry.path)))
+                rows.append(Row(path: entry.path, depth: depth, kind: entry.kind, isOpen: isOpen, mark: entry.mark, holdsMark: nodes.marked.contains(entry.path),
+                                isIgnored: entry.isIgnored))
                 if isOpen { walk(entry.path, depth + 1) }
             }
         }
-        walk("", 0)
+        walk(base, 0)
         self.rows = rows
     }
 
@@ -238,7 +278,7 @@ public struct FileTree: Sendable {
     static func parent(of path: String) -> String { path.lastIndex(of: "/").map { String(path[..<$0]) } ?? "" }
 
     /// parents are the folders `path` is in, the closest first.
-    static func parents(of path: String) -> [String] {
+    public static func parents(of path: String) -> [String] {
         var found: [String] = [], folder = parent(of: path)
         while !folder.isEmpty {
             found.append(folder)

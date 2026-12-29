@@ -4,6 +4,8 @@ extension ControlDispatcher {
     /// Validates the overlay commands before the host resolves the session or touches its slots.
     func dispatchSessionOverlayCommand(_ request: ControlRequest) async -> ControlResponse {
         switch request.cmd {
+        case .sessionOverlayOpenFile:
+            return await dispatchSessionOverlayOpenFile(request)
         case .sessionOverlayOpen:
             let command = request.args?.command ?? ""
             let page: HtmlSource?
@@ -464,6 +466,18 @@ extension ControlDispatcher {
         case .rejected(let response): return response
         case .pane(let pane):
             return await actions.goSessionOverlayFiles(request.target, window: request.args?.window, pane: pane, to: to)
+        }
+    }
+
+    /// dispatchSessionOverlayOpenFile takes a required `path`, relative to the folder the page shows.
+    func dispatchSessionOverlayOpenFile(_ request: ControlRequest) async -> ControlResponse {
+        guard let path = request.args?.path, !path.isEmpty, !path.hasPrefix("/") else {
+            return ControlResponse(ok: false, error: "session.overlay.open.file requires path, relative to the folder shown")
+        }
+        switch parseOverlayPane(request.args?.pane) {
+        case .rejected(let response): return response
+        case .pane(let pane):
+            return await actions.openSessionOverlayFile(request.target, window: request.args?.window, pane: pane, path: path)
         }
     }
 }

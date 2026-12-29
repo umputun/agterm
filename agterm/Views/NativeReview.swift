@@ -482,7 +482,7 @@ final class NativeReview {
         for link in ReviewCard.links(in: text).reversed() where !link.isImage && picture(link.target) != nil {
             text.insert("!", at: link.start)
         }
-        let laid = NativeMarkdown(NativeMarkdown.parse(text), embedding: Self.embed(source.pictures.cards), links: false, keepsBreaks: true)
+        let laid = NativeMarkdown(NativeMarkdown.parse(text), embedding: Self.embed(source.pictures.cards), links: .none, keepsBreaks: true)
         parsed[card.id] = laid
         return laid
     }
@@ -504,7 +504,7 @@ final class NativeReview {
             if !traits.isEmpty { attributes[.font] = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: font.pointSize) ?? font }
             if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if intent.contains(.code) { (attributes[.foregroundColor], attributes[.backgroundColor]) = (theme.codeColor, theme.tintColor) }
-            if let link = run.link, case .web(let url) = MarkdownLink(link.relativeString, links: false) {
+            if let link = run.link, case .web(let url) = MarkdownLink(link.relativeString, links: .none) {
                 (attributes[.foregroundColor], attributes[.reviewLink]) = (theme.linkColor, url)
             }
             drawn.append(NSAttributedString(string: String(parsed[run.range].characters), attributes: attributes))

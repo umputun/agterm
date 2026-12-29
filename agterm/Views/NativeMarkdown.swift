@@ -49,10 +49,10 @@ struct NativeMarkdown: @unchecked Sendable {
                       bodyLine: positions ? markdown.utf8.count { $0 == 0x0A } - split.body.utf8.count { $0 == 0x0A } + 1 : nil)
     }
 
-    /// init lays out `parsed` with the pictures `embedding` holds; `links` is whether the page may open neighbouring
-    /// files, without which their links stay text.
+    /// init lays out `parsed` with the pictures `embedding` holds; `links` is which neighbouring files
+    /// the page may open; other links stay text.
     /// `keepsBreaks` starts a new line at each line break inside a paragraph, as a review's cards do.
-    init(_ parsed: Parsed, embedding: MarkdownEmbedding, links: Bool, keepsBreaks: Bool = false) {
+    init(_ parsed: Parsed, embedding: MarkdownEmbedding, links: MarkdownLink.Reach, keepsBreaks: Bool = false) {
         let images = embedding.pictures.map(Self.decode)
         var builder = Builder(references: embedding.references.filter { images[$0.value] != nil }, links: links, keepsBreaks: keepsBreaks,
                               bodyLine: parsed.bodyLine)
@@ -146,7 +146,7 @@ extension NSAttributedString.Key {
 }
 
 extension NativeTextDocument {
-    init(markdown parsed: NativeMarkdown.Parsed, embedding: MarkdownEmbedding, links: Bool) {
+    init(markdown parsed: NativeMarkdown.Parsed, embedding: MarkdownEmbedding, links: MarkdownLink.Reach) {
         let laid = NativeMarkdown(parsed, embedding: embedding, links: links)
         self.markdown = laid
         styled = StyledText(plain: laid.plain)
@@ -229,7 +229,7 @@ private enum SourceLines {
 private struct Builder {
     /// references maps each picture reference to the decoded image it shows.
     let references: [String: Int]
-    let links: Bool
+    let links: MarkdownLink.Reach
     let keepsBreaks: Bool
     /// bodyLine is the source line the parsed text starts on, nil when the parse kept no positions.
     let bodyLine: Int?
@@ -272,7 +272,7 @@ private struct Builder {
         var origins: [Int: ReviewLines] = [:]
     }
 
-    init(references: [String: Int], links: Bool, keepsBreaks: Bool, bodyLine: Int?) {
+    init(references: [String: Int], links: MarkdownLink.Reach, keepsBreaks: Bool, bodyLine: Int?) {
         self.references = references
         self.links = links
         self.keepsBreaks = keepsBreaks

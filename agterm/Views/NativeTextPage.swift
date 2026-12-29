@@ -72,6 +72,8 @@ final class NativeTextPage: OverlayPage {
     private var foundIn = -1
     /// resumesField is true while a field takes the keyboard back with its text half typed.
     var resumesField = false
+    /// onFile takes a click on a link to a neighbouring file, on a page that is not alone in its overlay.
+    var onFile: ((_ path: String, _ fragment: String?) -> Void)?
     var currentMatch: Int?
     // changes: the current one, and the view top a file pick left, where that change stays a step's origin
     var change: Int?
@@ -393,8 +395,9 @@ final class NativeTextPage: OverlayPage {
             guard overlay.markdownLinks == nil else { return travel(to: entry, .push) }
             if let at = target(of: entry, in: document) { scroll(toFull: at) }
         case .document(let relative, let fragment):
-            guard overlay.markdownLinks != nil else { return }
-            travel(to: MarkdownHistory.Entry(path: MarkdownLink.resolved(relative, from: current.path), fragment: fragment), .push)
+            let file = MarkdownLink.resolved(relative, from: current.path)
+            if let onFile { return onFile(file, fragment) }
+            if overlay.markdownLinks != nil { travel(to: MarkdownHistory.Entry(path: file, fragment: fragment), .push) }
         }
     }
 

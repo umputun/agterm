@@ -111,6 +111,20 @@ enum ForegroundProcess {
                                          searchPath: observed.flatMap { CommandRestore.parseProcEnvironment($0.blob)?["PATH"] })
     }
 
+    /// directories are the folders the pane's running programs work in, parents before their children.
+    @MainActor
+    static func directories(for view: GhosttySurfaceView, zmxResolver: ZmxForegroundResolver?) -> [String] {
+        let pgid = view.backedByZmx ? view.zmxSessionName.flatMap { zmxResolver?.foregroundPID(sessionName: $0) } : view.foregroundPid()
+        guard let pgid else { return [] }
+        let members = processGroup(pgid: pgid), parents = Dictionary(members.map { ($0.pid, $0.ppid) }) { first, _ in first }
+        func depth(_ pid: pid_t) -> Int {
+            var depth = 0, at = pid
+            while let parent = parents[at], parents[parent] != nil, depth < members.count { (at, depth) = (parent, depth + 1) }
+            return depth
+        }
+        return members.map { (depth($0.pid), $0.pid) }.sorted { $0 < $1 }.compactMap { workingDirectory(of: $0.1) }
+    }
+
     static func executablePath(of pid: pid_t) -> String? {
         var bytes = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
         guard proc_pidpath(pid, &bytes, UInt32(bytes.count)) > 0 else { return nil }

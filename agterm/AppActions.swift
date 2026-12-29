@@ -443,6 +443,7 @@ final class AppActions {
     var hooksEditOverlaySession: UUID?
     weak var remoteAttacher: (any RemoteAttaching)?
     weak var companionDuplicator: (any CompanionDuplicating)?
+    weak var filesOpener: (any FilesOpening)?
 
     /// Open `hooks.conf` in the user's editor in a 95% overlay over the active session, exactly like
     /// `editKeymap`; exiting reloads the hooks.

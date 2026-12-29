@@ -256,6 +256,8 @@ extension agtermApp {
                 Text("Convert to Companion")
                     .menuButton(.convertCompanion, in: menu)
                 Divider()
+                Text("Files")
+                    .menuButton(.openFiles, in: menu)
                 Button("Reveal in Finder") { actions.revealActiveSessionInFinder() }
                     .disabled(!actions.canRevealActiveSessionInFinder)
                 Text("Close Session")

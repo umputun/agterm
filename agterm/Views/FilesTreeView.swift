@@ -9,6 +9,13 @@ final class FilesModel {
     var tree = FileTree()
     var branch: String?
     var note: String?
+    /// refusal says why a link was not followed, until the selection moves.
+    var refusal: String?
+    /// worktrees are the checkouts the page can move to, the shown one with the page's root as its path.
+    var worktrees: [FileTreeReader.Worktree] = []
+    var showsIgnored = false
+    /// isGit is false where every file is listed, git's ignored ones too, one open folder at a time.
+    var isGit = true
     /// shownPath is the file beside the tree, relative to the root.
     var shownPath: String?
     var message: String?
@@ -17,6 +24,8 @@ final class FilesModel {
     /// focused is true while the tree or its filter has the keyboard.
     var focused = false { didSet { if !focused { page?.treeLostKeys() } } }
     var filterRequest = 0
+    /// scrollRequest brings the selected row into view when the rows changed around it.
+    var scrollRequest = 0
     var takesPointer = true
     var toolTipsShown = false
     var theme: NativeTextTheme
@@ -38,6 +47,7 @@ struct FilesTreeView: View {
     var body: some View {
         VStack(spacing: 0) {
             filter.padding(6)
+            if !model.tree.base.isEmpty { narrowed }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -46,6 +56,7 @@ struct FilesTreeView: View {
                     .padding(.bottom, 6)
                 }
                 .onChange(of: model.tree.selected) { if let path = model.tree.selected { proxy.scrollTo(path) } }
+                .onChange(of: model.scrollRequest) { if let path = model.tree.selected { proxy.scrollTo(path, anchor: .center) } }
                 .onChange(of: model.tree.filter) { if let path = model.tree.selected { proxy.scrollTo(path) } }
             }
             if let footer {
@@ -68,9 +79,31 @@ struct FilesTreeView: View {
     }
 
     private var footer: String? {
+        if let refusal = model.refusal { return refusal }
         guard let matches = model.tree.matches else { return model.note }
         if matches == 0 { return "no matches" }
         return matches > FileTree.maxMatches ? "first \(FileTree.maxMatches) matches" : "\(matches) \(matches == 1 ? "match" : "matches")"
+    }
+
+    // narrowing hides the rest of the tree, so the way back stays in sight
+    private var narrowed: some View {
+        Button { model.page?.narrow(to: "") } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold)).frame(width: 10)
+                Text(FileTree.shown(model.tree.base)).lineLimit(1).truncationMode(.head)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(model.foreground.opacity(0.6))
+            .padding(.horizontal, 6)
+            .frame(height: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .pointer(.pointingHand)
+        .toolTip("Show the Whole Folder", isShown: model.toolTipsShown)
+        .accessibilityLabel("Show the Whole Folder")
+        .accessibilityIdentifier("files.narrowed")
     }
 
     private var filter: some View {
@@ -128,15 +161,25 @@ struct FilesTreeView: View {
             .frame(height: 22)
             .background(isSelected ? (model.focused ? model.accent.opacity(0.35) : model.foreground.opacity(0.16))
                 : hovered == row.path || row.path == model.shownPath ? model.foreground.opacity(0.07) : .clear)
+            .opacity(row.isIgnored ? 0.55 : 1)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusable(false)
         .pointer(.pointingHand)
+        .contextMenu { menu(row) }
         .onHover { hovered = $0 ? row.path : hovered == row.path ? nil : hovered }
         .toolTip(FileTree.shown(row.path), isShown: model.toolTipsShown)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+
+    @ViewBuilder private func menu(_ row: FileTree.Row) -> some View {
+        if isFolder(row) { Button("Show Only This Folder") { model.page?.narrow(to: row.path) } }
+        if !model.tree.base.isEmpty { Button("Show the Whole Folder") { model.page?.narrow(to: "") } }
+        if model.isGit { Button(model.showsIgnored ? "Hide Ignored Files" : "Show Ignored Files") { model.page?.toggleIgnored() } }
+    }
+
+    private func isFolder(_ row: FileTree.Row) -> Bool { row.kind == .folder && model.tree.filter.isEmpty }
 
     private func color(of mark: FileTreeListing.Mark) -> Color {
         let color = switch mark {
@@ -161,5 +204,51 @@ struct FilesMessage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(model.background)
             .accessibilityIdentifier("files.message")
+    }
+}
+
+/// FilesBranch names the shown branch in the page's bar, a menu of the repository's worktrees when it has several.
+struct FilesBranch: View {
+    let model: FilesModel
+    let foreground: Color
+    /// showsName is false in a narrow bar, which keeps only the menu's symbol.
+    let showsName: Bool
+    let toolTipsShown: Bool
+
+    var body: some View {
+        if model.worktrees.count > 1 {
+            Menu {
+                ForEach(model.worktrees, id: \.path) { worktree in
+                    Toggle(isOn: Binding(get: { worktree.path == model.page?.root }, set: { _ in model.page?.show(worktree) })) {
+                        Text(worktree.branch ?? "detached")
+                        Text((worktree.path as NSString).abbreviatingWithTildeInPath)
+                    }
+                }
+            } label: { label }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .pointer(.pointingHand)
+            .toolTip("Worktree: \(name)", isShown: toolTipsShown)
+            .accessibilityLabel("Worktree: \(name)")
+            .accessibilityIdentifier("files.worktrees")
+        } else if showsName, model.branch != nil {
+            label
+                .toolTip(name, isShown: toolTipsShown)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("files.branch")
+        }
+    }
+
+    private var name: String { model.branch ?? "detached" }
+
+    private var label: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "arrow.triangle.branch").font(.system(size: 11))
+            if showsName { CappedTextLayout { Text(name).lineLimit(1).truncationMode(.middle) } }
+            if model.worktrees.count > 1 { Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)) }
+        }
+        .foregroundStyle(foreground.opacity(0.55))
+        .contentShape(Rectangle())
     }
 }

@@ -325,6 +325,15 @@ public struct HtmlOverlay: Equatable, Sendable {
     public internal(set) var picked: HtmlSource?
     /// folder is the root of the Files page a picked file is shown in, which bounds the pictures it may read.
     public internal(set) var folder: String?
+    /// openedFolder is the folder a Files page opens in its tree, relative to the root.
+    public var openedFolder: String?
+    /// fileTree is what a Files page last reported of its tree, nil until it does.
+    public internal(set) var fileTree: ControlFileTreeNode?
+    /// filesRoot is the folder a Files page shows now, nil on any other page.
+    public var filesRoot: String? {
+        guard case .files(let root) = source else { return nil }
+        return fileTree?.root ?? root
+    }
     /// shown is the file the page's keys, search and text size act on: the picked one of a Files page.
     public var shown: HtmlSource { picked ?? source }
     /// navigation adds history, reload, browser and source-sharing buttons to the identity strip.
@@ -517,7 +526,7 @@ extension HtmlOverlay {
         case .markdown(let path): return URL(fileURLWithPath: current?.page ?? path).lastPathComponent
         case .image(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path).lastPathComponent
-        case .files(let root): return FileTree.shown(URL(fileURLWithPath: root).lastPathComponent)
+        case .files(let root): return FileTree.shown(URL(fileURLWithPath: filesRoot ?? root).lastPathComponent)
         case .unreadable: return "unreadable page"
         case .review(_, let title, _): return title
         case .url(let url):

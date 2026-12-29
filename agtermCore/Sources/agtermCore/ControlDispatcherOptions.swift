@@ -49,6 +49,8 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
     public var forwarded: Bool { forwardedTo != nil }
     /// markdownLinks is a markdown page's link grant, computed by the app from the file; the dispatcher never sets it.
     public let markdownLinks: MarkdownLinkGrant?
+    /// openedFolder is `HtmlOverlay.openedFolder` of a folder page the app opens; the dispatcher never sets it.
+    public var openedFolder: String?
 
     public init(command: String, cwd: String?, wait: Bool, sizePercent: Int?, backgroundColor: String?,
                 follow: Bool = false, pane: OverlayPane? = nil, page: HtmlSource? = nil, navigation: Bool = false,

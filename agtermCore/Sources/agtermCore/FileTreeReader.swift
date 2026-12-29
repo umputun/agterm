@@ -6,6 +6,8 @@ import Foundation
 public struct FileTreeReader: Sendable {
     public struct Failure: Error, Equatable, Sendable {
         public let message: String
+
+        public init(message: String) { self.message = message }
     }
 
     /// maxEntries bounds what is read outside git, where nothing else limits a folder.
@@ -28,32 +30,165 @@ public struct FileTreeReader: Sendable {
         return FileManager.default.isReadableFile(atPath: real) ? nil : OverlayHtmlError.folderUnreadable(folder)
     }
 
-    /// list reads the folder. Outside git only the `open` folders are read, or with `whole` everything below the root.
-    public func list(open: Set<String>, whole: Bool) -> Result<FileTreeListing, Failure> {
-        guard Self.hasGit else { return .success(plain(open: open, whole: whole, note: "git is not installed")) }
-        guard let place = git(["rev-parse", "--show-prefix"]) else { return .failure(Failure(message: "git did not answer in time")) }
-        if place.status != 0 {
-            // any other refusal is shown: read as a plain folder, a repository would show the files it ignores
-            guard Self.text(place.stderr).contains("not a git repository") else { return .failure(Self.failure(place)) }
-            return .success(plain(open: open, whole: whole, note: nil))
+    /// Place is what a root is, looked up once per open: everything read later is a listing.
+    public struct Place: Equatable, Sendable {
+        public let isGit: Bool
+        /// key names the repository, the same for all of its worktrees, or the folder itself outside git.
+        public let key: String
+        /// prefix is the root's path from the top of its checkout, empty at the top and outside git, with a slash at its end.
+        public let prefix: String
+        /// note says why a folder is read without git.
+        let note: String?
+
+        /// hasWorktrees is a root another worktree can take the place of.
+        public var hasWorktrees: Bool { isGit && prefix.isEmpty }
+    }
+
+    /// Scope is what a listing takes in.
+    public struct Scope: Equatable, Sendable {
+        /// open are the folders to read where only opened ones are: outside git, and in an ignored folder.
+        public let open: Set<String>
+        /// whole reads everything below the root outside git, for the filter.
+        public let whole: Bool
+        public let ignored: Bool
+
+        public init(open: Set<String>, whole: Bool = false, ignored: Bool = false) {
+            self.open = open
+            self.whole = whole
+            self.ignored = ignored
         }
+    }
+
+    public func place() -> Result<Place, Failure> {
+        func plain(_ note: String?) -> Place { Place(isGit: false, key: Self.resolved(root), prefix: "", note: note) }
+        guard Self.hasGit else { return .success(plain("git is not installed")) }
+        guard let found = git(["rev-parse", "--is-inside-work-tree", "--git-common-dir", "--show-prefix"]) else {
+            return .failure(Failure(message: "git did not answer in time"))
+        }
+        if found.status != 0 {
+            // any other refusal is shown: read as a plain folder, a repository would show the files it ignores
+            return Self.text(found.stderr).contains("not a git repository") ? .success(plain(nil)) : .failure(Self.failure(found))
+        }
+        let lines = Self.text(found.stdout).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard lines.count > 2, lines[0] == "true" else { return .failure(Failure(message: "\(root) is git's own folder, not a checkout")) }
+        // git 2.30 cannot be asked for an absolute one
+        let common = lines[1].hasPrefix("/") ? lines[1] : root + "/" + lines[1]
+        return .success(Place(isGit: true, key: Self.resolved(common), prefix: lines[2], note: nil))
+    }
+
+    /// list reads the folder `place` was found for.
+    public func list(_ place: Place, _ scope: Scope) -> Result<FileTreeListing, Failure> {
+        guard place.isGit else { return .success(plain(scope, note: place.note)) }
         guard let listed = git(["ls-files", "-z", "--stage", "--cached", "--others", "--exclude-standard"]) else {
             return .failure(Failure(message: "git did not list the files in time"))
         }
         guard listed.status == 0 else { return .failure(Self.failure(listed)) }
         // an ignored folder opened by name has nothing git would list
-        if listed.stdout.isEmpty, git(["check-ignore", "-q", "."])?.status == 0 {
-            return .success(plain(open: open, whole: whole, note: nil))
-        }
+        if listed.stdout.isEmpty, git(["check-ignore", "-q", "."])?.status == 0 { return .success(plain(scope, note: nil)) }
         let status = git(["status", "--porcelain=v1", "-z", "--branch", "--no-ahead-behind", "--untracked-files=all", "--", "."])
-        let read = status.flatMap { $0.status == 0 ? Self.status($0.stdout, prefix: Self.text(place.stdout).trimmingCharacters(in: .newlines)) : nil }
+        let read = status.flatMap { $0.status == 0 ? Self.status($0.stdout, prefix: place.prefix) : nil }
         var marks = read?.marks ?? [:], entries: [FileTreeListing.Entry] = [], seen: Set<String> = []
         for (path, isRepository) in Self.fields(listed.stdout).map(Self.listed) where seen.insert(path).inserted {
             entries.append(.init(path: path, kind: isRepository ? .repository : .file, mark: marks.removeValue(forKey: path)))
         }
         // a file whose removal is staged is in the status alone
         entries += marks.filter { !seen.contains($0.key) }.map { .init(path: $0.key, mark: $0.value) }
-        return .success(FileTreeListing(entries: entries, branch: read?.branch, isGit: true, note: read == nil ? "git status failed, changes are not marked" : nil))
+        var notes = read == nil ? ["git status failed, changes are not marked"] : []
+        if scope.ignored {
+            if let (ignored, cut) = ignored(scope.open) {
+                entries += ignored.filter { !seen.contains($0.path) }
+                if cut { notes.append("only the first \(Self.maxEntries) ignored entries are shown") }
+            } else {
+                notes.append("ignored files could not be listed")
+            }
+        }
+        return .success(FileTreeListing(entries: entries, branch: read?.branch, isGit: true, note: notes.isEmpty ? nil : notes.joined(separator: ", ")))
+    }
+
+    // git names a wholly ignored folder once; what is in one is read from disk as it is opened
+    private func ignored(_ open: Set<String>) -> (entries: [FileTreeListing.Entry], cut: Bool)? {
+        guard let listed = git(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]), listed.status == 0 else { return nil }
+        var entries: [FileTreeListing.Entry] = [], isCut = false
+        for field in Self.fields(listed.stdout) where field != "./" {
+            let isFolder = field.hasSuffix("/"), path = isFolder ? String(field.dropLast()) : field
+            entries.append(.init(path: path, kind: isFolder ? .folder : .file, isIgnored: true))
+            guard isFolder, open.contains(path) else { continue }
+            let (found, cut) = walk(from: path, room: max(0, Self.maxEntries - entries.count)) { open.contains($0) }
+            entries += found.map { .init(path: $0.path, kind: $0.kind, isIgnored: true) }
+            isCut = isCut || cut
+        }
+        return (entries, isCut)
+    }
+
+    /// Worktree is one checkout of the root's repository.
+    public struct Worktree: Equatable, Sendable {
+        public let path: String
+        /// branch is nil for a detached head.
+        public let branch: String?
+        public let isMain: Bool
+    }
+
+    /// worktrees are the repository's checkouts that exist, the main one first; the one shown has the root as its path.
+    public func worktrees() -> [Worktree] {
+        guard Self.hasGit, let listed = git(["worktree", "list", "--porcelain"]), listed.status == 0 else { return [] }
+        let own = Self.resolved(root)
+        return Self.worktrees(Self.text(listed.stdout)).map {
+            Self.resolved($0.path) == own ? Worktree(path: root, branch: $0.branch, isMain: $0.isMain) : $0
+        }
+    }
+
+    static func worktrees(_ text: String) -> [Worktree] {
+        text.components(separatedBy: "\n\n").enumerated().compactMap { index, record in
+            var fields: [Substring: Substring] = [:]
+            for line in record.split(separator: "\n") {
+                let parts = line.split(separator: " ", maxSplits: 1)
+                fields[parts[0]] = parts.count > 1 ? parts[1] : ""
+            }
+            guard let path = fields["worktree"], fields["bare"] == nil, fields["prunable"] == nil else { return nil }
+            let branch = fields["branch"].map { $0.hasPrefix("refs/heads/") ? String($0.dropFirst(11)) : String($0) }
+            return Worktree(path: String(path), branch: branch, isMain: index == 0)
+        }
+    }
+
+    /// Start is where a page asked for from a pane opens: a root, and the folder in it to show open.
+    public struct Start: Equatable, Sendable {
+        public let root: String
+        public let folder: String?
+    }
+
+    /// start is the checkout `directory`, a shell's, is in, or `directory` itself outside git. A program working in another
+    /// linked worktree of the repository wins, since an agent that moved to one leaves its shell behind. `programs` are the
+    /// running ones' directories, parents before their children.
+    public static func start(from directory: String, programs: [String]) -> Result<Start, Failure> {
+        let here = FileTreeReader(root: directory)
+        switch here.place() {
+        case .failure(let failure): return .failure(failure)
+        case .success(let place) where !place.isGit: return .success(Start(root: directory, folder: nil))
+        case .success: break
+        }
+        let known = here.worktrees().map { ($0, resolved($0.path)) }, own = resolved(directory)
+        func checkout(of folder: String) -> (Worktree, String)? {
+            known.filter { folder == $0.1 || folder.hasPrefix($0.1 + "/") }.max { $0.1.utf8.count < $1.1.utf8.count }
+        }
+        // a repository of its own inside a checkout, a submodule included, is not in the list
+        func belongs(_ folder: String, to root: String) -> Bool {
+            var at = folder
+            while at != root, at.count > root.count {
+                if FileManager.default.fileExists(atPath: at + "/.git") { return false }
+                at = (at as NSString).deletingLastPathComponent
+            }
+            return true
+        }
+        func start(_ root: String, _ folder: String) -> Start {
+            Start(root: root, folder: folder == root ? nil : String(folder.dropFirst(root.count + 1)))
+        }
+        let shell = checkout(of: own)
+        for program in programs {
+            let folder = resolved(program)
+            if let found = checkout(of: folder), !found.0.isMain, found.1 != shell?.1, belongs(folder, to: found.1) { return .success(start(found.1, folder)) }
+        }
+        guard let shell else { return .failure(Failure(message: "git did not list the checkout of \(directory)")) }
+        return .success(start(shell.1, own))
     }
 
     /// locate is the file a path of the listing names, nil when it is not one this folder may show: outside the root
@@ -72,9 +207,15 @@ public struct FileTreeReader: Sendable {
     public static func picture(_ reference: String, in document: String, root: String) -> String? {
         let folder = URL(fileURLWithPath: document).deletingLastPathComponent().path
         guard !reference.hasPrefix("/"), !reference.hasPrefix("~"), !reference.utf8.contains(0) else { return nil }
-        let base = LinkPolicy.lexicallyNormalizedAbsolutePath(root), file = LinkPolicy.lexicallyNormalizedAbsolutePath(folder + "/" + reference)
-        guard file.hasPrefix(base + "/") else { return nil }
-        return locate(String(file.dropFirst(base.count + 1)), in: root).map(resolved)
+        return relative(folder + "/" + reference, to: root).flatMap { locate($0, in: root) }.map(resolved)
+    }
+
+    /// relative is the path in the folder of a `file` named by its absolute path, nil when it is outside.
+    public func relative(_ file: String) -> String? { Self.relative(file, to: root) }
+
+    private static func relative(_ file: String, to root: String) -> String? {
+        let base = LinkPolicy.lexicallyNormalizedAbsolutePath(root) + "/", file = LinkPolicy.lexicallyNormalizedAbsolutePath(file)
+        return file.hasPrefix(base) ? String(file.dropFirst(base.count)) : nil
     }
 
     private static func locate(_ path: String, in root: String) -> String? {
@@ -166,24 +307,26 @@ public struct FileTreeReader: Sendable {
 
     // MARK: - plain folders
 
-    private func plain(open: Set<String>, whole: Bool, note: String?) -> FileTreeListing {
-        var entries: [FileTreeListing.Entry] = [], queue = [""], cut = false
-        while !queue.isEmpty, !cut {
+    private func plain(_ scope: Scope, note: String?) -> FileTreeListing {
+        let (entries, cut) = walk(from: "", room: Self.maxEntries) { scope.whole || scope.open.contains($0) }
+        let notes = [note, cut ? "only the first \(Self.maxEntries) entries are shown" : nil].compactMap { $0 }
+        return FileTreeListing(entries: entries, isGit: false, note: notes.isEmpty ? nil : notes.joined(separator: ", "))
+    }
+
+    private func walk(from top: String, room: Int, into reads: (String) -> Bool) -> (entries: [FileTreeListing.Entry], cut: Bool) {
+        var entries: [FileTreeListing.Entry] = [], queue = [top]
+        while !queue.isEmpty {
             let folder = queue.removeFirst(), path = folder.isEmpty ? root : root + "/" + folder
             for name in (try? FileManager.default.contentsOfDirectory(atPath: path))?.sorted() ?? [] where name.lowercased() != ".git" {
-                guard entries.count < Self.maxEntries else {
-                    cut = true
-                    break
-                }
+                guard entries.count < room else { return (entries, true) }
                 let entry = folder.isEmpty ? name : folder + "/" + name
                 // a link is one entry and never followed, so a loop of links ends here
                 let type = (try? FileManager.default.attributesOfItem(atPath: root + "/" + entry))?[.type] as? FileAttributeType
                 entries.append(.init(path: entry, kind: type == .typeDirectory ? .folder : .file))
-                if type == .typeDirectory, whole || open.contains(entry) { queue.append(entry) }
+                if type == .typeDirectory, reads(entry) { queue.append(entry) }
             }
         }
-        let notes = [note, cut ? "only the first \(Self.maxEntries) entries are shown" : nil].compactMap { $0 }
-        return FileTreeListing(entries: entries, isGit: false, note: notes.isEmpty ? nil : notes.joined(separator: ", "))
+        return (entries, false)
     }
 }
 #endif

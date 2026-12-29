@@ -7,13 +7,17 @@ public enum MarkdownLink: Equatable, Sendable {
     case web(URL)
     /// fragment scrolls the shown document to the heading `slug` names, to the top when it is empty.
     case fragment(String)
-    /// document is a markdown file beside the shown one, `path` relative to its folder and decoded; only a page with
-    /// a link grant has these, and the grant judges the file again before it is read.
+    /// document is a file beside the shown one, `path` relative to its folder and decoded; the page judges the file again
+    /// before it is read.
     case document(path: String, fragment: String?)
 
+    /// Reach is which neighbouring files a page's links may open: `markdown` ones on a page with a link grant, `any` in a
+    /// Files page's folder.
+    public enum Reach: Sendable { case none, markdown, any }
+
     /// init classifies `href`, a destination as the parser hands it over, percent-encoded as markdown-it encodes an
-    /// `href`; `links` is whether the page may open neighbouring files. Nil leaves the link as text.
-    public init?(_ href: String, links: Bool) {
+    /// `href`. Nil leaves the link as text.
+    public init?(_ href: String, links: Reach) {
         if let scheme = Self.scheme(href) {
             guard ["http", "https"].contains(scheme), href.dropFirst(scheme.count + 1).hasPrefix("//"),
                   let url = URL(string: href) else { return nil }
@@ -27,7 +31,8 @@ public enum MarkdownLink: Equatable, Sendable {
         }
         let path = String(href.prefix { $0 != "?" && $0 != "#" })
         let lower = path.lowercased()
-        guard links, !href.hasPrefix("/"), !href.contains("\\"), lower.hasSuffix(".md") || lower.hasSuffix(".markdown"),
+        guard links != .none, !path.isEmpty, !href.hasPrefix("/"), !href.contains("\\"),
+              links == .any || lower.hasSuffix(".md") || lower.hasSuffix(".markdown"),
               let decoded = path.removingPercentEncoding else { return nil }
         let fragment = href.firstIndex(of: "#").map { String(href[href.index(after: $0)...]) }
         self = .document(path: decoded, fragment: fragment.map { $0.removingPercentEncoding ?? $0 })

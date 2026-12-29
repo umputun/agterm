@@ -243,7 +243,7 @@ final class NativeReviewTests: HtmlPageTestCase {
 
             last
             """
-        let laid = NativeMarkdown(NativeMarkdown.parse(text, positions: true), embedding: MarkdownEmbedding(), links: false)
+        let laid = NativeMarkdown(NativeMarkdown.parse(text, positions: true), embedding: MarkdownEmbedding(), links: .none)
         let places = ReviewPlaces(blocks: laid.sources, source: text.components(separatedBy: "\n"))
         let shown = laid.plain.components(separatedBy: "\n")
         for (word, lines) in [("title", ReviewLines(2, 2)), ("Head", ReviewLines(4, 4)), ("first", ReviewLines(6, 7)), ("item", ReviewLines(9, 10)),

@@ -92,11 +92,12 @@ extension ControlServer: ControlActions {
         let alreadyOpen = options.pane == nil ? "overlay already open" : PaneOverlayError.alreadyOpen
         if let refusal = textLogRefusal(in: store, sessionID: id, options: options)
             ?? acceptFilesRefusal(in: store, sessionID: id, options: options) { return refusal }
-        let overlay = HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript,
+        var overlay = HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript,
                                   acceptFiles: options.acceptFiles, fileDrops: options.fileDrops, chromeless: options.chromeless,
                                   persistent: options.persistent, browse: options.browse,
                                   esc: options.esc, clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks,
                                   imagePixels: options.imagePixels)
+        overlay.openedFolder = options.openedFolder
         switch store.openRemotePage(id, overlay: overlay, options: options) {
         case .opened:
             if page.kind != .url { schedulePageClaimExpiry(after: AppStore.pageClaimWindow) }

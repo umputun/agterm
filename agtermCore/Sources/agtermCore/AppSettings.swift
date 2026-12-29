@@ -142,6 +142,9 @@ public enum LinkOpenMode: String, Codable, Sendable, CaseIterable {
         case .overlay50: 50
         }
     }
+
+    /// pageSizePercent is the size a file's page opens at, which `browser` leaves to agterm.
+    public var pageSizePercent: Int? { self == .browser ? 95 : overlaySizePercent }
 }
 
 /// How a delivered notification bounces the Dock icon (`requestUserAttention`): `off`, `once` (one

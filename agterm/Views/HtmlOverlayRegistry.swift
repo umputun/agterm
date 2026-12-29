@@ -26,6 +26,8 @@ final class HtmlOverlayRegistry {
     /// from the one before.
     var profile: BrowserProfile? { didSet { persistentStore = nil } }
     private var persistentStore: WKWebsiteDataStore?
+    /// places remembers where folder pages were left, in this state directory.
+    var places: FilePlaces?
     /// removeWebsiteData empties a store and returns once WebKit is done.
     var removeWebsiteData: @MainActor (WKWebsiteDataStore) async -> Void = {
         await $0.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)

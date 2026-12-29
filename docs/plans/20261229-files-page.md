@@ -17,7 +17,7 @@ Source: Eugene's answers on three review pages, 2026-12-29.
 |---|---|
 | Name: Files, `agtermctl session overlay open --folder DIR` | picked |
 | Any folder opens, git adds marks and hides ignored files | picked |
-| First version: worktrees, remembered open folders, selected row and line position, ignored files | picked |
+| First version: worktrees, remembered open folders, selected row and divider width, ignored files | picked |
 | Submodules listed as their own trees | not picked; a submodule is one plain entry |
 | One-color system symbols | picked |
 | Esc closes the page once nothing inside it is open | picked |
@@ -234,20 +234,26 @@ Rejected:
 ### Task 2: Everything the Repo Browser does that was picked
 
 **Files:**
-- Create: `agtermCore/Sources/agtermCore/FilePlaces.swift`
-- Modify: `agtermCore/Sources/agtermCore/{FileTree,FileTreeReader,Action,PaletteCatalog,HtmlOverlay+Text,ControlProjection,AppStore+HtmlOverlay,HtmlBridge}.swift`
-- Modify: `agtermCore/Sources/agtermCore/{ControlProtocol,ControlDispatcher,ControlDispatcher+Overlay,ControlActions,ControlActionsDefaults}.swift`
-- Modify: `agterm/Control/{ControlServer,ControlServer+TextPage}.swift`, `agterm/Ghostty/ForegroundProcess.swift`, `agtermCore/Sources/agtermctlKit/SessionCommands.swift`
-- Modify: `agterm/Views/{FilesPage,FilesTreeView}.swift`, `agterm/{AppActions,AppActions+Palette,agtermApp,agtermApp+Menus}.swift`
+- Create: `agtermCore/Sources/agtermCore/FilePlaces.swift`, `agtermCore/Sources/agtermctlKit/Session+OverlayOpenFile.swift`,
+  `agterm/AppActions+Files.swift`
+- Modify: `agtermCore/Sources/agtermCore/{FileTree,FileTreeReader,BoundedFile,HtmlOverlay,HtmlOverlay+Text,HtmlBridge}.swift`
+- Modify: `agtermCore/Sources/agtermCore/{AppStore+HtmlOverlay,ControlProjection,MarkdownLink,LinkPolicy,AppSettings,Action,PaletteCatalog}.swift`
+- Modify: `agtermCore/Sources/agtermCore/{ControlProtocol,ControlDispatcher,ControlDispatcher+Overlay,ControlDispatcherOptions}.swift`
+- Modify: `agtermCore/Sources/agtermCore/{ControlActions,ControlActionsDefaults,ControlErrors}.swift`, `agtermCore/Sources/agtermctlKit/SessionCommands.swift`
+- Modify: `agterm/Control/{ControlServer,ControlServer+SessionActions,ControlServer+TextPage}.swift`, `agterm/Ghostty/ForegroundProcess.swift`
+- Modify: `agterm/Views/{FilesPage,FilesTreeView,HtmlOverlayRegistry,HtmlOverlayView}.swift`
+- Modify: `agterm/Views/{NativeMarkdown,NativeMarkdownNavigation,NativeReview,NativeTextPage,NativeTextPage+Review}.swift`
+- Modify: `agterm/{AppActions,AppActions+Palette,agtermApp,agtermApp+Menus}.swift`
+- Test: `MarkdownPageTests`, `ServerCommandPolicyTests` and `NativeReviewTests`, adapted only
 
-- [ ] the `open_files` action opens the checkout with the shell's folder opened in the tree, from the menu, the palette and a bound key
-- [ ] with an agent working in a worktree and its shell in the main checkout, the action opens the worktree
-- [ ] worktrees switch from the bar, `.` shows ignored files, and Show Only This Folder narrows with a way back up
-- [ ] the page opens again with the same row selected, its file shown and the same folders open, also in another worktree of the repository
-- [ ] files changed, added and deleted outside show at the next refresh without moving the scroll position; nothing runs while the page is hidden
-- [ ] a markdown link to a file inside the root moves the tree to it
-- [ ] `overlay open-file` and `htmlOverlays[].fileTree` work, and the viewer commands act on the preview
-- [ ] the second refresh of an unchanged repository is measured and reported: processes started, time, and no file read
+- [x] the `open_files` action opens the checkout with the shell's folder opened in the tree, from the menu, the palette and a bound key
+- [x] with an agent working in a worktree and its shell in the main checkout, the action opens the worktree
+- [x] worktrees switch from the bar, `.` shows ignored files, and Show Only This Folder narrows with a way back up
+- [x] the page opens again with the same row selected, its file shown and the same folders open, also in another worktree of the repository
+- [x] files changed, added and deleted outside show at the next refresh without moving the scroll position; nothing runs while the page is hidden
+- [x] a markdown link to a file inside the root moves the tree to it
+- [x] `overlay open-file` and `htmlOverlays[].fileTree` work, and the viewer commands act on the preview
+- [x] the second refresh of an unchanged repository is measured and reported: processes started, time, and no file read
 
 ### Task 3: Changes since the main branch, and the Diff switch
 

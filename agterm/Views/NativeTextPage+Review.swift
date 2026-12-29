@@ -96,7 +96,7 @@ extension NativeTextPage {
         let text = source.text, pictures = source.pictures.document
         return .success(await Task.detached(priority: .userInitiated) {
             var document = NativeTextDocument(markdown: NativeMarkdown.parse(text, positions: true),
-                                              embedding: NativeReview.embed(pictures), links: false)
+                                              embedding: NativeReview.embed(pictures), links: .none)
             document.places = ReviewPlaces(blocks: document.markdown?.sources ?? [], source: lines)
             return document
         }.value)

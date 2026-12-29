@@ -128,7 +128,7 @@ extension HtmlOverlay {
     public func pickedPage(state: HtmlLoadState, error: String?) -> HtmlOverlay? {
         guard let picked else { return nil }
         var page = HtmlOverlay(source: picked, id: id)
-        if case .files(let root) = source { page.folder = root }
+        page.folder = filesRoot
         page.textSearch = textSearch
         page.searchRevision = searchRevision
         page.textWrap = textWrap

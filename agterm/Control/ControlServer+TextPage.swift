@@ -92,6 +92,25 @@ extension ControlServer {
         await textPageAction(target, window: window, pane: pane, .files(to))
     }
 
+    /// openSessionOverlayFile moves the folder page in the addressed slot; the page answers once its tree has the path.
+    func openSessionOverlayFile(_ target: String?, window: String?, pane: OverlayPane?, path: String) async -> ControlResponse {
+        let store: AppStore, id: UUID
+        switch resolver.resolveSessionTarget(target, window: window) {
+        case .failure(let response): return response
+        case .success(let resolved): (store, id) = resolved
+        }
+        switch store.htmlOverlay(id, pane: pane) {
+        case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
+        case .success(let overlay):
+            guard overlay.source.kind == .files else { return ControlResponse(ok: false, error: OverlayHtmlError.notFolder) }
+            guard let page = HtmlOverlayRegistry.shared.existing(overlay.id) as? FilesPage else {
+                return ControlResponse(ok: false, error: OverlayHtmlError.notRealized)
+            }
+            if let refusal = await page.go(to: path) { return ControlResponse(ok: false, error: refusal) }
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: path))
+        }
+    }
+
     /// textPageAction runs `action` on the text page in the addressed slot: on the presenting Mac when it shows the
     /// page there, here otherwise. Both answer with the same local command, so replies and refusals match.
     private func textPageAction(_ target: String?, window: String?, pane: OverlayPane?,
