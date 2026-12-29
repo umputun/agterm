@@ -91,6 +91,23 @@ struct AppStoreRemoteLayoutTests {
         #expect(!session.isSplit)
     }
 
+    @Test func anOriginSplitReplacesOnePreparedHere() throws {
+        let (store, session) = try attachedAlone()
+        session.splitRatio = 0.3
+        session.splitInitialCommand = "ssh elsewhere"
+        let prepared = try #require(session.splitPaneIdentity)
+        let layout = PresentationLayout(panes: [originA, originB], primary: originA, axis: "vertical", shown: true)
+
+        _ = store.applyRemoteLayout(layout, forSession: session.id, attach: lines)
+
+        let split = try #require(session.splitPaneIdentity)
+        #expect(split != prepared)
+        #expect(session.remotePresentation?.binding.remotePane(forLocal: split) == originB)
+        #expect(session.splitInitialCommand == "attach-pane \(ZmxSupport.daemonName(for: originB))")
+        #expect(session.isSplit)
+        #expect(session.splitRatio == 0.3)
+    }
+
     // close split goes to the origin by role, so panes in the wrong order here end the wrong program there
     @Test func aPaneAddedAfterARemovalTakesItsOriginsPlace() throws {
         let (store, session) = try attached()

@@ -228,6 +228,45 @@ final class RemoteCatalogMirrorTests {
         #expect(row.currentCwd == "/right")
     }
 
+    @Test(arguments: [(true, false), (true, true), (false, true)])
+    func aListedSplitTakesTheSlotOfOnePreparedHere(sameID: Bool, shown: Bool) throws {
+        let only = pane(), added = pane()
+        let entry = session(panes: [only])
+        _ = open([entry])
+        let row = try #require(store.session(withID: entry.id))
+        row.createSplitTerminal(id: sameID ? added.identity : UUID(), initialCommand: "local")
+        let prepared = row.splitTerminal
+
+        _ = mirror.receive(.snapshot(snapshot([session(row.id, panes: [only, added], shown: shown)], rev: 2)))
+
+        #expect(row.splitPaneIdentity == added.identity)
+        #expect((row.splitTerminal === prepared) == sameID)
+        #expect(row.hasSplit)
+        #expect(row.isSplit == shown)
+        #expect(row.splitInitialCommand == attach(added))
+        #expect(row.splitCommandWait)
+    }
+
+    @Test func anUnchangedRowKeepsASplitPreparedHere() throws {
+        let entry = session(panes: [pane()])
+        _ = open([entry])
+        let row = try #require(store.session(withID: entry.id))
+        row.splitInitialCommand = "ssh split-host"
+        row.splitCommandWait = true
+        let prepared = try #require(row.splitTerminal)
+
+        _ = mirror.receive(.snapshot(snapshot([entry], rev: 2)))
+        #expect(!row.hasSplit)
+        #expect(row.splitTerminal === prepared)
+
+        store.setSplitVisibility(row.id, shown: true)
+        #expect(row.isSplit)
+        #expect(row.splitTerminal === prepared)
+        #expect(row.splitPaneIdentity == prepared.id)
+        #expect(row.splitInitialCommand == "ssh split-host")
+        #expect(row.splitCommandWait)
+    }
+
     @Test func aKilledPrimaryPromotesASplitWhoseAttachHasNotStarted() throws {
         let left = pane(), right = pane()
         let entry = session(panes: [left, right])

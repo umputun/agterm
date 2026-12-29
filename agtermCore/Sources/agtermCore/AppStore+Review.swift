@@ -23,7 +23,7 @@ extension Session {
     /// reviewSlot is the slot a review of `pane` belongs in; `.some(nil)` is the whole session, nil a pane that is gone.
     func reviewSlot(_ pane: UUID?) -> OverlayPane?? {
         guard let pane else { return .some(nil) }
-        if pane == splitPaneIdentity { return .some(.right) }
+        if pane == openSplitIdentity { return .some(.right) }
         return pane == paneIdentity ? .some(.left) : nil
     }
 

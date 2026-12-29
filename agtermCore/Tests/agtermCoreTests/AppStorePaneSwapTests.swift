@@ -290,6 +290,91 @@ struct AppStorePaneSwapTests {
         #expect(session.splitCommandWait)
     }
 
+    @Test(arguments: [true, false]) func theRootOutlivesASplitWhoseChildrenKeepTheirTerminals(closesPrimary: Bool) throws {
+        final class Events: @unchecked Sendable { var visibility: [String?] = [] }
+        let events = Events()
+        let store = makeStore { if $0.kind == .paneSplit { events.visibility.append($0.payload.status) } }
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        let (root, primary) = (session.root, session.terminal)
+        let primarySurface = SpySurface(paneToken: primary.id.uuidString)
+        session.surface = primarySurface
+        func panes() -> [String?] {
+            let node = store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }
+            return ["left", "right"].map { kind in node?.surfaces?.first { $0.kind == kind }?.paneID }
+        }
+        store.setSplitVisibility(session.id, shown: true, axis: .topBottom)
+        let split = try #require(session.splitTerminal)
+        let splitSurface = SpySurface(paneToken: split.id.uuidString)
+        session.splitSurface = splitSurface
+        let children = try #require(root.split)
+        let (first, second) = (children.first, children.second)
+        #expect(session.splitAxis == .topBottom)
+        #expect(session.splitFocused)
+
+        store.setSplitVisibility(session.id, shown: false)
+        #expect(root.split === children)
+        #expect(panes() == [primary.id.uuidString, split.id.uuidString])
+        #expect(session.paneRole(forToken: split.id.uuidString) == .right)
+        store.setSplitVisibility(session.id, shown: true)
+        #expect(store.swapPanes(session.id) == nil)
+        #expect(children.first === second)
+        #expect(children.second === first)
+        #expect(first.terminal === primary)
+        #expect(second.terminal === split)
+        #expect(panes() == [split.id.uuidString, primary.id.uuidString])
+        #expect(session.paneRole(forToken: split.id.uuidString) == .left)
+        #expect(session.paneRole(forToken: primary.id.uuidString) == .right)
+        #expect([session.id, first.id, second.id].allSatisfy { session.paneRole(forToken: $0.uuidString) == nil })
+
+        #expect(store.closePane(session.id, identity: closesPrimary ? split.id : primary.id))
+        #expect(session.root === root)
+        #expect(root.id == session.id)
+        #expect(root.split == nil)
+        let (survivor, closed) = closesPrimary ? (primary, split) : (split, primary)
+        #expect(session.terminal === survivor)
+        #expect(session.surface === (closesPrimary ? primarySurface : splitSurface))
+        #expect(panes() == [survivor.id.uuidString, nil])
+        #expect(session.paneRole(forToken: survivor.id.uuidString) == .left)
+        #expect(session.paneAddress(token: closed.id.uuidString, pane: nil) == .unknownToken(closed.id.uuidString))
+        #expect([primarySurface, splitSurface].map(\.teardownCount) == (closesPrimary ? [0, 1] : [1, 0]))
+        #expect(events.visibility == ["shown", "hidden", "shown", "hidden"])
+        let node = store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }
+        #expect(node?.hasSplit == nil)
+        #expect(node?.split == false)
+    }
+
+    @Test func aPreparedSplitIsNoPaneUntilShown() throws {
+        let store = makeStore()
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        session.createSplitTerminal(initialCwd: "/staged", initialCommand: "lazygit", commandWait: true)
+        session.splitRestoreCommand = "vim"
+        let prepared = try #require(session.splitPaneIdentity)
+
+        let saved = store.snapshot().workspaces.flatMap(\.sessions).first { $0.id == session.id }
+        #expect(saved?.splitPaneIdentity == nil)
+        #expect(saved?.splitCwd == nil)
+        #expect(saved?.splitInitialCommand == nil)
+        #expect(saved?.splitCommandWait == nil)
+        #expect(saved?.splitRestoreCommand == nil)
+        let node = store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }
+        #expect(node?.splitCommandWait == nil)
+        #expect(node?.splitRestoreCommand == nil)
+        #expect(session.paneRole(forToken: prepared.uuidString) == nil)
+        #expect(session.paneRole(forIdentity: prepared) == nil)
+        #expect(store.forwardedClickPane(session.id, pane: prepared) == nil)
+        #expect(!store.setRestoreCommand("top", pane: .right, forSession: session.id))
+        #expect(!store.closePane(session.id, identity: prepared))
+        #expect(session.locallyManagedPaneIdentities.contains(prepared))
+
+        session.splitInitialCommand = nil
+        #expect(session.splitPaneIdentity == prepared)
+        store.closeSplit(session.id)
+        #expect(session.splitPaneIdentity == nil)
+        store.setSplitVisibility(session.id, shown: true)
+        #expect(session.splitPaneIdentity != prepared)
+        #expect(session.splitRestoreCommand == nil)
+    }
+
     @Test func aLateReportOrAClearedValueCreatesNoSplit() {
         let session = Session(initialCwd: "/a")
 

@@ -98,7 +98,7 @@ extension AppStore {
         guard let id = recipient.address.split(separator: ":").first.flatMap({ UUID(uuidString: String($0)) }),
               let session = session(withID: id) else { return nil }
         let tokens = [session.surface, session.splitSurface, session.scratchSurface].compactMap { $0.flatMap { UUID(uuidString: $0.paneToken) } }
-        return (session.locallyManagedPaneIdentities + tokens).contains(recipient.pane) ? session : nil
+        return (session.openLocalPaneIdentities + tokens).contains(recipient.pane) ? session : nil
     }
 
     /// applyCatalogPanes keeps a remote window row's panes, their mail counts and held state, on what its server's
@@ -116,9 +116,9 @@ extension AppStore {
             let roles: [(StatusPane, CommandContext.Pane)] = [(.left, .left), (.right, .right), (.scratch, .scratch)]
             return roles.compactMap { role, pane in UUID(uuidString: session.paneToken(for: pane)).map { (role, $0) } }
         }
-        let owned = session.locallyManagedPaneIdentities
+        let owned = session.openLocalPaneIdentities
         let slots: [(StatusPane, (any TerminalSurface)?, UUID?)] = [
-            (.left, session.surface, session.paneIdentity), (.right, session.splitSurface, session.splitPaneIdentity),
+            (.left, session.surface, session.paneIdentity), (.right, session.splitSurface, session.openSplitIdentity),
             (.scratch, session.scratchSurface, session.localScratchIdentity),
         ]
         return slots.compactMap { role, surface, daemon in
@@ -168,7 +168,7 @@ extension AppStore {
     /// identities its layout names. Nil for a session this store does not host: a remote row's mail is its host's.
     func presentationMail(forSession id: UUID) -> PresentationMail? {
         guard let session = session(withID: id), session.remoteHost == nil, session.content == .terminal else { return nil }
-        let counts = session.locallyManagedPaneIdentities.compactMap { pane -> (String, Int)? in
+        let counts = session.openLocalPaneIdentities.compactMap { pane -> (String, Int)? in
             let count = MessageBus.shared.pending(for: pane)
             return count > 0 ? (pane.uuidString, count) : nil
         }

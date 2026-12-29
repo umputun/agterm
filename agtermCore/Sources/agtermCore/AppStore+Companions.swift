@@ -308,10 +308,8 @@ extension AppStore {
         disposeMailboxes(panes)
         // the exited daemons are gone; a headless origin re-adds the respawned one once it runs
         session.daemonBackedPanes.removeAll()
-        forgetSplit(of: session)
         let wasShown = session.isSplit
-        session.isSplit = false
-        session.hasSplit = false
+        forgetSplit(of: session)
         session.splitFocused = false
         session.dropPaneChoice()
         ZmxLeadBook.shared.forget(pane: session.paneIdentity)

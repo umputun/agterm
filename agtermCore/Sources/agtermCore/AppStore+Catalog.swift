@@ -229,6 +229,7 @@ extension AppStore {
         let fields = entry.fields
         let previous = session.remotePresentation?.binding
         guard let primary = entry.panes.first else { return [] }
+        settlePreparedSplit(session, panes: entry.panes, fields: fields, context: context)
         var needsAttach: [UUID] = []
         if session.paneIdentity != primary.identity {
             if session.splitPaneIdentity == primary.identity {
@@ -355,6 +356,20 @@ extension AppStore {
         session.scratchStoppedGeneration = nil
         session.scratchCommand = command
         session.scratchGeneration += 1
+    }
+
+    /// settlePreparedSplit settles a split prepared here and never shown against the catalog's `panes`: one they list
+    /// becomes that pane, running its attach. Any other makes room for a listed second pane, and stays when there is none.
+    private func settlePreparedSplit(_ session: Session, panes: [CatalogPane], fields: CatalogSessionFields,
+                                     context: CatalogRowContext) {
+        guard !session.hasSplit, let prepared = session.splitPaneIdentity else { return }
+        guard let pane = panes.first(where: { $0.identity == prepared }) else {
+            if panes.count > 1 { dropPreparedSplit(of: session) }
+            return
+        }
+        session.splitInitialCommand = catalogPaneCommand(pane, fields: fields, context: context)
+        session.splitCommandWait = true
+        session.hasSplit = true
     }
 
     private func addCatalogSplit(_ session: Session, pane: CatalogPane, fields: CatalogSessionFields,
