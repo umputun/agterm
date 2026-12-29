@@ -27,7 +27,7 @@ final class NativeTextPage: OverlayPage {
     private(set) var theme: NativeTextTheme
     /// raw is the text the last read returned, kept so Expand lays it out again without a read.
     var raw: String?
-    private var selectPane: (() -> Void)?
+    private(set) var selectPane: (() -> Void)?
     /// follower reads a log page's file, nil on any other page.
     var follower: LogFollower?
     var document: NativeTextDocument?

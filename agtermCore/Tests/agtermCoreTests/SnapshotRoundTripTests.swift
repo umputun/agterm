@@ -485,7 +485,7 @@ struct SnapshotRoundTripTests {
         #expect(row.locallyManagedPaneIdentities.isEmpty)
         #expect(store.companions(of: root).map(\.id) == [companion])
         #expect(PaneIdentityInventory.identities(in: store.workspaces.flatMap(\.sessions)) == [pane])
-        #expect(store.htmlOverlayNodes(row, zoom: nil)?.first.map { [$0.file, $0.url, $0.document] } == [nil, nil, nil])
+        #expect(store.htmlOverlayNodes(row, zoom: nil, viewerZoom: nil)?.first.map { [$0.file, $0.url, $0.document] } == [nil, nil, nil])
     }
 
     @Test func anUnreadablePageRowSurvivesASecondSave() throws {

@@ -8,6 +8,7 @@ import agtermCore
 @MainActor
 protocol OverlayPage: AnyObject {
     var id: UUID { get }
+    var overlay: HtmlOverlay { get }
     var view: NSView { get }
     var focusView: NSView { get }
     var backgroundColor: String? { get }

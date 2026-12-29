@@ -103,7 +103,7 @@ struct NativeReviewItemView: View {
                 Text(place).font(smallFont).foregroundStyle(muted).padding(.bottom, 2 * scale).allowsHitTesting(false)
             }
             NativeReviewText(text: review.text(of: card, font: item.font), onLink: { review.open($0) }, onClick: { review.write(item.id) },
-                             onKey: { review.pass($0) })
+                             onKey: { review.pass($0) }, onFocus: { review.selectPane() })
             if !card.options.isEmpty { choices(card).padding(.top, 5 * scale) }
             if let text = item.editing {
                 editor(text).padding(.top, 8 * scale)
@@ -181,7 +181,8 @@ struct NativeReviewItemView: View {
                 .font(.system(size: item.size * scale))
                 .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 4 * scale) {
-                NativeReviewText(text: text, onLink: { review.open($0) }, onClick: { review.choose(index, of: card) }, onKey: { review.pass($0) })
+                NativeReviewText(text: text, onLink: { review.open($0) }, onClick: { review.choose(index, of: card) },
+                                 onKey: { review.pass($0) }, onFocus: { review.selectPane() })
                     .alignmentGuide(.firstTextBaseline) { _ in ascent }
                 pictures()
             }

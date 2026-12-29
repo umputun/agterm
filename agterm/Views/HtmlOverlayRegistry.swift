@@ -12,8 +12,10 @@ final class HtmlOverlayRegistry {
     /// browser receives every URL a page hands off; pages created later use whatever is set here.
     var browser: any HtmlBrowser = SystemBrowser()
     var sharing: any HtmlSharing = SystemHtmlSharing()
-    /// zoom is the page zoom every page shows at, pushed by `SettingsModel`.
+    /// zoom is the zoom of web pages, pictures and PDFs, pushed by `SettingsModel`.
     private(set) var zoom = 1.0
+    /// viewerZoom is the size factor of text viewers and reviews, pushed with `zoom`.
+    private(set) var viewerZoom = 1.0
     /// dispatch runs the requests pages send; `ControlServer` supplies it, and pages read it when a request arrives.
     var dispatch: HtmlBridgeDispatch?
     /// windowID names the window a store belongs to, so a page's untargeted request stays in its own window.
@@ -54,7 +56,7 @@ final class HtmlOverlayRegistry {
             return makePage(for: overlay, store: store, backgroundColor: backgroundColor, replica: replica) { $0.wire(to: store) }
         }
         let page = NativeTextPage(overlay: overlay, sink: store, backgroundColor: backgroundColor,
-                                  theme: theme(backgroundColor: backgroundColor), zoom: zoom, replica: replica,
+                                  theme: theme(backgroundColor: backgroundColor), zoom: viewerZoom, replica: replica,
                                   browser: browser)
         page.wire(to: store)
         pages[overlay.id] = page
@@ -82,7 +84,7 @@ final class HtmlOverlayRegistry {
         let page = HtmlOverlayPage(overlay: overlay, sink: store, backgroundColor: backgroundColor,
                                    theme: theme(backgroundColor: backgroundColor), browser: browser, sharing: sharing,
                                    storage: storage(for: overlay), replica: replica, prepare: prepare)
-        page.webView.pageZoom = zoom
+        page.setZoom(zoom(of: overlay))
         pages[overlay.id] = page
         return page
     }
@@ -134,10 +136,13 @@ final class HtmlOverlayRegistry {
         return persistentStore.map(HtmlOverlayPage.Storage.ready) ?? .unavailable(OverlayHtmlError.persistentUnavailable)
     }
 
-    func setZoom(_ zoom: Double) {
+    func setZoom(_ zoom: Double, viewers: Double) {
         self.zoom = zoom
-        for page in pages.values { page.setZoom(zoom) }
+        viewerZoom = viewers
+        for page in pages.values { page.setZoom(self.zoom(of: page.overlay)) }
     }
+
+    private func zoom(of overlay: HtmlOverlay) -> Double { overlay.source.kind.isText ? viewerZoom : zoom }
 
     /// theme is the terminal theme's colors as a page's default style, the overlay's own background first.
     func theme(backgroundColor: String?) -> HtmlOverlayTheme {
@@ -174,6 +179,12 @@ final class HtmlOverlayRegistry {
             if let field, field.page == overlay.id { field.focus() } else { window.makeFirstResponder(page.focusView) }
         }
         return true
+    }
+
+    /// overlay is the page `responder` is in, nil outside every page.
+    func overlay(holding responder: NSResponder?) -> HtmlOverlay? {
+        guard let view = responder as? NSView else { return nil }
+        return pages.values.first { view.isDescendant(of: $0.view) }?.overlay
     }
 
     /// fieldReturn is `OverlayPage.fieldReturn` of the page `holder` is in.
