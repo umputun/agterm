@@ -12,7 +12,7 @@ extension ControlServer {
         if remotePagePlace(id) != nil {
             return .failure(.noService, OverlayCallError.remote)
         }
-        if let overlay = localSessionPage(id), HtmlPageCalls.accepts(overlay) {
+        if let overlay = localSessionPage(id), overlay.supportsPageCallsAndEvents {
             return .failure(.notReady, OverlayCallError.waitingForView)
         }
         return .failure(.noService, OverlayCallError.noService)

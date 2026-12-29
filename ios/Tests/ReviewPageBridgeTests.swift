@@ -46,7 +46,6 @@ final class ReviewOrigin: PageServeHost {
     var draft: ReviewDraft? { ReviewRegistry.shared.entry(source.review.id)?.draft }
 
     func claimRemotePage(token _: String) -> (page: UUID, served: PageServeClaim)? { nil }
-    func emitPageEvent(_: PageEvent, from _: PageServeStream) -> Bool { false }
     func remotePagePlace(_: UUID) -> (session: UUID, pane: OverlayPane?, window: UUID?)? { nil }
     func endRemotePage(_: UUID) {}
     func dispatchPageBridge(_: ControlRequest) async -> ControlResponse? { nil }

@@ -77,7 +77,7 @@ extension ControlServer: PageServeHost {
     /// a swap moves the slot, and a gone owner means the page belongs to a stream that ended.
     func remotePagePlace(_ page: UUID) -> (session: UUID, pane: OverlayPane?, window: UUID?)? {
         for store in openStores {
-            if let slot = store.presentedPageSlot(page, hub: presentationHub) {
+            if let slot = store.presentedPageSlot(page) {
                 return (slot.session.id, slot.pane, library.windowID(for: store))
             }
         }
@@ -85,7 +85,7 @@ extension ControlServer: PageServeHost {
     }
 
     func emitPageEvent(_ event: PageEvent, from stream: PageServeStream) -> Bool {
-        openStores.contains { $0.emitRemotePageEvent(event, from: stream, attachments: pageAttachments, hub: presentationHub) }
+        openStores.contains { $0.emitRemotePageEvent(event, from: stream, attachments: pageAttachments) }
     }
 
     /// receiveRemotePageFrame hands what viewer `sender` reported about a page to its store, logging why a page was

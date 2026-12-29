@@ -9,7 +9,6 @@ struct ReviewChannelTests {
         var pendingPageClaims: [String: PendingPageClaim] = [:]
 
         func claimRemotePage(token: String) -> (page: UUID, served: PageServeClaim)? { nil }
-        func emitPageEvent(_: PageEvent, from _: PageServeStream) -> Bool { false }
         func remotePagePlace(_ page: UUID) -> (session: UUID, pane: OverlayPane?, window: UUID?)? { nil }
         func endRemotePage(_ page: UUID) {}
         func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse? { nil }

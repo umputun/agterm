@@ -245,6 +245,17 @@ extension AppStore {
         }
     }
 
+    public func presentedPageSlot(_ page: UUID) -> HtmlOverlaySlot? {
+        for workspace in workspaces {
+            for session in workspace.sessions {
+                guard let slot = session.remoteOverlays.slot(job: page.uuidString), slot.page?.overlay.id == page,
+                      let owner = slot.owner, presentationHub?.isConnected(owner: owner) == true else { continue }
+                return (session, slot.pane, workspace.id)
+            }
+        }
+        return nil
+    }
+
     /// claimRemotePage admits the page channel `token` names: unclaimed, inside its deadline, and still held by
     /// the connected viewer it was handed to. A token claims once.
     public func claimRemotePage(token: String, now: Date = Date()) -> RemotePageClaim? {

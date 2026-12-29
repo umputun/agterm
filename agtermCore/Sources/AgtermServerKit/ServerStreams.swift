@@ -200,11 +200,11 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     }
 
     func remotePagePlace(_ page: UUID) -> (session: UUID, pane: OverlayPane?, window: UUID?)? {
-        store.presentedPageSlot(page, hub: presentationHub).map { ($0.session.id, $0.pane, catalogID) }
+        store.presentedPageSlot(page).map { ($0.session.id, $0.pane, catalogID) }
     }
 
     func emitPageEvent(_ event: PageEvent, from stream: PageServeStream) -> Bool {
-        store.emitRemotePageEvent(event, from: stream, attachments: pageAttachments, hub: presentationHub)
+        store.emitRemotePageEvent(event, from: stream, attachments: pageAttachments)
     }
 
     func pageChannelLost(_ page: UUID) {

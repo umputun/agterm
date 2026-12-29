@@ -25,6 +25,7 @@ public protocol PageServeHost: AnyObject, SendableMetatype {
     func reofferLostPage(_ page: UUID) -> Bool
     /// isCurrentPageClaim is whether `token` is still the claim page `page` is offered under.
     func isCurrentPageClaim(_ page: UUID, token: String) -> Bool
+    /// Returns true only once the origin has recorded the event.
     func emitPageEvent(_ event: PageEvent, from stream: PageServeStream) -> Bool
     /// dispatchPageBridge runs one bridge request as a local page's would run; nil when control is unavailable.
     func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse?
@@ -64,6 +65,7 @@ extension PageServeHost {
         guard !reofferLostPage(page) else { return }
         endRemotePage(page)
     }
+    public func emitPageEvent(_: PageEvent, from _: PageServeStream) -> Bool { false }
     public func isCurrentPageClaim(_: UUID, token _: String) -> Bool { true }
     public func claimPageAttachment(_ token: String) -> ControlResponse? { nil }
     public func adoptPageAttachment(descriptor: Int32, claim: UUID) -> Bool { false }

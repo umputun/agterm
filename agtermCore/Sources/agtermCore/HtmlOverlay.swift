@@ -339,6 +339,13 @@ public struct HtmlOverlay: Equatable, Sendable {
     public let clicked: Bool
     /// replicaOf is the page id on the Mac that opened the page, set only on a page shown here for it.
     public let replicaOf: UUID?
+
+    /// Whether this host can handle calls and record events for the page.
+    public var supportsPageCallsAndEvents: Bool {
+        guard case .file = source else { return false }
+        return javascript && replicaOf == nil
+    }
+
     /// markdownLinks is what a markdown page may follow links within, set only with navigation.
     public internal(set) var markdownLinks: MarkdownLinkGrant?
     /// textLog makes a text page a log page; logState is that page's live state, set exactly when textLog is.

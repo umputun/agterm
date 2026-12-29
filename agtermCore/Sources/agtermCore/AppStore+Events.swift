@@ -34,8 +34,7 @@ extension AppStore {
     }
 
     /// A page row can have several attached viewers. A handed-over overlay has one connected presenter.
-    public func emitRemotePageEvent(_ event: PageEvent, from stream: PageServeStream, attachments: PageAttachmentBook,
-                                    hub: PresentationHub) -> Bool {
+    public func emitRemotePageEvent(_ event: PageEvent, from stream: PageServeStream, attachments: PageAttachmentBook) -> Bool {
         guard controlEventSink != nil else { return false }
         let slot: HtmlOverlaySlot
         let overlay: HtmlOverlay
@@ -46,25 +45,14 @@ extension AppStore {
             slot = current
             overlay = page
         } else {
-            guard let current = presentedPageSlot(stream.page, hub: hub),
+            guard let current = presentedPageSlot(stream.page),
                   let page = current.session.remoteOverlays.slot(job: stream.page.uuidString)?.page?.overlay else { return false }
             slot = current
             overlay = page
         }
-        guard case .file = overlay.source, overlay.javascript, overlay.replicaOf == nil else { return false }
+        guard overlay.supportsPageCallsAndEvents else { return false }
         emitPageEvent(event, from: stream.page, instance: stream.instanceID, in: slot)
         return true
-    }
-
-    public func presentedPageSlot(_ page: UUID, hub: PresentationHub) -> HtmlOverlaySlot? {
-        for workspace in workspaces {
-            for session in workspace.sessions {
-                guard let slot = session.remoteOverlays.slot(job: page.uuidString), slot.page?.overlay.id == page,
-                      let owner = slot.owner, hub.isConnected(owner: owner) else { continue }
-                return (session, slot.pane, workspace.id)
-            }
-        }
-        return nil
     }
 
     func scheduleTreeChanged() {

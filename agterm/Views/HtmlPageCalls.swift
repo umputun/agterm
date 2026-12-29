@@ -12,11 +12,6 @@ final class HtmlPageCalls: NSObject, WKScriptMessageHandlerWithReply {
     /// maxValueBytes bounds a handler's answer as JSON text, before it leaves the page.
     static let maxValueBytes = 1 << 20
 
-    static func accepts(_ overlay: HtmlOverlay) -> Bool {
-        guard case .file = overlay.source else { return false }
-        return overlay.javascript && overlay.replicaOf == nil
-    }
-
     typealias Slot = AppStore.HtmlOverlaySlot
 
     private weak var page: HtmlOverlayPage?
