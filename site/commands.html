@@ -332,8 +332,8 @@ done</code></pre>
         <section id="socket">
           <h2>Socket requests</h2>
           <p>
-            A program can talk to the socket itself instead of running <code>agtermctl</code>. A command that has a
-            small dotted name beside it on this page works that way, under that name.
+            A program can talk to the socket itself instead of running <code>agtermctl</code>. A command with its wire
+            name in small print beside it, such as <code>session.text</code> or <code>tree</code>, works that way.
           </p>
           <p>
             <strong>Connect.</strong> The socket is a unix-domain stream socket that only your user can open. A shell in
@@ -392,7 +392,7 @@ done</code></pre>
           </p>
           <p><strong>Limits.</strong></p>
           <ul>
-            <li>A request can be 1 MiB long. A longer one is refused.</li>
+            <li>A request can be 1 MiB long without its final newline. A longer one is refused.</li>
             <li>
               A reply has no limit of its own: a long scrollback or a big tree takes several megabytes on one line. Give
               your line reader room for that.

@@ -21,9 +21,7 @@ public struct HubInstall: Sendable {
     static let latestRelease = URL(string: "https://api.github.com/repos/umputun/agterm-hub/releases/latest")!
 
     private let environment: [String: String]
-    /// folders are searched in order for the program and for brew.
     private let folders: [String]
-    /// target is where a download goes.
     private let target: URL
     private let download: Download
 
@@ -127,7 +125,6 @@ public struct HubInstall: Sendable {
         return target.path
     }
 
-    /// prepareTarget refuses a place that cannot take the program before anything is downloaded.
     private func prepareTarget() throws {
         let fm = FileManager.default
         let folder = target.deletingLastPathComponent().path

@@ -2,8 +2,7 @@ import AppKit
 import Observation
 import agtermCore
 
-/// Installs the agterm-hub program when this Mac has none, then has it open its page. `agtermCore.HubInstall` does the work; this owns
-/// the progress panel and the alerts. It has no control command, as the other Install items have none.
+/// HubInstaller runs Help ▸ Install Hub…. It has no control command, as the other Install items have none.
 @MainActor @Observable
 final class HubInstaller {
     static let shared = HubInstaller()
