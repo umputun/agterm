@@ -21,6 +21,7 @@ extension agtermApp {
     static func reattachPane(_ old: GhosttySurfaceView, claim: Bool, cover: Bool = true, reclaim: String? = nil,
                              services: SurfaceServices) -> Bool {
         let lead = ZmxLeadAttachment(claim: claim, reclaim: reclaim)
+        if old.panelAttachment != nil { return reattachPanelPane(old, lead: lead, cover: cover, services: services) }
         if let owner = old.scratchOwner { return reattachScratch(old, session: owner, lead: lead, cover: cover, services: services) }
         guard let session = old.session,
               let identity = old.isSplitPane ? session.splitPaneIdentity : session.paneIdentity,

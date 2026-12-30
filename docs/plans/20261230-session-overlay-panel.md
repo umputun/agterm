@@ -58,7 +58,7 @@ public struct SessionPanel: Equatable, Sendable {
         public let sourcePane: UUID
         public let source: PanelSource
     }
-    public let session: String
+    public let session: UUID
     public let name: String
     public internal(set) var panes: [Pane]
     public let axis: SplitAxis
@@ -216,6 +216,11 @@ the link that is open already. Nothing is polled.
 - Hide, show, toggle, copy, text, pane focus and moving the divider from the origin's command line, listed above. Support
   would take a request and an answer frame for each. Approved by Eugene on 2026-12-30.
 
+- ⚠️ A click on a file path in a panel pane whose program runs on another host does nothing, while one on this Mac shows
+  the file in Finder as in a program overlay. The path names a file on that host, so Finder here would look for the wrong
+  one. Support would send the click to that host and open the file over the panel's target, which has its slot taken.
+  Eugene has not approved this one; ask with the running panel in Task 2.
+
 ## Implementation Steps
 
 ### Task 1: Panel model, attach and lead on the same Mac
@@ -225,19 +230,19 @@ the link that is open already. Nothing is polled.
 - Modify: the overlay slot, lead, attach, link and paste files listed in Context
 - Modify tests: the existing `agtermCore` suites of the overlay store, `ZmxLead` and open work
 
-- [ ] model and store: `SessionPanel`, the second surface, open, a pane leaving, close; every teardown path, the soft
+- [x] model and store: `SessionPanel`, the second surface, open, a pane leaving, close; every teardown path, the soft
       close of the target and the end of an attached shown row cover both surfaces
-- [ ] attach: shared guarded argv, local and ssh launch of a panel pane, the running check of the panes to show
-- [ ] lead: `leadIdentity` at every reader, claim on open, re-attach inside the panel, link loss closes it, `leadsHere` at
+- [x] attach: shared guarded argv, local and ssh launch of a panel pane, the running check of the panes to show
+- [x] lead: `leadIdentity` at every reader, claim on open, re-attach inside the panel, link loss closes it, `leadsHere` at
       its three callers
-- [ ] source rules: links, pastes, `localhost` and the leased connection by `PanelSource`; typing clears the shown
+- [x] source rules: links, pastes, `localhost` and the leased connection by `PanelSource`; typing clears the shown
       session's marks and hands back a held question
-- [ ] test: the late exit of a replaced panel surface keeps the panel, and a pane that ends leaves the other in place
-- [ ] test: with another Mac attached, a new question of a session shown in a panel here stays here, and one already open
+- [x] test: the late exit of a replaced panel surface keeps the panel, and a pane that ends leaves the other in place
+- [x] test: with another Mac attached, a new question of a session shown in a panel here stays here, and one already open
       there comes back
-- [ ] test: each pane of a panel names the row whose host runs it, so a pasted file never goes to the wrong machine
-- [ ] test: a panel over a session in one window closes when the attached row it shows goes away in another
-- [ ] run the touched tests
+- [x] test: each pane of a panel names the row whose host runs it, so a pasted file never goes to the wrong machine
+- [x] test: a panel over a session in one window closes when the attached row it shows goes away in another
+- [x] run the touched tests
 
 ### Task 2: Command, view and focus on the same Mac
 
@@ -254,6 +259,8 @@ the link that is open already. Nothing is polled.
       read-back, `session lead --pane-id`
 - [ ] view: `SessionPanelView` with one or two terminals in `overlayPanel` and in terminal zoom, `SplitRatioAccessor`
       taking a ratio getter and setter instead of a `Session`, the cover view split out of `PaneLeadCover`, cover titles
+- [ ] each panel terminal host is keyed by its attachment nonce, so a takeover mounts the new surface, and a factory call
+      after the panel left starts no attachment
 - [ ] focus and one-surface sites: `topmostSurface`, `focusTarget`, ⌃1/⌃2, menu and palette, `session focus` and `resize`,
       font keys, copy, text, zoom, theme reload, progress, dashboard cover, custom commands, terminal questions
 - [ ] show Eugene the running panel in an isolated Debug instance and apply what he wants changed

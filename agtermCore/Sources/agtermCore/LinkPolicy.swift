@@ -401,7 +401,7 @@ public enum LinkPolicy {
 
     /// forwardsRemotely says whether a link clicked in a remote pane names a file on that pane's Mac: a bare or
     /// relative path, or any `file://` link, whose host only that Mac can judge.
-    static func forwardsRemotely(_ raw: String) -> Bool {
+    public static func forwardsRemotely(_ raw: String) -> Bool {
         guard !raw.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return false }
         if isBarePath(raw) || isRelativeSpelling(raw) { return true }
         return URL(string: raw)?.scheme?.lowercased() == "file"

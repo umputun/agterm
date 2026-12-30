@@ -173,6 +173,8 @@ public final class ZmxLeadBook {
     /// Counts attachments begun. A pane's surface slot is not observed, so a view hosting one reads this
     /// to learn that a fresh attach replaced the surface.
     public private(set) var attachments = 0
+    /// panelSources names the pane of this Mac each panel pane here shows.
+    private var panelSources: [UUID: UUID] = [:]
     /// claims are panes whose attach started without the claim this Mac owes them; the first role report takes it.
     @ObservationIgnored private var claims: Set<UUID> = []
     /// pendingReclaims are saved leads a restore armed, by pane identity, until that pane's next attach begins.
@@ -205,9 +207,11 @@ public final class ZmxLeadBook {
         return pendingReclaims[pane] ?? RemoteReconnectBook.shared.entries[pane]?.reclaim
     }
 
-    /// Starts over for `pane`: reports of its previous attachment no longer match and are dropped.
-    public func begin(_ attachment: ZmxLeadAttachment, pane: UUID, reattaching: Bool = false) {
+    /// begin starts over for `pane`: reports of its previous attachment no longer match and are dropped. `source` is the
+    /// pane of this Mac a panel pane shows.
+    public func begin(_ attachment: ZmxLeadAttachment, pane: UUID, reattaching: Bool = false, showing source: UUID? = nil) {
         pendingReclaims[pane] = nil
+        panelSources[pane] = source
         states[pane] = ZmxLeadState(attachment: attachment, reattaching: reattaching)
         attachments &+= 1
         onChange?()
@@ -232,12 +236,19 @@ public final class ZmxLeadBook {
 
     public func role(pane: UUID?) -> ZmxLeadRole? { pane.flatMap { states[$0]?.role } }
 
+    /// leadsHere is whether `pane` or a panel of it on this Mac leads: a pane covered by such a panel follows, yet its
+    /// session is used here.
+    public func leadsHere(pane: UUID) -> Bool {
+        role(pane: pane) == .leader || panelSources.contains { $0.value == pane && role(pane: $0.key) == .leader }
+    }
+
     public func covered(pane: UUID?) -> Bool { pane.flatMap { states[$0]?.covered } ?? false }
 
     public func reattaching(pane: UUID?) -> Bool { pane.flatMap { states[$0]?.reattaching } ?? false }
 
     public func forget(pane: UUID) {
         states[pane] = nil
+        panelSources[pane] = nil
         claims.remove(pane)
         pendingReclaims[pane] = nil
         onChange?()
@@ -369,7 +380,8 @@ extension Session {
     /// Remote presentation requires the target pane, or the primary pane for session-wide work, to follow on this Mac,
     /// the same pane whose leader the work is routed to.
     func followsRemotely(paneIdentity: UUID?) -> Bool {
-        ZmxLeadBook.shared.role(pane: paneIdentity ?? self.paneIdentity) == .follower
+        let pane = paneIdentity ?? self.paneIdentity
+        return ZmxLeadBook.shared.role(pane: pane) == .follower && !ZmxLeadBook.shared.leadsHere(pane: pane)
     }
 
     /// The identity of the pane behind a surface slot, a Live scratch's included; nil for the ephemeral ones, which

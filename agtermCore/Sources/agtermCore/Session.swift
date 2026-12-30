@@ -402,6 +402,13 @@ public final class Session: Identifiable {
     /// The overlay's surface, created on open and kept, hidden or not, until the overlay closes.
     @ObservationIgnored public var overlaySurface: (any TerminalSurface)?
 
+    /// sessionPanel is the other session the session-wide slot shows instead of a program; its first pane uses
+    /// `overlaySurface`, its second `overlaySplitSurface`.
+    public var sessionPanel: SessionPanel?
+    @ObservationIgnored public var overlaySplitSurface: (any TerminalSurface)?
+    /// onPanelPaneEnded is told each panel pane that left, so its ssh connection can be released.
+    @ObservationIgnored public var onPanelPaneEnded: ((SessionPanel.Pane) -> Void)?
+
     /// The command the overlay runs as its process (e.g. `revdiff`), read by the overlay factory at creation.
     @ObservationIgnored public var overlayCommand: String?
 

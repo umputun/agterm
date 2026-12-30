@@ -295,6 +295,9 @@ extension AppStore {
         for slot in session.overlayReplicas { closeReplicaOverlay(slot.replica.job, forSession: session.id) }
         stopRemoteStream(of: session)
         closeReplicaPages(of: session)
+        // an undo would bring the panel back over a session it kept leading meanwhile
+        if session.sessionPanel != nil { releaseOverlay(of: session) }
+        if session.remoteHost != nil { onAttachedRowLeft.map { $0(session.id) } ?? closePanels(through: session.id) }
     }
 
     /// stopRemoteStream ends the presentation stream of an attached row that is going away. Call it before the row's

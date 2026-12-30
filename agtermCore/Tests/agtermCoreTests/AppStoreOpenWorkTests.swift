@@ -151,6 +151,26 @@ struct AppStoreOpenWorkTests {
         #expect(answer(pending, from: second, in: session))
     }
 
+    @Test func aSessionUsedInAPanelHereTakesItsQuestionHomeAndKeepsNewOnes() throws {
+        let (_, session) = try session()
+        let viewer = try viewer(session, leads: true, acquire: true)
+        let pending = ask()
+        store.presentAskRemotely(pending, in: session, paneIdentity: nil, window: UUID())
+        #expect(session.askRemoteOwner == viewer.gen)
+        let panel = UUID(), attachment = ZmxLeadAttachment(claim: true)
+        ZmxLeadBook.shared.begin(attachment, pane: panel, showing: session.paneIdentity)
+        _ = ZmxLeadNotice(title: "zmx-role;\(attachment.nonce):leader:1").map { ZmxLeadBook.shared.apply($0, pane: panel) }
+
+        pass(session)
+
+        #expect(session.askPending?.id == pending.id)
+        #expect(!session.askPresentedRemotely)
+        #expect(!store.presentsRemotely(session, paneIdentity: nil))
+
+        ZmxLeadBook.shared.forget(pane: panel)
+        #expect(store.presentsRemotely(session, paneIdentity: nil))
+    }
+
     @Test func aProgramOverlayStaysWithItsViewerWhenTheLeadMoves() throws {
         store.overlayJobs = OverlayJobs()
         let (_, session) = try session()

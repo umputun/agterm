@@ -177,7 +177,7 @@ extension AppStore {
     public func originLeads(of session: Session) -> Set<UUID> {
         guard let binding = session.remotePresentation?.binding else { return [] }
         let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
-        return Set(panes.filter { ZmxLeadBook.shared.role(pane: $0) == .leader }.compactMap { binding.remotePane(forLocal: $0) })
+        return Set(panes.filter(ZmxLeadBook.shared.leadsHere).compactMap { binding.remotePane(forLocal: $0) })
     }
 
     /// originPanes maps `panes` of `session` to the origin's panes; a pane with no origin twin maps to nothing.
