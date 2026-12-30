@@ -8,12 +8,12 @@ struct HubInstallTests {
     @Test func aReleaseIsInstalledFromAddressesBuiltOfItsVersion() throws {
         let hub = try Fixture()
         defer { hub.remove() }
-        try hub.release(archive: hub.signedArchive())
+        try hub.release(archive: hub.archive { try "#!/bin/sh\n".write(to: $0, atomically: true, encoding: .utf8) })
 
         #expect(hub.install.installed() == nil)
         #expect(try hub.install.install() == hub.target.path)
         #expect(hub.install.installed() == hub.target.path)
-        #expect(FileManager.default.contentsEqual(atPath: hub.target.path, andPath: "/usr/bin/true"))
+        #expect(try String(contentsOf: hub.target, encoding: .utf8) == "#!/bin/sh\n")
         #expect(hub.asked == [
             "https://api.github.com/repos/umputun/agterm-hub/releases/latest",
             "https://github.com/umputun/agterm-hub/releases/download/v1.2.3/agterm-hub_1.2.3_checksums.txt",
@@ -24,17 +24,8 @@ struct HubInstallTests {
     @Test func aDownloadThatDoesNotMatchItsChecksumIsNotInstalled() throws {
         let hub = try Fixture()
         defer { hub.remove() }
-        try hub.release(archive: hub.signedArchive(), digest: String(repeating: "ab", count: 32))
-
-        #expect(throws: HubInstall.Failure.self) { try hub.install.install() }
-        #expect(!FileManager.default.fileExists(atPath: hub.target.path))
-    }
-
-    @Test func aProgramOfAnotherSignerIsNotInstalled() throws {
-        let hub = try Fixture()
-        defer { hub.remove() }
-        hub.signer = HubInstall.signer
-        try hub.release(archive: hub.signedArchive())
+        try hub.release(archive: hub.archive { try "one".write(to: $0, atomically: true, encoding: .utf8) },
+                        digest: String(repeating: "ab", count: 32))
 
         #expect(throws: HubInstall.Failure.self) { try hub.install.install() }
         #expect(!FileManager.default.fileExists(atPath: hub.target.path))
@@ -89,7 +80,6 @@ private final class Fixture: @unchecked Sendable {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("hub-install-\(UUID().uuidString)")
     let folder: URL
     let target: URL
-    var signer = "anchor apple"
     private(set) var asked: [String] = []
     private var files: [String: Data] = [:]
 
@@ -101,7 +91,7 @@ private final class Fixture: @unchecked Sendable {
 
     var install: HubInstall {
         HubInstall(target: target, folders: [folder.path, target.deletingLastPathComponent().path],
-                   environment: ["PATH": "/usr/bin:/bin"], signer: signer, download: { [self] url, file, _ in
+                   environment: ["PATH": "/usr/bin:/bin"], download: { [self] url, file, _ in
                        asked.append(url.absoluteString)
                        try files[url.lastPathComponent, default: Data()].write(to: file)
                    })
@@ -113,10 +103,6 @@ private final class Fixture: @unchecked Sendable {
         let name = "agterm-hub_1.2.3_darwin_arm64.tar.gz"
         let digest = digest ?? SHA256.hash(data: archive).map { String(format: "%02x", $0) }.joined()
         files = ["latest": Data(#"{"tag_name": "v1.2.3"}"#.utf8), name: archive, "agterm-hub_1.2.3_checksums.txt": Data("\(digest)  \(name)\n".utf8)]
-    }
-
-    func signedArchive() throws -> Data {
-        try archive { try FileManager.default.copyItem(atPath: "/usr/bin/true", toPath: $0.path) }
     }
 
     func archive(_ make: (URL) throws -> Void) throws -> Data {
