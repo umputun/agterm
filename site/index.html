@@ -366,10 +366,6 @@
       }
 
       /* ===== decisions ===== */
-      #decisions {
-        padding-top: 64px;
-        border-top: 1px solid var(--line);
-      }
       .review-round {
         align-items: baseline;
         padding: 36px 0 26px;
@@ -789,9 +785,6 @@
           left: auto;
         }
 
-        #decisions {
-          padding-top: 43px;
-        }
         .review-round {
           gap: 14px;
           padding: 28px 0 21px;
@@ -1225,19 +1218,19 @@
 
       <div class="way">
         <nav class="rail" aria-label="Sections">
-          <a href="#hub">Hub</a><a href="#features">Sidebar</a><a href="#agent-setup">Setup</a
-          ><a href="#companions">Companions</a><a href="#attention">Attention</a><a href="#decisions">Decisions</a
+          <a href="#features">Sidebar</a><a href="#agent-setup">Setup</a><a href="#companions">Companions</a
+          ><a href="#attention">Attention</a><a href="#hub">Hub</a><a href="#decisions">Decisions</a
           ><a href="#pair">Agent pairs</a><a href="#review">Review</a><a href="#overlays">Overlays</a
           ><a href="#viewers">Viewers</a><a href="#scripting">Scripts</a><a href="#hosts">Remote</a
           ><a href="#sessions">Terminal</a><a href="#looks">Appearance</a><a href="#cookbook">Cookbook</a>
         </nav>
         <select aria-label="Jump to section">
           <option value="top">Explore agterm</option>
-          <option value="hub">Hub</option>
           <option value="features">Sidebar</option>
           <option value="agent-setup">Agent setup</option>
           <option value="companions">Companions</option>
           <option value="attention">Attention</option>
+          <option value="hub">Hub</option>
           <option value="decisions">Decisions</option>
           <option value="pair">Agents</option>
           <option value="review">Review</option>
@@ -1252,43 +1245,6 @@
           <option value="install">Install</option></select
         ><a href="/docs#status">Agent status guide</a>
       </div>
-      <section class="rail space" id="hub">
-        <div class="opener">
-          <h2>Work with tasks instead of agents.</h2>
-          <p>
-            <strong>agterm-hub</strong> is a companion app that lives inside agterm. Type what you want done. It finds
-            the project, opens a session there and starts Claude Code on it. One page shows how far every task is, what
-            it asks and what came out.
-          </p>
-        </div>
-        <figure class="wide-capture">
-          <a href="/assets/hub-window.webp" title="Enlarge"
-            ><img
-              src="/assets/hub-window.webp"
-              width="2848"
-              height="1670"
-              loading="lazy"
-              alt="The hub in an agterm window: six tasks in two projects on the left, the journal of the day on the right."
-          /></a>
-          <figcaption>The two tasks with an orange label wait for you. The other four go on by themselves.</figcaption>
-        </figure>
-        <div class="guide">
-          <div>
-            <h3>Answer without looking for the session</h3>
-            <p>
-              A question, a permission or a review gives its task an orange label. Pick a likely answer, write your own
-              or open the review, right on the page. <a href="/hub">See how the hub works</a>.
-            </p>
-          </div>
-          <div>
-            <h3>Install it from agterm</h3>
-            <p>
-              Select a session of this Mac and choose <strong>Help ▸ Install Hub…</strong> to install the hub and open
-              it, with Homebrew or without. You need Claude Code, and Codex can work beside it.
-            </p>
-          </div>
-        </div>
-      </section>
       <section class="wash">
         <div class="rail space" id="features">
           <div class="opener">
@@ -1691,6 +1647,47 @@
                 answer.
               </figcaption>
             </figure>
+          </div>
+        </div>
+      </section>
+      <section class="wash" id="hub">
+        <div class="rail space">
+          <div class="opener">
+            <h2>Work with tasks instead of agents.</h2>
+            <p>
+              <strong>agterm-hub</strong> is a companion app that lives inside agterm. Type what you want done. It finds
+              the project, opens a session there and starts Claude Code on it. One page shows how far every task is,
+              what it asks and what came out.
+            </p>
+          </div>
+          <figure class="wide-capture">
+            <a href="/assets/hub-window.webp" title="Enlarge"
+              ><img
+                src="/assets/hub-window.webp"
+                width="2848"
+                height="1670"
+                loading="lazy"
+                alt="The hub in an agterm window: six tasks in two projects on the left, the journal of the day on the right."
+            /></a>
+            <figcaption>
+              The two tasks with an orange label wait for you. The other four go on by themselves.
+            </figcaption>
+          </figure>
+          <div class="guide">
+            <div>
+              <h3>Answer without looking for the session</h3>
+              <p>
+                A question, a permission or a review gives its task an orange label. Pick a likely answer, write your
+                own or open the review, right on the page. <a href="/hub">See how the hub works</a>.
+              </p>
+            </div>
+            <div>
+              <h3>Install it from agterm</h3>
+              <p>
+                Select a session of this Mac and choose <strong>Help ▸ Install Hub…</strong> to install the hub and open
+                it, with Homebrew or without. You need Claude Code, and Codex can work beside it.
+              </p>
+            </div>
           </div>
         </div>
       </section>
