@@ -14,6 +14,23 @@ public struct ControlSessionTypeOptions: Equatable, Sendable {
     }
 }
 
+/// ControlSessionPanelOpenOptions is `session.overlay.open --session`; `session` is still to be resolved.
+public struct ControlSessionPanelOpenOptions: Equatable, Sendable {
+    public let session: String
+    public let sizePercent: Int
+    public let points: OverlayPointSize
+    public let titleBar: Bool
+    public let follow: Bool
+
+    public init(session: String, sizePercent: Int, points: OverlayPointSize, titleBar: Bool, follow: Bool) {
+        self.session = session
+        self.sizePercent = sizePercent
+        self.points = points
+        self.titleBar = titleBar
+        self.follow = follow
+    }
+}
+
 public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
     public let command: String
     public let cwd: String?

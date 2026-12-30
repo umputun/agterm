@@ -186,12 +186,13 @@ extension ControlServer {
                 return .rejected(ControlResponse(ok: false, error: OverlayHudError.noRead))
             }
             occupied = session.overlayActive
-            surface = session.overlaySurface
+            surface = session.focusedOverlaySurface
         }
         guard occupied else { return .rejected(ControlResponse(ok: false, error: "no overlay")) }
         guard let view = surface as? GhosttySurfaceView, view.isRealized else {
             return .rejected(ControlResponse(ok: false, error: "overlay not realized"))
         }
+        if let refusal = coveredRefusal(view) { return .rejected(refusal) }
         return .surface(view)
     }
 

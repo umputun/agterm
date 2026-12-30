@@ -54,7 +54,12 @@ extension Session {
         guard coverOverlayActive, let percent = overlaySizePercent, let detail = hudPaneFrames.detail,
               detail.width > 0, detail.height > 0 else { return nil }
         return OverlayPointSize.contentSize(in: (detail.width, detail.height), sizePercent: percent,
-                                            points: overlayPoints, chrome: htmlOverlay?.chrome ?? 0)
+                                            points: overlayPoints, chrome: overlayChrome)
+    }
+
+    /// overlayChrome is the height of the bar the session-wide page or panel draws above its content.
+    public var overlayChrome: Double {
+        sessionPanel.map { $0.titleBar ? HtmlOverlay.chromeHeight : 0 } ?? htmlOverlay?.chrome ?? 0
     }
 }
 

@@ -33,6 +33,16 @@ public enum OverlayHudError {
     public static let noRead = "no overlay to read: the slot holds a hud"
 }
 
+/// SessionPanelError holds the error strings for a session shown in another one's overlay slot.
+public enum SessionPanelError {
+    public static let options = "session.overlay.open: --session takes only a size, --title-bar and --follow"
+    public static let titleBarWithoutSession = "session.overlay.open: --title-bar requires --session"
+    public static let itself = "session.overlay.open: a session cannot be shown over itself"
+    public static let noPanes = "session.overlay.open: that session has no running Live panes to show"
+    public static let onePane = "panel has one pane"
+    public static let noResult = "session.overlay.result: a session panel has no result"
+}
+
 /// BrowserClearError holds the reasons the saved browser store cannot be cleared or opened right now.
 public enum BrowserClearError {
     public static let clearing = "browser storage is being cleared"

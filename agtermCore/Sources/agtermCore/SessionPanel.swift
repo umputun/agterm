@@ -9,6 +9,8 @@ public struct SessionPanel: Equatable, Sendable {
         /// sourcePane is the shown pane's identity on this Mac, or on the origin for a panel handed to another Mac.
         public let sourcePane: UUID
         public let source: PanelSource
+        /// hostRevision changes when a re-attach replaces the pane's terminal, so its view mounts the new one.
+        public internal(set) var hostRevision = 0
 
         public init(id: UUID = UUID(), sourcePane: UUID, source: PanelSource) {
             self.id = id
@@ -17,8 +19,12 @@ public struct SessionPanel: Equatable, Sendable {
         }
     }
 
+    /// defaultSizePercent keeps a panel opened with no size floating.
+    public static let defaultSizePercent = 95
+
     public let session: UUID
     public let name: String
+    public var titleBar = false
     public internal(set) var panes: [Pane]
     public let axis: SplitAxis
     public var ratio: Double
@@ -56,6 +62,29 @@ extension Session {
             guard let index = panelIndex(id) else { return }
             if index == 0 { overlaySurface = newValue } else { overlaySplitSurface = newValue }
         }
+    }
+
+    public func replacePanelSurface(_ id: UUID, with surface: any TerminalSurface) {
+        guard let index = panelIndex(id) else { return }
+        self[panelPane: id] = surface
+        sessionPanel?.panes[index].hostRevision += 1
+    }
+
+    /// visiblePanel is the panel covering the session now, whose panes the pane commands and keys act on.
+    public var visiblePanel: SessionPanel? { programOverlayVisible ? sessionPanel : nil }
+
+    /// panelRatio is the panel divider's place; setting it with no panel does nothing.
+    public var panelRatio: Double? {
+        get { sessionPanel?.ratio }
+        set {
+            guard let newValue, newValue != sessionPanel?.ratio else { return }
+            sessionPanel?.ratio = newValue
+        }
+    }
+
+    /// sessionOverlayHolds is whether `surface` is a terminal of the session-wide slot, either pane of a panel included.
+    public func sessionOverlayHolds(_ surface: any TerminalSurface) -> Bool {
+        overlaySurface === surface || overlaySplitSurface === surface
     }
 
     public func panelIndex(_ id: UUID) -> Int? { sessionPanel?.panes.firstIndex { $0.id == id } }

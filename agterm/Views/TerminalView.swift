@@ -37,6 +37,7 @@ struct TerminalView: View {
     let surfaceKeyPath: ReferenceWritableKeyPath<Session, (any TerminalSurface)?>
     let makeSurface: (Session) -> GhosttySurfaceView
     var paneOverlay: PaneOverlayMount?
+    var panelPane: UUID?
     var isActive = true
     var deckVisible = true
     var reportsFocusChange = true
@@ -46,7 +47,7 @@ struct TerminalView: View {
 
     var body: some View {
         TerminalSurfaceHost(session: session, surfaceKeyPath: surfaceKeyPath, makeSurface: makeSurface, paneOverlay: paneOverlay,
-                            isActive: isActive, deckVisible: deckVisible, reportsFocusChange: reportsFocusChange, viewOnly: viewOnly,
+                            panelPane: panelPane, isActive: isActive, deckVisible: deckVisible, reportsFocusChange: reportsFocusChange, viewOnly: viewOnly,
                             onScreen: onScreen, linkHover: linkHover)
             .overlay(alignment: .bottomLeading) { LinkHoverLabel(model: linkHover) }
     }
@@ -61,6 +62,8 @@ private struct TerminalSurfaceHost: NSViewRepresentable {
     /// Supplied by the app target (a primary or split factory).
     let makeSurface: (Session) -> GhosttySurfaceView
     let paneOverlay: PaneOverlayMount?
+    /// panelPane is the session panel's pane this hosts; once it left, a late mount must start no attachment.
+    let panelPane: UUID?
     /// Whether this is the active (visible) pane in the deck. Every session's surface stays mounted, so
     /// a view only auto-grabs focus when active — otherwise every mounted pane would fight for it.
     var isActive = true
@@ -85,6 +88,7 @@ private struct TerminalSurfaceHost: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         if let paneOverlay, !paneOverlay.isCurrent(in: session) { return NSView() }
+        if let panelPane, session.panelIndex(panelPane) == nil { return NSView() }
         let view = (session[keyPath: surfaceKeyPath] as? GhosttySurfaceView) ?? makeSurface(session)
         view.hostClaim = context.coordinator
         session[keyPath: surfaceKeyPath] = view

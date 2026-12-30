@@ -910,7 +910,7 @@ public final class Session: Identifiable {
     /// layer down.
     public var topmostSurface: (any TerminalSurface)? {
         if htmlOverlayVisible { return nil }
-        if programOverlayVisible { return overlaySurface }
+        if programOverlayVisible { return focusedOverlaySurface }
         if scratchActive { return scratchSurface }
         if let pane = focusedOverlayPane { return paneOverlaySurface(pane) }
         return activeSurface

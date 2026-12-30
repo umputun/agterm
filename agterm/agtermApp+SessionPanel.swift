@@ -29,7 +29,7 @@ extension agtermApp {
         // the old client's exit must not take out the pane the new one now shows
         _ = old.claimProcessExit()
         let hadFocus = old.window?.firstResponder === old
-        owner[panelPane: attachment.pane.id] = view
+        owner.replacePanelSurface(attachment.pane.id, with: view)
         old.retireSurface()
         if hadFocus { view.focusAfterReparent() }
         return true

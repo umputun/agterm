@@ -9,7 +9,12 @@ extension WindowContentView {
     /// The window title at the terminal's leading edge, shared with the zoom titlebar. A child view, so its
     /// session-name reads register on its own body and an OSC title tick never invalidates this one (#516).
     var titleLabel: TitlebarLabel {
-        TitlebarLabel(store: store, library: library, windowID: windowID, toolbarMode: toolbarMode,
+        titleLabel(of: store.activeSession, in: store, windowID: windowID, mode: toolbarMode, unnamed: "Agterm")
+    }
+
+    /// titleLabel is `session`'s title as the window title bar writes it; `unnamed` stands in for a nil session.
+    func titleLabel(of session: Session?, in store: AppStore, windowID: WindowInfo.ID?, mode: ToolbarMode, unnamed: String) -> TitlebarLabel {
+        TitlebarLabel(session: session, unnamed: unnamed, store: store, library: library, windowID: windowID, toolbarMode: mode,
                       chromeText: chromeText, showsWorkspaceName: shows(.workspaceName),
                       showsSessionName: shows(.sessionName), showsWindowName: shows(.windowName),
                       showsContext: shows(.sessionContext), showsRemoteHost: shows(.remoteHost))
@@ -310,9 +315,11 @@ struct WindowTitleSync: View {
 /// set and shown, else the focused pane's `subtitleDetail`. The Interface toggles are resolved into `Parts`
 /// here, so `TitlebarComposition` never sees the settings.
 struct TitlebarLabel: View {
+    let session: Session?
+    let unnamed: String
     let store: AppStore
     let library: WindowLibrary
-    let windowID: WindowInfo.ID
+    let windowID: WindowInfo.ID?
     let toolbarMode: ToolbarMode
     let chromeText: Color
     let showsWorkspaceName: Bool
@@ -365,18 +372,18 @@ struct TitlebarLabel: View {
     }
 
     private var composition: TitlebarComposition {
-        // the workspace is looked up from the ACTIVE SESSION, not `currentWorkspaceID`: selecting an
+        // for the window's own title the workspace is looked up from the ACTIVE SESSION, not `currentWorkspaceID`: selecting an
         // empty workspace makes it current while the previous session stays selected, and the title
         // names the session's home.
-        let workspace = showsWorkspaceName ? store.activeSession.flatMap { store.workspace(forSession: $0.id) } : nil
+        let workspace = showsWorkspaceName ? session.flatMap { store.workspace(forSession: $0.id) } : nil
         return TitlebarComposition.compose(
             TitlebarComposition.Parts(
                 workspaceName: workspace?.name,
-                sessionName: showsSessionName ? (store.activeSession?.displayName ?? "Agterm") : nil,
-                windowName: showsWindowName ? library.customWindowName(for: windowID) : nil,
-                context: showsContext ? store.activeSession?.effectiveContext : nil,
-                detail: store.activeSession?.subtitleDetail ?? "",
-                remoteHost: showsRemoteHost ? store.activeSession?.remoteHost : nil
+                sessionName: showsSessionName ? (session?.displayName ?? unnamed) : nil,
+                windowName: showsWindowName ? windowID.flatMap { library.customWindowName(for: $0) } : nil,
+                context: showsContext ? session?.effectiveContext : nil,
+                detail: session?.subtitleDetail ?? "",
+                remoteHost: showsRemoteHost ? session?.remoteHost : nil
             ),
             mode: toolbarMode
         )

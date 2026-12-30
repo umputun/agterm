@@ -5,7 +5,7 @@ import Foundation
 public enum DashboardCover: Equatable, Sendable {
     /// identity is the app-derived source (`HtmlOverlay.identity`); title is the page's own text.
     case page(identity: String, title: String?)
-    /// command is nil for a replica, whose stored command is the ssh helper line, not the remote program.
+    /// command names the shown session for a panel and is nil for a replica, whose stored command is the ssh helper line, not the remote program.
     case program(command: String?)
 }
 
@@ -16,7 +16,7 @@ extension Session {
     public func dashboardCover(for pane: OverlayPane) -> DashboardCover? {
         if fullOverlayVisible {
             if let page = htmlOverlay { return .page(identity: page.identity, title: page.current?.title) }
-            return .program(command: overlayReplica == nil ? overlayCommand : nil)
+            return .program(command: sessionPanel?.name ?? (overlayReplica == nil ? overlayCommand : nil))
         }
         guard let overlay = paneOverlay(pane), !overlay.hidden else { return nil }
         if let page = overlay.html { return .page(identity: page.identity, title: page.current?.title) }

@@ -249,6 +249,7 @@ struct agtermApp: App {
                     makeOverlaySurface: {
                         Self.makeOverlaySurface(for: $0, store: $1, pane: $2, env: surfaceEnv(for: $0), library: library)
                     },
+                    makePanelSurface: { Self.makePanelSurface(for: $0, pane: $1, env: surfaceEnv(for: $0), library: library) },
                     makeScratchSurface: { session, store in
                         // suppress the scratch's creation autoFocus when a caller's program overlay or the
                         // quick terminal is up — each renders above it and owns focus. A HUD renders

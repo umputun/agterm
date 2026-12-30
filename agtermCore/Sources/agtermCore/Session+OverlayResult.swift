@@ -13,6 +13,9 @@ extension Session {
         if htmlCovers(pane) {
             return ControlResponse(ok: false, error: OverlayHtmlError.noResult)
         }
+        if pane == nil, sessionPanel != nil {
+            return ControlResponse(ok: false, error: SessionPanelError.noResult)
+        }
         let (running, exitCode) = pane.map { (paneOverlay($0) != nil, paneOverlayExitCode($0)) }
             ?? (programOverlayActive, overlayExitCode)
         if running {

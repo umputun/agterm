@@ -467,7 +467,7 @@ extension agtermApp {
                 Label("Next Window", systemImage: "chevron.right.2")
                     .menuButton(.nextWindow, in: menu)
                 Divider()
-                let topBottom = library.activeStore?.activeSession?.splitAxis == .topBottom
+                let topBottom = context.focusAxis == .topBottom
                 Label(topBottom ? "Focus Top Pane" : "Focus Left Pane",
                       systemImage: topBottom ? "rectangle.tophalf.filled" : "rectangle.lefthalf.filled")
                     .menuButton(.focusLeftPane, in: menu)

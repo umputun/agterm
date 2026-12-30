@@ -177,7 +177,7 @@ final class ActionRunner {
     private func sessionlessPane(of surface: GhosttySurfaceView, in session: Session) -> CommandContext.Pane? {
         if (session.scratchSurface as? GhosttySurfaceView) === surface { return .scratch }
         let overlayPane = session.paneOverlayRole(of: surface)
-        guard overlayPane != nil || (session.overlaySurface as? GhosttySurfaceView) === surface else {
+        guard overlayPane != nil || session.sessionOverlayHolds(surface) else {
             return nil
         }
         // what is underneath is what `topmostSurface` resolves once this overlay closes, and that is the

@@ -116,11 +116,15 @@ The slot on the origin is a `RemoteOverlaySlot` marked as a panel, with no job.
 - The command runs on the agterm that receives it, also for a target or a session attached from another host.
 - It takes `--size-percent`, `--width`, `--height` and `--follow`. With no percent the dispatcher uses 95, so the panel
   always floats, and `--width` or `--height` alone is accepted with `--session`. `overlay resize --full` still works.
+- `--title-bar` (Eugene's request on 2026-12-30, with the panel running) adds a bar with a close button and the shown
+  session's title. The title is `TitlebarLabel` itself in its one-row form, so names, context, host and the Interface
+  settings are the window title bar's, never a second rule. Without it the panel has no bar. It needs `--session`.
 - `--block` is a CLI loop and is refused there; every other refusal is the dispatcher's or the host's.
 
 | Case | Answer |
 | --- | --- |
-| a command, a page source or any other open flag with `--session`, `--pane`, `--wait`, `--cwd` and `--background-color` included | `session.overlay.open: --session takes only a size and --follow` |
+| a command, a page source or any other open flag with `--session`, `--pane`, `--wait`, `--cwd` and `--background-color` included | `session.overlay.open: --session takes only a size, --title-bar and --follow` |
+| `--title-bar` without `--session` | `session.overlay.open: --title-bar requires --session` |
 | the target itself | `session.overlay.open: a session cannot be shown over itself` |
 | a page session, or a pane to show that is not running in zmx or not attached right now | `session.overlay.open: that session has no running Live panes to show` |
 | slot taken, or taken and hidden | `overlay already open`, `overlay hidden` (as today) |
@@ -247,24 +251,25 @@ the link that is open already. Nothing is polled.
 ### Task 2: Command, view and focus on the same Mac
 
 **Files:**
-- Create: `agterm/Control/ControlServer+SessionPanel.swift`, `agterm/Views/SessionPanelView.swift`, and an extension file
-  each for the functions that leave `ControlServer+SessionActions.swift`, `AppActions.swift` and `SessionCommands.swift`
+- Create: `ControlServer+SessionPanel.swift`, `WindowContentView+SessionPanel.swift`, `SessionPanelBar.swift`,
+  `ControlSessionPanelNode.swift`, `Session+OverlaySession.swift`
 - Modify: the command files listed in Context, `WindowContentView+Detail.swift`, `WindowContentView+Zoom.swift`,
   `SplitRatioAccessor.swift`, `PaneLeadCover.swift`, `agterm/agtermApp+Menus.swift`, `PaletteCatalog.swift`,
   `ControlServer+SurfaceIO.swift`, `TerminalZoom.swift`, `agterm/SettingsModel.swift`, `agterm/Commands/ActionRunner.swift`,
   `AskDialogView.swift`, `DashboardCover.swift`, `AppStore+ReplicaPage.swift`, `AppStore+Progress.swift`,
   `Session+OverlayResult.swift`
 
-- [ ] command: `session` argument, the 95 percent default, refusals, `ControlActions` default, `agtermctl` option, tree
+- [x] command: `session` argument, the 95 percent default, refusals, `ControlActions` default, `agtermctl` option, tree
       read-back, `session lead --pane-id`
-- [ ] view: `SessionPanelView` with one or two terminals in `overlayPanel` and in terminal zoom, `SplitRatioAccessor`
-      taking a ratio getter and setter instead of a `Session`, the cover view split out of `PaneLeadCover`, cover titles
-- [ ] each panel terminal host is keyed by its attachment nonce, so a takeover mounts the new surface, and a factory call
+- [x] view: one or two terminals in `overlayPanel` and in terminal zoom, `SplitRatioAccessor`
+      taking the key path of the ratio it drives, the cover view split out of `PaneLeadCover`, cover titles
+- [x] each panel terminal host is keyed by its pane's `hostRevision`, so a takeover mounts the new surface, and a factory call
       after the panel left starts no attachment
-- [ ] focus and one-surface sites: `topmostSurface`, `focusTarget`, ⌃1/⌃2, menu and palette, `session focus` and `resize`,
+- [x] focus and one-surface sites: `topmostSurface`, `focusTarget`, ⌃1/⌃2, menu and palette, `session focus` and `resize`,
       font keys, copy, text, zoom, theme reload, progress, dashboard cover, custom commands, terminal questions
+- [x] ➕ `--title-bar`: argument, read-back, the bar over the panel floating, full and zoomed
 - [ ] show Eugene the running panel in an isolated Debug instance and apply what he wants changed
-- [ ] run the touched tests
+- [x] run the touched tests
 
 ### Task 3: Panel on another Mac and from agterm-server
 
@@ -278,6 +283,8 @@ the link that is open already. Nothing is polled.
       taken, refusals, direct slot removal, resize and close through the existing frames, applying a typed report
 - [ ] viewer: build both attaches from the target's binding, lease and release its connections, report the close, close on
       stream loss, report typing, swallow the key that hands back a held question
+- [ ] ➕ `--title-bar` on another Mac: the frame carries the parts `TitlebarComposition` takes, and a change of one
+      reaches an open panel
 - [ ] test: a rejected open, a closed panel and a lost viewer each free the origin's slot for the next open
 - [ ] test: with a question held in the shown session, the first key in a panel on another Mac hands it back and is not typed
 - [ ] test: an older viewer gets the refusal and nothing opens on the origin

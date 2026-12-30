@@ -9,6 +9,9 @@ extension ControlDispatcher {
         case .sessionOverlayDiff:
             return await dispatchSessionOverlayDiff(request)
         case .sessionOverlayOpen:
+            if let args = request.args, args.session != nil || args.titleBar == true {
+                return openSessionPanel(request.target, args: args)
+            }
             let command = request.args?.command ?? ""
             let page: HtmlSource?
             switch Self.overlayContent(command: command, args: request.args) {
@@ -172,6 +175,21 @@ extension ControlDispatcher {
         case rejected(ControlResponse)
         case program
         case page(HtmlSource)
+    }
+
+    private func openSessionPanel(_ target: String?, args: ControlArgs) -> ControlResponse {
+        guard let session = args.session else { return ControlResponse(ok: false, error: SessionPanelError.titleBarWithoutSession) }
+        let allowed = ControlArgs(sizePercent: args.sizePercent, follow: args.follow, window: args.window,
+                                  width: args.width, height: args.height, session: session, titleBar: args.titleBar)
+        guard args == allowed else { return ControlResponse(ok: false, error: SessionPanelError.options) }
+        if let percent = args.sizePercent, !(1...100).contains(percent) {
+            return ControlResponse(ok: false, error: "session.overlay.open: --size-percent must be 1...100")
+        }
+        let points = OverlayPointSize(width: args.width, height: args.height)
+        if let failure = Self.overlayPointFailure(points) { return failure }
+        return actions.openSessionPanel(target, window: args.window, options: ControlSessionPanelOpenOptions(
+            session: session, sizePercent: args.sizePercent ?? SessionPanel.defaultSizePercent, points: points,
+            titleBar: args.titleBar ?? false, follow: args.follow ?? false))
     }
 
     private static func overlayPointFailure(_ points: OverlayPointSize) -> ControlResponse? {

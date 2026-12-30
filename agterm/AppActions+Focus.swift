@@ -80,8 +80,7 @@ extension AppActions {
     /// the FRONTMOST window's zoom would silently drop the focus step for an un-zoomed background window,
     /// and miss a zoomed non-frontmost one.
     private func terminalZoomActive(for session: Session) -> Bool {
-        guard let windowID = library.windowID(forSession: session.id) else { return false }
-        return TerminalZoomRegistry.shared.controller(for: windowID)?.target != nil
+        zoomTarget(for: session) != nil
     }
 
     /// Whether the dashboard overlay is open in the window OWNING this session — the session-scoped twin of
@@ -262,7 +261,9 @@ extension AppActions {
     /// full-coverage scratch/overlay keeps focus on the visible `topmostSurface`, and a pane overlay takes it
     /// for the pane it covers. Either way the caller's `splitFocused` stands, so the right pane shows once
     /// the cover is gone.
-    func focusSplitPane(_ session: Session, wantSplit: Bool, attempt: Int = 0, generation: Int? = nil) {
+    /// `panelPane` names a pane of the session's panel instead. It stays the target while a grab still in flight
+    /// moves the panel's own focus, and the loop ends once the panel is out of sight or the pane left it.
+    func focusSplitPane(_ session: Session, wantSplit: Bool, panelPane: UUID? = nil, attempt: Int = 0, generation: Int? = nil) {
         // each fresh call SUPERSEDES any in-flight retry loop in the SAME WINDOW: otherwise two calls with
         // opposite targets each run their own 12x30ms `makeFirstResponder` loop, ping-ponging first responder
         // between the panes for ~400ms and redrawing both surfaces per flip (the split-focus flicker). keyed
@@ -279,10 +280,13 @@ extension AppActions {
             gen = (focusGeneration[scope] ?? 0) + 1
             focusGeneration[scope] = gen
         }
-        if terminalZoomActive(for: session) { return }
+        if let panelPane {
+            guard showsPanel(session), session.sessionPanel?.panes.contains(where: { $0.id == panelPane }) == true else { return }
+        } else if terminalZoomActive(for: session) || !sessionIsSelected(session) {
+            return
+        }
         if dashboardActive(for: session) { return }
         if pickActive(for: library.windowID(forSession: session.id)) { return }
-        if !sessionIsSelected(session) { return }
         // the inline rename field and an open palette own the keyboard. this loop needs the gate because the
         // `.left`/nil reveal routes here (a plain `session status blocked` with no `--pane`), so a sidebar
         // row click followed inside the ~360ms retry window by ⌘R or a palette open would pull first
@@ -303,14 +307,42 @@ extension AppActions {
         let pane: OverlayPane = wantSplit ? .right : .left
         let pageMayCover = session.coverOverlayVisible || (session.paneOverlayVisible(pane) && session.paneOverlayIsHtml(pane))
         let pageCovers = pageMayCover && HtmlOverlayRegistry.shared.focusCover(of: session)
-        if !pageCovers, let view = session.focusTarget(wantSplit: wantSplit) as? GhosttySurfaceView, let window = view.window {
+        let target = panelPane.map { session[panelPane: $0] } ?? session.focusTarget(wantSplit: wantSplit)
+        if !pageCovers, let view = target as? GhosttySurfaceView, let window = view.window {
             guard !view.deferFocusToAsk() else { return }
             window.makeFirstResponder(view)
         }
         guard attempt < 12 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
-            self?.focusSplitPane(session, wantSplit: wantSplit, attempt: attempt + 1, generation: gen)
+            self?.focusSplitPane(session, wantSplit: wantSplit, panelPane: panelPane, attempt: attempt + 1, generation: gen)
         }
+    }
+
+    /// focusPanelPane moves the focus between the panes of `session`'s panel, zoomed or not.
+    func focusPanelPane(second: Bool, of session: Session) {
+        guard let panel = session.visiblePanel, panel.panes.count > 1 else { return }
+        session.sessionPanel?.secondFocused = second
+        focusSplitPane(session, wantSplit: session.splitFocused, panelPane: panel.panes[second ? 1 : 0].id)
+    }
+
+    /// showsPanel says `session`'s panel is on screen in its window: open over the selected session, or zoomed,
+    /// which needs no selection.
+    func showsPanel(_ session: Session) -> Bool {
+        guard session.visiblePanel != nil else { return false }
+        guard let zoomed = zoomTarget(for: session) else { return sessionIsSelected(session) }
+        return zoomed == .session(session.id, .overlay)
+    }
+
+    /// panelOwner is the session whose panel the frontmost window shows.
+    var panelOwner: Session? {
+        guard let store else { return nil }
+        var owner = store.activeSession
+        if case .session(let id, .overlay)? = frontmostTerminalZoom?.target { owner = store.session(withID: id) }
+        return owner.flatMap { showsPanel($0) ? $0 : nil }
+    }
+
+    private func zoomTarget(for session: Session) -> TerminalZoomTarget? {
+        library.windowID(forSession: session.id).flatMap { TerminalZoomRegistry.shared.controller(for: $0)?.target }
     }
 
     /// supersedePaneFocus ends a `focusSplitPane` retry still running in `session`'s window, for a newer owner of

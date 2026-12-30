@@ -597,8 +597,11 @@ struct Session: ParsableCommand {
 
         struct Open: RequestCommand {
             static let configuration = CommandConfiguration(
-                abstract: "Open an overlay running COMMAND (it closes when COMMAND exits), or showing a page with --html, --url, --image, --markdown, --text, --pdf or --folder.")
-            @Argument(help: "Program to run in the overlay (e.g. revdiff); omit with --html, --url, --image, --markdown, --text, --pdf or --folder.") var command: String?
+                abstract: """
+                    Open an overlay running COMMAND (it closes when COMMAND exits), showing a page with --html, --url, --image, \
+                    --markdown, --text, --pdf or --folder, or showing another session with --session.
+                    """)
+            @Argument(help: "Program to run in the overlay (e.g. revdiff); omit with --html, --url, --image, --markdown, --text, --pdf, --folder or --session.") var command: String?
             @Option(name: .long, help: "Show this local HTML file instead of running COMMAND.") var html: String?
             @Option(name: .long, help: """
                 Show this http or https URL instead of running COMMAND; links to its own origin load in place. \
@@ -626,6 +629,8 @@ struct Session: ParsableCommand {
                 """)
             var pdf: String?
             @Option(name: .long, help: "Show this folder as a file tree with the picked file beside it, instead of running COMMAND: exactly DIR, a worktree included.") var folder: String?
+            @Option(name: .long, help: Open.sessionHelp) var session: String?
+            @Flag(name: .long, help: Open.titleBarHelp) var titleBar = false
             @Option(name: .long, help: "With --text, open scrolled to line N (from 1) and mark it.") var line: Int?
             @Option(name: .long, help: """
                 With --text, show only the file's last N lines (1...\(TextPage.maxTail)), read from its end so a log of any \
@@ -723,6 +728,7 @@ struct Session: ParsableCommand {
             // reject the mutually-exclusive combos + a malformed color at parse time (before any connection),
             // so it's a clean usage error and is unit-testable without a socket.
             func validate() throws {
+                if session != nil || titleBar { return try validateSession() }
                 if companion, page { throw ValidationError("--page cannot be combined with --companion") }
                 if operation.opID != nil, rowFlag == nil { throw ValidationError("--op-id requires --companion or --page") }
                 if let rowFlag, html == nil && url == nil && markdown == nil { throw ValidationError("\(rowFlag) requires --html, --url or --markdown") }
@@ -731,7 +737,7 @@ struct Session: ParsableCommand {
                 }
                 if block && wait { throw ValidationError("--block cannot be combined with --wait") }
                 if [command, html, url, image, markdown, text, pdf, folder].compactMap({ $0 }).count != 1 {
-                    throw ValidationError("provide exactly one of COMMAND, --html, --url, --image, --markdown, --text, --pdf or --folder")
+                    throw ValidationError("provide exactly one of COMMAND, --html, --url, --image, --markdown, --text, --pdf, --folder or --session")
                 }
                 try validateNoDescriptorPath()
                 if line != nil, text == nil { throw ValidationError("--line requires --text") }
@@ -787,7 +793,8 @@ struct Session: ParsableCommand {
                                                                      markdownFile: markdown.map(Overlay.absolutePath),
                                                                      textFile: text.map(Overlay.absolutePath),
                                                                      pdf: pdf.map(Overlay.absolutePath), folder: folder.map(Overlay.absolutePath), line: line,
-                                                                     tail: tail, followFile: followFile ? true : nil))))
+                                                                     tail: tail, followFile: followFile ? true : nil, session: session,
+                                                                     titleBar: titleBar ? true : nil))))
             }
 
             func run() throws {
