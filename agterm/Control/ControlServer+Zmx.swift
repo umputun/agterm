@@ -310,12 +310,8 @@ extension ControlServer {
             return ControlResponse(ok: false, error: "could not create the session")
         }
         if let split {
-            created.splitInitialCommand = split
-            created.splitCommandWait = true
-            store.setSplitVisibility(created.id, shown: true,
-                                     axis: remote.splitAxis.flatMap(SplitAxis.init(rawValue:)) ?? .leftRight)
-            // a new split focuses its right pane; an attached session opens on its left one
-            created.splitFocused = false
+            store.openSplit(created.id, command: split, wait: true,
+                            axis: remote.splitAxis.flatMap(SplitAxis.init(rawValue:)), focusesNewSplit: false)
         }
         var daemons = [created.paneIdentity: left]
         ZmxLeadBook.shared.begin(leads.left, pane: created.paneIdentity)

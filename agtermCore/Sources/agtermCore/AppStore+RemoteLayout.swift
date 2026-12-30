@@ -150,12 +150,10 @@ extension AppStore {
         session.remotePresentation?.binding = binding.adding(local: local, daemon: daemon)
         session.remotePresentation?.splitRequests = [:]
         session.remotePresentation?.splitGrant = nil
-        session.createSplitTerminal(id: local, initialCommand: attach.paneAttach(origin, daemon: daemon, local: local, claim: requested),
-                                    commandWait: true)
-        session.hasSplit = true
-        session.splitFocused = requested
-        session.splitAxis = layout.axis.flatMap(SplitAxis.init(rawValue:)) ?? .leftRight
-        session.isSplit = layout.shown
+        let command = attach.paneAttach(origin, daemon: daemon, local: local, claim: requested)
+        let terminal = TerminalBlock(id: local, initialCommand: command, commandWait: true)
+        session.split.install(terminal, shown: layout.shown, axis: layout.axis.flatMap(SplitAxis.init(rawValue:)) ?? .leftRight,
+                              focused: requested)
         returnRemoteStatus(to: local, of: session)
         if layout.shown { emitPaneVisibility(.paneSplit, session: session, shown: true) }
         save()

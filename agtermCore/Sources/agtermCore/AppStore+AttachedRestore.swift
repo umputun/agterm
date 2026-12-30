@@ -44,11 +44,8 @@ extension AppStore {
         let splitIdentity = page || snapshot.hasSplit != true ? nil : snapshot.splitPaneIdentity
         let hasSplit = splitIdentity.flatMap(binding.daemon(forLocalPane:)) != nil
         let session = Session(id: snapshot.id, initialCwd: snapshot.cwd, customName: snapshot.customName,
-                              paneIdentity: snapshot.paneIdentity ?? UUID(), splitPaneIdentity: hasSplit ? splitIdentity : nil,
+                              paneIdentity: snapshot.paneIdentity ?? UUID(),
                               remoteHost: origin.host, remoteSessionID: origin.sessionID, content: page ? .page : .terminal)
-        session.hasSplit = hasSplit
-        session.isSplit = hasSplit && snapshot.isSplit == true
-        session.splitAxis = hasSplit ? (snapshot.splitAxis ?? .leftRight) : .leftRight
         session.splitRatio = snapshot.splitRatio.map { min(AppStore.splitRatioMax, max(AppStore.splitRatioMin, $0)) }
         session.fontSize = snapshot.fontSize
         session.flagged = snapshot.flagged ?? false
@@ -78,14 +75,13 @@ extension AppStore {
             return session
         }
         session.commandWait = true
-        guard let primary = attachLine(origin, session: session, pane: session.paneIdentity, role: .left) else {
-            session.initialCommand = RemoteSession.endedCommand(host: origin.host)
-            return session
-        }
-        session.initialCommand = primary
-        if let split = session.splitPaneIdentity {
-            session.splitInitialCommand = attachLine(origin, session: session, pane: split, role: .right)
-            session.splitCommandWait = true
+        let primary = attachLine(origin, session: session, pane: session.paneIdentity, role: .left)
+        session.initialCommand = primary ?? RemoteSession.endedCommand(host: origin.host)
+        if hasSplit, let splitIdentity {
+            // Keep the saved layout even when the primary attach failed, without claiming another lead.
+            let command = primary == nil ? nil : attachLine(origin, session: session, pane: splitIdentity, role: .right)
+            let terminal = TerminalBlock(id: splitIdentity, initialCommand: command, commandWait: primary != nil)
+            session.split.install(terminal, shown: snapshot.isSplit == true, axis: snapshot.splitAxis ?? .leftRight)
         }
         return session
     }

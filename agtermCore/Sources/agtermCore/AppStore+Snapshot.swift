@@ -119,13 +119,18 @@ extension AppStore {
         if snapshot.page != nil { return pageSession(from: snapshot) }
         let hasSplit = (snapshot.isSplit ?? false) || (snapshot.hasSplit ?? false)
         let session = Session(id: snapshot.id, initialCwd: snapshot.cwd, customName: snapshot.customName,
-                              paneIdentity: snapshot.paneIdentity ?? UUID(),
-                              splitPaneIdentity: hasSplit ? (snapshot.splitPaneIdentity ?? UUID()) : nil)
-        session.isSplit = snapshot.isSplit ?? false
-        session.hasSplit = hasSplit
-        session.splitAxis = hasSplit ? (snapshot.splitAxis ?? .leftRight) : .leftRight
+                              paneIdentity: snapshot.paneIdentity ?? UUID())
+        if hasSplit {
+            let foreground = launchRestore ? snapshot.splitForegroundCommand : nil
+            // A captured command needs its launch directory even before the main pane reports one.
+            let cwd = snapshot.splitCwd ?? (foreground == nil ? nil : snapshot.cwd)
+            let terminal = TerminalBlock(id: snapshot.splitPaneIdentity ?? UUID(), initialCwd: cwd,
+                                         initialCommand: snapshot.splitInitialCommand, commandWait: snapshot.splitCommandWait ?? false)
+            terminal.restoreCommand = snapshot.splitRestoreCommand
+            terminal.pendingForegroundCommand = foreground
+            session.split.install(terminal, shown: snapshot.isSplit == true, axis: snapshot.splitAxis ?? .leftRight)
+        }
         session.fontSize = snapshot.fontSize
-        session.initialSplitCwd = hasSplit ? snapshot.splitCwd : nil
         session.splitRatio = snapshot.splitRatio.map { min(AppStore.splitRatioMax, max(AppStore.splitRatioMin, $0)) }
         session.flagged = snapshot.flagged ?? false
         session.context = snapshot.context
@@ -138,25 +143,17 @@ extension AppStore {
         session.snooze = snapshot.restoredSnooze
         session.initialCommand = snapshot.initialCommand
         session.commandWait = snapshot.commandWait ?? false
-        session.splitInitialCommand = hasSplit ? snapshot.splitInitialCommand : nil
-        session.splitCommandWait = hasSplit ? (snapshot.splitCommandWait ?? false) : false
         session.wasRestored = true
         session.backgroundWatermark = snapshot.backgroundWatermark
         session.paneBackgrounds = PaneBackgrounds(left: snapshot.paneBackgrounds?.left,
                                                   right: hasSplit ? snapshot.paneBackgrounds?.right : nil)
         session.restoreCommand = snapshot.restoreCommand
-        session.splitRestoreCommand = hasSplit ? snapshot.splitRestoreCommand : nil
         session.armRestorePins()
         if launchRestore {
             // into the TRANSIENT slots, leaving the persisted fields nil: `snapshot()` serializes those, so
             // arming them would let any save before the surface spawns rewrite the argv the launch strip
             // just removed from disk.
             session.pendingForegroundCommand = snapshot.foregroundCommand
-            if hasSplit {
-                session.pendingSplitForegroundCommand = snapshot.splitForegroundCommand
-                // without a directory of its own a split starts wherever the main pane is once it is shown
-                if snapshot.splitForegroundCommand != nil { session.initialSplitCwd = snapshot.splitCwd ?? snapshot.cwd }
-            }
         }
         return session
     }

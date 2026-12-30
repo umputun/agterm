@@ -6,6 +6,44 @@ import Testing
 struct AppStorePaneTests {
     // MARK: - split panes
 
+    @Test func aNewSplitHasItsLaunchWhenAnnouncedAndSaved() throws {
+        weak var row: Session?
+        var events: [String?] = []
+        let store = makeStore { event in
+            guard event.kind == .paneSplit else { return }
+            events.append(event.payload.status)
+            #expect(row?.splitInitialCommand == "ssh split-host")
+            #expect(row?.splitCommandWait == true)
+            #expect(row?.splitFocused == false)
+        }
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        row = session
+        #expect(store.openSplit(session.id, command: "ssh split-host", wait: true, cwd: "/b", axis: .topBottom, focusesNewSplit: false))
+        #expect(events == ["shown"])
+        let saved = try #require(store.persistence.load().workspaces.flatMap(\.sessions).first { $0.id == session.id })
+        #expect(saved.splitInitialCommand == "ssh split-host")
+        #expect(saved.splitCommandWait == true)
+        #expect(saved.splitCwd == "/b")
+        #expect(saved.splitAxis == .topBottom)
+    }
+
+    @Test func openingASplitCannotReplaceAnOccupiedSlot() throws {
+        let store = makeStore()
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        session.splitInitialCommand = "ssh original"
+        let id = try #require(session.splitPaneIdentity)
+        #expect(!store.openSplit(session.id, command: "other"))
+        #expect(!session.hasSplit)
+        store.setSplitVisibility(session.id, shown: true)
+        #expect(!store.openSplit(session.id, command: "other"))
+        store.setSplitVisibility(session.id, shown: false)
+        #expect(!store.openSplit(session.id, command: "other", axis: .topBottom))
+        #expect(!session.isSplit)
+        #expect(session.splitAxis == .leftRight)
+        #expect(session.splitPaneIdentity == id)
+        #expect(session.splitInitialCommand == "ssh original")
+    }
+
     /// `restore.capture` can fill the split capture slot mid-run, so closing the split has to drop it: left
     /// behind, a later re-split makes `isSplit` true again and the next launch arms the dead pane's command.
     @Test func closeSplitDropsTheCapturedSplitCommand() {
