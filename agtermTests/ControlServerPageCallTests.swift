@@ -226,6 +226,7 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         _ = try await page.webView.callAsyncJavaScript("await agterm.emit('comments.after')", arguments: [:], in: nil, in: .page)
 
         let events = try await readEvents(after: start).items
+        XCTAssertEqual(events.map(\.payload.event), ["comments.before", "comments.after"])
         XCTAssertEqual(events.map(\.workspace), [original.id.uuidString, target.id.uuidString])
         XCTAssertEqual(events.map(\.payload.page), [page.id.uuidString, page.id.uuidString])
     }
