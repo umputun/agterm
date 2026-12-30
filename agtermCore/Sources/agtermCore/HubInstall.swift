@@ -27,9 +27,11 @@ public struct HubInstall: Sendable {
 
     /// environment is the app's own. A Dock launch has a short PATH, so the usual folders are searched as well.
     public init(home: URL, environment: [String: String]) {
-        let bin = home.appendingPathComponent(".local/bin")
+        // without isDirectory these two would look at the disk, on the caller's thread
+        let bin = home.appendingPathComponent(".local/bin", isDirectory: true)
         let path = CommandPath.widened(environment["PATH"], bundledCLIDirectory: nil)
-        self.init(target: bin.appendingPathComponent(Self.programName), folders: path.split(separator: ":").map(String.init) + [bin.path],
+        self.init(target: bin.appendingPathComponent(Self.programName, isDirectory: false),
+                  folders: path.split(separator: ":").map(String.init) + [bin.path],
                   environment: environment.merging(["PATH": path]) { $1 }, download: ReleaseDownload.fetch)
     }
 
@@ -41,23 +43,29 @@ public struct HubInstall: Sendable {
     }
 
     /// installed is the full path of the program, nil when this Mac has none.
-    public func installed() -> String? { find(Self.programName) }
+    public func installed() -> String? { find(Self.programName, in: folders) }
 
     /// install returns the full path of the program it installed.
     public func install() throws -> String {
-        if let brew = find("brew") { return try installCask(brew) }
+        // a brew in /usr/local is a leftover of an Intel Mac, and refuses to install on this processor
+        if let brew = find("brew", in: folders.filter { $0 != CLIInstall.installDirectory }) { return try installCask(brew) }
         return try installRelease()
     }
 
     /// open runs `agterm-hub open` with `environment`, which names the window it opens in and the session it opens from.
     public func open(_ program: String, environment: [String: String]) throws {
-        let ended = try run(program, ["open"], environment: environment, limit: Self.openLimit)
+        let ended: Ended
+        do {
+            ended = try run(program, ["open"], environment: environment, limit: Self.openLimit)
+        } catch let failure as Failure {
+            throw Failure(message: failure.message + "\n\nMove that file away, then choose Help ▸ Install Hub… again to install it anew.")
+        }
         guard ended.status != 0 else { return }
         throw Failure(message: ended.explained("agterm-hub could not open its page")
             + "\n\nTo see what is missing, run this in a terminal:\n\(CLIInstall.shellQuote(program)) doctor")
     }
 
-    private func find(_ name: String) -> String? {
+    private func find(_ name: String, in folders: [String]) -> String? {
         folders.map { $0 + "/" + name }.first { path in
             var isDirectory: ObjCBool = false
             return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
@@ -116,7 +124,11 @@ public struct HubInstall: Sendable {
         let program = work.appendingPathComponent(Self.programName)
         let unpacked = try run("/usr/bin/tar", ["-xOqnzf", archive.path, "--", Self.programName], environment: environment, limit: 60,
                                output: program)
-        guard unpacked.status == 0, let size = try fm.attributesOfItem(atPath: program.path)[.size] as? Int, size > 0 else {
+        guard unpacked.status == 0 else {
+            throw Failure(message: unpacked.explained("agterm-hub could not be unpacked") + "\n\nNothing was installed. "
+                + "Check that this Mac has free disk space, then choose Help ▸ Install Hub… again.")
+        }
+        guard let size = try fm.attributesOfItem(atPath: program.path)[.size] as? Int, size > 0 else {
             throw Failure(message: "The release \(version) of agterm-hub has no program in it. Nothing was installed. "
                 + "Try again later, or look at \(Self.releases).")
         }
@@ -152,11 +164,16 @@ public struct HubInstall: Sendable {
     }
 
     private static func unreachable(_ error: Error) -> Failure {
-        guard let error = error as? URLError else {
-            return Failure(message: "agterm-hub could not be downloaded: \(error). Try again later, or look at \(releases).")
+        switch error {
+        case let refused as ReleaseDownload.Refused:
+            Failure(message: "agterm-hub could not be downloaded: \(refused). Try again later, or look at \(releases).")
+        case is URLError:
+            Failure(message: "agterm-hub could not be downloaded from GitHub. \(error.localizedDescription) "
+                + "Check the network, then choose Help ▸ Install Hub… again.")
+        default:
+            Failure(message: "The download of agterm-hub could not be saved. \(error.localizedDescription) "
+                + "Check that this Mac has free disk space, then choose Help ▸ Install Hub… again.")
         }
-        return Failure(message: "agterm-hub could not be downloaded from GitHub. \(error.localizedDescription) "
-            + "Check the network, then choose Help ▸ Install Hub… again.")
     }
 
     private struct Ended {
@@ -185,10 +202,10 @@ public struct HubInstall: Sendable {
         process.standardInput = FileHandle.nullDevice
         let ended = DispatchSemaphore(value: 0)
         process.terminationHandler = { @Sendable _ in ended.signal() }
+        let said = try Self.create(log)
+        process.standardError = said
+        process.standardOutput = try output.map(Self.create) ?? said
         do {
-            let said = try Self.create(log)
-            process.standardError = said
-            process.standardOutput = try output.map(Self.create) ?? said
             try process.run()
         } catch {
             throw Failure(message: "\(program) could not be started: \(error.localizedDescription)")

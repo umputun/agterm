@@ -386,7 +386,7 @@ done</code></pre>
           <p>
             <strong>Read the reply.</strong> <code>ok</code> is always there. <code>result</code> is there when the
             command has something to say, and an error can carry one too: a lost <code>events.read</code> cursor comes
-            back with the new one. <code>error</code> is text for a person: match on none of it but the prefix named
+            back with the new one. <code>error</code> is text for a person: match on none of it but the refusal named
             below. <code>"unanswered": true</code> beside it means that another host did not answer in time and may have
             run the command. <code class="nowrap">agtermctl call</code> prints a reply as it came.
           </p>
@@ -394,8 +394,8 @@ done</code></pre>
           <ul>
             <li>A request can be 1 MiB long without its final newline. A longer one is refused.</li>
             <li>
-              A reply has no limit of its own: a long scrollback or a big tree takes several megabytes on one line. Give
-              your line reader room for that.
+              Only the reply of <code>session.overlay.call</code> has a limit, also 1 MiB. A long scrollback or a big tree
+              takes several megabytes on one line. Give your line reader room for that.
             </li>
             <li>
               The whole request has to arrive within 10 seconds with no pause over 5, and the reply has to be read at
@@ -427,7 +427,8 @@ done</code></pre>
           <ul>
             <li>
               An agterm that is too old for a command refuses it with an error that starts with
-              <code>invalid request:</code>.
+              <code>invalid request:</code> and names the command. Any other request it cannot read, such as broken JSON
+              or a number where a string belongs, gets the same start.
             </li>
             <li>
               One that is too old for an argument can ignore it and run the command without it. When your program
