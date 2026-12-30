@@ -47,12 +47,12 @@ public enum OverlayPane: String, CaseIterable, Codable, Sendable {
 }
 
 /// One pane's ephemeral overlay — the session-scoped overlay's fields minus the size percent, which a
-/// pane overlay never has (it is always full-pane). The surface lives beside this in
-/// `leftOverlaySurface`/`rightOverlaySurface`, not inside, because `TerminalView` writes that slot back
-/// during view update and an observed write there would loop.
+/// pane overlay never has (it is always full-pane). `OverlaySlot` stores it. The surface is read and written
+/// through `leftOverlaySurface`/`rightOverlaySurface`, not here, because `TerminalView` writes it back
+/// during view update, and an unobserved write there does not invalidate its own host.
 public struct PaneOverlay: Equatable, Sendable {
     /// Host identity follows one opening through a swap or promotion, independent of value equality.
-    public let mountID = UUID()
+    public let mountID: UUID
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.command == rhs.command && lhs.cwd == rhs.cwd && lhs.backgroundColor == rhs.backgroundColor
@@ -81,6 +81,11 @@ public struct PaneOverlay: Equatable, Sendable {
     public var holdsSessionCover = false
 
     public init(command: String, cwd: String? = nil, backgroundColor: String? = nil, wait: Bool = false) {
+        self.init(mountID: UUID(), command: command, cwd: cwd, backgroundColor: backgroundColor, wait: wait)
+    }
+
+    init(mountID: UUID, command: String, cwd: String?, backgroundColor: String?, wait: Bool) {
+        self.mountID = mountID
         self.command = command
         self.cwd = cwd
         self.backgroundColor = backgroundColor

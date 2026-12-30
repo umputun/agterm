@@ -290,11 +290,11 @@ extension AppStore {
             return true
         }
         guard let pane = OverlayPane.allCases.first(where: { session.paneOverlay($0)?.html?.id.uuidString == job }),
-              var slot = session.paneOverlay(pane), let overlay = slot.html else { return false }
-        slot.html = nil
-        session.setPaneOverlay(slot, pane: pane)
+              let overlay = session.paneOverlay(pane)?.html else { return false }
+        session.setPaneOverlay(nil, pane: pane)
         HtmlOverlayReleases.shared.moved(overlay)
-        releasePaneOverlay(pane, of: session)
+        placeWaitingReviews(of: session)
+        scheduleTreeChanged()
         return true
     }
 }

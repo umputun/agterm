@@ -31,6 +31,7 @@ struct SessionOverlayVisibilityTests {
 
     @Test func aHiddenPageNeitherTakesTheKeysNorHidesTheTerminalFromFontCommands() {
         let session = Session(initialCwd: "/tmp")
+        session.hasSplit = true
         session.overlayActive = true
         session.htmlOverlay = HtmlOverlay(source: .file(path: "/tmp/p.html", grantRoot: nil))
         session.setPaneOverlay(PaneOverlay(html: HtmlOverlay(source: .file(path: "/tmp/q.html", grantRoot: nil))), pane: .right)

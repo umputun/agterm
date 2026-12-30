@@ -228,5 +228,7 @@ struct AppStorePageMoveTests {
 
         #expect(session.remoteOverlays.slot(.right)?.owner == second.gen)
         #expect(session.remoteOverlays.slot(.left) == nil)
+        #expect(session.openPaneOverlays.isEmpty)
+        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
     }
 }
