@@ -223,7 +223,7 @@ final class ControlServerPageCallTests: HtmlPageTestCase {
         let page = try await openScript("await agterm.emit('comments.before')")
         let target = store.addWorkspace(name: "target")
         XCTAssertTrue(store.moveSession(session.id, toWorkspace: target.id))
-        _ = try await page.webView.callAsyncJavaScript("await agterm.emit('comments.after')", arguments: [:], in: nil, in: .page)
+        _ = try await page.webView.callAsyncJavaScript("await agterm.emit('comments.after')", contentWorld: .page)
 
         let events = try await readEvents(after: start).items
         XCTAssertEqual(events.map(\.payload.event), ["comments.before", "comments.after"])

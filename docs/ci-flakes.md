@@ -579,6 +579,17 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** The test moved from `AppActionsPaletteTests` to `CustomCommandRunnerTests`, whose setup reports its own
   registered window as key.
 
+### `ControlServerPageCallTests.testPageEventsFollowTheSessionToAnotherWorkspace`
+
+- **Symptom.** Two `XCTAssertEqual failed` lines, on the workspaces and on the pages: one event where two are expected,
+  the one sent after the move missing.
+- **Runs.** CI run 52662441332 (PR #1504), both attempts, on 2026-12-29. The PR does not touch the path.
+- **Cause, demonstrated.** The last `in:` selected `callAsyncJavaScript(_:arguments:in:in:completionHandler:)` with a nil
+  completion handler, which returns at once; the `async` overload names that argument `contentWorld:`. Swift warned
+  that the call was neither async nor throwing. The test could read the events before the second arrived.
+  With that event delayed by 300 ms, the old call failed 5 of 5 and the new one passed 5 of 5.
+- **Fix.** The test calls the `contentWorld:` overload.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.
