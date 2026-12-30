@@ -85,6 +85,16 @@ tree=$(ctl tree --json --window "$win" 2>&1) || {
 	report "Recent sessions refused: $(printf '%s' "$tree" | "$JQ" -er '.error' 2>/dev/null || printf '%s' "$tree")"
 	exit 0
 }
+if printf '%s' "$tree" | NAME=$NAME "$JQ" -e '.result.tree.activeProjection == env.NAME' >/dev/null; then
+	ctl sidebar mode tree --window "$win" >/dev/null 2>&1 || true
+	if [ -f "$pidfile" ]; then
+		pid=$(cat "$pidfile" 2>/dev/null || true)
+		[ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+		rm -f "$pidfile"
+	fi
+	ctl sidebar projection delete "$NAME" --window "$win" >/dev/null 2>&1 || true
+	exit 0
+fi
 printf '%s' "$tree" | publish || exit 0
 if ! err=$(ctl sidebar projection show "$NAME" --window "$win" 2>&1 >/dev/null); then
 	report "Recent sessions refused: $err"
