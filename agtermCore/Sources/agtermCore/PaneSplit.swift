@@ -32,6 +32,16 @@ final class PaneSplit {
         second = block
     }
 
+    /// Install a fully configured terminal before publishing the open state. Restores and remote
+    /// layouts can start hidden without first showing the pane or taking keyboard focus.
+    func install(_ block: TerminalBlock, shown: Bool, axis: SplitAxis, focused: Bool = false) {
+        precondition(_second == nil, "the session already has a split terminal")
+        self.axis = axis
+        self.focused = focused
+        second = block
+        move(to: shown ? .visible : .hidden)
+    }
+
     func show() { move(to: .visible) }
 
     func hide() {

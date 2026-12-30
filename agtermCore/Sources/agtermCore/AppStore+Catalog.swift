@@ -198,7 +198,7 @@ extension AppStore {
                 // a pane that never started has no last screen to keep, and its daemon is gone
                 if session.surface == nil { session.initialCommand = RemoteSession.endedCommand(host: host) }
                 if session.hasSplit, session.splitSurface == nil {
-                    session.splitInitialCommand = RemoteSession.endedCommand(host: host)
+                    session.splitTerminal?.initialCommand = RemoteSession.endedCommand(host: host)
                 }
                 scheduleTreeChanged()
             }
@@ -272,7 +272,7 @@ extension AppStore {
             if pane.identity == session.paneIdentity, session.surface == nil {
                 session.initialCommand = catalogPaneCommand(pane, fields: fields, context: context)
             } else if pane.identity == session.splitPaneIdentity, session.splitSurface == nil {
-                session.splitInitialCommand = catalogPaneCommand(pane, fields: fields, context: context)
+                session.splitTerminal?.initialCommand = catalogPaneCommand(pane, fields: fields, context: context)
             } else if attachable {
                 needsAttach.append(pane.identity)
             }
@@ -295,7 +295,7 @@ extension AppStore {
                     effects.catalogClaimLead(pane.identity, session: session.id)
                     continue
                 }
-                session.splitInitialCommand = effects.attachCommand(host: host, pane: pane, claim: true)
+                session.splitTerminal?.initialCommand = effects.attachCommand(host: host, pane: pane, claim: true)
             }
         }
     }
@@ -359,12 +359,9 @@ extension AppStore {
 
     private func addCatalogSplit(_ session: Session, pane: CatalogPane, fields: CatalogSessionFields,
                                  context: CatalogRowContext, claim: Bool = false) {
-        session.createSplitTerminal(id: pane.identity,
-                                    initialCommand: catalogPaneCommand(pane, fields: fields, context: context, claim: claim),
-                                    commandWait: true)
-        session.hasSplit = true
-        session.splitAxis = fields.axis.flatMap(SplitAxis.init(rawValue:)) ?? .leftRight
-        session.isSplit = fields.shown
+        let command = catalogPaneCommand(pane, fields: fields, context: context, claim: claim)
+        let terminal = TerminalBlock(id: pane.identity, initialCommand: command, commandWait: true)
+        session.split.install(terminal, shown: fields.shown, axis: fields.axis.flatMap(SplitAxis.init(rawValue:)) ?? .leftRight)
         if fields.shown { emitPaneVisibility(.paneSplit, session: session, shown: true) }
     }
 

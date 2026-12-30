@@ -83,6 +83,24 @@ extension AppStore {
         setSplitVisibility(session, shown: show, focusesNewSplit: focusesNewSplit)
     }
 
+    /// Opens a new split with its launch settings in place before the first visibility event and save.
+    /// Returns false for a missing session, a page, or an occupied slot (including a hidden or prepared split).
+    /// Use `setSplitVisibility` to show an existing split without changing its launch.
+    @discardableResult
+    public func openSplit(_ sessionID: UUID, command: String? = nil, wait: Bool = false, cwd: String? = nil,
+                          axis: SplitAxis? = nil, focusesNewSplit: Bool = true) -> Bool {
+        guard let session = session(withID: sessionID), session.content == .terminal, session.splitTerminal == nil else { return false }
+        let terminal = TerminalBlock(initialCwd: cwd.map(TerminalText.sanitized), initialCommand: command, commandWait: wait)
+        openSplit(session, terminal: terminal, axis: axis ?? session.splitAxis, focusesNewSplit: focusesNewSplit)
+        return true
+    }
+
+    /// A duplicate already has its terminal ID because its commands can refer to either pane.
+    func openSplit(_ session: Session, terminal: TerminalBlock, axis: SplitAxis, focusesNewSplit: Bool) {
+        session.split.install(terminal, shown: true, axis: axis, focused: focusesNewSplit)
+        finishSplitVisibility(session, wasShown: false)
+    }
+
     /// Idempotently shows or hides a split, optionally selecting its arrangement when showing. Hiding never
     /// changes the stored axis, so generic hide/show and a later same-axis command preserve the layout.
     /// It records no pane choice: another host's layout comes through here too, so a user's hide records its own.
@@ -94,20 +112,24 @@ extension AppStore {
     }
 
     private func setSplitVisibility(_ session: Session, shown: Bool, focusesNewSplit: Bool = true) {
+        if shown, session.splitTerminal == nil {
+            openSplit(session, terminal: TerminalBlock(), axis: session.splitAxis, focusesNewSplit: focusesNewSplit)
+            return
+        }
         let wasShown = session.isSplit
         // hiding a shown split unmounts its right host, so the pacer must stop expecting that key
         if !shown, session.isSplit, let split = session.splitPaneIdentity { launchPaneDrop?([split]) }
-        // read first: showing the split is what makes it exist
-        let isNewSplit = shown && !session.hasSplit
+        // A legacy caller can prepare a terminal before showing it. A hidden split already has a focus choice.
+        if shown, !session.hasSplit { session.splitFocused = focusesNewSplit }
         session.isSplit = shown
-        // a NEW split focuses the new (right) pane; RE-showing a hidden one keeps the pane focused before
-        // hiding, so a hide/show round-trip (the tmux-style zoom script) doesn't jerk focus right. hiding
-        // leaves `hasSplit`/`splitFocused` set: indicators persist, the focused pane shows maximized.
-        if isNewSplit { session.splitFocused = focusesNewSplit }
+        finishSplitVisibility(session, wasShown: wasShown)
+    }
+
+    private func finishSplitVisibility(_ session: Session, wasShown: Bool) {
         // hiding the split un-renders a pane, so an overlay opened on it that has not realized yet would sit
         // active with no surface and no program forever.
         dropUnrealizedPaneOverlays(of: session)
-        if wasShown != shown { emitPaneVisibility(.paneSplit, session: session, shown: shown) }
+        if wasShown != session.isSplit { emitPaneVisibility(.paneSplit, session: session, shown: session.isSplit) }
         savePaneLayout(session)
     }
 

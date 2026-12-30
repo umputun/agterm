@@ -202,17 +202,17 @@ extension AppStore {
                                         select: select, parentID: slot.parent, recordsHistory: recordsHistory) else {
                 return .failure(.noSuchSession)
             }
-            if let right {
-                copy.createSplitTerminal(initialCwd: right.workingDirectory)
-                setSplitVisibility(copy.id, shown: true, axis: axis)
-                copy.splitFocused = false
-                if let ratio { applySplitRatio(ratio, forSession: copy.id) }
-            }
-            // the copy's pane ids exist only now; its surfaces spawn later, when the view realizes them
-            let ids = identityRebinding(from: source, to: copy)
+            // Either command can mention the other terminal. Allocate both IDs before opening the split.
+            let second = right.map { TerminalBlock(initialCwd: $0.workingDirectory) }
+            let ids = identityRebinding(from: source, to: copy, splitID: second?.id)
             copy.initialCommand = left.rebinding(ids).command
-            copy.splitInitialCommand = right?.rebinding(ids).command
-            save()
+            if let second, let right {
+                second.initialCommand = right.rebinding(ids).command
+                copy.splitRatio = ratio.map(AppStore.clampSplitRatio)
+                openSplit(copy, terminal: second, axis: axis, focusesNewSplit: false)
+            } else {
+                save()
+            }
             return .success(copy)
         }
     }
@@ -220,10 +220,10 @@ extension AppStore {
 
     /// identityRebinding maps each id of `source` an argument may carry, including a pane's zmx daemon name, to
     /// the matching id of `copy`.
-    private func identityRebinding(from source: Session, to copy: Session) -> [String: String] {
+    private func identityRebinding(from source: Session, to copy: Session, splitID: UUID?) -> [String: String] {
         var ids = [source.id.uuidString: copy.id.uuidString]
         var panes = [(source.paneIdentity, copy.paneIdentity)]
-        if let from = source.splitPaneIdentity, let to = copy.splitPaneIdentity { panes.append((from, to)) }
+        if let from = source.splitPaneIdentity, let splitID { panes.append((from, splitID)) }
         for (from, to) in panes {
             ids[from.uuidString] = to.uuidString
             ids[ZmxSupport.daemonName(for: from)] = ZmxSupport.daemonName(for: to)

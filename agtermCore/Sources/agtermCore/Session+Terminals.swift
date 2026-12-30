@@ -88,8 +88,8 @@ extension Session {
     }
 
     /// The split pane's creation command, the split analogue of `initialCommand`. Persisted so a pane moved
-    /// into the split role by a swap keeps its exec lifecycle across restore. agterm-linux sets this command and
-    /// `splitCommandWait` before opening the split.
+    /// into the split role by a swap keeps its exec lifecycle across restore. Use `AppStore.openSplit` for new
+    /// splits. Keep both setters until agterm-linux migrates from setting this command and `splitCommandWait` first.
     public var splitInitialCommand: String? {
         get { untrackedSplitTerminal?.initialCommand }
         set {
