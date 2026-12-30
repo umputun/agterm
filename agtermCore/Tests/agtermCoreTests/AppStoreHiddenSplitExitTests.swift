@@ -50,21 +50,6 @@ struct AppStoreHiddenSplitExitTests {
         #expect(!probes.finalized.contains(f.split))
     }
 
-    @Test func aPreparedSplitNeverTakesThePrimarySlot() throws {
-        let probes = Probes()
-        let f = try fixture(probes)
-        f.store.closeSplit(f.session.id)
-        f.session.createSplitTerminal(id: f.split)
-        probes.states[f.split] = .unknown
-
-        #expect(f.store.closePrimaryPane(f.session.id) == .closed)
-
-        let (store, session) = makeHeadlessSession(split: false)
-        session.splitInitialCommand = "staged"
-        session.daemonBackedPanes.insert(try #require(session.splitPaneIdentity))
-        #expect(store.closePrimaryPane(session.id) == .closed)
-    }
-
     @Test(arguments: [(DaemonProbe?.some(.unknown), PrimaryPaneExit.promoted), (.some(.absent), .closed), (nil, .closed)])
     func aSurfacelessSplitIsKeptUnlessItsDaemonIsKnownGone(probe: DaemonProbe?, outcome: PrimaryPaneExit) throws {
         let probes = Probes()

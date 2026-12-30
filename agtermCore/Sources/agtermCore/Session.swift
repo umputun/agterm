@@ -19,8 +19,7 @@ public final class Session: Identifiable {
     var splitTerminal: TerminalBlock? { split.second }
     var untrackedTerminal: TerminalBlock { split.untrackedFirst }
     var untrackedSplitTerminal: TerminalBlock? { split.untrackedSecond }
-    /// openSplitIdentity is the split pane's identity while `hasSplit`, shown or hidden, nil for a prepared one: what
-    /// routing and projections read. `splitPaneIdentity` names a prepared one too, for its creator and for daemon ownership.
+    /// openSplitIdentity is a shown or hidden split's identity; `splitPaneIdentity` names a prepared one too.
     var openSplitIdentity: UUID? { hasSplit ? splitPaneIdentity : nil }
     /// openLocalPaneIdentities is `locallyManagedPaneIdentities` without a prepared split.
     var openLocalPaneIdentities: [UUID] {
