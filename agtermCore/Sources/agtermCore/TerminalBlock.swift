@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// TerminalBlock is one pane's terminal with its launch, restore and reported state, which move with it when its pane swaps
-/// sides or is promoted. `Session` holds one per pane; overlays, backgrounds and status follow a pane too, but
+/// sides or is promoted. A session's `PaneSplit` holds one or two; overlays, backgrounds and status follow a pane too, but
 /// `AppStore` still moves those itself.
 @Observable
 @MainActor

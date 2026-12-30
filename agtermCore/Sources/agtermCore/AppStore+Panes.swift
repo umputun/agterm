@@ -97,17 +97,13 @@ extension AppStore {
         let wasShown = session.isSplit
         // hiding a shown split unmounts its right host, so the pacer must stop expecting that key
         if !shown, session.isSplit, let split = session.splitPaneIdentity { launchPaneDrop?([split]) }
+        // read first: showing the split is what makes it exist
+        let isNewSplit = shown && !session.hasSplit
         session.isSplit = shown
         // a NEW split focuses the new (right) pane; RE-showing a hidden one keeps the pane focused before
         // hiding, so a hide/show round-trip (the tmux-style zoom script) doesn't jerk focus right. hiding
         // leaves `hasSplit`/`splitFocused` set: indicators persist, the focused pane shows maximized.
-        if session.isSplit {
-            let isNewSplit = !session.hasSplit
-            // a caller with its own launch for the pane has created the terminal already
-            if session.splitTerminal == nil { session.createSplitTerminal() }
-            session.hasSplit = true
-            if isNewSplit { session.splitFocused = focusesNewSplit }
-        }
+        if isNewSplit { session.splitFocused = focusesNewSplit }
         // hiding the split un-renders a pane, so an overlay opened on it that has not realized yet would sit
         // active with no surface and no program forever.
         dropUnrealizedPaneOverlays(of: session)
@@ -257,8 +253,6 @@ extension AppStore {
             session.daemonBackedPanes.remove(split)
         }
         let wasShown = session.isSplit
-        session.isSplit = false
-        session.hasSplit = false
         session.splitFocused = false
         session.dropPaneChoice()
         if let token = session.progressToken(of: .split) { clearProgress(token: token, reason: .closed) }
@@ -306,6 +300,7 @@ extension AppStore {
     /// row promotes a pane its server already promoted, whose attach may still be starting.
     func promoteSplit(_ session: Session) {
         let survivor = session.splitSurface
+        let wasShown = session.isSplit
         defer { savePaneLayout(session) }
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
@@ -326,9 +321,6 @@ extension AppStore {
             RemoteEndBook.shared.clear(pane: exited)
             disposeMailboxes([exited])
         }
-        let wasShown = session.isSplit
-        session.isSplit = false
-        session.hasSplit = false
         session.splitFocused = false
         session.dropPaneChoice()
         session.splitAxis = .leftRight
@@ -381,14 +373,14 @@ extension AppStore {
     private func hasLiveSplit(_ session: Session, survivor: (any TerminalSurface)?) -> Bool {
         // a hidden split the origin added has no surface until shown, and still runs there
         guard headless else {
-            guard survivor == nil, let split = session.splitPaneIdentity else { return survivor != nil }
+            guard survivor == nil, let split = session.openSplitIdentity else { return survivor != nil }
             // a split hidden since a Live launch has no surface either; only its socket gone proves it ended
             guard let state = session.remotePresentation else {
                 return session.locallyManagedPaneIdentities.contains(split) && daemonProbe.map { $0(split) != .absent } == true
             }
             return !state.binding.catalogOwned && state.binding.remotePane(forLocal: split) != nil
         }
-        return session.splitPaneIdentity.map(session.daemonBackedPanes.contains) ?? false
+        return session.openSplitIdentity.map(session.daemonBackedPanes.contains) ?? false
     }
 
     /// markSessionEnded keeps a headless session whose last live pane's daemon was lost, rather than closing it:

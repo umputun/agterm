@@ -54,7 +54,7 @@ extension AppStore {
         let identity: UUID?
         switch slot {
         case .primary: (pane, identity) = (.left, session.paneIdentity)
-        case .split: (pane, identity) = (.right, session.splitPaneIdentity)
+        case .split: (pane, identity) = (.right, session.openSplitIdentity)
         case .scratch: (pane, identity) = (.scratch, session.localScratchIdentity)
         case .overlay, .overlayLeft, .overlayRight: return nil
         }
@@ -173,7 +173,7 @@ extension Session {
         if let surface = slot.surface(in: self) { return surface.progressToken }
         switch slot {
         case .primary: return paneIdentity.uuidString
-        case .split: return splitPaneIdentity?.uuidString
+        case .split: return openSplitIdentity?.uuidString
         case .scratch: return scratchClientIdentity?.uuidString
         case .overlay, .overlayLeft, .overlayRight: return nil
         }

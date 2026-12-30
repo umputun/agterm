@@ -15,7 +15,7 @@ extension AppStore {
         let pane: CommandContext.Pane
         switch identity {
         case session.paneIdentity: pane = .left
-        case session.splitPaneIdentity: pane = .right
+        case session.openSplitIdentity: pane = .right
         case session.scratchDaemon?.identity: pane = .scratch
         default: return nil
         }

@@ -55,23 +55,24 @@ extension AppStore {
                                    snoozedUntil: session.snooze?.until.timeIntervalSince1970,
                                    snoozeMode: session.snooze?.mode.rawValue)
         }
+        let hasSplit = session.hasSplit
         var snapshot = SessionSnapshot(id: session.id, paneIdentity: session.paneIdentity,
-                        splitPaneIdentity: session.hasSplit ? session.splitPaneIdentity : nil,
+                        splitPaneIdentity: session.openSplitIdentity,
                         customName: session.customName, cwd: session.effectiveCwd,
-                        isSplit: session.isSplit, hasSplit: session.hasSplit ? true : nil,
-                        splitAxis: session.hasSplit ? session.splitAxis : nil,
+                        isSplit: session.isSplit, hasSplit: hasSplit ? true : nil,
+                        splitAxis: hasSplit ? session.splitAxis : nil,
                         fontSize: session.fontSize,
-                        splitCwd: session.splitCwd ?? session.initialSplitCwd, splitRatio: session.splitRatio,
+                        splitCwd: hasSplit ? session.splitCwd ?? session.initialSplitCwd : nil, splitRatio: session.splitRatio,
                         flagged: session.flagged,
                         foregroundCommand: session.savedForegroundCommand(of: .left),
-                        splitForegroundCommand: session.savedForegroundCommand(of: .right),
+                        splitForegroundCommand: hasSplit ? session.savedForegroundCommand(of: .right) : nil,
                         initialCommand: session.initialCommand, commandWait: session.commandWait ? true : nil,
-                        splitInitialCommand: session.splitInitialCommand,
-                        splitCommandWait: session.splitCommandWait ? true : nil,
+                        splitInitialCommand: hasSplit ? session.splitInitialCommand : nil,
+                        splitCommandWait: hasSplit && session.splitCommandWait ? true : nil,
                         backgroundWatermark: session.backgroundWatermark,
                         paneBackgrounds: session.paneBackgrounds.persisted,
                         restoreCommand: session.restoreCommand,
-                        splitRestoreCommand: session.splitRestoreCommand,
+                        splitRestoreCommand: hasSplit ? session.splitRestoreCommand : nil,
                         context: session.context,
                         lastSelectedAt: session.lastSelectedAt?.timeIntervalSince1970,
                         tint: session.tint, parentID: session.parentID,
@@ -85,7 +86,7 @@ extension AppStore {
     }
 
     private func savedLeads(_ session: Session) -> [UUID: String]? {
-        let leads = session.locallyManagedPaneIdentities.reduce(into: [UUID: String]()) { leads, pane in
+        let leads = session.openLocalPaneIdentities.reduce(into: [UUID: String]()) { leads, pane in
             leads[pane] = ZmxLeadBook.shared.savedLead(pane: pane)
         }
         return leads.isEmpty ? nil : leads

@@ -32,7 +32,7 @@ private struct PanePlaces: Equatable {
 
     init(_ session: Session) {
         primary = session.paneIdentity
-        split = session.splitPaneIdentity
+        split = session.openSplitIdentity
         shownAxis = session.isSplit ? session.splitAxis : nil
     }
 }
@@ -239,7 +239,7 @@ extension AppStore {
               let remote = state.binding.remotePane(forLocal: local),
               state.originEnded || state.layout.map({ !$0.panes.contains(remote) }) == true else { return false }
         // ordinary primary close would discard a local split that has not produced its surface yet
-        if local == session.paneIdentity, let split = session.splitPaneIdentity,
+        if local == session.paneIdentity, let split = session.openSplitIdentity,
            state.binding.remotePane(forLocal: split) == nil, session.splitSurface?.isRealized != true { return false }
         return true
     }

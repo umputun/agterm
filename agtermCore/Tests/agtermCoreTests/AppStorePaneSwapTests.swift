@@ -290,6 +290,49 @@ struct AppStorePaneSwapTests {
         #expect(session.splitCommandWait)
     }
 
+    @Test(arguments: [true, false]) func tokensFollowTheirTerminalsUntilEitherPaneCloses(closesLeft: Bool) throws {
+        final class Events: @unchecked Sendable { var visibility: [String?] = [] }
+        let events = Events()
+        let store = makeStore { if $0.kind == .paneSplit { events.visibility.append($0.payload.status) } }
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        let primary = session.paneIdentity
+        session.surface = SpySurface(paneToken: primary.uuidString)
+        func panes() -> [String?] {
+            let node = store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }
+            return ["left", "right"].map { kind in node?.surfaces?.first { $0.kind == kind }?.paneID }
+        }
+        store.setSplitVisibility(session.id, shown: true)
+        let split = try #require(session.splitPaneIdentity)
+        session.splitSurface = SpySurface(paneToken: split.uuidString)
+
+        store.setSplitVisibility(session.id, shown: false)
+        #expect(panes() == [primary.uuidString, split.uuidString])
+        #expect(session.paneRole(forToken: primary.uuidString) == .left)
+        #expect(session.paneRole(forToken: split.uuidString) == .right)
+
+        store.setSplitVisibility(session.id, shown: true)
+        #expect(store.swapPanes(session.id) == nil)
+        #expect(panes() == [split.uuidString, primary.uuidString])
+        #expect(session.paneRole(forToken: split.uuidString) == .left)
+        #expect(session.paneRole(forToken: primary.uuidString) == .right)
+
+        let (survivor, closed) = closesLeft ? (primary, split) : (split, primary)
+        #expect(store.closePane(session.id, identity: closed))
+        #expect(panes() == [survivor.uuidString, nil])
+        #expect(session.paneRole(forToken: survivor.uuidString) == .left)
+        #expect(session.paneAddress(token: closed.uuidString, pane: nil) == .unknownToken(closed.uuidString))
+        #expect(events.visibility == ["shown", "hidden", "shown", "hidden"])
+    }
+
+    @Test func aPreparedSplitIsNotSaved() throws {
+        let store = makeStore()
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        session.splitInitialCommand = "lazygit"
+
+        let saved = try #require(store.snapshot().workspaces.flatMap(\.sessions).first { $0.id == session.id })
+        #expect(saved.splitInitialCommand == nil)
+    }
+
     @Test func aLateReportOrAClearedValueCreatesNoSplit() {
         let session = Session(initialCwd: "/a")
 

@@ -107,7 +107,7 @@ extension ServerActions {
             case .off: store.setSplitVisibility(session.id, shown: false)
             case .toggle: store.toggleSplit(session.id, axis: axis)
             }
-            if let split = session.splitPaneIdentity, !session.daemonBackedPanes.contains(split) {
+            if session.hasSplit, let split = session.splitPaneIdentity, !session.daemonBackedPanes.contains(split) {
                 let workspace = store.sessionLocation(ofSession: session.id)?.workspace
                 if let refusal = panes.start(.init(identity: split, session: session, workspace: workspace, pane: .right,
                                                    directory: session.cwd(for: .left))) {

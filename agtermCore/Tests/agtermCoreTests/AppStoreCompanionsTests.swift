@@ -239,6 +239,20 @@ struct AppStoreCompanionsTests {
         #expect(parent.primaryRespawns == 1)
     }
 
+    @Test func aRespawnReportsItsShownSplitGone() throws {
+        final class Events: @unchecked Sendable { var visibility: [String?] = [] }
+        let events = Events()
+        let store = makeStore { if $0.kind == .paneSplit { events.visibility.append($0.payload.status) } }
+        let parent = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/start"))
+        _ = try store.addCompanion(to: parent.id).get()
+        store.setSplitVisibility(parent.id, shown: true)
+
+        #expect(store.closePrimaryPane(parent.id) == .respawned)
+
+        #expect(!parent.hasSplit)
+        #expect(events.visibility == ["shown", "hidden"])
+    }
+
     // a new split ran the command, in the folder, of the never-shown split the respawn had discarded
     @Test func aRespawnForgetsAHiddenSplit() throws {
         let store = makeStore()
