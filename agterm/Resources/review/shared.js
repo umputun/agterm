@@ -161,6 +161,8 @@ const updateItem = (d, item) => {
 
 // MARK: the editor
 
+const isSubmit = (ev) => ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey);
+
 const fit = (area) => {
   area.style.height = 'auto';
   area.style.height = area.scrollHeight + 2 + 'px';
@@ -206,7 +208,7 @@ const openEditor = (d, item) => {
   });
   area.addEventListener('keydown', (ev) => {
     if (ev.isComposing) return;
-    if (ev.key === 'Enter' && ev.metaKey) save();
+    if (isSubmit(ev)) save();
     else if (ev.key === 'Escape') cancel();
     else return;
     ev.preventDefault();
@@ -599,7 +601,7 @@ const noteAtStop = (more = {}) => {
 document.addEventListener('keydown', (ev) => {
   if (!view || ev.isComposing) return;
   if (listKind && listEl.keys(ev)) return;
-  if (ev.key === 'Enter' && ev.metaKey) {
+  if (isSubmit(ev)) {
     ev.preventDefault();
     if (!ev.repeat) send('submit', {asks: true});
     return;

@@ -222,11 +222,13 @@ final class NativeReview {
 
     // MARK: Ending
 
+    static let submitModifiers: [NSEvent.ModifierFlags] = [.command, .control]
+
     static func isSubmit(_ event: NSEvent) -> Bool {
-        [36, 76].contains(event.keyCode) && event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command
+        [36, 76].contains(event.keyCode) && submitModifiers.contains(event.modifierFlags.intersection([.command, .shift, .option, .control]))
     }
 
-    /// submitKey is ⌘↵ on the page: it saves an open editor, and otherwise submits, asked for twice once there is
+    /// submitKey is ⌘↵ or ⌃↵ on the page: it saves an open editor, and otherwise submits, asked for twice once there is
     /// anything to send.
     func submitKey(_ event: NSEvent) -> Bool {
         guard Self.isSubmit(event) else { return false }

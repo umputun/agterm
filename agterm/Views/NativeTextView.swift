@@ -739,7 +739,7 @@ class NativeTextBody: NativeTableText {
     var onStrip: ((Int) -> Void)?
     /// hotStrip is the one under the pointer.
     var hotStrip: NativeReviewLayout.Strip? { didSet { if hotStrip != oldValue { needsDisplay = true } } }
-    /// onSubmit is ⌘↵; true when the page took it.
+    /// onSubmit is ⌘↵ or ⌃↵; true when the page took it.
     var onSubmit: ((NSEvent) -> Bool)?
     /// topRoom is room above the first line and bottomRoom below the last, where spacing in the text itself cannot make it.
     private(set) var topRoom: CGFloat = 0

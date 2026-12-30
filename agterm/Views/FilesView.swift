@@ -18,7 +18,7 @@ final class FilesView: NSView, OverlayPageView, ListDividerHost {
     var onCancel: (() -> Void)?
     var onFocus: (() -> Void)?
     var onUserInput: (() -> Void)?
-    /// onSubmit is ⌘↵ anywhere on the page; true when a review took it.
+    /// onSubmit is ⌘↵ or ⌃↵ anywhere on the page; true when a review took it.
     var onSubmit: ((NSEvent) -> Bool)?
     /// pageHidden is true while the failure covers the page.
     var pageHidden: (() -> Bool)?
@@ -112,8 +112,10 @@ final class FilesView: NSView, OverlayPageView, ListDividerHost {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let held = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
-        if held, pageHidden?() != true, onSubmit?(event) == true { return true }
+        let focused = window?.firstResponder as? NSView
+        // this runs ahead of a note's editor, which leaves the key to a character being composed
+        let composing = (focused as? NSTextView)?.hasMarkedText() == true
+        if focused?.isDescendant(of: self) == true, !composing, pageHidden?() != true, onSubmit?(event) == true { return true }
         return super.performKeyEquivalent(with: event)
     }
 
