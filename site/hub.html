@@ -170,12 +170,13 @@
           <a href="/assets/hub-tasks.webp" title="Enlarge"
             ><img
               src="/assets/hub-tasks.webp"
-              width="2400"
-              height="1408"
-              alt="The hub in an agterm window: six tasks in two projects on the left, the journal of the day on the right."
+              width="2848"
+              height="1610"
+              alt="The page of the hub: six tasks in two projects on the left, the journal of the day on the right."
           /></a>
           <figcaption>
-            Open tasks by project on the left, the day so far on the right. The two orange ones wait for an answer.
+            Open tasks by project on the left, the day so far on the right. The two tasks with an orange label wait for
+            you.
           </figcaption>
         </figure>
       </section>
@@ -217,17 +218,20 @@
             <a href="/assets/hub-task.webp" title="Enlarge"
               ><img
                 src="/assets/hub-task.webp"
-                width="1360"
-                height="1926"
+                width="1422"
+                height="1536"
                 loading="lazy"
-                alt="An open task with the user’s text in blue, the agent’s notes and two completed steps."
+                alt="An open task: the words of the user, the stages and two completed steps of the agent, and a question whether it may run a command."
             /></a>
-            <figcaption>Your words are in blue. A green square marks a completed step.</figcaption>
+            <figcaption>
+              Your words are in blue, and a green square marks a completed step. At the end the task asks to run a
+              command.
+            </figcaption>
           </figure>
         </div>
         <div class="duet flip">
           <div>
-            <h2>Answer when it turns orange.</h2>
+            <h2>Answer the orange ones.</h2>
             <p>
               Most questions come with likely answers, and the agent marks the one it recommends. Pick one or write your
               own. When Claude Code asks for permission to run a command or to edit a file, its choices show here too.
@@ -241,12 +245,12 @@
             <a href="/assets/hub-question.webp" title="Enlarge"
               ><img
                 src="/assets/hub-question.webp"
-                width="1360"
-                height="1800"
+                width="1422"
+                height="1536"
                 loading="lazy"
-                alt="A question about a loading screen with a picture of it before and after, and four answers, the first one recommended."
+                alt="A question about a sign-in error with a picture before and after, and three answers, the first one recommended."
             /></a>
-            <figcaption>The question, the screen before and after, and four likely answers.</figcaption>
+            <figcaption>The question, a picture of before and after, and three likely answers.</figcaption>
           </figure>
         </div>
         <div class="wide-step">
@@ -262,12 +266,15 @@
             <a href="/assets/hub-review.webp" title="Enlarge"
               ><img
                 src="/assets/hub-review.webp"
-                width="2000"
-                height="1173"
+                width="2848"
+                height="1610"
                 loading="lazy"
-                alt="A review over the hub that explains a pull request and asks under a paragraph whether to merge it."
+                alt="A review of a pull request on the page of its task: the first of two questions with four answers, and a button that opens the review."
             /></a>
-            <figcaption>The agent explains a pull request and asks what to do right where it matters.</figcaption>
+            <figcaption>
+              The questions of a review show on the page, each with the text it is about. Open review shows the whole
+              document.
+            </figcaption>
           </figure>
         </div>
       </section>
@@ -291,8 +298,8 @@
               <a href="/assets/hub-autopilot.webp" title="Enlarge"
                 ><img
                   src="/assets/hub-autopilot.webp"
-                  width="1360"
-                  height="1390"
+                  width="1422"
+                  height="1536"
                   loading="lazy"
                   alt="The same question with a countdown of eight seconds and a Take over button."
               /></a>
@@ -314,26 +321,26 @@
         <div class="strip">
           <div role="group" aria-label="Views of the hub">
             <button aria-pressed="true">GitHub</button><button aria-pressed="false">Done</button
-            ><button aria-pressed="false">Next to the sidebar</button>
+            ><button aria-pressed="false">Chat</button><button aria-pressed="false">Settings</button>
           </div>
           <div aria-live="polite">
             <figure>
               <a href="/assets/hub-github.webp" title="Enlarge"
                 ><img
                   src="/assets/hub-github.webp"
-                  width="2200"
-                  height="971"
+                  width="2848"
+                  height="1610"
                   loading="lazy"
-                  alt="Three pull requests that ask for a review, two of them picked, and the text of one."
+                  alt="Four items that need an answer or a review, one of them picked, and the text of a pull request."
               /></a>
-              <figcaption>Two pull requests are picked. The button starts a task for each.</figcaption>
+              <figcaption>Pick several, and the button starts a task for each.</figcaption>
             </figure>
             <figure hidden>
               <a href="/assets/hub-done.webp" title="Enlarge"
                 ><img
                   src="/assets/hub-done.webp"
-                  width="2200"
-                  height="971"
+                  width="2848"
+                  height="1610"
                   loading="lazy"
                   alt="Completed tasks on the left and what came out in each project on the right."
               /></a>
@@ -343,17 +350,27 @@
               </figcaption>
             </figure>
             <figure hidden>
-              <a href="/assets/hub-sidebar.webp" title="Enlarge"
+              <a href="/assets/hub-chat.webp" title="Enlarge"
                 ><img
-                  src="/assets/hub-sidebar.webp"
-                  width="2400"
-                  height="1408"
+                  src="/assets/hub-chat.webp"
+                  width="2848"
+                  height="1610"
                   loading="lazy"
-                  alt="The hub with agterm’s sidebar open, where each open task is a companion under its project."
+                  alt="A question about the changes of the day and its answer with links to two pull requests."
+              /></a>
+              <figcaption>Ask what changed today, and the answer comes with its links.</figcaption>
+            </figure>
+            <figure hidden>
+              <a href="/assets/hub-settings.webp" title="Enlarge"
+                ><img
+                  src="/assets/hub-settings.webp"
+                  width="2848"
+                  height="1610"
+                  loading="lazy"
+                  alt="The settings of the hub, open at those for tasks."
               /></a>
               <figcaption>
-                New tasks are sessions under their projects. The hub closes the sessions it opened once their work is
-                done.
+                Every setting says what it is for. The prompts of the agents are yours to change too.
               </figcaption>
             </figure>
           </div>
@@ -381,7 +398,7 @@
                   ><img
                     src="/assets/hub-iphone-tasks.webp"
                     width="780"
-                    height="1520"
+                    height="1396"
                     loading="lazy"
                     alt="The list of tasks on an iPhone."
                 /></a>
@@ -392,7 +409,7 @@
                   ><img
                     src="/assets/hub-iphone-question.webp"
                     width="780"
-                    height="1520"
+                    height="1396"
                     loading="lazy"
                     alt="A question of a task on an iPhone."
                 /></a>
