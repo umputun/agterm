@@ -3,18 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>agterm-hub: one page for the tasks of your coding agents</title>
+    <title>agterm-hub: one place for the tasks of your coding agents</title>
     <meta
       name="description"
-      content="agterm-hub is the companion app of the agterm terminal. Type a task, and it starts Claude Code in the right project and shows its progress, questions and result on one page."
+      content="agterm-hub is a session in the agterm terminal where you work with tasks. Type one, and the hub starts Claude Code in the right project and shows its progress, questions and result."
     />
     <meta name="author" content="umputun" />
     <link rel="canonical" href="https://agterm.com/hub" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="agterm-hub: one page for the tasks of your coding agents" />
+    <meta property="og:title" content="agterm-hub: one place for the tasks of your coding agents" />
     <meta
       property="og:description"
-      content="Type a task. The hub starts Claude Code in the right project and shows its progress, questions and result on one page."
+      content="Type a task. The hub starts Claude Code in the right project and shows its progress, questions and result in one place."
     />
     <meta property="og:url" content="https://agterm.com/hub" />
     <meta property="og:image" content="https://agterm.com/assets/agterm-card.png" />
@@ -23,10 +23,10 @@
     <meta property="og:site_name" content="agterm" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@umputun" />
-    <meta name="twitter:title" content="agterm-hub: one page for the tasks of your coding agents" />
+    <meta name="twitter:title" content="agterm-hub: one place for the tasks of your coding agents" />
     <meta
       name="twitter:description"
-      content="Type a task. The hub starts Claude Code in the right project and shows its progress, questions and result on one page."
+      content="Type a task. The hub starts Claude Code in the right project and shows its progress, questions and result in one place."
     />
     <meta name="twitter:image" content="https://agterm.com/assets/agterm-card.png" />
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
@@ -151,11 +151,11 @@
     <main>
       <section class="rail top">
         <div class="opener">
-          <h1>All your tasks on one page.</h1>
+          <h1>All your tasks in one place.</h1>
           <div>
             <p>
-              <strong>agterm-hub</strong> is the companion app of agterm. Type what you want done. The hub finds the
-              project, opens a session there, starts Claude Code on it and tells you when it needs you.
+              <strong>agterm-hub</strong> is a session in agterm where you work with tasks. Type what you want done. The
+              hub finds the project, opens a session there, starts Claude Code on it and tells you when it needs you.
             </p>
             <div class="snippet">
               <pre><code>brew install <span style="white-space:nowrap">--cask</span> umputun/apps/agterm-hub</code></pre>
@@ -210,7 +210,7 @@
             </p>
             <p>
               A new task gets <a href="/docs#companions">a companion</a> of the project’s session. While it works, the
-              page shows its stage, its steps and what the agent says along the way. Open the session for the tool calls
+              hub shows its stage, its steps and what the agent says along the way. Open the session for the tool calls
               and the test logs.
             </p>
           </div>
@@ -397,7 +397,7 @@
             <div>
               <h2>Take it with you.</h2>
               <p>
-                The <a href="/docs#phone">agterm iPhone app</a> opens the same page over ssh. Answer a question, allow a
+                The <a href="/docs#phone">agterm iPhone app</a> opens the same hub over ssh. Answer a question, allow a
                 command or give a new task from the couch. The work stays on your Mac, and a text you began there is
                 waiting on the phone.
               </p>
@@ -444,9 +444,10 @@
         </div>
         <dl class="parts">
           <div>
-            <dt>An overlay shows the page</dt>
+            <dt>An overlay shows the hub</dt>
             <dd>
-              The hub is <a href="/docs#terminals-overlay">a web page over a session</a>, in the colors of your theme.
+              What you see is <a href="/docs#terminals-overlay">a web page over a session</a>, in the colors of your
+              theme.
             </dd>
           </div>
           <div>
@@ -462,7 +463,7 @@
           </div>
           <div>
             <dt>A hook brings it back</dt>
-            <dd><a href="/docs#hooks">An event hook</a> opens the page again after agterm restarts.</dd>
+            <dd><a href="/docs#hooks">An event hook</a> opens the hub again after agterm restarts.</dd>
           </div>
         </dl>
       </section>
@@ -487,16 +488,16 @@
             <div>
               <dt>What stays on your Mac, and what does not</dt>
               <dd>
-                The tasks and their history are kept in a folder on your Mac. The page has no public address: your
-                iPhone or another Mac opens it over ssh. Your agents talk to their own services as always. Claude also
-                sums up reviews and long commands for their cards, and reads the changed threads of the GitHub and
-                GitLab lists you open. Settings turn both off.
+                The tasks and their history are kept in a folder on your Mac. The hub has no public address: your iPhone
+                or another Mac opens it over ssh. Your agents talk to their own services as always. Claude also sums up
+                reviews and long commands for their cards, and reads the changed threads of the GitHub and GitLab lists
+                you open. Settings turn both off.
               </dd>
             </div>
             <div>
               <dt>Setup asks first</dt>
               <dd>
-                The page lists what setup adds: a plugin for Claude Code, a skill for Codex and Antigravity if you have
+                The hub lists what setup adds: a plugin for Claude Code, a skill for Codex and Antigravity if you have
                 them, and a key and a hook in agterm. One command removes it all.
               </dd>
             </div>
@@ -530,7 +531,7 @@ agterm-hub open</code></pre>
             </div>
             <p class="method">
               Run it in a session of agterm. <strong>Help ▸ Install Hub…</strong> does both steps for the selected
-              session, and downloads the hub itself if you have no Homebrew. After setup ⇧⌘H opens the page.
+              session, and downloads the hub itself if you have no Homebrew. After setup ⇧⌘H opens the hub.
             </p>
           </div>
         </div>

@@ -28,7 +28,7 @@ agterm is a native macOS terminal, built on libghostty (Ghostty's engine), with 
 
 ## Companion app
 
-- [agterm-hub](https://agterm.com/hub): one page inside agterm for the tasks of coding agents; it starts Claude Code in the right project for each task and shows its progress, questions, reviews and result, with an autopilot and lists from GitHub and GitLab. Source: https://github.com/umputun/agterm-hub
+- [agterm-hub](https://agterm.com/hub): a session in agterm where you work with tasks instead of agents; it starts Claude Code in the right project for each task and shows its progress, questions, reviews and result, with an autopilot and lists from GitHub and GitLab. Source: https://github.com/umputun/agterm-hub
 
 ## Install
 
