@@ -85,6 +85,12 @@ tree=$(ctl tree --json --window "$win" 2>&1) || {
 	report "Recent sessions refused: $(printf '%s' "$tree" | "$JQ" -er '.error' 2>/dev/null || printf '%s' "$tree")"
 	exit 0
 }
+if printf '%s' "$tree" | NAME=$NAME "$JQ" -e '.result.tree.activeProjection == env.NAME' >/dev/null; then
+	# deleting the shown projection returns the sidebar to the tree, and the updater exits once it is gone
+	err=$(ctl sidebar projection delete "$NAME" --window "$win" 2>&1 >/dev/null) ||
+		report "Recent sessions refused: $err"
+	exit 0
+fi
 printf '%s' "$tree" | publish || exit 0
 if ! err=$(ctl sidebar projection show "$NAME" --window "$win" 2>&1 >/dev/null); then
 	report "Recent sessions refused: $err"
