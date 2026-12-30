@@ -327,6 +327,8 @@ struct TitlebarLabel: View {
     let showsWindowName: Bool
     let showsContext: Bool
     let showsRemoteHost: Bool
+    /// handedOver replaces `session` for one this Mac does not hold: its texts as its own host sent them.
+    var handedOver: TitlebarComposition.Parts?
 
     var body: some View {
         let composition = composition
@@ -372,6 +374,14 @@ struct TitlebarLabel: View {
     }
 
     private var composition: TitlebarComposition {
+        if var parts = handedOver {
+            if !showsWorkspaceName { parts.workspaceName = nil }
+            if !showsSessionName { parts.sessionName = nil }
+            if !showsWindowName { parts.windowName = nil }
+            if !showsContext { parts.context = nil }
+            if !showsRemoteHost { parts.remoteHost = nil }
+            return TitlebarComposition.compose(parts, mode: toolbarMode)
+        }
         // for the window's own title the workspace is looked up from the ACTIVE SESSION, not `currentWorkspaceID`: selecting an
         // empty workspace makes it current while the previous session stays selected, and the title
         // names the session's home.

@@ -19,6 +19,25 @@ public struct SessionPanel: Equatable, Sendable {
         }
     }
 
+    /// HandOver is what the origin that handed the panel to this Mac says of the shown session. That session is not looked
+    /// up here: a server window's rows reuse its ids.
+    public struct HandOver: Equatable, Sendable {
+        public private(set) var state: PresentationPanelState
+        /// handedBack are the held panes whose key was already spent here, until the origin drops them from `state`.
+        private var handedBack: Set<UUID> = []
+
+        init(state: PresentationPanelState) { self.state = state.sanitized }
+
+        mutating func update(_ state: PresentationPanelState) {
+            self.state = state.sanitized
+            handedBack.formIntersection(state.held)
+        }
+
+        mutating func takeHeld(_ pane: UUID) -> Bool {
+            state.held.contains(pane) && handedBack.insert(pane).inserted
+        }
+    }
+
     /// defaultSizePercent keeps a panel opened with no size floating.
     public static let defaultSizePercent = 95
 
@@ -29,6 +48,8 @@ public struct SessionPanel: Equatable, Sendable {
     public let axis: SplitAxis
     public var ratio: Double
     public var secondFocused: Bool
+    /// handOver is set on a panel another host opened here.
+    public internal(set) var handOver: HandOver?
 
     public init(session: UUID, name: String, panes: [Pane], axis: SplitAxis, ratio: Double, secondFocused: Bool) {
         self.session = session

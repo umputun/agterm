@@ -26,6 +26,7 @@ extension ControlServer {
         presentationHub.onHandBack = { [weak self] _, pane in self?.heldBook.handBack(pane: pane) }
         HeldQuestionKey.handBack = { [weak self] session, pane in
             guard let self else { return false }
+            if let session, library.store(forSession: session.id)?.handBackPanelQuestion(pane: pane, forSession: session.id) == true { return true }
             if heldBook.held.contains(where: { $0.pane == pane }) {
                 heldBook.handBack(pane: pane)
                 return true

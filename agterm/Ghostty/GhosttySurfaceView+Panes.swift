@@ -7,6 +7,7 @@ struct PanelAttachment {
     let pane: SessionPanel.Pane
     weak var owner: Session?
     /// shown looks the session up each time: closing and reopening its window replaces the object under the same id.
+    /// It finds nothing for a panel another host opened here.
     let shown: @MainActor () -> Session?
 }
 
@@ -39,9 +40,10 @@ extension GhosttySurfaceView {
     /// so it has an identity of its own.
     var leadIdentity: UUID? { panelAttachment?.pane.id ?? UUID(uuidString: paneToken) }
 
-    /// inputPane is the pane whose program takes this surface's keys, and its session when known.
+    /// inputPane is the pane whose program takes this surface's keys, and its session when known. A panel another host
+    /// opened here answers with the session it covers.
     var inputPane: (session: Session?, pane: UUID)? {
-        if let panelAttachment { return (panelAttachment.shown(), panelAttachment.pane.sourcePane) }
+        if let panelAttachment { return (panelAttachment.shown() ?? panelAttachment.owner, panelAttachment.pane.sourcePane) }
         return UUID(uuidString: paneToken).map { (session, $0) }
     }
 

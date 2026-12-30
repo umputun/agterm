@@ -15,12 +15,21 @@ extension WindowContentView {
     }
 
     private func panelBar(_ panel: SessionPanel, over session: Session, live: Bool) -> some View {
-        let shownStore = library.store(forSession: panel.session)
-        let title = titleLabel(of: shownStore?.session(withID: panel.session), in: shownStore ?? store,
-                               windowID: library.windowID(forSession: panel.session), mode: .compact, unnamed: panel.name)
-        return SessionPanelBar(title: title, toolTipsShown: live && !chromeCovered && !session.askCoversAnyPane,
-                               foreground: chromeText, background: terminalColor) { store.closeOverlay(session.id) }
+        SessionPanelBar(title: panelTitle(panel, over: session), toolTipsShown: live && !chromeCovered && !session.askCoversAnyPane,
+                        foreground: chromeText, background: terminalColor) { store.closeOverlay(session.id) }
             .background { if live { HudClickCover() } }
+    }
+
+    private func panelTitle(_ panel: SessionPanel, over session: Session) -> TitlebarLabel {
+        if let sent = panel.handOver?.state.title {
+            var label = titleLabel(of: nil, in: store, windowID: nil, mode: .compact, unnamed: panel.name)
+            label.handedOver = TitlebarComposition.Parts(workspaceName: sent.workspace, sessionName: sent.session, windowName: sent.window,
+                                                         context: sent.context, remoteHost: session.remoteHost)
+            return label
+        }
+        let shownStore = library.store(forSession: panel.session)
+        return titleLabel(of: shownStore?.session(withID: panel.session), in: shownStore ?? store,
+                          windowID: library.windowID(forSession: panel.session), mode: .compact, unnamed: panel.name)
     }
 
     @ViewBuilder private func panelContent(_ panel: SessionPanel, over session: Session, live: Bool, onScreen: Bool) -> some View {

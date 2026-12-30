@@ -204,6 +204,8 @@ extension ControlServer {
             store.rejectRemoteOverlay(change.job, forSession: sessionID, from: sender)
         case .overlayClosed(let change):
             store.remoteOverlaySurfaceClosed(change.job, forSession: sessionID, from: sender)
+        case .panelTyped(let typed):
+            receivePanelTyped(typed, over: sessionID, in: store, from: sender)
         case .pageState, .pageResult, .pageClosed, .pageRejected:
             receiveRemotePageFrame(body, in: store, forSession: sessionID, from: sender)
         case .linkClick(let click):

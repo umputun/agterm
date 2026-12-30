@@ -702,6 +702,10 @@ public struct PresentationFrame: Equatable, Sendable {
         case overlayResize(PresentationOverlayChange)
         /// The viewer closed its surface, which frees a slot held only for a `--wait` surface.
         case overlayClosed(PresentationOverlayChange)
+        /// panelRequest, and the state that follows it, go only to a viewer listing the kind.
+        case panelRequest(PresentationSessionPanel)
+        case panelState(PresentationPanelUpdate)
+        case panelTyped(PresentationPanelTyped)
         case pageRequest(PresentationPage)
         /// pageRejected: the presenter cannot show the page, so the origin ends it without waiting for a claim.
         case pageRejected(PresentationPageChange)
@@ -781,6 +785,9 @@ public struct PresentationFrame: Equatable, Sendable {
             case .overlayClose: return "overlay.close"
             case .overlayResize: return "overlay.resize"
             case .overlayClosed: return "overlay.closed"
+            case .panelRequest: return "overlay.session"
+            case .panelState: return "overlay.session.state"
+            case .panelTyped: return "overlay.session.typed"
             case .pageRequest: return "page.request"
             case .pageRejected: return "page.rejected"
             case .pageClose: return "page.close"

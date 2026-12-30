@@ -632,7 +632,7 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
     /// `LinkPolicy`'s decision.
     func openLink(_ raw: String, intent: LinkPolicy.ClickIntent, source: LinkPolicy.ClickSource) {
         // the path names a file on the shown pane's host, never one of this Mac
-        if panelAttachment?.pane.source.remoteRow != nil, LinkPolicy.forwardsRemotely(raw) { return }
+        if panelAttachment?.pane.source.remoteRow != nil, LinkPolicy.forwardsRemotely(raw) { return NSSound.beep() }
         LinkOpener.shared.follow(raw, from: linkClickOrigin, pane: linkClickPane, cwd: linkClickCwd,
                                  gesture: LinkOpener.Gesture(intent: intent, source: source), remote: linkClickRemoteSession,
                                  surface: self)

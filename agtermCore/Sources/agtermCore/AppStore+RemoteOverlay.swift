@@ -313,6 +313,7 @@ extension AppStore {
         guard !slots.isEmpty else { return nil }
         return slots.map {
             ControlRemoteOverlayNode(pane: $0.pane?.rawValue, sizePercent: $0.sizePercent, pageID: $0.page?.overlay.id.uuidString,
+                                     session: $0.panel?.session.uuidString,
                                      device: $0.owner.flatMap { presentationHub?.device(owner: $0) }?.rawValue)
         }
     }

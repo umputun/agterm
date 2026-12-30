@@ -7,6 +7,9 @@ extension Session {
         if remoteOverlays.slot(pane)?.page != nil {
             return ControlResponse(ok: false, error: OverlayHtmlError.noResult)
         }
+        if remoteOverlays.slot(pane)?.panel != nil {
+            return ControlResponse(ok: false, error: SessionPanelError.noResult)
+        }
         if let slot = remoteOverlays.slot(pane), !slot.ended {
             return ControlResponse(ok: false, error: OverlayResultError.stillRunning)
         }

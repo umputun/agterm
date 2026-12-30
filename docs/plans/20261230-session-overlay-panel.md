@@ -103,6 +103,8 @@ the whole panel at once. Nothing reconnects.
 the same name. The frame names panes by UUID and carries no host, path or command: the viewer takes host and endpoint
 from the target row's own binding and derives each daemon name from the UUID.
 The slot on the origin is a `RemoteOverlaySlot` marked as a panel, with no job.
+`overlay.session.state` then carries what changes meanwhile: the shown panes holding a question and, with `--title-bar`,
+the names and context of the shown session. The viewer applies its own Interface settings to them.
 
 ## Technical Details
 
@@ -156,7 +158,8 @@ Axis and ratio start as the session's; dragging the panel's divider changes the 
 
 **The same commands on the origin, for a panel on another Mac.** `overlay close` and `resize` work. `hide`, `show`,
 `toggle`, `copy`, `text`, `session focus` and `session resize` answer `overlay is shown on another Mac`, and nothing under
-the panel changes. The user on the viewing Mac can hide, focus and resize there.
+the panel changes; `--pane` still addresses a pane's own overlay. On an agterm-server origin the last four keep the
+refusal they have there for every session. The user on the viewing Mac can hide, focus and resize there.
 
 **Read-back.** The target's tree node gets `overlaySession`: `session`, `panes` (each `left|right`, `id`, `lead`), `focused`,
 `axis`, `ratio`. `overlay` stays true. An origin whose viewer shows the panel lists it in `remoteOverlays[]` with `session`.
@@ -176,7 +179,7 @@ For a panel on another Mac the viewer sends each key's kind (typed, submit or in
 `overlay.session.typed` frame, and the origin applies its own rules.
 The first-key rule holds there too: a key that hands back a held question reaches no program. The viewer must know of the
 hold before the key, since a Mac left idle with the panel open counts as away until that key. `overlay.session` therefore
-lists the shown panes holding a question, `overlay.session.held` updates that list for the slot when it changes, and the
+lists the shown panes holding a question, `overlay.session.state` updates that list for the slot when it changes, and the
 typed frame has a hand-back kind.
 A panel surface is sessionless like every overlay, so it raises no second notification, title, directory or progress report.
 
@@ -219,11 +222,10 @@ the link that is open already. Nothing is polled.
   Approved by Eugene on 2026-12-30.
 - Hide, show, toggle, copy, text, pane focus and moving the divider from the origin's command line, listed above. Support
   would take a request and an answer frame for each. Approved by Eugene on 2026-12-30.
-
-- ⚠️ A click on a file path in a panel pane whose program runs on another host does nothing, while one on this Mac shows
-  the file in Finder as in a program overlay. The path names a file on that host, so Finder here would look for the wrong
-  one. Support would send the click to that host and open the file over the panel's target, which has its slot taken.
-  Eugene has not approved this one; ask with the running panel in Task 2.
+- A click on a file path in a panel pane whose program runs on another host plays the alert sound and opens nothing; one on
+  this Mac shows the file in Finder as in a program overlay. The path names a file on that host, so Finder here would look
+  for the wrong one. Support would send the click to that host and open the file over the panel's target, which has its
+  slot taken. Approved by Eugene on 2026-12-30.
 
 ## Implementation Steps
 
@@ -278,18 +280,19 @@ the link that is open already. Nothing is polled.
   `ServerStreams.swift` for the owner callbacks, `ControlServer+SessionPanel.swift`
 - Modify tests: the existing suites of `RemoteOverlays`, `PresentationHub` and `ControlServerRemotePresentationTests`
 
-- [ ] frames `overlay.session`, `overlay.session.held` and `overlay.session.typed`, their capability kind and codec, the Mac viewer advertising it
-- [ ] origin: one core booking shared by the Mac and agterm-server, recipient and capability checked before the slot is
+- [x] frames `overlay.session`, `overlay.session.state` and `overlay.session.typed`, their capability kind and codec, the Mac viewer advertising it
+- [x] origin: one core booking shared by the Mac and agterm-server, recipient and capability checked before the slot is
       taken, refusals, direct slot removal, resize and close through the existing frames, applying a typed report
-- [ ] viewer: build both attaches from the target's binding, lease and release its connections, report the close, close on
+- [x] viewer: build both attaches from the target's binding, lease and release its connections, report the close, close on
       stream loss, report typing, swallow the key that hands back a held question
-- [ ] ➕ `--title-bar` on another Mac: the frame carries the parts `TitlebarComposition` takes, and a change of one
+- [x] ➕ `--title-bar` on another Mac: the frame carries the parts `TitlebarComposition` takes, and a change of one
       reaches an open panel
-- [ ] test: a rejected open, a closed panel and a lost viewer each free the origin's slot for the next open
-- [ ] test: with a question held in the shown session, the first key in a panel on another Mac hands it back and is not typed
-- [ ] test: an older viewer gets the refusal and nothing opens on the origin
-- [ ] run the touched tests; check end to end with this Mac attached to itself over ssh in an isolated instance, and with
-      an agterm-server origin
+- [x] test: a rejected open, a closed panel and a lost viewer each free the origin's slot for the next open
+- [x] test: with a question held in the shown session, the first key in a panel on another Mac hands it back once (the
+      key itself is dropped by the existing `HeldQuestionKey` path; a real hold needs a paired phone, so not run on screen)
+- [x] test: an older viewer gets the refusal and nothing opens on the origin
+- [x] run the touched tests; check end to end between two isolated instances on this Mac, joined by a stand-in `ssh`,
+      and with an agterm-server origin in a container over real ssh
 
 ### Task 4: Documentation and acceptance
 

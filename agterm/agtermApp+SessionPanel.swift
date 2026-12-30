@@ -6,7 +6,7 @@ extension agtermApp {
     @MainActor
     static func makePanelSurface(for owner: Session, pane: SessionPanel.Pane, env: [String: String],
                                  library: WindowLibrary) -> GhosttySurfaceView {
-        let shownID = owner.sessionPanel?.session
+        let shownID = owner.sessionPanel.flatMap { $0.handOver == nil ? $0.session : nil }
         let attachment = PanelAttachment(pane: pane, owner: owner) { [weak library] in
             shownID.flatMap { library?.store(forSession: $0)?.session(withID: $0) }
         }
@@ -15,7 +15,7 @@ extension agtermApp {
         }
         let lead = ZmxLeadAttachment(claim: true)
         let view = panelSurface(attachment, lead: lead, env: env, fontSize: attachment.shown()?.fontSize ?? owner.fontSize, library: library)
-        ZmxLeadBook.shared.begin(lead, pane: pane.id, showing: pane.sourcePane)
+        ZmxLeadBook.shared.begin(lead, pane: pane.id, showing: shownPane(pane, over: owner, library: library))
         return view
     }
 
@@ -25,7 +25,8 @@ extension agtermApp {
               owner[panelPane: attachment.pane.id] === old else { return false }
         let view = panelSurface(attachment, lead: lead, env: old.env,
                                 fontSize: old.currentFontSize() ?? attachment.shown()?.fontSize, library: services.library)
-        ZmxLeadBook.shared.begin(lead, pane: attachment.pane.id, reattaching: cover, showing: attachment.pane.sourcePane)
+        ZmxLeadBook.shared.begin(lead, pane: attachment.pane.id, reattaching: cover,
+                                 showing: shownPane(attachment.pane, over: owner, library: services.library))
         // the old client's exit must not take out the pane the new one now shows
         _ = old.claimProcessExit()
         let hadFocus = old.window?.firstResponder === old
@@ -33,6 +34,13 @@ extension agtermApp {
         old.retireSurface()
         if hadFocus { view.focusAfterReparent() }
         return true
+    }
+
+    /// shownPane is the pane of this Mac that `pane` shows, whose own place says so; nil when this Mac has no row for it.
+    @MainActor
+    private static func shownPane(_ pane: SessionPanel.Pane, over owner: Session, library: WindowLibrary) -> UUID? {
+        guard let panel = owner.sessionPanel, panel.handOver != nil, case .remote(_, let origin, _) = pane.source else { return pane.sourcePane }
+        return library.paneShowing(pane.sourcePane, ofSession: panel.session, origin: origin)
     }
 
     @MainActor
@@ -55,6 +63,10 @@ extension agtermApp {
             library.store(forSession: ownerID)?.panelPaneEnded(view, in: ownerID)
         }
         view.onUserInputClearsStatus = { keystroke in
+            if let owner = attachment.owner, owner.sessionPanel?.handOver != nil {
+                library.store(forSession: owner.id)?.reportPanelKey(keystroke, pane: source, forSession: owner.id)
+                return
+            }
             // by identity at each key, so a promoted or swapped pane is followed
             guard let shown = attachment.shown(), let role = shown.paneRole(forIdentity: source),
                   let store = library.store(forSession: shown.id) else { return }

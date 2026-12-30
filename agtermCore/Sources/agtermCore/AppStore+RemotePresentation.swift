@@ -337,11 +337,11 @@ extension AppStore {
         session.setOverlayReplica(replica, pane: pane)
     }
 
-    /// The stream left `connected`: a held surface closes now, and a running one keeps its program and
-    /// closes when its ssh ends, since no later stream adopts it.
+    /// `session`'s stream was lost: a held surface and a panel close now; a running program's surface closes when its ssh
+    /// ends, since no later stream adopts it.
     private func orphanReplicaOverlays(of session: Session) {
         for var slot in session.overlayReplicas {
-            if slot.replica.ended {
+            if slot.replica.ended || (slot.pane == nil && session.sessionPanel != nil) {
                 closeReplicaOverlay(slot.replica.job, forSession: session.id)
                 continue
             }

@@ -53,6 +53,9 @@ public struct RemotePresentationEffects {
     public var overlayRequest: @MainActor (PresentationOverlay) -> Bool
     public var overlayClose: @MainActor (PresentationOverlayChange) -> Void
     public var overlayResize: @MainActor (PresentationOverlayChange) -> Void
+    /// panelRequest shows another session of the origin over the row; false when it cannot.
+    public var panelRequest: @MainActor (PresentationSessionPanel) -> Bool
+    public var panelState: @MainActor (PresentationPanelUpdate) -> Void
     /// pageRequest shows a page the origin handed over; nil when shown, otherwise the reason sent as a refusal.
     public var pageRequest: @MainActor (PresentationPage) -> String?
     public var pageClose: @MainActor (PresentationPageChange) -> Void
@@ -117,6 +120,8 @@ public struct RemotePresentationEffects {
                 overlayRequest: @escaping @MainActor (PresentationOverlay) -> Bool = { _ in false },
                 overlayClose: @escaping @MainActor (PresentationOverlayChange) -> Void = { _ in },
                 overlayResize: @escaping @MainActor (PresentationOverlayChange) -> Void = { _ in },
+                panelRequest: @escaping @MainActor (PresentationSessionPanel) -> Bool = { _ in false },
+                panelState: @escaping @MainActor (PresentationPanelUpdate) -> Void = { _ in },
                 sound: @escaping @MainActor (PresentationSound) -> Void = { _ in },
                 layout: @escaping @MainActor (PresentationLayout) -> Void = { _ in },
                 pageRequest: @escaping @MainActor (PresentationPage) -> String? = { _ in RemotePresentationClient.pagesUnsupported },
@@ -160,6 +165,8 @@ public struct RemotePresentationEffects {
         self.overlayRequest = overlayRequest
         self.overlayClose = overlayClose
         self.overlayResize = overlayResize
+        self.panelRequest = panelRequest
+        self.panelState = panelState
         self.pageRequest = pageRequest
         self.pageClose = pageClose
         self.pageCommand = pageCommand
@@ -517,6 +524,9 @@ public final class RemotePresentationClient {
             if !effects.overlayRequest(overlay) { send(.overlayRejected(PresentationOverlayChange(job: overlay.job)), on: link) }
         case .overlayClose(let change): effects.overlayClose(change)
         case .overlayResize(let change): effects.overlayResize(change)
+        case .panelRequest(let panel):
+            if !effects.panelRequest(panel) { send(.overlayRejected(PresentationOverlayChange(job: panel.job)), on: link) }
+        case .panelState(let update): effects.panelState(update)
         case .pageRequest(let page):
             if let reason = effects.pageRequest(page) {
                 send(.pageRejected(PresentationPageChange(page: page.page, reason: reason, offer: page.offer)), on: link)
@@ -542,7 +552,7 @@ public final class RemotePresentationClient {
         case .ack: effects.acked()
         case .presenterAcquire, .leadReport, .viewReport, .handBack, .linkClick, .folderOpen, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
              .rename,
-             .overlayClosed, .unknown,
+             .overlayClosed, .panelTyped, .unknown,
              .pageRejected, .pageClosed, .pageState, .pageResult:
             break
         }

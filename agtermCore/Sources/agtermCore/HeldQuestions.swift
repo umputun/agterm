@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// HeldQuestion is an agent's question held for the phone list while nobody is at a Mac. It is drawn nowhere,
 /// answered through `question.answer`, and handed back to the agent once someone is back or opens the pane.
@@ -59,7 +60,7 @@ public enum HeldAnswerOutcome: Equatable, Sendable {
 /// HeldQuestions keeps the questions held for the phone list and the phones' open-pane leases that keep new ones out.
 /// A hold lives only while its hook polls: a hook killed hard, or one whose cancel never arrived, stops polling and
 /// its hold is swept `pollGrace` later.
-@MainActor
+@MainActor @Observable
 public final class HeldQuestions {
     /// pollGrace is how long a hold outlives its hook's last poll; the hook polls every half second at most.
     public static let pollGrace: TimeInterval = 10
