@@ -899,6 +899,25 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `visibleCover`, which changes only when what owns the keyboard changes. ⌘W skips hidden slots.
   Read back `hiddenOverlays` (`session`, `left`, `right`) and `htmlOverlays[].hidden`; a real transition
   emits `tree.changed`.
+- A session panel (`overlay.open --session`, `Session.sessionPanel`) is a third covering occupant of the session-wide
+  slot, showing another session's rendered panes through a second zmx attach each; the shown session's own surfaces are
+  never moved. `programOverlayActive` stays true for it; `overlay.result`, progress and anything else asking about a
+  program exclude it.
+  - `args.session` is dropped by an older app, whose `requires a command` answer opens nothing.
+  - `SessionPanel.Pane.id` is the panel pane's own lead identity, fresh per open; `sourcePane` is the shown pane's.
+    `GhosttySurfaceView.leadIdentity` is the former for a panel pane, and every lead reader takes it, never the pane token.
+    A panel surface carries no `AGTERM_PANE_ID`, so it receives no mail or status.
+  - The shown pane becomes a follower, which routing would read as another Mac's lead. `ZmxLeadBook.leadsHere(pane:)`
+    counts a panel here as this Mac; `role(pane:)` keeps the real role for the cover, input and the tree.
+  - A pane whose attach ended leaves the panel, which closes with its last pane; a lost ssh link closes it at once.
+    Nothing reconnects. An exit counts only from the surface now in that pane, so a replaced surface's late exit is dropped.
+  - Closing the target closes the panel before the undo period, or an invisible session would keep the lead. A shown
+    row attached from another host closes it with the row, since nothing ends on that host.
+  - Keys typed in it clear the shown session's status and unseen mark and hand back its held question, as in its own pane.
+  - Links, pastes and `localhost` belong to `PanelSource`. A file path from another host plays the alert sound: Finder
+    here would look for the wrong file, and the slot a page would open in is taken.
+  - `--title-bar` draws `TitlebarLabel` in its one-row form, so the title never has a second rule.
+  - Read back `overlaySession`. Remote sessions below has the panel on another Mac.
 - Both full and floating use one always-present `overlayPanel` in `sessionDetail`'s overlay preference
   layer. Gate content inside its `GeometryReader`; never change the `sessionDetail`/HSplitView shape or
   pane modifiers on overlay state.
@@ -3077,7 +3096,19 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `overlay.result` reports how it ended. `overlay.resize` reaches only the stream the job was handed to and
   answers `the viewer showing this overlay is gone` without it. Both are best effort: what the viewer applied
   is not read back. `overlay.text` and `overlay.copy` refuse with `overlay is shown on another Mac`. Read the
-  reservation back as `remoteOverlays` (`pane`, `sizePercent`, `pageID` for a page, `device` for a phone) on the origin's session node.
+  reservation back as `remoteOverlays` (`pane`, `sizePercent`, `pageID` for a page, `session` for a panel, `device` for a phone) on the origin's session node.
+- A session panel handed over is no job: `overlay.session` (gated on that kind in the viewer's hello) names the shown
+  panes by UUID with axis, ratio and sizes, never a host, path or command. The viewer attaches from the target row's own
+  binding, so a session from a third host is refused: the viewer has no address for it.
+  - `overlay.session.state` carries what changes while it is open: the shown panes holding a question, which the viewer
+    must know before the first key, and the title's parts. `overlay.session.typed` carries a key's kind, never the key;
+    the origin accepts it only from the slot's owner and for a pane the slot shows.
+  - With no job to end, a refused, unsent, closed or orphaned slot is removed at once, never kept waiting for an exit.
+  - The viewer closes the panel when the target's stream drops, since its own ssh would keep the lead unreachable.
+  - `close` and `resize` work from the origin. A bare `hide`, `show` or `toggle` is refused there even when a page sits
+    under the panel, which would otherwise change out of sight; `copy`, `text`, `session.focus` and `session.resize` are
+    refused too. On agterm-server a panel with no viewer is refused, never kept for a later one; a Mac opens it itself.
+  - Approved exceptions: the iPhone shows no panel, and those refused commands are done on the viewing Mac.
 - A new PAGE follows the same placement rule and the same presenter, gated on the page kinds in its hello; an
   older presenter keeps the refusal `OverlayHtmlError.presenter`, and a loopback `--url` bound for a presenter not
   listing `PresentationHub.pageForwardKind` is refused (`remoteLoopback`), since it names a server on the origin, as is an open request over one presentation frame

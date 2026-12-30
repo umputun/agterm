@@ -178,6 +178,8 @@ paths:
   On a page session Find is enabled only for such a page (`Session.searchablePage`).
   A HUD is passive and a pane overlay on the other pane of a split
   covers nothing the user types into, so neither takes it.
+- While a session panel is the visible cover, the pane focus actions and ⌃1/⌃2 move between its panes, titled by the
+  panel's axis; Close Split keeps acting on the session's own split.
 - Scratch is searchable. With no cover on top, `searchTarget` checks the scratch FIRST, then the focused surface,
   so the scratch above a pane overlay keeps Command-F.
 - On scratch exit, clear search only when `searchSurface === scratchSurface`; pane-owned search survives.

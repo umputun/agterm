@@ -213,7 +213,7 @@ Mac, a page root attached from another Mac included; `mirrors`, those without th
 `followsCompanions` (on an attached top-level row: true while it holds its origin's companion list and attaches
 new companions under itself; omitted for an origin too old to send one and while the stream is down),
 `remoteOverlays` (on an origin session: its reserved overlay slots, held by a presenting Mac or a phone or waiting for one, each `{pane?,
-sizePercent?, pageID?, device?}`, `pageID` for a page, `device` (`iphone` or `android`) when a phone holds it, while the session itself stays uncovered here; omitted when
+sizePercent?, pageID?, session?, device?}`, `pageID` for a page, `session` for a panel showing another session, `device` (`iphone` or `android`) when a phone holds it, while the session itself stays uncovered here; omitted when
 there are no reservations),
 `hasSplit` (whether a second pane exists at all, shown or hidden with ⌘D; omitted when there is none —
 read THIS to decide whether a session has a split, because a hidden split reports `split: false` while
@@ -237,6 +237,10 @@ to restore the exact size of a percent-only panel),
 `overlayWidth`/`overlayHeight` (a floating program or page's content size in points as last laid out,
 after `--width`/`--height` and their cap, a page's strip left out; omitted for a full overlay, a HUD, or a
 session not laid out yet),
+`overlaySession` (another session shown in a panel here, beside `overlay: true`: `{session, panes, focused, axis, ratio,
+titleBar?}`, each of `panes` `{pane, id, lead?}` with `id` the one `session lead --pane-id` takes; `pane` and `focused` are `left` or
+`right`, `axis` `vertical` or `horizontal`, `titleBar` only when on; omitted without a panel;
+the read side of `session overlay open --session`),
 `paneOverlays` (the panes covered by their own pane-scoped overlay — `["left"]`, `["right"]` or
 `["left","right"]`, omitted when neither is; the read side of `session overlay open --pane`, reported
 independently of the session-wide `overlay` flag, which a pane overlay never sets),
@@ -950,7 +954,8 @@ error keeps those names for compatibility.
 - `session lead [--pane left|right|scratch | --pane-id ID] [--target] [--window W]`: take the lead of a pane for this
   Mac, as a key press or click on its cover does; the pane is then covered on the other Mac. `--pane-id` names it by
   its identity wherever it sits now, and an identity the session no longer has answers `no pane ID in this session`;
-  a host predating it refuses the identity as an invalid pane. Ok when it already leads,
+  a host predating it refuses the identity as an invalid pane. A session panel's pane has its own identity, the `id` in
+  `overlaySession.panes`. Ok when it already leads,
   `pane has no lead to take` when its terminal reports none, `the scratch terminal has no lead` for a scratch
   outside Live sessions. Read back `surfaces[].lead`.
 - `session scratch [on|off|toggle] [--command CMD] [--follow] [--target] [--window W]` — a third, full-coverage
@@ -971,6 +976,7 @@ error keeps those names for compatibility.
 - `session focus [primary|split|left|right|top|bottom|other] [--target] [--window W]` - move keyboard focus between the two
   split panes (`other` toggles, the default). Errors when the session has no split. Works whether the
   split is shown in either orientation or hidden (maximized). When hidden, focusing a pane swaps which one shows.
+  With a session panel in front it moves between the panel's panes, split or not; read back `overlaySession.focused`.
 - `session resize (--split-ratio R | --grow-left D | --grow-right D | --grow-primary D | --grow-split D | --grow-top D | --grow-bottom D) [--target] [--window W]` - move the
   split DIVIDER (the divider is otherwise mouse-only: drag it, or double-click it for an even split. No
   GUI/menu/keymap action reaches any other fraction, so bind a key by mapping a
@@ -980,7 +986,8 @@ error keeps those names for compatibility.
   equivalent role/position aliases: primary/left/top versus split/right/bottom. The result is clamped to
   `0.05..0.95` and persisted, and the applied (clamped) fraction is printed (and returned as `result.ratio`
   under `--json`). Errors when the session has no split. Resizing a hidden split updates the stored
-  fraction; it takes effect when the split is next shown.
+  fraction; it takes effect when the split is next shown. With a session panel in front it moves the panel's divider,
+  split or not, and nothing is saved; read back `overlaySession.ratio`.
 - `session status <idle|active|completed|blocked> [--blink] [--auto-reset] [--if-idle] [--sound NAME] [--color #rrggbb] [--shape circle|square|triangle|triangle-down|play|diamond|capsule|seal|star|bolt|bell|checkmark] [--pane left|right|scratch] [--pane-id TOKEN] [--target] [--window W]` —
   set the sidebar agent-status glyph. An uncleared completion on a primary or split pane returns silently when its window reopens, agterm relaunches or its agterm-server restarts, but only on a pane whose program kept running, as in Live sessions mode or on an agterm-server.
   Every APPLIED write stamps the session node's
@@ -1294,6 +1301,27 @@ error keeps those names for compatibility.
   overlay and the scratch terminal both cover it, and ⌘W dismisses the FOCUSED pane's overlay before it
   would close the session — an overlay on the other pane is not in front of the user, so ⌘W keeps its
   ordinary meaning there. Read the open panes back from `paneOverlays` in `tree --json`.
+- `session overlay open --session ID [--size-percent N] [--width PT] [--height PT] [--title-bar] [--follow] [--target] [--window W]`
+  - show another session in a floating panel over the target, attached a second time while its programs keep running.
+  Shows the panes that session shows: both of a shown split, the one in use of a hidden split. `--session` resolves
+  across every open window; `--window` scopes the target only. Size defaults to 95 percent; `--width`/`--height` need
+  no percent here. `--title-bar` adds a bar with the shown session's title, as the window title bar writes it, and a
+  close button.
+  - The shown session's own place is covered while the panel leads its panes; a click there, or `session lead` on it,
+    takes a pane back. ⌘W or `overlay close` closes the panel and the session gets its size back. A pane that ends or is
+    restarted leaves the panel, which closes with its last pane.
+  - `overlay close`, `resize`, `hide`, `show`, `toggle`, `copy` and `text` act on the panel. `session focus` and
+    `session resize` act on its panes while it is in front, `panel has one pane` when there is one. `overlay result`
+    answers `session.overlay.result: a session panel has no result`; `--block` is refused.
+  - Read back `overlaySession` on the target's node.
+  - When another Mac leads the target, the panel opens there and `remoteOverlays[].session` names the shown session.
+    From here `close` and `resize` work; `copy`, `text`, `session focus`, `session resize` and a `hide`, `show` or
+    `toggle` without `--pane` answer `overlay is shown on another Mac`. An agterm-server serves none of the first four.
+    The iPhone shows no such panel.
+  - Refused with nothing opened: other open options, the target itself, a shown pane not running in Live sessions, an
+    occupied slot (`overlay already open`, `overlay hidden` for a hidden one; a HUD is replaced), a viewing Mac too old
+    for it, a session from a third host for a panel on another Mac, agterm-server with no Mac connected. An app without
+    the option answers `session.overlay.open requires a command`, so a fallback can key on it.
 - `session overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full) [--target] [--window W]`
   — resize an ALREADY-OPEN overlay in place. `--size-percent N` (1–100) makes it a floating framed panel and
   `--full` switches it back to the full-pane overlay that hides the session; passing both, or none of the
@@ -3677,6 +3705,14 @@ a terminal surface's.
 `overlay ended: launch-failed|canceled|unknown` / `overlay is shown on another Mac` /
 `overlay command too large to show on another Mac` /
 `the viewer showing this overlay is gone` (an overlay shown on another Mac) /
+`session.overlay.open: --session takes only a size, --title-bar and --follow` /
+`session.overlay.open: --title-bar requires --session` /
+`session.overlay.open: a session cannot be shown over itself` /
+`session.overlay.open: that session has no running Live panes to show` /
+`session.overlay.open: the Mac showing this session is too old to show a session panel` /
+`session.overlay.open: a session attached from another host can be shown only on this Mac` /
+`no connected Mac to show the overlay` / `session.overlay.result: a session panel has no result` /
+`panel has one pane` (session focus or resize) /
 `pane not visible` (pane overlay or HUD open),
 `no hud` (session hud update/close with none up) /
 `hud pane must be left or right` (a HUD pane ID resolved to scratch) /

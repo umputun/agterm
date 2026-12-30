@@ -300,12 +300,12 @@ the link that is open already. Nothing is polled.
 - Modify: `.claude/rules/control-api.md`, `.claude/rules/menu-actions.md`, `ARCHITECTURE.md`, `site/docs.html`,
   `site/commands.html`, `plugins/agterm/skills/agterm/SKILL.md` and its reference
 
-- [ ] contract, refusals, exceptions and limits in `control-api.md`; the surface ownership in `ARCHITECTURE.md`
-- [ ] user guide, command reference and the agterm skill, with a trigger in its description; a screenshot in the guide
-- [ ] acceptance, on screen: one and two panes, both axes, typing with a raw-mode reader during resizes, lead taken back
+- [x] contract, refusals, exceptions and limits in `control-api.md`; the surface ownership in `ARCHITECTURE.md`
+- [x] user guide, command reference and the agterm skill, with a trigger in its description; a screenshot in the guide
+- [x] acceptance, on screen: one and two panes, both axes, typing with a raw-mode reader during resizes, lead taken back
       from each side, ⌘W, hide and show, zoom, a pane and a session ending, closing the target and undoing it, a dropped
       link, a panel over a page in the left pane
-- [ ] `make test`, `make test-app`, `make lint`, and `make test-ios` on its own
+- [x] `make test`, `make test-app`, `make lint`, and `make test-ios` on its own
 - [ ] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
