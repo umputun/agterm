@@ -20,9 +20,15 @@ public struct HubInstall: Sendable {
     static let releases = "https://github.com/umputun/agterm-hub/releases"
     static let latestRelease = URL(string: "https://api.github.com/repos/umputun/agterm-hub/releases/latest")!
 
+    /// signer is the Developer ID team that signs agterm. The checksum comes from the same release as the program, so it cannot
+    /// tell who made the two.
+    static let signer = "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists "
+        + "and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = H7K73622CK"
+
     private let environment: [String: String]
     private let folders: [String]
     private let target: URL
+    private let signer: String
     private let download: Download
 
     /// environment is the app's own. A Dock launch has a short PATH, so the usual folders are searched as well.
@@ -32,11 +38,12 @@ public struct HubInstall: Sendable {
         let path = CommandPath.widened(environment["PATH"], bundledCLIDirectory: nil)
         self.init(target: bin.appendingPathComponent(Self.programName, isDirectory: false),
                   folders: path.split(separator: ":").map(String.init) + [bin.path],
-                  environment: environment.merging(["PATH": path]) { $1 }, download: ReleaseDownload.fetch)
+                  environment: environment.merging(["PATH": path]) { $1 }, signer: Self.signer, download: ReleaseDownload.fetch)
     }
 
-    init(target: URL, folders: [String], environment: [String: String], download: @escaping Download) {
+    init(target: URL, folders: [String], environment: [String: String], signer: String, download: @escaping Download) {
         self.target = target
+        self.signer = signer
         self.folders = folders
         self.environment = environment
         self.download = download
@@ -133,6 +140,11 @@ public struct HubInstall: Sendable {
         }
         guard let size = try fm.attributesOfItem(atPath: program.path)[.size] as? Int, size > 0 else {
             throw Failure(message: "The release \(version) of agterm-hub has no program in it. Nothing was installed. "
+                + "Try again later, or look at \(Self.releases).")
+        }
+        guard try run("/usr/bin/codesign", ["--verify", "--strict", "-R=\(signer)", program.path], environment: environment,
+                      limit: 60).status == 0 else {
+            throw Failure(message: "The downloaded agterm-hub does not have the signature of its developer. Nothing was installed. "
                 + "Try again later, or look at \(Self.releases).")
         }
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
