@@ -485,6 +485,10 @@ extension agtermApp {
                 Button("Install Command Line Tool…") { CLIInstaller.run() }
                 Button("Install Agent Status Hooks…") { AgentHooksInstaller.run() }
                 Button("Install Agent Skill…") { SkillInstaller.run() }
+                Button(HubInstaller.shared.isRunning ? "Installing Hub…" : "Install Hub…") {
+                    HubInstaller.shared.run(runner: keyboardMonitor.runner, actions: actions)
+                }
+                .disabled(HubInstaller.shared.isRunning)
             }
     }
 

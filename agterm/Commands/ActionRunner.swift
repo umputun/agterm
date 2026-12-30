@@ -301,6 +301,21 @@ final class ActionRunner {
         return nil
     }
 
+    /// localSessionEnvironment is what a command of the selected session runs with, nil when no session of this Mac is selected.
+    func localSessionEnvironment() -> [String: String]? {
+        guard let store = library.activeStore, let session = store.activeSession, session.remoteHost == nil else { return nil }
+        let pane: CommandContext.Pane = session.focusedPane == .right ? .right : .left
+        return Self.processEnvironment(adding: context(for: session, in: store, selectionSurface: nil, pane: pane).environment())
+    }
+
+    private static func processEnvironment(adding extra: [String: String]) -> [String: String] {
+        var environment = ProcessInfo.processInfo.environment.merging(extra) { _, new in new }
+        environment["PATH"] = CommandPath.widened(environment["PATH"],
+                                                  bundledCLIDirectory: CLIInstaller.bundledTool?
+                                                      .deletingLastPathComponent().path)
+        return environment
+    }
+
     /// launch starts `line` as a detached `/bin/sh -c` with `extra` exported over the app environment, in `cwd`
     /// (nil inherits the app's). `PATH` is widened first (`CommandPath`): the app's own is launchd's, and `sh -c`
     /// runs no profile, so a bare `agtermctl` would exit 127. Only commands opting into failure panels capture
@@ -310,11 +325,7 @@ final class ActionRunner {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", line]
-        var environment = ProcessInfo.processInfo.environment.merging(extra) { _, new in new }
-        environment["PATH"] = CommandPath.widened(environment["PATH"],
-                                                  bundledCLIDirectory: CLIInstaller.bundledTool?
-                                                      .deletingLastPathComponent().path)
-        process.environment = environment
+        process.environment = Self.processEnvironment(adding: extra)
         // detached commands must not inherit the app's launch-dependent stdio.
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
