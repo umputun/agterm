@@ -19,6 +19,10 @@ added: 2026-10-25
   the passing runs.
   To check another failure, look in `log show --info --predicate 'process == "syspolicyd"'` for the gap between
   `TCCAccessRequest() IPC` and the same thread's next `Found provenance data`. Why `tccd` was slow is unknown.
+- Prompt wait, local, 2026-12-29: `testSurvivingDaemonDoesNotReplayCapturedPayloadOnSupervisedAttach` timed out after
+  15.9 s in one of five full app test runs, at a load average of about 5. The report names the `prompt` phase: the
+  host was alive with an empty log, and zmx listed the daemon with one client running `fish -lic`. `syspolicyd`
+  waited for `tccd` 0.0 s, so the stall above is not the cause. Why fish printed no prompt is unknown.
 
 The first two were not reproduced, locally or on CI (PR #848). Whether they share this cause is unknown.
 
