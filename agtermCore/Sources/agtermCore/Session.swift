@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// One sidebar session: a root `Pane` holding its main terminal and an optional split, plus its scratch and overlays.
+/// One sidebar session: a `PaneSplit` holding its main terminal and an optional second, plus its scratch and overlays.
 ///
 /// `@MainActor`, so implicitly `Sendable` via isolation — never make it an `actor`. `TerminalBlock.surface` is
 /// `@ObservationIgnored` so assigning the lazy NSView never churns observation; `customName`/`currentCwd`
@@ -11,14 +11,14 @@ import Observation
 @MainActor
 public final class Session: Identifiable {
     public let id: UUID
-    let root: Pane
+    let split: PaneSplit
     /// The main pane's terminal, always with an `initialCwd`: observers run synchronously, so a replacement is complete
     /// before it is assigned.
-    var terminal: TerminalBlock { root.terminal }
+    var terminal: TerminalBlock { split.first }
     /// The split pane's terminal: shown, hidden, or prepared before `hasSplit`.
-    var splitTerminal: TerminalBlock? { root.split?.second.terminal }
-    var untrackedTerminal: TerminalBlock { root.untrackedTerminal }
-    var untrackedSplitTerminal: TerminalBlock? { root.untrackedSplit?.untrackedSecond.untrackedTerminal }
+    var splitTerminal: TerminalBlock? { split.second }
+    var untrackedTerminal: TerminalBlock { split.untrackedFirst }
+    var untrackedSplitTerminal: TerminalBlock? { split.untrackedSecond }
     /// openSplitIdentity is the split pane's identity while `hasSplit`, shown or hidden, nil for a prepared one: what
     /// routing and projections read. `splitPaneIdentity` names a prepared one too, for its creator and for daemon ownership.
     var openSplitIdentity: UUID? { hasSplit ? splitPaneIdentity : nil }
@@ -269,7 +269,7 @@ public final class Session: Identifiable {
     /// exists. Setting `hasSplit` or `isSplit` to true or a non-nil `splitInitialCommand` also creates a missing one.
     public func createSplitTerminal(id: UUID = UUID(), initialCwd: String? = nil, initialCommand: String? = nil,
                                     commandWait: Bool = false) {
-        root.prepareSplit(with: TerminalBlock(id: id, initialCwd: initialCwd, initialCommand: initialCommand, commandWait: commandWait))
+        split.prepare(TerminalBlock(id: id, initialCwd: initialCwd, initialCommand: initialCommand, commandWait: commandWait))
     }
 
     /// replacePrimaryTerminal puts another shell in the main slot, starting where the row already is.
@@ -277,21 +277,20 @@ public final class Session: Identifiable {
         let current = untrackedTerminal
         let replacement = TerminalBlock(id: id, initialCwd: current.initialCwd, initialCommand: initialCommand, commandWait: commandWait)
         replacement.currentCwd = current.currentCwd
-        root.replaceTerminal(replacement)
+        split.replaceFirst(replacement)
         countSurfaceReplacement(of: current.surface)
     }
 
     /// swapTerminals exchanges the two terminals. `initialCwd` stays with the main slot, and each terminal takes the
     /// directory it would launch in as its live one.
     func swapTerminals() {
-        guard let children = root.untrackedSplit else { return }
-        let split = children.untrackedSecond.untrackedTerminal
+        guard let second = untrackedSplitTerminal else { return }
         let primary = untrackedTerminal
         let launchCwd = primary.initialCwd
         let primaryCwd = primary.currentCwd ?? launchCwd
-        split.currentCwd = split.currentCwd ?? split.initialCwd ?? primaryCwd
-        split.initialCwd = launchCwd
-        children.swapChildren()
+        second.currentCwd = second.currentCwd ?? second.initialCwd ?? primaryCwd
+        second.initialCwd = launchCwd
+        split.swap()
         countSurfaceReplacement(of: primary.surface)
         primary.currentCwd = primaryCwd
         primary.initialCwd = primaryCwd
@@ -306,61 +305,49 @@ public final class Session: Identifiable {
         survivor.initialCwd = exited.initialCwd
         // with no surface the primary factory attaches the pane, and starts it here if its daemon is gone
         if survivor.surface == nil, remoteHost == nil, let cwd = survivor.currentCwd { survivor.initialCwd = cwd }
-        root.collapse(to: survivor)
+        split.promote()
         countSurfaceReplacement(of: exited.surface)
     }
 
-    /// releaseSplitTerminal drops the split, prepared or live, leaving the main terminal alone in the root.
+    /// releaseSplitTerminal drops the second terminal, prepared or live.
     func releaseSplitTerminal() {
-        guard root.untrackedSplit != nil else { return }
-        root.collapse(to: untrackedTerminal)
+        split.release()
     }
 
     /// Whether the session is SHOWN as a one-level split; the detail pane shows/hides the second pane.
     public var isSplit: Bool {
-        get { root.split?.state == .visible }
+        get { split.state == .visible }
         set {
-            if newValue {
-                if root.untrackedSplit == nil { createSplitTerminal() }
-                setSplitState(.visible)
-            } else if root.untrackedSplit?.state == .visible {
-                setSplitState(.hidden)
-            }
+            guard newValue else { return split.hide() }
+            if untrackedSplitTerminal == nil { createSplitTerminal() }
+            split.show()
         }
     }
 
     /// Whether the session HAS a split pane at all, shown or hidden/maximized, unlike `isSplit`. Stays true
     /// across a hide, cleared when the split closes, is promoted or its session respawns, so the sidebar + title-bar
     /// indicators persist while hidden. Declaring a split that has no terminal yet gives it a fresh one, and clearing
-    /// this alone keeps the terminal as prepared: `AppStore` ends a split by collapsing it.
+    /// this alone keeps the terminal as prepared: `AppStore` ends a split by releasing or promoting its terminal.
     public var hasSplit: Bool {
-        get { root.split.map { $0.state != .prepared } ?? false }
+        get { split.state != .closed }
         set {
-            if newValue {
-                if root.untrackedSplit == nil { createSplitTerminal() }
-                if root.untrackedSplit?.state == .prepared { setSplitState(.hidden) }
-            } else {
-                setSplitState(.prepared)
-            }
+            guard newValue else { return split.close() }
+            if untrackedSplitTerminal == nil { createSplitTerminal() }
+            split.open()
         }
-    }
-
-    private func setSplitState(_ state: PaneSplit.State) {
-        guard let split = root.untrackedSplit, split.state != state else { return }
-        split.state = state
     }
 
     /// The split's physical arrangement. A fresh or legacy session starts left/right; changing this while
     /// both panes exist transposes their layout without replacing either terminal surface.
     public var splitAxis: SplitAxis {
-        get { root.axis }
-        set { root.axis = newValue }
+        get { split.axis }
+        set { split.axis = newValue }
     }
 
     /// While split, whether the second pane holds focus rather than the primary; the detail pane dims the inactive one. Meaningless when not split.
     public var splitFocused: Bool {
-        get { root.splitFocused }
-        set { root.splitFocused = newValue }
+        get { split.focused }
+        set { split.focused = newValue }
     }
 
     /// The split divider's primary-pane fraction of the pane area below the titlebar band, captured from the
@@ -368,8 +355,8 @@ public final class Session: Identifiable {
     /// `AppStore.splitRatioMin...splitRatioMax` (~0.05...0.95): capture skips degenerate extremes, restore
     /// clamps and seeds. nil = even; never read by a SwiftUI view.
     public var splitRatio: Double? {
-        get { root.ratio }
-        set { root.ratio = newValue }
+        get { split.ratio }
+        set { split.ratio = newValue }
     }
 
     /// A pane hidden since launch has no surface yet, so its realized sibling answers for the shared launch disposition.
@@ -711,9 +698,8 @@ public final class Session: Identifiable {
                 remoteHost: String? = nil, remoteSessionID: String? = nil, content: SessionContent = .terminal) {
         self.content = content
         self.id = id
-        let root = Pane(id: id, terminal: TerminalBlock(id: paneIdentity, initialCwd: initialCwd))
-        if let splitPaneIdentity { root.prepareSplit(with: TerminalBlock(id: splitPaneIdentity)) }
-        self.root = root
+        self.split = PaneSplit(first: TerminalBlock(id: paneIdentity, initialCwd: initialCwd),
+                               second: splitPaneIdentity.map { TerminalBlock(id: $0) })
         self.customName = customName
         self.remoteHost = remoteHost
         self.remoteSessionID = remoteSessionID
