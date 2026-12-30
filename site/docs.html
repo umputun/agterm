@@ -224,7 +224,7 @@
 </tr>
 <tr>
 <td><strong>Install Hub…</strong></td>
-<td>installs <a href="https://github.com/umputun/agterm-hub">agterm-hub</a>, a page that gives work to Claude Code sessions and shows what each of them does, asks and has done, and opens it over the selected session. Homebrew installs it when you have it; otherwise agterm downloads the latest release from GitHub, checks it against the release's checksum and puts it in <code>~/.local/bin</code>, with no administrator password. The page then shows what is missing and what its setup would change, and changes nothing until you press the button there. Once it is installed, the item only opens it. New versions are offered on the page itself</td>
+<td>installs <a href="https://github.com/umputun/agterm-hub">agterm-hub</a>, a page that gives work to Claude Code sessions and shows what each of them does, asks and has done, and opens it in this window as a session of its own. Select a session of this Mac first. Homebrew installs it when you have it; otherwise agterm downloads the latest release from GitHub, checks it against the release's checksum and puts it in <code>~/.local/bin</code>, with no administrator password. The page then shows what is missing and what its setup would change, and changes none of your settings until you press the button there. Once it is installed, the item only opens it. New versions are offered on the page itself</td>
 </tr>
 </tbody>
 </table>
@@ -1458,7 +1458,8 @@ The Appearance tab.
 workspace name weight: Light, Regular (the same as session names), Medium (the default), Semibold or Bold, which
 make workspace names stand out from the session names under them. A program that wants to match the sidebar's color reads
 the tint from <code>sidebarBackgroundShift</code> in agterm's <code>settings.json</code>, in
-<code>~/Library/Application Support/agterm</code>: a whole number from 0 to 10, where 5 or no value is the terminal's own
+<code>~/Library/Application Support/agterm</code> by default or in <code>$AGTERM_STATE_DIR</code> when agterm was started
+with one: a whole number from 0 to 10, where 5 or no value is the terminal's own
 background, each step below it blends in 6% more white and each step above it 6% more black. Only read that file, since agterm
 writes it whole.</li>
 <li>Palette and switcher font size.</li>

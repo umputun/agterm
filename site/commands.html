@@ -332,8 +332,8 @@ done</code></pre>
         <section id="socket">
           <h2>Socket requests</h2>
           <p>
-            A program can talk to the socket itself instead of running <code>agtermctl</code>. Every command on this
-            page works that way under its wire name, the small dotted name beside it.
+            A program can talk to the socket itself instead of running <code>agtermctl</code>. A command that has a
+            small dotted name beside it on this page works that way, under that name.
           </p>
           <p>
             <strong>Connect.</strong> The socket is a unix-domain stream socket that only your user can open. A shell in
@@ -345,7 +345,7 @@ done</code></pre>
             read one line back, and open a new connection for the next request.
           </p>
           <pre><code>{"cmd":"session.text","target":"active","args":{"pane":"left","lines":20}}
-{"ok":true,"result":{"text":"…"}}</code></pre>
+{"ok":true,"result":{"text":"…","pane":"left"}}</code></pre>
           <table>
             <thead>
               <tr>
@@ -366,7 +366,7 @@ done</code></pre>
                 <td>
                   what the command acts on: <code>active</code>, an id or a unique prefix of one (<a href="#addressing"
                     >Addressing</a
-                  >)
+                  >). Some commands take a full id only
                 </td>
               </tr>
               <tr>
@@ -388,7 +388,7 @@ done</code></pre>
             command has something to say, and an error can carry one too: a lost <code>events.read</code> cursor comes
             back with the new one. <code>error</code> is text for a person: match on none of it but the prefix named
             below. <code>"unanswered": true</code> beside it means that another host did not answer in time and may have
-            run the command. <code class="nowrap">agtermctl &lt;command&gt; --json</code> prints a reply as it came.
+            run the command. <code class="nowrap">agtermctl call</code> prints a reply as it came.
           </p>
           <p><strong>Limits.</strong></p>
           <ul>
@@ -399,10 +399,10 @@ done</code></pre>
             </li>
             <li>
               The whole request has to arrive within 10 seconds with no pause over 5, and the reply has to be read at
-              the same pace. How long the command itself takes is not limited, so set a timeout of your own.
+              the same pace. There is no common limit on how long a command itself takes, so set a timeout of your own.
             </li>
             <li>
-              When the connection ends without a reply, the command may still have run. Look at <code>tree</code> before
+              When the connection ends without a reply, the command may still have run. Look at what it changes before
               you send it again.
             </li>
           </ul>
@@ -415,13 +415,14 @@ done</code></pre>
 {"ok":true,"result":{"events":{"run":"A1000000-0000-4000-8000-000000000001","next":842,"items":[]}}}
 {"cmd":"events.read","args":{"run":"A1000000-0000-4000-8000-000000000001","after":"842","kinds":["status"],"limit":100}}</code></pre>
           <p>
-            <strong>Streams.</strong> Four commands keep the connection open after their reply and are made for agterm's
-            own helpers: <code>zmx.present</code>, <code>catalog.subscribe</code>,
+            <strong>Streams.</strong> Four commands keep the connection open after a successful reply and are made for
+            agterm's own helpers: <code>zmx.present</code>, <code>catalog.subscribe</code>,
             <code>session.overlay.job.run</code> and <code>session.overlay.page.serve</code>.
           </p>
           <p>
             <strong>Between releases.</strong> A release can add commands, arguments, reply fields and event kinds.
-            Ignore what you do not know, and treat a field that is missing as unknown.
+            Ignore what you do not know, and treat a field that is missing as unknown unless this page gives its
+            default.
           </p>
           <ul>
             <li>
@@ -429,7 +430,7 @@ done</code></pre>
               <code>invalid request:</code>.
             </li>
             <li>
-              One that is too old for an argument ignores the argument and answers <code>ok</code>. When your program
+              One that is too old for an argument can ignore it and run the command without it. When your program
               depends on a new one, ask for the version first: <code>{"cmd":"version"}</code> answers with it in
               <code>result.app.version</code>.
             </li>

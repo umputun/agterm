@@ -2,9 +2,8 @@ import AppKit
 import Observation
 import agtermCore
 
-/// Installs the agterm-hub program when this Mac has none, then has it open its page over the selected session. The hub's own page
-/// asks before it sets anything up. The search, the download and its checks are `agtermCore.HubInstall`; this owns the progress panel
-/// and the alerts. It has no control command, as the other Install items have none.
+/// Installs the agterm-hub program when this Mac has none, then has it open its page. `agtermCore.HubInstall` does the work; this owns
+/// the progress panel and the alerts. It has no control command, as the other Install items have none.
 @MainActor @Observable
 final class HubInstaller {
     static let shared = HubInstaller()
@@ -32,13 +31,13 @@ final class HubInstaller {
     private func perform(runner: ActionRunner, actions: AppActions) async -> Problem? {
         let hub = HubInstall(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment)
         let program: String
-        if let installed = hub.installed() {
+        // off the main thread, since a folder of PATH can be on a disk that stopped answering
+        if case .success(let installed?) = await Self.offMain({ hub.installed() }) {
             program = installed
         } else {
             let progress = progressPanel(actions)
             progress?.progress("installing…")
             let result = await Self.offMain { try hub.install() }
-            // before the hub opens: its page takes the slot this panel holds
             progress?.close()
             switch result {
             case .success(let path): program = path
@@ -48,7 +47,7 @@ final class HubInstaller {
         // read after the install, which takes long enough to select another session or close them all
         guard let environment = runner.localSessionEnvironment() else {
             return Problem(title: "Hub Is Installed",
-                           text: "It opens over a session of this Mac, and none is selected. Select one or open a new one, "
+                           text: "It opens from a session of this Mac, and none is selected. Select one or open a new one, "
                                + "then choose Help ▸ Install Hub… again.", style: .informational)
         }
         if case .failure(let error) = await Self.offMain({ try hub.open(program, environment: environment) }) {

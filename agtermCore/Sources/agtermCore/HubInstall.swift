@@ -2,9 +2,8 @@
 import CryptoKit
 import Foundation
 
-/// HubInstall finds the agterm-hub program, installs a missing one and opens it, behind Help ▸ Install Hub…. Homebrew installs it
-/// where there is one, else the latest GitHub release goes to `~/.local/bin`, which needs no admin password.
-/// Every call blocks, so none belongs on the main thread but `installed`.
+/// HubInstall finds the agterm-hub program, installs a missing one and opens it, behind Help ▸ Install Hub….
+/// Every call blocks, so none belongs on the main thread.
 public struct HubInstall: Sendable {
     /// Failure says in the user's words what went wrong and what to do about it.
     public struct Failure: Error, Equatable {
@@ -52,7 +51,7 @@ public struct HubInstall: Sendable {
         return try installRelease()
     }
 
-    /// open runs `agterm-hub open` with `environment`, which names the window and the session it opens over.
+    /// open runs `agterm-hub open` with `environment`, which names the window it opens in and the session it opens from.
     public func open(_ program: String, environment: [String: String]) throws {
         let ended = try run(program, ["open"], environment: environment, limit: Self.openLimit)
         guard ended.status != 0 else { return }

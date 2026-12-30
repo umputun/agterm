@@ -67,7 +67,8 @@ struct HubInstallTests {
         exit 1
         """)
         let failure = #expect(throws: HubInstall.Failure.self) { try hub.install.install() }
-        #expect(failure?.message.contains("\n\nline 3\nline 4\nline 5\nline 6\nError: no such cask\n\n") == true)
+        #expect(failure?.message.contains("line 3\nline 4\nline 5\nline 6\nError: no such cask\n") == true)
+        #expect(failure?.message.contains("line 2") == false)
 
         try hub.brew("printf '#!/bin/sh\\n' > '\(program)'; chmod +x '\(program)'")
         #expect(try hub.install.install() == program)
@@ -75,7 +76,6 @@ struct HubInstallTests {
     }
 }
 
-/// Fixture is a Mac of its own: a folder for brew, a place for the program and a release served from memory.
 private final class Fixture: @unchecked Sendable {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("hub-install-\(UUID().uuidString)")
     let folder: URL
