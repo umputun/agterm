@@ -144,7 +144,6 @@ extension AppStore {
         let returning = layout.shown && session.remotePresentation?.splitGrant != nil
         guard let added = layout.panes.first(where: { binding.localPane(forRemote: $0) == nil })
             ?? layout.panes.first(where: { returning && binding.localPane(forRemote: $0) != session.paneIdentity }) else { return }
-        dropPreparedSplit(of: session)
         let local = UUID()
         let daemon = ZmxSupport.daemonName(for: added)
         let requested = layout.shown && session.remotePresentation?.splitRequested == true

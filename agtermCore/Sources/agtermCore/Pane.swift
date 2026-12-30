@@ -50,7 +50,7 @@ final class Pane: Identifiable {
         return split
     }
 
-    /// prepareSplit moves the leaf's block into a first child beside a second holding `block`, not shown yet.
+    /// prepareSplit moves the leaf's block into a first child beside a second holding `block`, not open yet.
     func prepareSplit(with block: TerminalBlock) {
         guard case .terminal(let current) = _body else { preconditionFailure("the session already has a split terminal") }
         body = .split(PaneSplit(first: Pane(terminal: current), second: Pane(terminal: block)))
@@ -75,8 +75,8 @@ final class Pane: Identifiable {
 @Observable
 @MainActor
 final class PaneSplit {
-    /// State is whether the split is on screen. A prepared one was given its terminal but never shown: it is no split
-    /// to the user, a save or another host yet. A hidden one is live.
+    /// State is whether the split is open and on screen. A prepared one has its terminal but is not open: it is no split
+    /// to the user, a save or another host yet. A hidden one is open but off screen, and may never have been shown.
     enum State {
         case prepared, visible, hidden
     }

@@ -403,20 +403,6 @@ extension AppStore {
         save()
     }
 
-    /// dropPreparedSplit frees the split slot of a terminal prepared here and never shown, for the pane another host
-    /// puts there. The saved ratio stays for that pane.
-    func dropPreparedSplit(of session: Session) {
-        guard !session.hasSplit, let prepared = session.splitPaneIdentity else { return }
-        launchPaneDrop?([prepared])
-        if heldElsewhere?().panes.contains(prepared) != true {
-            ZmxLeadBook.shared.forget(pane: prepared)
-            RemoteEndBook.shared.clear(pane: prepared)
-            disposeMailboxes([prepared])
-        }
-        session.splitSurface?.teardown()
-        session.releaseSplitTerminal()
-    }
-
     func forgetSplit(of session: Session) {
         dropPaneBackground(.right, of: session)
         session.releaseSplitTerminal()

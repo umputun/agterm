@@ -19,8 +19,8 @@ public final class Session: Identifiable {
     var splitTerminal: TerminalBlock? { root.split?.second.terminal }
     var untrackedTerminal: TerminalBlock { root.untrackedTerminal }
     var untrackedSplitTerminal: TerminalBlock? { root.untrackedSplit?.untrackedSecond.untrackedTerminal }
-    /// openSplitIdentity is the split pane's identity once the split was shown, nil for a prepared one: what routing and
-    /// projections read. `splitPaneIdentity` names a prepared one too, for its creator and for daemon ownership.
+    /// openSplitIdentity is the split pane's identity while `hasSplit`, shown or hidden, nil for a prepared one: what
+    /// routing and projections read. `splitPaneIdentity` names a prepared one too, for its creator and for daemon ownership.
     var openSplitIdentity: UUID? { hasSplit ? splitPaneIdentity : nil }
     /// openLocalPaneIdentities is `locallyManagedPaneIdentities` without a prepared split.
     var openLocalPaneIdentities: [UUID] {
@@ -265,7 +265,7 @@ public final class Session: Identifiable {
         primarySurfaceHostRevision &+= 1
     }
 
-    /// createSplitTerminal prepares the split with its terminal, without showing it. Call only when no split terminal
+    /// createSplitTerminal prepares the split with its terminal, without opening it. Call only when no split terminal
     /// exists. Setting `hasSplit` or `isSplit` to true or a non-nil `splitInitialCommand` also creates a missing one.
     public func createSplitTerminal(id: UUID = UUID(), initialCwd: String? = nil, initialCommand: String? = nil,
                                     commandWait: Bool = false) {
