@@ -17,7 +17,9 @@ final class HubInstaller {
         Task {
             let problem = await perform(runner: runner, actions: actions)
             isRunning = false
-            if let problem { present(problem) }
+            guard let problem else { return }
+            // outside the serial main queue, where the dialog's own loop would hold up every terminal and the control socket
+            RunLoop.main.perform { MainActor.assumeIsolated { self.present(problem) } }
         }
     }
 
