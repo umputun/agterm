@@ -86,13 +86,9 @@ tree=$(ctl tree --json --window "$win" 2>&1) || {
 	exit 0
 }
 if printf '%s' "$tree" | NAME=$NAME "$JQ" -e '.result.tree.activeProjection == env.NAME' >/dev/null; then
-	ctl sidebar mode tree --window "$win" >/dev/null 2>&1 || true
-	if [ -f "$pidfile" ]; then
-		pid=$(cat "$pidfile" 2>/dev/null || true)
-		[ -n "$pid" ] && kill "$pid" 2>/dev/null || true
-		rm -f "$pidfile"
-	fi
-	ctl sidebar projection delete "$NAME" --window "$win" >/dev/null 2>&1 || true
+	# deleting the shown projection returns the sidebar to the tree, and the updater exits once it is gone
+	err=$(ctl sidebar projection delete "$NAME" --window "$win" 2>&1 >/dev/null) ||
+		report "Recent sessions refused: $err"
 	exit 0
 fi
 printf '%s' "$tree" | publish || exit 0
