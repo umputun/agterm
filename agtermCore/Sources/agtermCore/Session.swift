@@ -692,6 +692,7 @@ public final class Session: Identifiable {
     /// START callback, cleared on close; weak, since the session strongly owns its panes. Ephemeral.
     @ObservationIgnored public weak var searchSurface: (any TerminalSurface)?
 
+    /// `splitPaneIdentity` prepares a split without opening it; it stays for agterm-linux, whose tests pass it.
     public init(id: UUID = UUID(), initialCwd: String, customName: String? = nil,
                 paneIdentity: UUID = UUID(), splitPaneIdentity: UUID? = nil,
                 remoteHost: String? = nil, remoteSessionID: String? = nil, content: SessionContent = .terminal) {

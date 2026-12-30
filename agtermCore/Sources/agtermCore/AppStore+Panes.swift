@@ -95,7 +95,6 @@ extension AppStore {
         return true
     }
 
-    /// A duplicate already has its terminal ID because its commands can refer to either pane.
     func openSplit(_ session: Session, terminal: TerminalBlock, axis: SplitAxis, focusesNewSplit: Bool) {
         session.split.install(terminal, shown: true, axis: axis, focused: focusesNewSplit)
         finishSplitVisibility(session, wasShown: false)

@@ -122,7 +122,8 @@ extension AppStore {
                               paneIdentity: snapshot.paneIdentity ?? UUID())
         if hasSplit {
             let foreground = launchRestore ? snapshot.splitForegroundCommand : nil
-            // A captured command needs its launch directory even before the main pane reports one.
+            // a split with no directory of its own starts where the main pane is when first shown, so a captured
+            // command keeps the saved one
             let cwd = snapshot.splitCwd ?? (foreground == nil ? nil : snapshot.cwd)
             let terminal = TerminalBlock(id: snapshot.splitPaneIdentity ?? UUID(), initialCwd: cwd,
                                          initialCommand: snapshot.splitInitialCommand, commandWait: snapshot.splitCommandWait ?? false)
