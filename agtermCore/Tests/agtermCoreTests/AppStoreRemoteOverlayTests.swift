@@ -89,6 +89,7 @@ struct AppStoreRemoteOverlayTests {
         let shown = try #require(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
         let old = try claimant(session, leads: [session.paneIdentity])
         #expect(openPanel(showing: shown, over: session) == SessionPanelError.oldViewer)
+        #expect(session.remoteOverlays.slots.isEmpty)
         hub.unsubscribe(old.id)
 
         _ = try claimant(session, leads: [session.paneIdentity], kinds: [PresentationHub.leadReportKind, PresentationHub.sessionPanelKind])
@@ -130,6 +131,31 @@ struct AppStoreRemoteOverlayTests {
         store.applyPanelState(PresentationPanelUpdate(job: "j", state: held), forSession: row.id)
         #expect(!store.handBackPanelQuestion(pane: pane, forSession: row.id))
         #expect(sent == [PresentationPanelTyped(job: "j", pane: pane, keystroke: nil)])
+    }
+
+    @Test func aQuestionHeldUnderAnOpenPanelReachesItsViewerAndEndsWithTheKeyTypedThere() async throws {
+        let (session, _) = try origin()
+        let workspace = try #require(store.workspaces.first).id
+        let shown = try #require(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        let kinds = [PresentationHub.leadReportKind, PresentationHub.sessionPanelKind]
+        let viewer = try claimant(session, leads: [session.paneIdentity], kinds: kinds)
+        let questions = HeldQuestions()
+        store.heldQuestions = questions
+        #expect(openPanel(showing: shown, over: session) == nil)
+        let job = try #require(panels(viewer.sink).last).job
+        let states = { viewer.sink.bodies.compactMap { if case .panelState(let update) = $0 { update.state.held } else { nil } } }
+
+        questions.hold(PendingAsk(id: "q", title: "t", message: "m", buttons: []), session: shown.id, pane: shown.paneIdentity, window: UUID())
+        for _ in 0..<200 where states().isEmpty { await Task.yield() }
+        #expect(states() == [[shown.paneIdentity]])
+
+        let typed = PresentationPanelTyped(job: job, pane: shown.paneIdentity, keystroke: nil)
+        #expect(store.sessionTyped(typed, over: session.id, from: viewer.gen + 1000) == nil)
+        let id = try #require(store.sessionTyped(typed, over: session.id, from: viewer.gen))
+        store.applyPanelTyped(typed, forSession: id, reset: .firstKey, badgeReset: .firstKey)
+        #expect(questions.held.isEmpty)
+        for _ in 0..<200 where states().count < 2 { await Task.yield() }
+        #expect(states().last == [])
     }
 
     private func openPanel(showing shown: Session, over session: Session) -> String? {

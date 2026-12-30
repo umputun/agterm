@@ -199,7 +199,9 @@ extension Action {
     /// diverge. Relevance, then the modal cover, then the presence terms.
     public func isEnabled(in context: ActionContext) -> Bool {
         guard isVisible(in: context), !isCoveredByModal(context) else { return false }
-        if context.activeSessionIsPage, Self.terminalOnly.contains(self) { return false }
+        // a zoomed panel can belong to another session than the selected page
+        let focusesPanel = context.activePanel != nil && (self == .focusLeftPane || self == .focusRightPane)
+        if context.activeSessionIsPage, !focusesPanel, Self.terminalOnly.contains(self) { return false }
         if context.remoteWindow, Self.localOnly.contains(self) { return false }
         if context.remoteWindow, !context.remoteConnected, Self.sentToServer.contains(self) { return false }
         if context.otherWindowHasKey, Self.awaitsTyping.contains(self) { return false }

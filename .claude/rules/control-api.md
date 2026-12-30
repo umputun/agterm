@@ -551,7 +551,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   spawns, the deck mounting every session, and takes no focus: `deckActive` gates the grab.
   `ControlActions` keeps the four-argument requirement and defaults the `follow:` overload to it.
 - `session.focus primary|split|left|right|top|bottom|other` requires an existing split and works shown or
-  hidden. The pane is positional; read `splitFocused`.
+  hidden. The pane is positional; read `splitFocused`. Over a session panel it and `session.resize` act on the panel (see its bullet).
 - `session.resize` accepts exactly one absolute ratio or one relative
   `--grow-left|right|primary|split|top|bottom` delta, defaulting an unset ratio to 0.5. Require a split,
   clamp through store limits, persist, then post the object-scoped live-divider notification. Hidden split
@@ -917,6 +917,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   - Links, pastes and `localhost` belong to `PanelSource`. A file path from another host plays the alert sound: Finder
     here would look for the wrong file, and the slot a page would open in is taken.
   - `--title-bar` draws `TitlebarLabel` in its one-row form, so the title never has a second rule.
+  - While the panel is the visible cover on this Mac, `session.focus` and `session.resize` act on its two panes, whether or not
+    the session has a split. They answer `panel has one pane` for one pane, save nothing, and read back through `overlaySession`.
   - Read back `overlaySession`. Remote sessions below has the panel on another Mac.
 - Both full and floating use one always-present `overlayPanel` in `sessionDetail`'s overlay preference
   layer. Gate content inside its `GeometryReader`; never change the `sessionDetail`/HSplitView shape or

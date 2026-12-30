@@ -30,10 +30,10 @@ extension WindowLibrary {
         return originRows(host: host, endpoint: endpoint).filter { $0.remotePresentation.map { Self.originID($0.binding.remoteSessionID) } == wanted }
     }
 
-    /// paneShowing is a pane of an open row here attached to `pane` of `origin`'s session `id`.
-    public func paneShowing(_ pane: UUID, ofSession id: UUID, origin: RemoteBinding.Origin) -> UUID? {
-        rowsShowingOrigin(id.uuidString, host: origin.host, endpoint: origin.endpoint).lazy
-            .compactMap { $0.remotePresentation?.binding.localPane(forRemote: pane) }.first
+    /// rowShowing is an open row here attached to `pane` of `origin`'s session `id`.
+    public func rowShowing(_ pane: UUID, ofSession id: UUID, origin: RemoteBinding.Origin) -> Session? {
+        rowsShowingOrigin(id.uuidString, host: origin.host, endpoint: origin.endpoint)
+            .first { $0.remotePresentation?.binding.localPane(forRemote: pane) != nil }
     }
 
     private func originRows(host: String, endpoint: ControlZmxEndpoint) -> [Session] {

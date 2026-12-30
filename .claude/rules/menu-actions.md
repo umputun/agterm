@@ -198,7 +198,7 @@ paths:
   command; `closeSplitPane` keeps primary when both exist and otherwise closes the session.
   `focusAfterReparent` restores focus after the surviving view changes host.
 - Pane focus actions, menu/palette, and `session.focus` gate on `hasSplit`, not `isSplit`, so they also swap
-  the maximized hidden pane. KeyboardMonitor uses physical Ctrl-1 and Ctrl-2 as fallbacks when
+  the maximized hidden pane; over a session panel they gate on its second pane. KeyboardMonitor uses physical Ctrl-1 and Ctrl-2 as fallbacks when
   no binding matches and consumes the fallback even when no split exists.
 - Swap Panes is a role-and-view exchange, exposed through View, the action palette, and `session.swap` with
   no default shortcut. It gates on `hasSplit`, including a hidden split, and stays available under terminal

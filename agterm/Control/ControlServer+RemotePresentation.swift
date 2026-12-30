@@ -62,7 +62,7 @@ extension ControlServer {
     }
 
     /// sendToOrigin hands a `status.clear` or `status.seen` to an origin that agreed the kind, from the presenter or
-    /// from a Mac the origin knows leads one of its panes.
+    /// from a Mac the origin knows leads one of its panes. A key typed in a panel goes to the origin that opened it.
     func sendToOrigin(_ body: PresentationFrame.Body, forSession id: UUID) -> Bool {
         // a panel stays on the Mac that opened it when another takes the session's lead
         if case .panelTyped = body {

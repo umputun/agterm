@@ -36,11 +36,14 @@ extension agtermApp {
         return true
     }
 
-    /// shownPane is the pane of this Mac that `pane` shows, whose own place says so; nil when this Mac has no row for it.
+    /// shownPane is the pane of this Mac that `pane` shows, whose own place says so.
     @MainActor
     private static func shownPane(_ pane: SessionPanel.Pane, over owner: Session, library: WindowLibrary) -> UUID? {
         guard let panel = owner.sessionPanel, panel.handOver != nil, case .remote(_, let origin, _) = pane.source else { return pane.sourcePane }
-        return library.paneShowing(pane.sourcePane, ofSession: panel.session, origin: origin)
+        let row = library.rowShowing(pane.sourcePane, ofSession: panel.session, origin: origin)
+        if let local = row?.remotePresentation?.binding.localPane(forRemote: pane.sourcePane) { return local }
+        // a session detached from a remote window comes back under these same pane ids
+        return owner.remotePresentation?.binding.catalogOwned == true ? pane.sourcePane : nil
     }
 
     @MainActor
@@ -51,7 +54,6 @@ extension agtermApp {
         let view = GhosttySurfaceView(workingDirectory: NSHomeDirectory(), fontSize: fontSize.map(Float.init),
                                       command: command, autoFocus: true, env: env)
         view.panelAttachment = attachment
-        let ownerID = attachment.owner?.id
         let id = attachment.pane.id
         let source = attachment.pane.sourcePane
         view.onFocusChange = { [weak owner = attachment.owner] focused in
@@ -59,12 +61,12 @@ extension agtermApp {
             owner?.sessionPanel?.secondFocused = index == 1
         }
         view.onExit = { [weak view] in
-            guard let view, let ownerID else { return }
-            library.store(forSession: ownerID)?.panelPaneEnded(view, in: ownerID)
+            guard let view, let owner = attachment.owner else { return }
+            library.store(owning: owner)?.panelPaneEnded(view, in: owner.id)
         }
         view.onUserInputClearsStatus = { keystroke in
             if let owner = attachment.owner, owner.sessionPanel?.handOver != nil {
-                library.store(forSession: owner.id)?.reportPanelKey(keystroke, pane: source, forSession: owner.id)
+                library.store(owning: owner)?.reportPanelKey(keystroke, pane: source, forSession: owner.id)
                 return
             }
             // by identity at each key, so a promoted or swapped pane is followed
@@ -73,7 +75,14 @@ extension agtermApp {
             Self.typingClearsStatus(keystroke, pane: role == .left ? .left : .right, store: store, sessionID: shown.id)
         }
         view.onUserInput = { keystroke in
-            ownerID.flatMap { library.store(forSession: $0) }?.noteUserActivity()
+            guard let owner = attachment.owner else { return }
+            library.store(owning: owner)?.noteUserActivity()
+            if let panel = owner.sessionPanel, panel.handOver != nil, case .remote(_, let origin, _) = attachment.pane.source {
+                // the origin clears its own badge on the reported key; the count of a row here is this Mac's
+                guard let row = library.rowShowing(source, ofSession: panel.session, origin: origin) else { return }
+                library.store(owning: row).map { Self.typingClearsBadge(keystroke, store: $0, sessionID: row.id) }
+                return
+            }
             guard let shown = attachment.shown(), let store = library.store(forSession: shown.id) else { return }
             Self.typingSeen(keystroke, store: store, sessionID: shown.id)
         }

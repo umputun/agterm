@@ -323,7 +323,7 @@ struct agtermApp: App {
                         }
                         PaneLead.roleChanged = { [library] view in
                             let owner = view.session ?? view.scratchOwner ?? view.panelAttachment?.owner
-                            owner.flatMap { library.store(forSession: $0.id) }?.leadRoleChanged(pane: view.leadIdentity)
+                            owner.flatMap { library.store(owning: $0) }?.leadRoleChanged(pane: view.leadIdentity)
                         }
                         PaneLead.reconnect = { old, cover, reclaim in
                             Self.reattachPane(old, claim: false, cover: cover, reclaim: reclaim, services: paneServices)
@@ -341,7 +341,7 @@ struct agtermApp: App {
                         }
                         PaneLead.waitToReconnect = { [weak server = controlServer, library] view, cover, reclaim in
                             if let owner = view.panelAttachment?.owner {
-                                library.store(forSession: owner.id)?.closeOverlay(owner.id)
+                                library.store(owning: owner)?.closeOverlay(owner.id)
                                 return
                             }
                             guard let session = view.session, let store = library.store(holdingSession: session.id) else { return }
@@ -620,6 +620,11 @@ struct agtermApp: App {
     @MainActor
     static func typingSeen(_ keystroke: StatusKeystroke, store: AppStore, sessionID: UUID) {
         store.forwardSeenKeystroke(keystroke, forSession: sessionID)
+        typingClearsBadge(keystroke, store: store, sessionID: sessionID)
+    }
+
+    @MainActor
+    static func typingClearsBadge(_ keystroke: StatusKeystroke, store: AppStore, sessionID: UUID) {
         guard (store.session(withID: sessionID)?.unseenCount ?? 0) > 0,
               GhosttyApp.shared.badgeReset.clearsBadge(on: keystroke) else { return }
         store.clearUnseen(sessionID)

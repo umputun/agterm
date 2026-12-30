@@ -392,7 +392,7 @@ public final class Session: Identifiable {
     /// a plain shell in any other mode). Never persisted.
     @ObservationIgnored public var wasRestored = false
 
-    /// overlayActive says the session-wide slot is occupied, by a covering program or page or by a passive HUD.
+    /// overlayActive says the session-wide slot is occupied, by a covering program, session panel or page, or by a passive HUD.
     /// Where focus, coverage or input is decided, ask `coverOverlayVisible`, `programOverlayVisible` or
     /// `hudActive` instead. Ephemeral and control-channel only.
     public var overlayActive: Bool = false
@@ -627,8 +627,9 @@ public final class Session: Identifiable {
     /// hudActive says the slot holds a passive HUD; the one predicate separating it from the covers.
     public var hudActive: Bool { overlayActive && hudSpec != nil }
 
-    /// programOverlayActive: the slot runs a CALLER'S PROGRAM, either coverage variant, the terminal-surface
-    /// question, hidden or not. Neither a HUD nor a page counts; "a cover owns input" is `coverOverlayVisible`.
+    /// programOverlayActive: the slot shows a terminal, a caller's program or a session panel, either coverage
+    /// variant, hidden or not. What only a program has, a command, an exit code or progress, also needs
+    /// `sessionPanel == nil`. Neither a HUD nor a page counts; "a cover owns input" is `coverOverlayVisible`.
     public var programOverlayActive: Bool { overlayActive && !hudActive && htmlOverlay == nil }
 
     /// fullOverlayActive says a program or page fills the whole session slot, with no size percent. Shown

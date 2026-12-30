@@ -338,7 +338,7 @@ function, branch or parameter, or a coverage percentage.
 - Xcode 26.3 (Swift 6.2.4) can import `Thread`'s block as `@MainActor` when a WebKit block of the same signature is
   used (#1145). Swift 6.3 fixes the import, so CI does not catch it. Give the worker a separate `let` typed
   `@Sendable () -> Void` before passing it to `Thread`. An inline `@Sendable` closure can still inherit the wrong isolation.
-- The session-wide overlay slot holds a caller's program, an HTML page, or a HUD. Raw `overlayActive` answers
+- The session-wide overlay slot holds a caller's program, a session panel, an HTML page, or a HUD. Raw `overlayActive` answers
   only "the slot is occupied"; a layer asking "does a cover own this session's input" reads
   `Session.coverOverlayVisible`, and one asking about the covering terminal surface reads
   `programOverlayVisible`; their `Active` forms answer occupancy, hidden or not. Deck gates, focus routing, zoom, and scratch focus all turn on that distinction,

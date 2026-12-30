@@ -12,7 +12,7 @@ public struct SessionPanel: Equatable, Sendable {
         /// hostRevision changes when a re-attach replaces the pane's terminal, so its view mounts the new one.
         public internal(set) var hostRevision = 0
 
-        public init(id: UUID = UUID(), sourcePane: UUID, source: PanelSource) {
+        init(id: UUID = UUID(), sourcePane: UUID, source: PanelSource) {
             self.id = id
             self.sourcePane = sourcePane
             self.source = source
@@ -51,7 +51,7 @@ public struct SessionPanel: Equatable, Sendable {
     /// handOver is set on a panel another host opened here.
     public internal(set) var handOver: HandOver?
 
-    public init(session: UUID, name: String, panes: [Pane], axis: SplitAxis, ratio: Double, secondFocused: Bool) {
+    init(session: UUID, name: String, panes: [Pane], axis: SplitAxis, ratio: Double, secondFocused: Bool) {
         self.session = session
         self.name = name
         self.panes = panes
@@ -129,7 +129,7 @@ extension Session {
 extension AppStore {
     /// panel is what a panel showing `id` attaches to: the panes the session itself shows, or nil when one of them is
     /// not running in zmx, or not attached here for a session of another host.
-    public func panel(showing id: UUID) -> SessionPanel? {
+    func panel(showing id: UUID) -> SessionPanel? {
         guard let session = session(withID: id), session.content == .terminal, !session.ended else { return nil }
         var panes: [SessionPanel.Pane] = []
         for role in session.renderedPanes {
@@ -158,8 +158,8 @@ extension AppStore {
 
     /// openSessionPanel puts `panel` in `sessionID`'s session-wide slot, under `openOverlay`'s rules for it.
     @discardableResult
-    public func openSessionPanel(_ sessionID: UUID, panel: SessionPanel, sizePercent: Int,
-                                 points: OverlayPointSize = OverlayPointSize()) -> Bool {
+    func openSessionPanel(_ sessionID: UUID, panel: SessionPanel, sizePercent: Int,
+                          points: OverlayPointSize = OverlayPointSize()) -> Bool {
         guard !panel.panes.isEmpty, panel.session != sessionID,
               openOverlay(sessionID, command: "", sizePercent: sizePercent, points: points) else { return false }
         let session = session(withID: sessionID)
