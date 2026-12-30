@@ -398,6 +398,30 @@ figcaption {
   font-size: 15px;
 }
 
+/* ===== install ===== */
+#install {
+  padding: 70px 0;
+  background: #354f91;
+  --focus: #9fdaff;
+}
+#install .rail {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 6%;
+  align-items: center;
+}
+#install .rail > * {
+  min-width: 0;
+}
+#install p {
+  margin: 14px 0 8px;
+}
+#install .method {
+  max-width: 56ch;
+  font-size: 17px;
+  line-height: 1.6;
+}
+
 /* ===== narrower windows ===== */
 @media (max-width: 970px) {
   .space {
@@ -409,7 +433,8 @@ figcaption {
   .example,
   .review-round,
   .decision-copy,
-  .guide {
+  .guide,
+  #install .rail {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
@@ -509,6 +534,9 @@ figcaption {
   .example,
   .send {
     padding: 26px 0;
+  }
+  #install {
+    padding: 48px 0;
   }
 
   footer {

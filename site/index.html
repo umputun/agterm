@@ -671,30 +671,6 @@
         color: var(--text);
       }
 
-      /* ===== install ===== */
-      #install {
-        padding: 70px 0;
-        background: #354f91;
-        --focus: #9fdaff;
-      }
-      #install .rail {
-        display: grid;
-        grid-template-columns: 1fr 1.25fr;
-        gap: 6%;
-        align-items: center;
-      }
-      #install .rail > * {
-        min-width: 0;
-      }
-      #install p {
-        margin: 14px 0 8px;
-      }
-      #install .method {
-        max-width: 56ch;
-        font-size: 17px;
-        line-height: 1.6;
-      }
-
       /* ===== narrower windows ===== */
       @media (max-width: 1310px) {
         .way nav {
@@ -702,6 +678,11 @@
           width: 95%;
           font-size: 14px;
           white-space: nowrap;
+        }
+      }
+      @media (max-width: 1100px) {
+        .way nav {
+          font-size: 13px;
         }
       }
       @media (max-width: 1190px) {
@@ -740,8 +721,7 @@
         .ovresult,
         .ovnote,
         .ovpair,
-        .books,
-        #install .rail {
+        .books {
           grid-template-columns: minmax(0, 1fr);
           gap: 24px;
         }
@@ -982,9 +962,6 @@
         }
         #reference dl > div {
           margin: 16px 0;
-        }
-        #install {
-          padding: 48px 0;
         }
       }
     </style>
@@ -1248,14 +1225,15 @@
 
       <div class="way">
         <nav class="rail" aria-label="Sections">
-          <a href="#features">Sidebar</a><a href="#agent-setup">Setup</a><a href="#companions">Companions</a
-          ><a href="#attention">Attention</a><a href="#decisions">Decisions</a><a href="#pair">Agent pairs</a
-          ><a href="#review">Review</a><a href="#overlays">Overlays</a><a href="#viewers">Viewers</a
-          ><a href="#scripting">Scripts</a><a href="#hosts">Remote</a><a href="#sessions">Terminal</a
-          ><a href="#looks">Appearance</a><a href="#cookbook">Cookbook</a>
+          <a href="#hub">Hub</a><a href="#features">Sidebar</a><a href="#agent-setup">Setup</a
+          ><a href="#companions">Companions</a><a href="#attention">Attention</a><a href="#decisions">Decisions</a
+          ><a href="#pair">Agent pairs</a><a href="#review">Review</a><a href="#overlays">Overlays</a
+          ><a href="#viewers">Viewers</a><a href="#scripting">Scripts</a><a href="#hosts">Remote</a
+          ><a href="#sessions">Terminal</a><a href="#looks">Appearance</a><a href="#cookbook">Cookbook</a>
         </nav>
         <select aria-label="Jump to section">
           <option value="top">Explore agterm</option>
+          <option value="hub">Hub</option>
           <option value="features">Sidebar</option>
           <option value="agent-setup">Agent setup</option>
           <option value="companions">Companions</option>
@@ -1274,6 +1252,43 @@
           <option value="install">Install</option></select
         ><a href="/docs#status">Agent status guide</a>
       </div>
+      <section class="rail space" id="hub">
+        <div class="opener">
+          <h2>Work with tasks instead of agents.</h2>
+          <p>
+            <strong>agterm-hub</strong> is a companion app that lives inside agterm. Type what you want done. It finds
+            the project, opens a session there and starts Claude Code on it. One page shows how far every task is, what
+            it asks and what came out.
+          </p>
+        </div>
+        <figure class="wide-capture">
+          <a href="/assets/hub-tasks.webp" title="Enlarge"
+            ><img
+              src="/assets/hub-tasks.webp"
+              width="2400"
+              height="1408"
+              loading="lazy"
+              alt="The hub in an agterm window: six tasks in two projects on the left, the journal of the day on the right."
+          /></a>
+          <figcaption>Two orange tasks wait for an answer. The other four go on by themselves.</figcaption>
+        </figure>
+        <div class="guide">
+          <div>
+            <h3>Answer without looking for the session</h3>
+            <p>
+              A question, a permission or a review turns its task orange. Pick one of the likely answers or write your
+              own, right on the page. <a href="/hub">See how the hub works</a>.
+            </p>
+          </div>
+          <div>
+            <h3>Install it from agterm</h3>
+            <p>
+              <strong>Help ▸ Install Hub…</strong> installs the hub and opens it, with Homebrew or without. It needs
+              Claude Code, and Codex can work beside it.
+            </p>
+          </div>
+        </div>
+      </section>
       <section class="wash">
         <div class="rail space" id="features">
           <div class="opener">
@@ -3259,8 +3274,8 @@ fi</code></pre>
           <p>A native Mac terminal built on <a href="https://ghostty.org">Ghostty’s engine</a>.</p>
         </div>
         <div>
-          <strong>Product</strong><a href="#features">Features</a><a href="#scripting">Scripting</a
-          ><a href="#install">Install</a>
+          <strong>Product</strong><a href="#features">Features</a><a href="/hub">agterm-hub</a
+          ><a href="#scripting">Scripting</a><a href="#install">Install</a>
         </div>
         <div>
           <strong>Docs</strong><a href="/docs#install">Getting started</a><a href="/docs#agtermctl">agtermctl</a

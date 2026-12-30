@@ -14,12 +14,13 @@ paths:
   The card is `agterm-card.png`; `agterm-og.png` stays because links already posted still load it.
   Pages are edited in place; `prettier --print-width 120` formats everything except `docs.html`, whose long prose
   lines stay as they are.
-- The look is "Blueprint", shared by all three pages: blue grounds (`--ground` `#242e55`, `--panel` `#303f70`,
+- The look is "Blueprint", shared by all four pages: blue grounds (`--ground` `#242e55`, `--panel` `#303f70`,
   `--code-ground` `#1f294b`), light text, `--gold` `#ffdb9f` for small headings, selected tabs and callouts,
   `--link` `#bceaff`, and isometric line drawings of sessions and overlays. Fraunces for h1/h2, DM Sans for prose
   and UI, IBM Plex Mono for code.
-  `style.css` owns the fonts, the colour tokens, the picture zoom and everything docs and commands use; the index
-  page's inline `<style>` holds only its own layout. Never add an inline style to docs or commands: a command entry
+  `style.css` owns the fonts, the colour tokens, the picture zoom and everything docs and commands use.
+  `landing.css` and `landing.js` hold what the index and hub pages share, and the inline `<style>` of each holds only
+  its own layout. Never add an inline style to docs or commands: a command entry
   is `.cmd` holding `.sig`, `.wire`, paragraphs and `.note`, with literals in `<code>`.
 - The owner rejected a flattened restyle as bland and primitive. Dark only, never near-black (no ground
   darker than `--code-ground`); keep every icon, accent highlight, status dot and window chrome;
@@ -33,7 +34,7 @@ paths:
   a real default shortcut, checked against `Action.defaultChord`.
 - A click on a screenshot enlarges it in place: a picture is a `figure > a > img` whose link is the
   image file, and `zoom.js` does the rest.
-- Browsers cache `style.css`, `zoom.js` and `docs.js` for 4 hours, so a page change that depends on a change there
+- Browsers cache `style.css`, `landing.css`, `landing.js`, `zoom.js` and `docs.js` for 4 hours, so a page change that depends on a change there
   bumps the file's `?v=` in every page, or cached visitors get new HTML with old CSS. `/assets/*` is cached for a
   year: a changed picture gets a new file name.
 - Full-window shots are 2374x1392, or 2848x1670 when the detail needs it, about 1.70:1; capture dense dashboards at that ratio before WebP conversion.

@@ -8,6 +8,12 @@
 /style.css
   Cache-Control: public, max-age=300, must-revalidate
 
+/landing.css
+  Cache-Control: public, max-age=300, must-revalidate
+
+/landing.js
+  Cache-Control: public, max-age=300, must-revalidate
+
 /zoom.js
   Cache-Control: public, max-age=300, must-revalidate
 
