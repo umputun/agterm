@@ -161,8 +161,6 @@ const updateItem = (d, item) => {
 
 // MARK: the editor
 
-const isSubmit = (ev) => ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey);
-
 const fit = (area) => {
   area.style.height = 'auto';
   area.style.height = area.scrollHeight + 2 + 'px';
@@ -207,10 +205,8 @@ const openEditor = (d, item) => {
     view.revealEditor(el, true);
   });
   area.addEventListener('keydown', (ev) => {
-    if (ev.isComposing) return;
-    if (isSubmit(ev)) save();
-    else if (ev.key === 'Escape') cancel();
-    else return;
+    if (ev.isComposing || ev.key !== 'Escape') return;
+    cancel();
     ev.preventDefault();
     ev.stopPropagation();
   });
@@ -601,10 +597,11 @@ const noteAtStop = (more = {}) => {
 document.addEventListener('keydown', (ev) => {
   if (!view || ev.isComposing) return;
   if (listKind && listEl.keys(ev)) return;
-  if (isSubmit(ev)) {
+  if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
     ev.preventDefault();
-    if (!ev.repeat) send('submit', {asks: true});
-    return;
+    if (ev.repeat) return;
+    const open = editor();
+    return open ? send('save', {editor: open.editor.id, text: open.editor.area.value}) : send('submit', {asks: true});
   }
   if (ev.target.closest?.('textarea, input') || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   // a held esc repeats, which would ask and confirm in one press
