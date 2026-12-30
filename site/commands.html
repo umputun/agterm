@@ -427,8 +427,8 @@ done</code></pre>
           <ul>
             <li>
               An agterm that is too old for a command refuses it with an error that starts with
-              <code>invalid request:</code> and names the command. Any other request it cannot read, such as broken JSON
-              or a number where a string belongs, gets the same start.
+              <code>invalid request:</code> and names the command. Broken JSON and a value of the wrong type can give an
+              error with that start too.
             </li>
             <li>
               One that is too old for an argument can ignore it and run the command without it. When your program

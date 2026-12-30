@@ -58,7 +58,10 @@ public struct HubInstall: Sendable {
         do {
             ended = try run(program, ["open"], environment: environment, limit: Self.openLimit)
         } catch let failure as Failure {
-            throw Failure(message: failure.message + "\n\nMove that file away, then choose Help ▸ Install Hub… again to install it anew.")
+            // moving away the link of a cask would leave Homebrew sure that the cask is still installed
+            throw Failure(message: failure.message + "\n\n" + (program == target.path
+                ? "Move that file away, then choose Help ▸ Install Hub… again to install it anew."
+                : "Install it again the way it was installed. With Homebrew, run this in a terminal:\nbrew reinstall --cask \(Self.cask)"))
         }
         guard ended.status != 0 else { return }
         throw Failure(message: ended.explained("agterm-hub could not open its page")
