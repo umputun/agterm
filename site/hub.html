@@ -163,7 +163,7 @@
                 <svg><use href="#copy-icon" /></svg><span></span>
               </button>
             </div>
-            <small>Or pick <strong>Help ▸ Install Hub…</strong> in agterm.</small>
+            <small>Or select a session in agterm and choose <strong>Help ▸ Install Hub…</strong></small>
           </div>
         </div>
         <figure class="wide-capture">
@@ -203,14 +203,14 @@
           <div>
             <h2>Say what you want done.</h2>
             <p>
-              Write “the search in the app is slow, find out why” and press Enter. You do not pick the project. A
-              supervisor, a small Claude session of its own, reads the text and starts a task where it belongs, or
-              passes it to a task that is already there.
+              Write “the search in the app is slow, find out why” and press Enter. A supervisor, a Claude session of its
+              own, finds the project and starts a task there, or passes the text to the task it belongs to. When it
+              cannot tell which project you mean, it asks.
             </p>
             <p>
-              The task runs in a <a href="/docs#companions">companion</a> of the project’s session. While it works, the
-              page shows its stage, its steps and what the agent says along the way. Tool calls, diffs and test logs
-              stay in the terminal.
+              The task gets <a href="/docs#companions">a companion</a> of the project’s session. While it works, the
+              page shows its stage, its steps and what the agent says along the way. Open the session for the tool calls
+              and the test logs.
             </p>
           </div>
           <figure>
@@ -229,8 +229,8 @@
           <div>
             <h2>Answer when it turns orange.</h2>
             <p>
-              A question comes with likely answers, and the agent marks the one it recommends. Pick one or write your
-              own. When Claude Code asks to run a command or to edit a file, that shows here too.
+              Most questions come with likely answers, and the agent marks the one it recommends. Pick one or write your
+              own. When Claude Code asks for permission to run a command or to edit a file, its choices show here too.
             </p>
             <p>
               <strong>2 need you</strong> in the bar leads from one waiting task to the next, so you never look for the
@@ -279,12 +279,12 @@
               <h2>Let it answer for you.</h2>
               <p>
                 Often you would take the recommended answer anyway. Switch autopilot on for one task or for all of them.
-                A question then waits ten seconds and gets the answer its agent recommends. Touch the card and it is
-                yours again.
+                A question then waits ten seconds and gets the answer its agent recommends, or the word to decide for
+                itself when it recommends none. Touch the card and it is yours again.
               </p>
               <p>
-                Autopilot takes whatever the agent recommends, also a merge, a push or a delete. It never answers a
-                permission prompt, and it is off until you switch it on.
+                Autopilot takes whatever the agent recommends, also a merge, a push or a delete, and it submits a review
+                that asks nothing as it is. It never answers a permission prompt, and it is off until you switch it on.
               </p>
             </div>
             <figure>
@@ -306,8 +306,9 @@
         <div class="opener">
           <h2>Find the next thing, and the last one.</h2>
           <p>
-            GitHub and GitLab list what needs you there, and one press starts a task from an item. Done keeps every
-            result. Chat answers questions about your projects and tasks and changes nothing.
+            With <code>gh</code> or <code>glab</code> logged in, the hub lists what needs you at GitHub and GitLab, and
+            one press starts a task from an item. Done keeps the results. In Chat you ask about your projects and tasks,
+            and work you ask for there becomes a task.
           </p>
         </div>
         <div class="strip">
@@ -337,7 +338,8 @@
                   alt="Completed tasks on the left and what came out in each project on the right."
               /></a>
               <figcaption>
-                Write to a completed task and it goes on in a new session that first reads what was said.
+                Write to a completed task and it goes on. If its session has closed, a new one reads first what was
+                said.
               </figcaption>
             </figure>
             <figure hidden>
@@ -350,7 +352,8 @@
                   alt="The hub with agterm’s sidebar open, where each open task is a companion under its project."
               /></a>
               <figcaption>
-                Each open task is a session under its project. It closes by itself once the task is done.
+                Each open task is a session under its project. The hub closes the sessions it opened once their work is
+                done.
               </figcaption>
             </figure>
           </div>
@@ -404,8 +407,8 @@
         <div class="opener">
           <h2>Built from parts you can use too.</h2>
           <p>
-            The hub is a small web app. It drives agterm with the same <a href="/commands">commands</a> as any script of
-            yours, so you can build something of your own from these parts.
+            The hub is a small web app. It drives agterm through the same <a href="/commands">control API</a> as any
+            script of yours, so you can build something of your own from these parts.
           </p>
         </div>
         <dl class="parts">
@@ -420,10 +423,10 @@
             <dd>It is <a href="/docs#companions">a session pinned under its project</a>, one for each task.</dd>
           </div>
           <div>
-            <dt>Mailboxes carry the texts</dt>
+            <dt>The tree tells what runs</dt>
             <dd>
-              What you write reaches the agent through <a href="/commands#msg">the mailbox of its pane</a>. Nothing is
-              typed over a line you have begun.
+              One call to <a href="/commands#tree">tree</a> lists every session, what runs in it and which pages are
+              open.
             </dd>
           </div>
           <div>
@@ -447,15 +450,16 @@
               <dt>It runs on your subscription</dt>
               <dd>
                 The supervisor and every task are Claude Code sessions of yours. Claude leads each task. Codex, the
-                Antigravity CLI or a second Claude can work beside it when you switch that on.
+                Antigravity CLI or a second Claude can work beside it once you switch that on.
               </dd>
             </div>
             <div>
-              <dt>Its page and its data stay on your Mac</dt>
+              <dt>What stays on your Mac, and what does not</dt>
               <dd>
-                The page is served to this Mac only, and tasks are kept in a local folder. Your agents talk to their own
-                services as they always do. Once you open the GitHub list, Claude also reads the threads that change to
-                tell which ones need you. A setting replaces it with plain rules.
+                The tasks and their history are kept in a folder on your Mac. The page has no public address: your
+                iPhone or another Mac opens it over ssh. Your agents talk to their own services as always. Claude also
+                sums up reviews and long commands for their cards, and reads the changed threads of the GitHub and
+                GitLab lists you open. Settings turn both off.
               </dd>
             </div>
             <div>
@@ -480,7 +484,10 @@
         <div class="rail">
           <div>
             <h2>Install agterm-hub</h2>
-            <p>macOS 14 or later on Apple Silicon, <a href="/#install">agterm</a> and Claude Code.</p>
+            <p>
+              Apple Silicon, macOS 14 or later, <a href="/#install">agterm</a> 0.50.0 or later and Claude Code, logged
+              in.
+            </p>
           </div>
           <div>
             <div class="snippet">
@@ -491,8 +498,8 @@ agterm-hub open</code></pre>
               </button>
             </div>
             <p class="method">
-              Run it in a session of agterm. <strong>Help ▸ Install Hub…</strong> does both steps, and downloads the hub
-              itself if you have no Homebrew. After setup ⇧⌘H opens the page.
+              Run it in a session of agterm. <strong>Help ▸ Install Hub…</strong> does both steps for the selected
+              session, and downloads the hub itself if you have no Homebrew. After setup ⇧⌘H opens the page.
             </p>
           </div>
         </div>
