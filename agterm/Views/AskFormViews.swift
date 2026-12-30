@@ -70,6 +70,8 @@ struct AskTextEditor: NSViewRepresentable {
     /// routesVertical sends Up/Down to the dialog, for the free-form row of a choice list; a standalone field
     /// keeps them as caret movement.
     var routesVertical = false
+    /// submitModifiers are what Return is held with to answer a multiline editor, each on its own.
+    var submitModifiers: [NSEvent.ModifierFlags] = [.command]
     /// onFocus runs when the editor takes first responder, so a click into it can move the list cursor or select its pane.
     var onFocus: (() -> Void)?
     /// onPress runs before a mouse press in the multiline editor moves its caret.
@@ -142,6 +144,7 @@ struct AskTextEditor: NSViewRepresentable {
             textView.textContainer?.widthTracksTextView = true
             textView.string = text
             textView.delegate = context.coordinator
+            textView.submitModifiers = submitModifiers
             textView.onSubmit = { context.coordinator.onKey(.activate) }
             textView.onFocus = { [weak coordinator = context.coordinator] in coordinator?.onFocus?() }
             textView.onPress = { [weak coordinator = context.coordinator] in coordinator?.onPress?() }
@@ -338,9 +341,10 @@ final class AskTextScrollView: NSScrollView {
     }
 }
 
-/// The multiline text view. Command-Return answers; AppKit binds no command to it, so it is caught here as a
-/// key equivalent, only while this view is first responder and no composition is in progress.
+/// The multiline text view. Return with one of `submitModifiers` answers, caught here as a key equivalent, only while
+/// this view is first responder and no composition is in progress.
 final class AskTextView: NSTextView {
+    var submitModifiers: [NSEvent.ModifierFlags] = [.command]
     var onSubmit: (() -> Void)?
     var onFocus: (() -> Void)?
     var onPress: (() -> Void)?
@@ -358,7 +362,7 @@ final class AskTextView: NSTextView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard window?.firstResponder === self, !hasMarkedText(), [36, 76].contains(event.keyCode),
-              event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else {
+              submitModifiers.contains(event.modifierFlags.intersection([.command, .shift, .option, .control])) else {
             return super.performKeyEquivalent(with: event)
         }
         onSubmit?()

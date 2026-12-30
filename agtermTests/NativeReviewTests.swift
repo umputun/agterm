@@ -32,6 +32,30 @@ final class NativeReviewTests: HtmlPageTestCase {
         XCTAssertTrue(window.firstResponder === page.textView.body)
     }
 
+    // regression: the Files page took ⌘↵ ahead of the editor and saved the note without the character being composed
+    func testSubmitInAFolderReviewWaitsForAComposition() async throws {
+        let root = directory.appendingPathComponent("folder")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("one\n".utf8).write(to: root.appendingPathComponent("a.txt"))
+        let source = try ReviewSource.read(ReviewOpenRequest(kind: .folder, file: root.path, path: root.path), in: directory)
+        _ = try store.openReview(source, in: session.id, pane: nil).get()
+        let page = try XCTUnwrap(registry.page(for: try XCTUnwrap(current), store: store) as? FilesPage)
+        let window = try host(page.view)
+        try await waitFor("the file shows") { page.model.text?.review != nil && self.current?.contentShown == true }
+        let review = try XCTUnwrap(page.reviewText?.review)
+        XCTAssertTrue(window.makeFirstResponder(page.reviewText?.textView.body))
+        review.write(.note(ReviewAnchor(path: "a.txt")))
+        try await waitFor("the editor takes the keyboard") { review.editorBox?.owns(window.firstResponder) == true }
+
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView), end = NSRange(location: NSNotFound, length: 0)
+        editor.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: end)
+        try sendKey("\r", keyCode: 36, modifiers: .command, to: window)
+        XCTAssertNotNil(review.model.editor)
+        editor.insertText("é", replacementRange: end)
+        try sendKey("\r", keyCode: 36, modifiers: .command, to: window)
+        XCTAssertEqual(draft(review)?.notes.map(\.text), ["é"])
+    }
+
     // a view still drawing the old overlay built its page again, which took the review from the page that showed it
     func testAReviewMovedToAnotherSessionStaysOnThePageThere() async throws {
         let (_, first, window) = try await openReview("notes.md", "one\ntwo\n")

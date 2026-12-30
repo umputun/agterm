@@ -793,6 +793,13 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
             """, arguments: [:], in: nil, contentWorld: ReviewPageBridge.world)
         try click(try XCTUnwrap(place as? [Double]), in: page.webView, window: window)
         try await waitFor("the note's editor") { bridge.model?.editor?.target == .note(ReviewAnchor(lines: ReviewLines(4, 4))) }
+
+        // regression: with the keyboard outside the open note, the key ended the review in place of saving the note
+        try await waitForScript("document.activeElement?.tagName", in: page.webView) { $0 == "TEXTAREA" }
+        _ = try await page.webView.evaluateJavaScript("document.activeElement.blur()")
+        try sendKey("\r", keyCode: 36, modifiers: .control, to: window)
+        try await waitFor("the note closes") { bridge.model?.editor == nil }
+        XCTAssertNotNil(ReviewRegistry.shared.entry(review.id))
     }
 
     private func writeBeacon() async throws -> (LoopbackServer, String) {
