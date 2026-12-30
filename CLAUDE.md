@@ -329,6 +329,9 @@ function, branch or parameter, or a coverage percentage.
   a caller outside this repo and narrowing it can break that build.
   GitHub code search excludes forks by default; use `fork:true` or inspect a clone before concluding no
   downstream caller exists. The app target has no downstream consumer.
+  Replace a public symbol agterm-linux calls in two steps: add the new one and move our own callers, then remove
+  the old one after agterm-linux has moved to it.
+  Until then a short comment on the old one names agterm-linux.
 - A libdispatch callback closure written inside a `@MainActor` method inherits main-actor isolation, and
   libdispatch running it on another queue aborts under `dispatch_assert_queue`. Declare such closures
   `@Sendable` explicitly (`HookProcessRunner`'s `DispatchIO` cleanup and write handlers).
