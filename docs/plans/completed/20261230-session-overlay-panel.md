@@ -270,7 +270,7 @@ the link that is open already. Nothing is polled.
 - [x] focus and one-surface sites: `topmostSurface`, `focusTarget`, ⌃1/⌃2, menu and palette, `session focus` and `resize`,
       font keys, copy, text, zoom, theme reload, progress, dashboard cover, custom commands, terminal questions
 - [x] ➕ `--title-bar`: argument, read-back, the bar over the panel floating, full and zoomed
-- [ ] show Eugene the running panel in an isolated Debug instance and apply what he wants changed
+- [x] show Eugene the running panel in an isolated Debug instance and apply what he wants changed
 - [x] run the touched tests
 
 ### Task 3: Panel on another Mac and from agterm-server
@@ -306,7 +306,7 @@ the link that is open already. Nothing is polled.
       from each side, ⌘W, hide and show, zoom, a pane and a session ending, closing the target and undoing it, a dropped
       link, a panel over a page in the left pane
 - [x] `make test`, `make test-app`, `make lint`, and `make test-ios` on its own
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 - agterm-hub switches its terminal button to this command after the agterm release that carries it, in its own repo.
