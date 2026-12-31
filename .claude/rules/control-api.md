@@ -1448,37 +1448,17 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A replica page behind its loading screen (`awaitsFirstContent`) follows the same rules, except that a web page leaves
   its Paste item to WebKit's validation, so an accepting page still reports its file refusal. No paste reaches the document.
   A key held while the page appears stays dropped until its next fresh press.
-- `--ctrl-tab` with `--js` offers only Ctrl-Tab and Ctrl-Shift-Tab before the session switcher.
-  `--page-keys-first` includes that behavior. Preserve both fields independently when both flags are set.
-- `--page-keys-first` (`HtmlOverlay.pageKeysFirst`, kept only with `--js`) asks the focused page before agterm for Ctrl-Tab,
-  Ctrl-Shift-Tab and the primary shortcuts written in `keymap.conf`, except the four in `KeyboardMonitor.reserved` and
-  `undo_close`. The page can cancel its `keydown`, and native WebKit editing commands also keep a press.
-  An open switcher or palette, a failed page, one with no finished load and one out of sight leave every key to agterm
-  (`AppStore.takesKeysFirst`).
-  Ctrl-Tab is lent as the real press. WebKit returns one the page leaves unhandled as `selectNextKeyView:` or
-  `selectPreviousKeyView:`, the commands macOS binds to the chord, and `KeyboardMonitor.returnCtrlTab` runs the switcher.
+- `--ctrl-tab` (`HtmlOverlay.ctrlTab`, kept only with `--js`) lends Ctrl-Tab and Ctrl-Shift-Tab to the focused page.
+  WebKit returns a press the page leaves unhandled as `selectNextKeyView:` or `selectPreviousKeyView:`, the commands macOS
+  binds to the chord, and `KeyboardMonitor.returnCtrlTab` then runs the session switcher.
   The answer is asynchronous, carries no event and can come after Control went up; the first one then switches one session
   and any later one is dropped, or a second would switch straight back.
   A cancelled press never comes back, so presses sent are not counted. Accepted: two unused presses a busy page answers
   only after the release move one session, not two.
   Any other fresh key, an opening menu or a window losing key ends the loan, so a late answer never switches behind a newer action.
-  `KeyboardMonitor.offer` sends the real key to the focused web view so it follows typing in WebKit's queue.
-  WebKit sends an unused press back through `NSApp` as the same `NSEvent`. The monitor matches it by identity,
-  swallowing cancelled offers. Offers hold events weakly because consumed keys never return.
-  An ordinary unused key carries the originating web view's token and is dropped if focus has moved elsewhere.
-  Repeats of a held key are asked one at a time, and an answer after the key goes up is dropped; an action that does not
-  repeat runs once.
-  Every separate press is asked, up to `KeyboardMonitor.maxOffers` unanswered ones; a stalled page's further presses are
-  swallowed with their releases.
-  Asking another page drops what the previous one has not answered.
-  A newer key drops the waiting presses. WebKit sends a key its page left unused back through `NSApp` with its first
-  timestamp, so an older key drops nothing.
-  A click away from the page, or the page losing the keyboard, drops them too, even when the focus comes back.
-  When an answer's action selects another session, only pending presses of the same step carry over.
-  Each runs only if the session the previous step reached is selected when its answer arrives, and any click cancels them.
-  A repeat of a mapped key agterm never claimed, such as one held while the focus moves from a terminal, is kept off every
-  page and starts no action; a `--page-keys-first` page is still asked.
-  `PresentationPage.ctrlTab` and `pageKeysFirst` are unnegotiated. Read both back under `htmlOverlays[]`.
+  An open switcher or palette, a failed page, one with no finished load and one out of sight keep the key with agterm
+  (`AppStore.takesCtrlTab`).
+  `PresentationPage.ctrlTab` is unnegotiated, as `esc` is. Read back `htmlOverlays[].ctrlTab`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
   flags), so every hand-off the page starts goes through `HtmlBrowser.confirm`, a nonblocking sheet with
   Cancel as default; nothing in control dispatch waits on it. One pending prompt per page, a decline silences the

@@ -11,7 +11,7 @@ final class HtmlOverlayWebView: WKWebView {
     private let keyOrigin = NSObject()
 
     static func returnedToDifferentResponder(_ event: NSEvent, _ responder: NSResponder?) -> Bool {
-        guard let origin = objc_getAssociatedObject(event, &originKey) as? NSObject else { return false }
+        guard event.type == .keyDown, let origin = objc_getAssociatedObject(event, &originKey) as? NSObject else { return false }
         return origin !== (responder as? HtmlOverlayWebView)?.keyOrigin
     }
 
@@ -25,11 +25,7 @@ final class HtmlOverlayWebView: WKWebView {
     var onUserInput: (() -> Void)?
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
-    /// Both keyboard flags offer Ctrl-Tab. Only --page-keys-first also offers mapped primary shortcuts.
-    var pageKeysFirst = false
     var takesCtrlTab: (() -> Bool)?
-    /// onResign hears the page lose the keyboard while a shortcut waits for its answer.
-    var onResign: (() -> Void)?
     /// onKey takes a Files page's own keys before the page does.
     var onKey: ((NSEvent) -> Bool)?
     /// refusesFocus keeps a sidebar panel's page off the keyboard: clicks reach the page, keys stay where they were.
@@ -128,12 +124,6 @@ final class HtmlOverlayWebView: WKWebView {
         let became = super.becomeFirstResponder()
         if became { onFocus?() }
         return became
-    }
-
-    override func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned { onResign?() }
-        return resigned
     }
 
     // refusing in the lookup instead would hand the drop to the terminal behind the page

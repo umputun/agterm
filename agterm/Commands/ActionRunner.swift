@@ -79,8 +79,6 @@ final class ActionRunner {
         case executed, disabled, declined
     }
 
-    var activeSession: Session? { library.activeStore?.activeSession }
-
     func isEnabled(_ action: Action) -> Bool {
         action.isEnabled(in: actions.actionContext)
     }

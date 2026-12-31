@@ -72,7 +72,6 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         XCTAssertTrue(window.makeFirstResponder(view))
         try await waitFor("the page loaded") { self.current?.loadState == .loaded }
         XCTAssertEqual(view.takesCtrlTab?(), true)
-        XCTAssertFalse(view.pageKeysFirst)
         for (key, mods) in [("\t", NSEvent.ModifierFlags.control), ("\t", .control), ("\u{19}", [.control, .shift])] {
             window.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
@@ -83,55 +82,7 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try await waitFor("the unused presses came back") { returned == [false, true] }
     }
 
-    private func keysFirstPage(_ html: String) async throws -> (HtmlOverlayWebView, NSWindow) {
-        let url = pages.appendingPathComponent("shortcut.html")
-        try html.write(to: url, atomically: true, encoding: .utf8)
-        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true, pageKeysFirst: true)
-        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
-        let view = try registry.webPage(for: overlay, store: store).webView
-        let window = try host(view)
-        try await waitFor("the page loaded") { self.current?.loadState == .loaded }
-        return (view, window)
-    }
-
-    func testNativePageShortcutsFollowTypingAndKeepWebKitSelection() async throws {
-        let (view, window) = try await keysFirstPage("""
-            <textarea id="field"></textarea>
-            <script>
-            window.seen = [];
-            field.addEventListener('keydown', e => {
-                if (e.key === 'a') {
-                    const end = performance.now() + 60;
-                    while (performance.now() < end) {}
-                }
-                if (e.metaKey && e.key === 'Enter') {
-                    seen.push(field.value, e.isTrusted);
-                    e.preventDefault();
-                }
-            });
-            </script>
-            """)
-        defer { window.orderOut(nil) }
-        window.makeKeyAndOrderFront(nil)
-        XCTAssertTrue(window.makeFirstResponder(view))
-        XCTAssertTrue(view.pageKeysFirst)
-        XCTAssertEqual(view.takesCtrlTab?(), true)
-        _ = try await view.evaluateJavaScript("field.focus()")
-        func send(_ text: String, _ code: UInt16, _ mods: NSEvent.ModifierFlags = []) throws {
-            view.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
-                isARepeat: false, keyCode: code)))
-        }
-        try send("a", 0)
-        try send("s", 1)
-        try send("d", 2)
-        try send("f", 3)
-        try send("\r", 36, .command)
-        try send("\u{f700}", 126, [.command, .shift, .function, .numericPad])
-        try await waitForScript("[...seen,field.selectionStart,field.selectionEnd].join(',')", in: view) { $0 == "asdf,true,0,4" }
-    }
-
+    // a page's tooltip stayed on screen over what hid or covered the page
     func testAPageOutOfSightKeepsNoToolTip() async throws {
         let url = pages.appendingPathComponent("tip.html")
         try """

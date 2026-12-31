@@ -372,7 +372,7 @@ struct SnapshotRoundTripTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let overlay = HtmlOverlay(source: .file(path: "/tmp/site/index.html", grantRoot: "/tmp/site"), navigation: true,
-                                  javascript: true, acceptFiles: true, chromeless: true, pageKeysFirst: true)
+                                  javascript: true, acceptFiles: true, chromeless: true)
         let page = try addPageRow(to: store, workspace: ws.id, overlay: overlay, backgroundColor: "#102030")
         store.renameSession(page.id, to: "dash")
         page.flagged = true
@@ -385,7 +385,7 @@ struct SnapshotRoundTripTests {
 
         #expect(saved.page == PageSnapshot(source: .file(path: "/tmp/site/index.html", grantRoot: "/tmp/site"),
                                            javascript: true, acceptFiles: true, navigation: true, chromeless: true,
-                                           pageKeysFirst: true, backgroundColor: "#102030"))
+                                           backgroundColor: "#102030"))
         #expect(saved.paneIdentity == nil)
         #expect(saved.cwd == "/page")
         let row = try #require(restored.session(withID: page.id))
@@ -395,8 +395,6 @@ struct SnapshotRoundTripTests {
         #expect(shown.source == overlay.source)
         #expect(shown.javascript && shown.acceptFiles && shown.navigation && shown.chromeless)
         #expect(!shown.persistent && !shown.browse)
-        #expect(shown.pageKeysFirst)
-        #expect(restored.htmlOverlayNodes(row, zoom: nil, viewerZoom: nil)?.first?.pageKeysFirst == true)
         #expect(shown.id != overlay.id)
         #expect(row.overlayActive)
         #expect(row.overlayBackgroundColor == "#102030")

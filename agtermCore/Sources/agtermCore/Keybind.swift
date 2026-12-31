@@ -79,7 +79,7 @@ public func namedKey(forKeyCode keyCode: UInt16) -> String? {
 /// single characters `parseKeybind` accepts as a base key, so every entry is spellable in `keymap.conf`. The
 /// layout-INDEPENDENT half of key resolution: a key code names a physical position and never changes with
 /// the active input source, unlike the character that position produces.
-public func latinKey(forKeyCode keyCode: UInt16) -> String? {
+func latinKey(forKeyCode keyCode: UInt16) -> String? {
     switch keyCode {
     case 0: return "a"
     case 1: return "s"

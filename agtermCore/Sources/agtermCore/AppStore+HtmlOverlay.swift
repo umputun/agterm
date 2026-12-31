@@ -517,7 +517,7 @@ extension AppStore {
     public func takesCtrlTab(_ id: UUID) -> Bool {
         guard let session = htmlOverlaySlot(id)?.session, session.id == selectedSessionID,
               let page = session.reloadablePage, page.id == id else { return false }
-        return (page.ctrlTab || page.pageKeysFirst) && page.contentShown && page.loadState != .failed
+        return page.ctrlTab && page.contentShown && page.loadState != .failed
     }
 
     /// htmlOverlayNodes lists the pages in `session`'s slots, session-wide first: a local page as its web view last
@@ -588,8 +588,7 @@ extension AppStore {
                                       canGoBack: page.current?.canGoBack, canGoForward: page.current?.canGoForward,
                                       navigation: page.navigation ? true : nil, javascript: page.javascript, acceptFiles: page.acceptFiles,
                                       fileDrops: page.fileDrops, chromeless: page.chromeless, zoom: zoom, id: page.id.uuidString,
-                                      persistent: page.persistent, browse: page.browse, esc: page.esc?.rawValue, ctrlTab: page.ctrlTab ? true : nil,
-                                      pageKeysFirst: page.pageKeysFirst ? true : nil, hidden: hidden ? true : nil,
+                                      persistent: page.persistent, browse: page.browse, esc: page.esc?.rawValue, ctrlTab: page.ctrlTab ? true : nil, hidden: hidden ? true : nil,
                                       remote: remote ? true : nil, replica: page.replicaOf == nil ? nil : true,
                                       clicked: page.clicked ? true : nil, review: page.source.reviewID?.uuidString, methods: methods,
                                       fileTree: page.folderState?.node ?? page.filesRoot.map { ControlFileTreeNode(root: $0) })

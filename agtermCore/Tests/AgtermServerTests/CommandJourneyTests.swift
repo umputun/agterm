@@ -227,8 +227,9 @@ final class CommandJourneyTests {
 
         let file = harness.scratch.root + "/page.html"
         try "<p>hi</p>".write(toFile: file, atomically: true, encoding: .utf8)
-        let page = try #require(try await run("session", "overlay", "open", "--html", file, "--target", id).pageID)
+        let page = try #require(try await run("session", "overlay", "open", "--html", file, "--js", "--ctrl-tab", "--target", id).pageID)
         #expect(try await node(id)?.htmlOverlays?.map(\.id) == [page])
+        #expect(try await node(id)?.htmlOverlays?.first?.ctrlTab == true)
         try await run("session", "overlay", "close", "--target", id)
         #expect(try await node(id)?.htmlOverlays == nil)
         #expect(try await run("session", "overlay", "result", "--page", page, "--target", id).pageOutcome?.outcome == .dismissed)
@@ -238,18 +239,6 @@ final class CommandJourneyTests {
         #expect(try await node(row)?.parent == id)
         #expect(try await !send(["session", "overlay", "page-attach", "--target", row]).ok)
         #expect(try await run("session", "overlay", "page-attach", "--accept-files", "--target", row).companionPage?.acceptFiles == true)
-    }
-
-    @Test func pageKeyboardFlagsTravelIndependently() async throws {
-        let id = try await newSession("keys")
-        for flags in [["--ctrl-tab"], ["--page-keys-first"], ["--ctrl-tab", "--page-keys-first"]] {
-            let args = ["session", "overlay", "open", "--url", "https://example.com/", "--js", "--target", id]
-            #expect(try await send(args + flags).ok)
-            let page = try #require(try await node(id)?.htmlOverlays?.first)
-            #expect(page.ctrlTab == (flags.contains("--ctrl-tab") ? true : nil))
-            #expect(page.pageKeysFirst == (flags.contains("--page-keys-first") ? true : nil))
-            try await run("session", "overlay", "close", "--target", id)
-        }
     }
 
     @Test func aDialogWaitsAndIsCancelled() async throws {

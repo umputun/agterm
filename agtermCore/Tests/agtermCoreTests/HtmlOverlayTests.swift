@@ -529,9 +529,9 @@ struct HtmlOverlayTests {
         #expect(!store.escapeHtmlOverlay(hiding))
     }
 
-    @Test(arguments: [false, true]) func onlyAPageInSightTakesCtrlTab(broad: Bool) throws {
+    @Test func onlyAPageInSightTakesCtrlTab() throws {
         let url = try HtmlSource.url(#require(URL(string: "http://localhost:5001/")))
-        let page = HtmlOverlay(source: url, javascript: true, ctrlTab: !broad, pageKeysFirst: broad)
+        let page = HtmlOverlay(source: url, javascript: true, ctrlTab: true)
         split()
         session.splitFocused = false
         #expect(store.openHtmlOverlay(session.id, pane: .left, overlay: page, sizePercent: nil) == nil)

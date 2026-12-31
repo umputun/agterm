@@ -77,7 +77,7 @@ public struct RemotePageOptions: Equatable, Sendable {
         }
         let flags = [(options.navigation, "--navigation"), (options.javascript, "--js"), (options.acceptFiles, "--accept-files"),
                      (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),
-                     (options.browse, "--browse"), (options.ctrlTab, "--ctrl-tab"), (options.pageKeysFirst, "--page-keys-first")].filter(\.0).map(\.1)
+                     (options.browse, "--browse"), (options.ctrlTab, "--ctrl-tab")].filter(\.0).map(\.1)
         return page + flags + (options.backgroundColor.map { ["--background-color=" + $0] } ?? [])
     }
 }
@@ -724,7 +724,6 @@ public final class RemoteCatalogActions {
         if let (command, what) = operation.ownCommand, tooOld(outcome, for: command) { return what }
         if case .refusedArguments = outcome, case .newWorkspace(_, _, _, _?) = operation { return "workspace new --after or --before" }
         if case .refusedArguments = outcome, case .newPage(_, let companion, let page) = operation {
-            if page.options.pageKeysFirst { return "--page-keys-first" }
             if page.options.ctrlTab { return "--ctrl-tab" }
             if page.options.acceptFiles { return "--accept-files" }
             if case .markdown = page.source { return companion ? "--markdown with --companion" : "--markdown with --page" }

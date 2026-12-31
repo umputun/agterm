@@ -136,14 +136,7 @@ extension Session.Overlay.Open {
 
     static let ctrlTabHelp: ArgumentHelp = """
         With --js, offer Ctrl-Tab and Ctrl-Shift-Tab to the page while it has the keyboard. A page keeps the key by \
-        calling preventDefault(). Otherwise the session switcher opens as usual. Mapped shortcuts stay with agterm.
-        """
-
-    static let pageKeysFirstHelp: ArgumentHelp = """
-        With --js, offer Ctrl-Tab, Ctrl-Shift-Tab and the shortcuts mapped in keymap.conf to the page while it has the \
-        keyboard. agterm handles keys left unused by the page and WebKit. Native editing commands can keep a key. \
-        close_session, toggle_overlay, reload_page, toggle_fullscreen, custom commands, leaders and secondary shortcuts \
-        stay with agterm. A single-chord undo_close always goes to the page.
+        calling preventDefault(); otherwise the session switcher opens as usual.
         """
 
     /// The `--block` poll request. Extracted from `run()` so the `--pane` forwarding is assertable
