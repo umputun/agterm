@@ -434,6 +434,11 @@ paths:
   font-increase case when moving it, and check `minimum_zig_version` in `build.zig.zon` against
   `ZIG_FORMULA`, which zmx shares: the compiler is part of zmx's stamp and cache keys, so a jump
   rebuilds zmx too.
+- `AROCC_PACKAGE` is the arocc commit ghostty's `translate_c` dependency names on codeberg.org, fetched from GitHub.
+  Move it with `GHOSTTY_REV`: `pkg/translate-c/build.zig.zon` links the `translate_c` archive, whose `build.zig.zon`
+  names the commit.
+  A stale pin fails nothing while codeberg.org answers, since zig then downloads the named commit there.
+  Use `git+https`: zig 0.17.1 stores GitHub's `.tar.gz` with an extra top folder and rejects it on the next build.
 - `.ghostty-build-stamp` records the revision and patch digest the staged artifacts came from
   and is what decides a rebuild.
   Presence alone would serve an xcframework built from a different rev silently, so a `GHOSTTY_REV`

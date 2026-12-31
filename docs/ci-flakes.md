@@ -650,7 +650,9 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 - **Cause, demonstrated.** Codeberg was down: at the same time, from a Mac outside GitHub's network,
   `git ls-remote https://codeberg.org/ziglang/arocc` got HTTP 504 and the git endpoint timed out after 30 s. The step
   fetches only on a miss of the `ghostty-vt` cache, which the job saves once it passes.
-- **Fix.** None in the repository. Rerun the failed job once codeberg answers.
+- **Fix.** `setup.sh` and `setup-ios.sh` fetch the package from GitHub (`AROCC_PACKAGE`) before `zig build`, which then
+  finds it by hash. If the error returns, look for `fetch failed, leaving` in the log, then check the pin against
+  `GHOSTTY_REV` (`.claude/rules/libghostty.md`).
 
 ### `PaneSessionTests.aCloseDuringASplitSwitchOpensNothing` with an unrelated second test
 
