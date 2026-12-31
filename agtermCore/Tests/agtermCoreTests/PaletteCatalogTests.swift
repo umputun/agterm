@@ -13,6 +13,14 @@ struct PaletteCatalogTests {
         #expect(Set(turnedOff) == waiting)
     }
 
+    @Test func theQuickTerminalWithTheKeysTurnsOffPaneFocusBehindIt() {
+        func enabled(quickTerminal: Bool) -> Set<Action> {
+            let context = ActionContext(activeSessionHasSplit: true, hasActiveSession: true, quickTerminalHasKey: quickTerminal)
+            return Set(Action.allCases.filter { $0.isEnabled(in: context) })
+        }
+        #expect(enabled(quickTerminal: false).subtracting(enabled(quickTerminal: true)) == [.focusLeftPane, .focusRightPane])
+    }
+
     @Test func fullScreenRemainsAvailableUnderEachCover() {
         for context in [ActionContext(terminalZoomActive: true), ActionContext(dashboardOpen: true),
                         ActionContext(pickerActive: true)] {

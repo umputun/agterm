@@ -39,6 +39,8 @@ public struct ActionContext: Sendable, Equatable {
     public let activeSplitAxis: SplitAxis?
     /// activePanel is the session panel on top of the frontmost window, whose panes the focus commands then move between.
     public let activePanel: SessionPanel?
+    /// quickTerminalHasKey says the quick terminal takes the keys, so a pane command would act on a window behind it.
+    public let quickTerminalHasKey: Bool
     public var focusAxis: SplitAxis? { activePanel?.axis ?? activeSplitAxis }
     public let hasPendingClose: Bool
     public let hasRecentClosed: Bool
@@ -137,8 +139,10 @@ public struct ActionContext: Sendable, Equatable {
                 hasRootWorkspace: Bool = false,
                 hasSnoozed: Bool = false,
                 hasNavigableSessions: Bool = false,
-                activePanel: SessionPanel? = nil) {
+                activePanel: SessionPanel? = nil,
+                quickTerminalHasKey: Bool = false) {
         self.activePanel = activePanel
+        self.quickTerminalHasKey = quickTerminalHasKey
         self.hasSnoozed = hasSnoozed
         self.hasNavigableSessions = hasNavigableSessions
         self.activeSessionIsPage = activeSessionIsPage
@@ -301,6 +305,7 @@ extension Action {
         case .swapPanes:
             return context.pickerActive
         case .focusLeftPane, .focusRightPane:
+            if context.quickTerminalHasKey { return true }
             return context.activePanel == nil ? context.modalActive : context.dashboardOpen || context.pickerActive
         default:
             return context.modalActive
