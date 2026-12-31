@@ -135,7 +135,7 @@ extension ServerActions {
             if let failure = store.applyOverlayVisibility(session.id, pane: pane, mode: mode) {
                 return ControlResponse(ok: false, error: failure.message)
             }
-            return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, text: session.anyOverlayShown(pane) ? "shown" : "hidden"))
+            return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, text: session.overlayVisibilityText(pane)))
         }
     }
 

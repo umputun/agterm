@@ -42,7 +42,9 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     var snapshotOffers: SnapshotOfferBook? { snapshotBook }
     /// pageAttachments are the server's page rows handed to the Macs that attach them.
     lazy var pageAttachments = PageAttachmentBook(clock: { [unowned self] in now() }, servedPage: { [unowned self] id, page in
-        guard let row = store.session(withID: id), row.content == .page, row.htmlOverlay?.id == page else { return nil }
+        // a pending close included, so a page serves its viewer through undo
+        guard let row = store.session(withID: id) ?? store.pendingCloseSession(withID: id), row.content == .page,
+              row.htmlOverlay?.id == page else { return nil }
         return row.htmlOverlay
     })
     /// catalogHub numbers the catalog in this run's epoch, the same one respawn counts carry.

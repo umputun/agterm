@@ -77,6 +77,17 @@ extension ServerStreamsTests {
         }
     }
 
+    // regression: a page closed with undo refused its own requests until the undo
+    @Test func anAttachedPageAnswersWhileItsCloseCanBeUndone() async throws {
+        let row = try await pageRow()
+        let page = try #require(harness.actions.attachCompanionPage(row.id.uuidString, window: nil).result?.companionPage)
+        let client = try channel(page.token)
+
+        #expect(harness.store.softCloseSession(row.id, grace: 60))
+
+        guard case .reply = try await bridge(client, #"{"cmd":"tree"}"#) else { Issue.record("the page was refused"); return }
+    }
+
     @Test func anAcceptingPageRowIsHandedOnlyToAViewerThatDeclaresIt() async throws {
         let row = try await pageRow(accepting: true)
 

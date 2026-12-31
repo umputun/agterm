@@ -10,8 +10,8 @@ extension ControlServer {
             if let failure = store.applyOverlayVisibility(id, pane: pane, mode: mode) {
                 return ControlResponse(ok: false, error: failure.message)
             }
-            let shown = store.session(withID: id)?.anyOverlayShown(pane) ?? false
-            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: shown ? "shown" : "hidden"))
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString,
+                                                                   text: store.session(withID: id)?.overlayVisibilityText(pane) ?? "hidden"))
         }
     }
 }

@@ -2880,7 +2880,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   close would drop the local client while the daemon kept ssh connected with no UI showing it.
 - Presentation carries status, context, the info line, notifications, the HUD and the layout of attached panes. Such a program runs
   on the origin and reaches the origin's socket, so without a stream the viewer sees terminal bytes only.
-  Every terminal attach opens one; a page row has only its page channel. The viewer runs `ssh -T <host> agtermctl zmx present <session>`, whose far end
+  Every terminal attach opens one; the page session rules above say which page rows do. The viewer runs `ssh -T <host> agtermctl zmx present <session>`, whose far end
   bridges stdio to a `zmx.present` connection. The far-side `agtermctl` PATH precondition above applies.
 - A stream whose ssh exits 255 with `agent refused operation` and a `Permission denied (` line among its last stderr
   lines closes with `RemotePresentationConnection.agentRefusedReason` (`refusedByAgent`, read by `ProcessLink`, which
@@ -3313,7 +3313,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   - `recent.open` without an entry, and `session.go` and `workspace.go` always.
 
   The phone shows the refusals in `HtmlBridgeError.phoneMessages` over the page.
-- A remote window builds a page row as `.page` content with no presentation stream (`catalogRowAdded`):
+- A remote window builds a page row as `.page` content (`catalogRowAdded`):
   `ControlServer+CatalogPage` claims a view through the server's `page-attach` and shows it with the shared replica
   builder. Waiting for the catalog connection, an unreachable server and a channel end retry, and each shows the
   reason as the row's failed page; a server refusal stays shown and is not retried. The row closes only when the
