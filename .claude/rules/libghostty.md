@@ -439,9 +439,12 @@ paths:
   the same hash and another URL, and zig then never asks for the nested one.
   The entry must not be `.lazy`: zig 0.17 replaces a lazy entry with the nested URL.
   A pin move that changes a hash brings codeberg.org back with no error while the site answers.
-  So after a move run `zig build --fetch=needed` in a freshly patched checkout with no `zig-pkg`, with a new
-  `ZIG_GLOBAL_CACHE_DIR` and a `DYLD_INSERT_LIBRARIES` library whose `getaddrinfo` refuses codeberg.org.
-  Start zig directly: macOS drops that variable from a command run through `env` or `/bin/bash`.
+  So after a move, before anything is staged from it, run `scripts/setup.sh --zmx-only`, `scripts/setup.sh` and
+  `scripts/setup-ios.sh` in that order, each with its own new `ZIG_GLOBAL_CACHE_DIR` and with a
+  `DYLD_INSERT_LIBRARIES` library whose `getaddrinfo` refuses codeberg.org.
+  A matching stamp makes a script exit without building, and a shared cache hides a package one manifest lacks.
+  `zig build --fetch=needed` is not enough: it skips lazy packages and whatever their manifests name.
+  Start the scripts with Homebrew's `bash`: macOS drops that variable from `/bin/bash` and `env`.
 - `.ghostty-build-stamp` records the revision and patch digest the staged artifacts came from
   and is what decides a rebuild.
   Presence alone would serve an xcframework built from a different rev silently, so a `GHOSTTY_REV`
