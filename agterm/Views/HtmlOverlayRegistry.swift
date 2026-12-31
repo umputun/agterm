@@ -392,12 +392,8 @@ extension AppStore: HtmlPageSink {
     // overlay. A page with no slot sits in an undoable close and closes at its next mount.
     func closePageOnRequest(_ id: UUID) -> Bool {
         if sidebarPanel?.overlay.id == id { return closeSidebarPanel() }
-        guard let slot = htmlOverlaySlot(id) else { return false }
-        if slot.pane == nil, slot.session.content == .page, let close = HtmlOverlayRegistry.shared.closePageSession {
-            return close(self, slot.session.id)
-        }
-        closeHtmlOverlay(id)
-        return true
+        guard let close = HtmlOverlayRegistry.shared.closePageSession else { return closeHtmlOverlay(id) }
+        return closeHtmlOverlay(id, closeRow: { close(self, $0) })
     }
 }
 

@@ -126,7 +126,7 @@ extension ControlServer: PresentationStreamHost {
     private func readOpenWorkPlaces(of id: UUID) {
         guard let store = library.store(forSession: id), let session = store.session(withID: id),
               let windowID = library.windowID(for: store) else { return }
-        for pane in [session.paneIdentity, session.splitPaneIdentity].compactMap({ $0 }) { _ = ZmxLeadBook.shared.role(pane: pane) }
+        for pane in [session.terminalIdentity, session.splitPaneIdentity].compactMap({ $0 }) { _ = ZmxLeadBook.shared.role(pane: pane) }
         _ = PickRegistry.shared.controller(for: windowID)?.modalPending
         _ = guiAskFits(session, in: store, windowID: windowID)
         _ = session.askPending

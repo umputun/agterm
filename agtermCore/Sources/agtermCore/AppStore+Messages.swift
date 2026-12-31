@@ -4,7 +4,7 @@ extension AppStore {
     /// disposeMailboxes drops the bus mailbox of every pane `session` holds, scratch included. A session
     /// leaving the tree takes its mail, even through a soft close that is later undone.
     func disposeMailboxes(of session: Session) {
-        disposeMailboxes([session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 })
+        disposeMailboxes([session.terminalIdentity, session.splitPaneIdentity].compactMap { $0 })
         if let scratch = session.scratchSurface { disposeMailbox(token: scratch.paneToken) }
         if let scratch = session.scratchDaemon { disposeMailboxes([scratch.identity]) }
     }
@@ -118,7 +118,7 @@ extension AppStore {
         }
         let owned = session.openLocalPaneIdentities
         let slots: [(StatusPane, (any TerminalSurface)?, UUID?)] = [
-            (.left, session.surface, session.paneIdentity), (.right, session.splitSurface, session.openSplitIdentity),
+            (.left, session.surface, session.terminalIdentity), (.right, session.splitSurface, session.openSplitIdentity),
             (.scratch, session.scratchSurface, session.localScratchIdentity),
         ]
         return slots.compactMap { role, surface, daemon in

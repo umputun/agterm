@@ -923,7 +923,7 @@ struct agtermApp: App {
             }
         }
         let paneIdentity: UUID? = switch pane {
-        case .left: session.paneIdentity
+        case .left: session.terminalIdentity
         case .right: session.splitPaneIdentity
         case .scratch: UUID()
         case nil: nil

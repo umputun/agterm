@@ -34,7 +34,9 @@ struct AppStoreReplicaPageTests {
         let row = try store.addReplicaPageCompanion(to: parent.id, page: page(), select: false).get()
         #expect(row.parentID == parent.id && row.content == .page && row.remoteHost == "buildbox")
 
-        #expect(store.closeOverlay(row.id))
+        let local = try #require(row.htmlOverlay?.id)
+
+        #expect(releases(of: local) { store.closeOverlay(row.id) }.count == 1)
 
         #expect(store.session(withID: row.id) == nil)
         #expect(store.session(withID: parent.id) != nil)

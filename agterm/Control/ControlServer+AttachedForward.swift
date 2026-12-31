@@ -214,7 +214,7 @@ extension ControlServer {
     /// originPane is the row's local role and the origin's token for the pane `args` names.
     private func originPane(_ args: ControlArgs?, of row: Session, origin: AttachedOrigin, token rule: PaneToken)
         -> Result<(role: ZmxPaneRole, token: String), AttachedRefusal> {
-        let panes: [(ZmxPaneRole, UUID?)] = [(.left, row.paneIdentity), (.right, row.splitPaneIdentity)]
+        let panes: [(ZmxPaneRole, UUID?)] = [(.left, row.terminalIdentity), (.right, row.splitPaneIdentity)]
         let token = rule == .ignored ? nil : args?.paneID.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
         let byToken = token.flatMap(UUID.init(uuidString:)).flatMap { token in panes.first { $0.1 == token } }
         let byRole = args?.pane.flatMap(ZmxPaneRole.init(controlName:)).flatMap { role in panes.first { $0.0 == role } }

@@ -323,7 +323,7 @@ extension AppStore {
     // a viewer that cannot take this work is passed over: a Mac keeps the work, its own pane being the one the viewer
     // covered, and a headless origin gives it to the next viewer able to take it
     private func recipient(_ session: Session, paneIdentity: UUID?, for work: RemoteWork, held: Bool) -> Int? {
-        let pane = paneIdentity ?? session.paneIdentity
+        let pane = paneIdentity ?? session.terminalIdentity
         guard let hub = presentationHub, presentsRemotely(session, paneIdentity: paneIdentity),
               let routed = hub.route(session: session.id, pane: pane) else { return nil }
         if hub.takes(work, owner: routed) { return routed }
@@ -380,24 +380,25 @@ extension Session {
     /// Remote presentation requires the target pane, or the primary pane for session-wide work, to follow on this Mac,
     /// the same pane whose leader the work is routed to.
     func followsRemotely(paneIdentity: UUID?) -> Bool {
-        let pane = paneIdentity ?? self.paneIdentity
+        guard let pane = paneIdentity ?? terminalIdentity else { return false }
         return ZmxLeadBook.shared.role(pane: pane) == .follower && !ZmxLeadBook.shared.leadsHere(pane: pane)
     }
 
     /// The identity of the pane behind a surface slot, a Live scratch's included; nil for the ephemeral ones, which
-    /// have no daemon.
+    /// have no daemon, and for a page row's primary.
     public func paneIdentity(for surface: TerminalZoomSurface) -> UUID? {
         switch surface {
-        case .primary: paneIdentity
+        case .primary: terminalIdentity
         case .split: splitPaneIdentity
         case .scratch: scratchClientIdentity
         default: nil
         }
     }
 
+    /// The identity of the terminal in `pane`, nil when there is none, as for a page row's left pane.
     public func paneIdentity(for pane: StatusPane) -> UUID? {
         switch pane {
-        case .left: paneIdentity
+        case .left: terminalIdentity
         case .right: splitPaneIdentity
         case .scratch: scratchClientIdentity
         }

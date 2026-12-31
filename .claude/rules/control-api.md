@@ -718,6 +718,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   route and agterm-server's `pageRowRefusal`, covering the socket and a page's bridge.
   It judges `surface.zoom`/`surface.cursor` only for an explicit target, since their `active` means the
   window's zoom target, and never refuses a zoom hide, which stays idempotent.
+- `AppStore.htmlPagePlace` says where a page UUID sits: a page row's `base`, a `sessionCover` or a `pane`.
+  Ask it, not `pane == nil`, whether closing the page closes a row, and ask again after any wait.
+  The store refuses a cover or split on a page row even before its page arrives.
+- A page row has no terminal: route by `Session.terminalIdentity`, nil there. `paneIdentity` stays non-optional for
+  agterm-linux and answers a page row with an identity nothing resolves.
 - `AppStore.closeOverlay` on a page session closes the session before slot teardown; the strip X and ⌘W go
   through `AppActions.closeSession`, so they keep the close confirmation and the grace-period undo.
 - A local page row is saved with a `PageSnapshot` (file, URL or markdown file, its options) once its page is placed, so the

@@ -10,7 +10,7 @@ extension AppStore {
         var identities: [UUID: UUID] = [:]
         for session in workspaces.flatMap(\.sessions) {
             let right = session.focusedPane == .right
-            identities[session.id] = right ? session.splitPaneIdentity ?? session.paneIdentity : session.paneIdentity
+            identities[session.id] = right ? session.splitPaneIdentity ?? session.terminalIdentity : session.terminalIdentity
         }
         return identities
     }

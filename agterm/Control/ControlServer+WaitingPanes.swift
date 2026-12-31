@@ -39,7 +39,7 @@ extension ControlServer {
             return state.binding.originHeadless ? attachWithoutWait(row, in: store) : originSessionEnded(id)
         }
         let waits = Set(waiting.map(\.pane))
-        guard let layout = state.layoutWithoutLost(panes: [row.paneIdentity, row.splitPaneIdentity].compactMap { $0 }, waiting: waits,
+        guard let layout = state.layoutWithoutLost(panes: [row.terminalIdentity, row.splitPaneIdentity].compactMap { $0 }, waiting: waits,
                                                    scratchWaits: row.scratchClientIdentity.map(waits.contains) == true,
                                                    claimed: Set(claims.map(\.daemon))) else { return }
         agtermApp.applyRemoteLayout(layout, store: store, sessionID: id, attach: self)
@@ -66,7 +66,7 @@ extension ControlServer {
     }
 
     private func waitingPanes(of row: Session) -> [(pane: UUID, view: GhosttySurfaceView)] {
-        [(row.paneIdentity, row.surface), (row.splitPaneIdentity, row.splitSurface), (row.scratchClientIdentity, row.scratchSurface)]
+        [(row.terminalIdentity, row.surface), (row.splitPaneIdentity, row.splitSurface), (row.scratchClientIdentity, row.scratchSurface)]
             .compactMap { pane, surface in
                 guard let pane, ZmxLeadBook.shared.awaitsDaemon(pane: pane), let view = surface as? GhosttySurfaceView else { return nil }
                 return (pane, view)

@@ -45,7 +45,7 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
     @MainActor public func isAvailable(in session: Session) -> Bool {
         switch self {
         case .primary:
-            return true
+            return session.content == .terminal
         case .split:
             return session.hasSplit || session.splitSurface != nil
         case .scratch:
@@ -71,7 +71,7 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
         let uncovered = !session.coverOverlayVisible && !session.scratchActive
         switch self {
         case .primary:
-            return uncovered && session.focusedPane == .left && !session.paneOverlayVisible(.left)
+            return session.content == .terminal && uncovered && session.focusedPane == .left && !session.paneOverlayVisible(.left)
         case .split:
             return uncovered && session.focusedPane == .right && !session.paneOverlayVisible(.right)
         case .scratch:

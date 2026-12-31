@@ -64,7 +64,7 @@ extension AppStore {
     }
 
     func reserveHud(_ sessionID: UUID, spec: HudSpec, paneIdentity: UUID?) -> Bool {
-        guard let session = session(withID: sessionID) else { return false }
+        guard let session = session(withID: sessionID), session.content == .terminal else { return false }
         if session.hudActive { closeOverlay(sessionID) }
         guard !session.overlayActive else { return false }
         session.overlayExitCode = nil

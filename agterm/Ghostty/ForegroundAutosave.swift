@@ -55,7 +55,7 @@ final class ForegroundAutosave {
             pid = view.foregroundPid()
         } else {
             // by daemon, since a split hidden since the launch has no view while its program keeps running
-            let identity = pane == .left ? session.paneIdentity : session.splitPaneIdentity
+            let identity = pane == .left ? session.terminalIdentity : session.splitPaneIdentity
             pid = identity.flatMap { zmxForeground?.foregroundPID(ZmxSupport.daemonName(for: $0)) }
         }
         // a failed lookup says nothing about what the pane runs

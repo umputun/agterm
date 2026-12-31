@@ -33,7 +33,7 @@ extension AppStore {
         if !ended.isEmpty { endPresentations(of: ended) }
         // every pane, an attached one included: its daemon is not ours to kill, its lead state is
         for session in sessions {
-            ([session.paneIdentity] + [session.splitPaneIdentity, session.localScratchIdentity].compactMap { $0 })
+            [session.terminalIdentity, session.splitPaneIdentity, session.localScratchIdentity].compactMap { $0 }
                 .filter { !held.panes.contains($0) }
                 .forEach {
                     ZmxLeadBook.shared.forget(pane: $0)
@@ -72,7 +72,7 @@ extension AppStore {
     /// an axis it is the axis-specific UI command: the same shown axis hides, another shown axis transposes,
     /// and a hidden or absent split is shown in the requested arrangement.
     public func toggleSplit(_ sessionID: UUID, axis: SplitAxis? = nil, focusesNewSplit: Bool = true) {
-        guard let session = session(withID: sessionID) else { return }
+        guard let session = session(withID: sessionID), session.content == .terminal else { return }
         let show: Bool
         if let axis {
             show = !session.isSplit || session.splitAxis != axis
@@ -105,7 +105,7 @@ extension AppStore {
     /// It records no pane choice: another host's layout comes through here too, so a user's hide records its own.
     /// `focusesNewSplit` false keeps a new split's primary focused, for a split another Mac asked for.
     public func setSplitVisibility(_ sessionID: UUID, shown: Bool, axis: SplitAxis? = nil, focusesNewSplit: Bool = true) {
-        guard let session = session(withID: sessionID) else { return }
+        guard let session = session(withID: sessionID), session.content == .terminal else { return }
         if shown, let axis { session.splitAxis = axis }
         setSplitVisibility(session, shown: shown, focusesNewSplit: focusesNewSplit)
     }
@@ -218,7 +218,7 @@ extension AppStore {
     /// The pane, its identity and its persisted pins stay.
     public func clearPaneOwnedState(_ sessionID: UUID, pane: StatusPane) {
         guard let session = session(withID: sessionID), pane != .scratch else { return }
-        let identity = pane == .left ? session.paneIdentity : session.splitPaneIdentity
+        let identity = pane == .left ? session.terminalIdentity : session.splitPaneIdentity
         if let identity, session.hudPaneIdentity == identity { closeHud(sessionID) }
         if let identity, session.askPaneIdentity == identity { session.cancelPendingAsk() }
         if let identity { heldQuestions?.handBack(pane: identity) }
@@ -404,7 +404,7 @@ extension AppStore {
         guard let session = session(withID: sessionID), !session.ended else { return }
         session.ended = true
         clearPaneProgress(of: session, reason: .exited)
-        disposeMailboxes([session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 })
+        disposeMailboxes([session.terminalIdentity, session.splitPaneIdentity].compactMap { $0 })
         session.daemonBackedPanes.removeAll()
         scheduleTreeChanged()
         save()
@@ -487,7 +487,7 @@ extension AppStore {
 
     /// Opens an ephemeral overlay terminal on a session running `command` (e.g. a TUI). The surface is
     /// created lazily by the detail pane and runs the command as its process; `closeOverlay` tears it down
-    /// when the program exits. False for an unknown session or one already showing a caller's PROGRAM — a
+    /// when the program exits. False for an unknown session, a page row, or one already showing a caller's PROGRAM — a
     /// HUD instead yields the slot, since it is a message about work in flight and nothing is lost by
     /// replacing it. NOT persisted.
     /// - `sizePercent` (clamped to 1...100) requests a *floating* overlay: an opaque framed panel at that
@@ -499,7 +499,7 @@ extension AppStore {
                                                wait: Bool = false, sizePercent: Int? = nil,
                                                points: OverlayPointSize = OverlayPointSize(),
                                                backgroundColor: String? = nil) -> Bool {
-        guard let session = session(withID: sessionID) else { return false }
+        guard let session = session(withID: sessionID), session.content == .terminal else { return false }
         if session.hudActive { closeOverlay(sessionID) }
         guard !session.overlayActive else { return false }
         session.overlaySlotGeneration += 1
@@ -713,11 +713,11 @@ extension AppStore {
 
     /// Toggles the scratch terminal — a third, full-overlay login shell. Its surface is created lazily by the
     /// detail pane and, like the split, kept alive when hidden, so a re-show reuses the same shell. Not
-    /// persisted, so no `save()`.
+    /// persisted, so no `save()`. A page row has none.
     /// `emitVisibility: false` is for a teardown-and-respawn whose final shown state equals its initial one,
     /// where a hidden-then-shown pair would break the "real change only" contract of `pane.scratch`.
     public func toggleScratch(_ sessionID: UUID, emitVisibility: Bool = true) {
-        guard let session = session(withID: sessionID) else { return }
+        guard let session = session(withID: sessionID), session.content == .terminal else { return }
         session.scratchActive.toggle()
         if emitVisibility { emitPaneVisibility(.paneScratch, session: session, shown: session.scratchActive) }
         publishPaneLayout(session)

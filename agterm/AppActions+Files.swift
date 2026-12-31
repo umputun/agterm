@@ -59,7 +59,7 @@ extension ControlServer: FilesOpening {
     // the host opens the page here, as it does for a clicked path
     private func askForFolder(of pane: CommandContext.Pane, in session: Session, sizePercent: Int?, store: AppStore) {
         let client = remoteClients[session.id]
-        let identity = pane == .scratch ? session.originScratch : pane == .right ? session.splitPaneIdentity : session.paneIdentity
+        let identity = pane == .scratch ? session.originScratch : pane == .right ? session.splitPaneIdentity : session.terminalIdentity
         switch store.folderOpenRequest(session.id, pane: identity, sizePercent: sizePercent,
                                        originOpensFolders: client?.originSupports(PresentationHub.pageFolderKind) == true,
                                        hidden: remoteLinkPageHidden(session.id), originTakesLeads: client?.claimsLead == true) {

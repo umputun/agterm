@@ -65,7 +65,7 @@ extension AppStore {
         else { return .local }
         let replaces = options.forwarded && holdsHiddenClickedRemotePage(pane, in: session)
         guard session.remoteOverlays.slot(pane) == nil || replaces, !localOverlayHolds(pane, in: session) else { return .slotTaken }
-        let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.paneIdentity }
+        let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.terminalIdentity }
         if case .some(nil) = identity { return .paneMissing }
         guard presentsRemotely(session, paneIdentity: identity.flatMap { $0 }) else { return .local }
         let needs = RemotePageNeeds(source: source, log: overlay.textLog != nil, accepts: overlay.acceptFiles)
@@ -340,7 +340,7 @@ extension AppStore {
     /// pageRecipient is the token of the viewer a page in `pane`'s slot goes to, nil when it opens on this Mac. `log` and
     /// `accepts` are what that page needs.
     public func pageRecipient(_ session: Session, pane: OverlayPane?, log: Bool = false, accepts: Bool = false) -> Int? {
-        let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.paneIdentity }
+        let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.terminalIdentity }
         if case .some(nil) = identity { return nil }
         return remoteRecipient(session, paneIdentity: identity.flatMap { $0 }, for: .page(RemotePageNeeds(log: log, accepts: accepts)))
     }

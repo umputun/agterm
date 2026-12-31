@@ -346,7 +346,8 @@ extension ServerActions {
             return .success((scratch.identity, role))
         }
         guard let identity = session.paneIdentity(for: role) else {
-            return .refused(ControlResponse(ok: false, error: "session has no split pane"))
+            // a page row has no left terminal
+            return .refused(ControlResponse(ok: false, error: role == .right ? "session has no split pane" : "session not realized"))
         }
         guard session.daemonBackedPanes.contains(identity) else {
             return .refused(ControlResponse(ok: false, error: "session not realized"))

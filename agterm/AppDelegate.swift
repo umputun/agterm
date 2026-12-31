@@ -670,7 +670,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ? commandReader(view, shellBasename, zmxForeground) : nil
                 if read != nil { captured += 1 }
                 session.foregroundCommand = read ?? pending
-            } else if session.surface == nil, let pid = unviewedPID(session.paneIdentity) {
+            } else if session.surface == nil, let pid = unviewedPID(session.terminalIdentity) {
                 let read = ForegroundProcess.program(of: pid, in: session.launchDirectory(of: .left), shellBasename: shellBasename)
                 if read != nil { captured += 1 }
                 session.foregroundCommand = read

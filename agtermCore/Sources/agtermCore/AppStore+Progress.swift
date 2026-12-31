@@ -53,7 +53,7 @@ extension AppStore {
         let pane: CommandContext.Pane
         let identity: UUID?
         switch slot {
-        case .primary: (pane, identity) = (.left, session.paneIdentity)
+        case .primary: (pane, identity) = (.left, session.terminalIdentity)
         case .split: (pane, identity) = (.right, session.openSplitIdentity)
         case .scratch: (pane, identity) = (.scratch, session.localScratchIdentity)
         case .overlay, .overlayLeft, .overlayRight: return nil
@@ -172,7 +172,7 @@ extension Session {
     func progressToken(of slot: TerminalZoomSurface) -> String? {
         if let surface = slot.surface(in: self) { return surface.progressToken }
         switch slot {
-        case .primary: return paneIdentity.uuidString
+        case .primary: return terminalIdentity?.uuidString
         case .split: return openSplitIdentity?.uuidString
         case .scratch: return scratchClientIdentity?.uuidString
         case .overlay, .overlayLeft, .overlayRight: return nil

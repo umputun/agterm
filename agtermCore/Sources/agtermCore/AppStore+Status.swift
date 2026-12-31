@@ -41,7 +41,7 @@ extension AppStore {
             return .applied
         }
         setAgentIndicator(ending ? remainingActivity(of: session) ?? indicator : indicator, forSession: id)
-        if indicator.status == .blocked, session.openReviews.isEmpty, let pane = writer == .left ? session.paneIdentity : writer == .right ? session.splitPaneIdentity : nil {
+        if indicator.status == .blocked, session.openReviews.isEmpty, let pane = writer == .left ? session.terminalIdentity : writer == .right ? session.splitPaneIdentity : nil {
             notePhoneWaiting(session, pane: pane, blocked: true)
         }
         return .applied
@@ -256,7 +256,7 @@ extension AppStore {
         switch pane {
         case .scratch: return .scratch
         case .identity(let identity):
-            if identity == session.paneIdentity { return .left }
+            if identity == session.terminalIdentity { return .left }
             if session.hasSplit, identity == session.splitPaneIdentity { return .right }
             return identity == session.scratchDaemon?.identity ? .scratch : nil
         }

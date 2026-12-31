@@ -34,7 +34,7 @@ extension AppStore {
     private func mirroredIdentity(of slot: TerminalZoomSurface, in session: Session) -> UUID? {
         guard session.remoteHost == nil else { return nil }
         switch slot {
-        case .primary: return session.paneIdentity
+        case .primary: return session.terminalIdentity
         case .split: return session.hasSplit ? session.splitPaneIdentity : nil
         case .scratch: return session.localScratchIdentity
         case .overlay, .overlayLeft, .overlayRight: return nil
@@ -51,7 +51,7 @@ extension AppStore {
     private func mirroredSlot(_ pane: UUID, in session: Session) -> TerminalZoomSurface? {
         if pane == session.originScratch { return .scratch }
         guard let local = session.remotePresentation?.binding.localPane(forRemote: pane) else { return nil }
-        if local == session.paneIdentity { return .primary }
+        if local == session.terminalIdentity { return .primary }
         return session.hasSplit && local == session.splitPaneIdentity ? .split : nil
     }
 }

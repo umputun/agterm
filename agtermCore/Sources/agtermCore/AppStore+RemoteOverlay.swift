@@ -46,7 +46,7 @@ extension AppStore {
         guard let hub = presentationHub, let jobs = overlayJobs, hub.subscriberCount(session: sessionID) > 0 || headless,
               let session = session(withID: sessionID) else { return .notPresented }
         guard session.remoteOverlays.slot(pane) == nil, !localOverlayHolds(pane, in: session) else { return .slotTaken }
-        let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.paneIdentity }
+        let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.terminalIdentity }
         if case .some(nil) = identity { return .paneMissing }
         let owner = remoteRecipient(session, paneIdentity: identity.flatMap { $0 }, for: .overlay)
         guard owner != nil || headless else { return .notPresented }
@@ -329,7 +329,8 @@ extension AppStore {
     }
 
     func localOverlayHolds(_ pane: OverlayPane?, in session: Session) -> Bool {
-        guard let pane else { return session.coverOverlayActive }
+        // a page row has no room for a cover, its page here or still to come
+        guard let pane else { return session.content == .page || session.coverOverlayActive }
         return session.paneOverlay(pane) != nil
     }
 

@@ -387,7 +387,9 @@ struct SnapshotRoundTripTests {
                                            javascript: true, acceptFiles: true, navigation: true, chromeless: true,
                                            backgroundColor: "#102030"))
         #expect(saved.paneIdentity == nil)
+        #expect(saved.cwd == "/page")
         let row = try #require(restored.session(withID: page.id))
+        #expect(row.effectiveCwd == "/page")
         let shown = try #require(row.htmlOverlay)
         #expect(row.content == .page)
         #expect(shown.source == overlay.source)

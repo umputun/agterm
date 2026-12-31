@@ -213,7 +213,7 @@ extension WindowContentView {
         }
         .toolTip(helpHint(isSplit ? "Hide split" : (hasSplit ? "Show split" : "Split right"), shortcutAction),
                  isShown: titlebarTipsShown)
-        .disabled(store.activeSession == nil)
+        .disabled(store.activeSession?.content != .terminal)
         .accessibilityValue(a11y)
         .accessibilityIdentifier("split-toggle")
     }
@@ -229,7 +229,7 @@ extension WindowContentView {
         }
         .toolTip(helpHint(active ? "Hide scratch terminal" : "Show scratch terminal", .toggleScratch),
                  isShown: titlebarTipsShown)
-        .disabled(store.activeSession == nil)
+        .disabled(store.activeSession?.content != .terminal)
         .accessibilityIdentifier("scratch-toggle")
     }
 
