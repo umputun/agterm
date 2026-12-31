@@ -426,6 +426,7 @@ extension AppStore {
 
     func forgetSplit(of session: Session) {
         dropPaneBackground(.right, of: session)
+        if let page = session.paneOverlay(.right)?.html { dropPageCandidate(page.id.uuidString, in: session) }
         session.releaseSplitTerminal()
         session.splitAxis = .leftRight
         session.splitRatio = nil
