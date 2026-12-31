@@ -14,6 +14,10 @@ paths:
   `umputun/homebrew-apps` using the maintainer's `gh` auth. It needs no `HOMEBREW_TAP_PAT`. The DMG
   container must be codesigned before notarization or `spctl` rejects `hdiutil`'s unsigned image.
   Without `--publish`, the full build/sign/notarize/staple/`spctl` dry-run stops before upload.
+- The `agterm-notary` login does not move to a new Mac with the certificate and the Sparkle key: `security` does not
+  see it, and Keychain Access did not copy or show it.
+  Create a new app-specific password at account.apple.com and store it there with
+  `xcrun notarytool store-credentials agterm-notary --team-id H7K73622CK`.
 - Each release also ships agterm-server: `release.sh` needs Docker running, runs `scripts/setup-zmx-linux.sh`, and
   packages `agterm-server-VERSION-linux-{aarch64,x86_64}.tar.gz` with `scripts/server-package.sh` before the Xcode
   build. Their sha256 lines go into the app as `Contents/Resources/agterm-server.sha256` before the re-seal (an
