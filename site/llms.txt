@@ -26,6 +26,10 @@ agterm is a native macOS terminal, built on libghostty (Ghostty's engine), with 
 - [README](https://github.com/umputun/agterm/blob/master/README.md): the project synopsis, with install, the model, and the control-API demo
 - [Architecture](https://github.com/umputun/agterm/blob/master/ARCHITECTURE.md): module split, surface ownership, and the libghostty C boundary
 
+## Companion app
+
+- [agterm-hub](https://agterm.com/hub): a session in agterm where you work with tasks instead of agents; it starts Claude Code in the right project for each task and shows its progress, questions, reviews and result, with an autopilot and lists from GitHub and GitLab. Source: https://github.com/umputun/agterm-hub
+
 ## Install
 
 - [Releases](https://github.com/umputun/agterm/releases): signed and notarized DMG downloads (Apple Silicon, macOS 14+)

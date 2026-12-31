@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-hub: one place for the tasks of your coding agents</title>
+    <meta
+      name="description"
+      content="agterm-hub is a session in the agterm terminal where you work with tasks. Type one, and the hub starts Claude Code in the right project and shows its progress, questions and result."
+    />
+    <meta name="author" content="umputun" />
+    <link rel="canonical" href="https://agterm.com/hub" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-hub: one place for the tasks of your coding agents" />
+    <meta
+      property="og:description"
+      content="Type a task. The hub starts Claude Code in the right project and shows its progress, questions and result in one place."
+    />
+    <meta property="og:url" content="https://agterm.com/hub" />
+    <meta property="og:image" content="https://agterm.com/assets/agterm-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:site_name" content="agterm" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@umputun" />
+    <meta name="twitter:title" content="agterm-hub: one place for the tasks of your coding agents" />
+    <meta
+      name="twitter:description"
+      content="Type a task. The hub starts Claude Code in the right project and shows its progress, questions and result in one place."
+    />
+    <meta name="twitter:image" content="https://agterm.com/assets/agterm-card.png" />
+    <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png" />
+    <meta name="theme-color" content="#242e55" />
+    <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css?v=8" />
+    <link rel="stylesheet" href="/landing.css?v=1" />
+    <style>
+      /* ===== top ===== */
+      .top {
+        padding: 34px 0 64px;
+      }
+      .top .opener p {
+        margin: 0 0 24px;
+        font-size: 20px;
+      }
+      .top small {
+        display: block;
+        margin-top: 10px;
+        font-size: 15px;
+        color: var(--text);
+      }
+
+      #why .opener {
+        margin-bottom: 0;
+      }
+
+      /* ===== the steps of a task ===== */
+      .duet + .duet {
+        margin-top: 74px;
+        padding-top: 74px;
+        border-top: 1px solid var(--line);
+      }
+      .duet img {
+        border-radius: 8px;
+      }
+      @media (min-width: 971px) {
+        .duet.flip {
+          grid-template-columns: 1.14fr 1fr;
+        }
+        .duet.flip > figure {
+          order: -1;
+        }
+      }
+      .wide-step {
+        margin-top: 74px;
+        padding-top: 64px;
+        border-top: 1px solid var(--line);
+      }
+
+      /* ===== phone ===== */
+      .phones {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6%;
+        max-width: 560px;
+      }
+      .phones img {
+        border-radius: 22px;
+      }
+
+      /* ===== under the hood ===== */
+      .parts {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 30px 7%;
+      }
+      .parts dt {
+        font-weight: 650;
+        color: var(--gold);
+      }
+      .parts dd {
+        margin-top: 6px;
+        color: var(--text);
+      }
+      .parts a {
+        color: var(--link);
+      }
+
+      @media (max-width: 970px) {
+        .top {
+          padding: 24px 0 44px;
+        }
+        .duet + .duet,
+        .wide-step {
+          margin-top: 44px;
+          padding-top: 44px;
+        }
+        .duet figure {
+          max-width: 560px;
+        }
+      }
+      @media (max-width: 760px) {
+        .top .opener p {
+          font-size: 17px;
+        }
+        .parts {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 22px;
+        }
+      }
+    </style>
+  </head>
+  <body id="top">
+    <svg hidden>
+      <symbol id="copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <rect x="8" y="8" width="12" height="13" rx="2.5" />
+        <path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1" />
+      </symbol>
+    </svg>
+    <header class="rail">
+      <a class="brand" href="/"><img src="/assets/favicon-180.png" width="36" height="36" alt="" />agterm</a>
+      <nav>
+        <a href="/docs">Docs</a><a href="/commands">Commands</a
+        ><a href="https://github.com/umputun/agterm-hub">GitHub</a>
+      </nav>
+    </header>
+    <main>
+      <section class="rail top">
+        <div class="opener">
+          <h1>All your tasks in one place.</h1>
+          <div>
+            <p>
+              <strong>agterm-hub</strong> is a session in agterm where you work with tasks. Type what you want done. The
+              hub finds the project, opens a session there, starts Claude Code on it and tells you when it needs you.
+            </p>
+            <div class="snippet">
+              <pre><code>brew install <span style="white-space:nowrap">--cask</span> umputun/apps/agterm-hub</code></pre>
+              <button class="copy" aria-label="Copy command">
+                <svg><use href="#copy-icon" /></svg><span></span>
+              </button>
+            </div>
+            <small>Or select a session of this Mac in agterm and choose <strong>Help ▸ Install Hub…</strong></small>
+          </div>
+        </div>
+        <figure class="wide-capture">
+          <a href="/assets/hub-window.webp" title="Enlarge"
+            ><img
+              src="/assets/hub-window.webp"
+              width="2848"
+              height="1670"
+              alt="The hub in an agterm window: six tasks in two projects on the left, the journal of the day on the right."
+          /></a>
+          <figcaption>
+            Open tasks by project on the left, the day so far on the right. The two tasks with an orange label wait for
+            you.
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="wash" id="why">
+        <div class="rail space">
+          <div class="opener">
+            <h2>Ten agents are hard to keep in your head.</h2>
+            <div>
+              <p>
+                A terminal shows sessions. With one agent that is enough. With ten you go round them to find out which
+                one has a question, which one finished an hour ago and which one is only running tests.
+              </p>
+              <p>
+                The hub shows tasks. Each has a title, a stage, its steps, its conversation and a result. Open the
+                session behind a task when you want to watch the work up close.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="rail space" id="task">
+        <div class="duet">
+          <div>
+            <h2>Say what you want done.</h2>
+            <p>
+              Write “the search in the app is slow, find out why” and press Enter. A supervisor, a Claude session of its
+              own, finds the project and starts a task there, or passes the text to the task it belongs to. When it
+              cannot tell which project you mean, it asks.
+            </p>
+            <p>
+              A new task gets <a href="/docs#companions">a companion</a> of the project’s session. While it works, the
+              hub shows its stage, its steps and what the agent says along the way. Open the session for the tool calls
+              and the test logs.
+            </p>
+          </div>
+          <figure>
+            <a href="/assets/hub-task.webp" title="Enlarge"
+              ><img
+                src="/assets/hub-task.webp"
+                width="1422"
+                height="1536"
+                loading="lazy"
+                alt="An open task: the words of the user, the stages and two completed steps of the agent, and a question whether it may run a command."
+            /></a>
+            <figcaption>
+              Your words are in blue, and a green square marks a completed step. At the end the task asks to run a
+              command.
+            </figcaption>
+          </figure>
+        </div>
+        <div class="duet flip">
+          <div>
+            <h2>Answer the orange ones.</h2>
+            <p>
+              Most questions come with likely answers, and the agent marks the one it recommends. Pick one or write your
+              own. When Claude Code asks for permission to run a command or to edit a file, its choices show here too.
+            </p>
+            <p>
+              <strong>2 need you</strong> in the bar leads from one waiting task to the next, so you never look for the
+              session that asked.
+            </p>
+          </div>
+          <figure>
+            <a href="/assets/hub-question.webp" title="Enlarge"
+              ><img
+                src="/assets/hub-question.webp"
+                width="1422"
+                height="1536"
+                loading="lazy"
+                alt="A question about a sign-in error with a picture before and after, and three answers, the first one recommended."
+            /></a>
+            <figcaption>The question, a picture of before and after, and three likely answers.</figcaption>
+          </figure>
+        </div>
+        <div class="wide-step">
+          <div class="opener">
+            <h2>Decide with the document in front of you.</h2>
+            <p>
+              A plan, a diff or the text of a pull request opens as <a href="/docs#reviews">a review</a> over the hub.
+              Write a note under any line and answer the questions the agent pinned there. Submit sends it all back at
+              once. Later puts the review aside and keeps your notes.
+            </p>
+          </div>
+          <figure class="wide-capture">
+            <a href="/assets/hub-review-document.webp" title="Enlarge"
+              ><img
+                src="/assets/hub-review-document.webp"
+                width="2848"
+                height="1670"
+                loading="lazy"
+                alt="A review over the hub that explains a pull request and asks two questions, each under the text it is about."
+            /></a>
+            <figcaption>
+              The agent explains a pull request and asks its questions right under the text they are about.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="wash" id="autopilot">
+        <div class="rail space">
+          <div class="duet">
+            <div>
+              <h2>Let it answer for you.</h2>
+              <p>
+                Often you would take the recommended answer anyway. Switch autopilot on for one task or for all of them.
+                A question then waits ten seconds and gets the answer its agent recommends, or the word to decide for
+                itself when it recommends none. Touch the card and it is yours again.
+              </p>
+              <p>
+                Autopilot takes whatever the agent recommends, also a merge, a push or a delete, and it submits a review
+                that asks nothing as it is. It never answers a permission prompt, and it is off until you switch it on.
+              </p>
+            </div>
+            <figure>
+              <a href="/assets/hub-autopilot.webp" title="Enlarge"
+                ><img
+                  src="/assets/hub-autopilot.webp"
+                  width="1422"
+                  height="1536"
+                  loading="lazy"
+                  alt="The same question with a countdown of eight seconds and a Take over button."
+              /></a>
+              <figcaption>Take over stops the countdown.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="rail space" id="views">
+        <div class="opener">
+          <h2>Find the next thing, and the last one.</h2>
+          <p>
+            With <code>gh</code> or <code>glab</code> logged in, the hub lists what needs you at GitHub and GitLab, and
+            one press starts a task from an item whose repo you have on this Mac. Done keeps the results. In Chat you
+            ask about your projects and tasks, and work you ask for there becomes a task.
+          </p>
+        </div>
+        <div class="strip">
+          <div role="group" aria-label="Views of the hub">
+            <button aria-pressed="true">GitHub</button><button aria-pressed="false">Done</button
+            ><button aria-pressed="false">Chat</button><button aria-pressed="false">Settings</button
+            ><button aria-pressed="false">Sidebar</button>
+          </div>
+          <div aria-live="polite">
+            <figure>
+              <a href="/assets/hub-github.webp" title="Enlarge"
+                ><img
+                  src="/assets/hub-github.webp"
+                  width="2848"
+                  height="1610"
+                  loading="lazy"
+                  alt="Four items that need an answer or a review, two of them picked, and the text of a pull request."
+              /></a>
+              <figcaption>Two items are picked, and the button starts a task for each.</figcaption>
+            </figure>
+            <figure hidden>
+              <a href="/assets/hub-done.webp" title="Enlarge"
+                ><img
+                  src="/assets/hub-done.webp"
+                  width="2848"
+                  height="1610"
+                  loading="lazy"
+                  alt="Completed tasks on the left and what came out in each project on the right."
+              /></a>
+              <figcaption>
+                Write to a completed task and it goes on. If its session has closed, a new one reads first what was
+                said.
+              </figcaption>
+            </figure>
+            <figure hidden>
+              <a href="/assets/hub-chat.webp" title="Enlarge"
+                ><img
+                  src="/assets/hub-chat.webp"
+                  width="2848"
+                  height="1610"
+                  loading="lazy"
+                  alt="A question about the changes of the day and its answer with links to two pull requests."
+              /></a>
+              <figcaption>Ask what changed today, and the answer comes with its links.</figcaption>
+            </figure>
+            <figure hidden>
+              <a href="/assets/hub-settings.webp" title="Enlarge"
+                ><img
+                  src="/assets/hub-settings.webp"
+                  width="2848"
+                  height="1610"
+                  loading="lazy"
+                  alt="The settings of the hub, open at those for tasks."
+              /></a>
+              <figcaption>
+                Every setting says what it is for. The prompts of the agents are yours to change too.
+              </figcaption>
+            </figure>
+            <figure hidden>
+              <a href="/assets/hub-window-sidebar.webp" title="Enlarge"
+                ><img
+                  src="/assets/hub-window-sidebar.webp"
+                  width="2848"
+                  height="1670"
+                  loading="lazy"
+                  alt="The hub with the sidebar of agterm open, where each task is a companion under its project."
+              /></a>
+              <figcaption>
+                New tasks are sessions under their projects. The hub closes the sessions it opened once their work is
+                done.
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="wash" id="phone">
+        <div class="rail space">
+          <div class="duet">
+            <div>
+              <h2>Take it with you.</h2>
+              <p>
+                The <a href="/docs#phone">agterm iPhone app</a> opens the same hub over ssh. Answer a question, allow a
+                command or give a new task from the couch. The work stays on your Mac, and a text you began there is
+                waiting on the phone.
+              </p>
+              <p>
+                The app is in a TestFlight beta, and
+                <a href="https://github.com/umputun/agterm/discussions/1180">the announcement</a> says how to join.
+              </p>
+            </div>
+            <div class="phones">
+              <figure>
+                <a href="/assets/hub-iphone-tasks.webp" title="Enlarge"
+                  ><img
+                    src="/assets/hub-iphone-tasks.webp"
+                    width="780"
+                    height="1396"
+                    loading="lazy"
+                    alt="The list of tasks on an iPhone."
+                /></a>
+                <figcaption>The list of tasks</figcaption>
+              </figure>
+              <figure>
+                <a href="/assets/hub-iphone-question.webp" title="Enlarge"
+                  ><img
+                    src="/assets/hub-iphone-question.webp"
+                    width="780"
+                    height="1396"
+                    loading="lazy"
+                    alt="A question of a task on an iPhone."
+                /></a>
+                <figcaption>A question</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="rail space" id="built">
+        <div class="opener">
+          <h2>Built from parts you can use too.</h2>
+          <p>
+            The hub is a small web app. It drives agterm through the same <a href="/commands">control API</a> as any
+            script of yours, so you can build something of your own from these parts.
+          </p>
+        </div>
+        <dl class="parts">
+          <div>
+            <dt>An overlay shows the hub</dt>
+            <dd>
+              What you see is <a href="/docs#terminals-overlay">a web page over a session</a>, in the colors of your
+              theme.
+            </dd>
+          </div>
+          <div>
+            <dt>A companion holds each task</dt>
+            <dd>It is <a href="/docs#companions">a session pinned under its project</a>, one for each task.</dd>
+          </div>
+          <div>
+            <dt>The tree tells what runs</dt>
+            <dd>
+              One call to <a href="/commands#tree">tree</a> lists the sessions of a window, what runs in them and which
+              pages are open.
+            </dd>
+          </div>
+          <div>
+            <dt>A hook brings it back</dt>
+            <dd><a href="/docs#hooks">An event hook</a> opens the hub again after agterm restarts.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="wash" id="know">
+        <div class="rail space">
+          <div class="opener">
+            <h2>Good to know before you start.</h2>
+            <p>
+              The hub is open source under the MIT license. Its
+              <a href="https://github.com/umputun/agterm-hub">repository</a> has the full guide and every setting.
+            </p>
+          </div>
+          <dl class="parts">
+            <div>
+              <dt>It runs on your subscription</dt>
+              <dd>
+                The supervisor and every task are Claude Code sessions of yours. Claude leads each task. Codex, the
+                Antigravity CLI or a second Claude can work beside it once you switch that on.
+              </dd>
+            </div>
+            <div>
+              <dt>What stays on your Mac, and what does not</dt>
+              <dd>
+                The tasks and their history are kept in a folder on your Mac. The hub has no public address: your iPhone
+                or another Mac opens it over ssh. Your agents talk to their own services as always. Claude also sums up
+                reviews and long commands for their cards, and reads the changed threads of the GitHub and GitLab lists
+                you open. Settings turn both off.
+              </dd>
+            </div>
+            <div>
+              <dt>Setup asks first</dt>
+              <dd>
+                The hub lists what setup adds: a plugin for Claude Code, a skill for Codex and Antigravity if you have
+                them, and a key and a hook in agterm. One command removes it all.
+              </dd>
+            </div>
+            <div>
+              <dt>One Mac, one window</dt>
+              <dd>
+                A hub works with the projects of its agterm window. It starts no tasks in sessions attached from another
+                host, and it does not run on Linux.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section id="install">
+        <div class="rail">
+          <div>
+            <h2>Install agterm-hub</h2>
+            <p>
+              Apple Silicon, macOS 14 or later, <a href="/#install">agterm</a> 0.50.0 or later and Claude Code, logged
+              in.
+            </p>
+          </div>
+          <div>
+            <div class="snippet">
+              <pre><code>brew install <span style="white-space:nowrap">--cask</span> umputun/apps/agterm-hub
+agterm-hub open</code></pre>
+              <button class="copy" aria-label="Copy commands">
+                <svg><use href="#copy-icon" /></svg><span></span>
+              </button>
+            </div>
+            <p class="method">
+              Run it in a session of agterm. <strong>Help ▸ Install Hub…</strong> does both steps for the selected
+              session, and downloads the hub itself if you have no Homebrew. After setup ⇧⌘H opens the hub.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="rail">
+      <section>
+        <div>
+          <a class="brand" href="/"><img src="/assets/favicon-180.png" width="36" height="36" alt="" />agterm</a>
+          <p>A native Mac terminal built on <a href="https://ghostty.org">Ghostty’s engine</a>.</p>
+        </div>
+        <div>
+          <strong>Product</strong><a href="/#features">Features</a><a href="/hub">agterm-hub</a
+          ><a href="/#install">Install</a>
+        </div>
+        <div>
+          <strong>Docs</strong><a href="/docs#install">Getting started</a><a href="/docs#agtermctl">agtermctl</a
+          ><a href="/docs#keymap">Keymap</a>
+        </div>
+        <div>
+          <strong>agterm-hub</strong><a href="https://github.com/umputun/agterm-hub">GitHub</a
+          ><a href="https://github.com/umputun/agterm-hub/issues">Issues</a>
+        </div>
+      </section>
+      <div>
+        <span>agterm.com by <a href="https://github.com/umputun">Umputun</a></span
+        ><span
+          >Open source under the
+          <a href="https://github.com/umputun/agterm-hub/blob/master/LICENSE">MIT license</a></span
+        >
+      </div>
+    </footer>
+    <p id="spoken" role="status"></p>
+    <script src="/zoom.js?v=1"></script>
+    <script src="/landing.js?v=1"></script>
+  </body>
+</html>
