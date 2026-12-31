@@ -95,7 +95,7 @@ extension ControlServer: ControlActions {
         var overlay = HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript,
                                   acceptFiles: options.acceptFiles, fileDrops: options.fileDrops, chromeless: options.chromeless,
                                   persistent: options.persistent, browse: options.browse,
-                                  esc: options.esc, clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks,
+                                  esc: options.esc, ctrlTab: options.ctrlTab, clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks,
                                   imagePixels: options.imagePixels)
         overlay.openedFolder = options.openedFolder
         switch store.openRemotePage(id, overlay: overlay, options: options) {

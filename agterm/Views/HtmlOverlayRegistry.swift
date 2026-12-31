@@ -22,6 +22,8 @@ final class HtmlOverlayRegistry {
     var windowID: (@MainActor (AppStore) -> String?)?
     /// closePageSession returns whether a page row's close was handled, a cancelled confirmation included.
     var closePageSession: (@MainActor (AppStore, UUID) -> Bool)?
+    /// returnCtrlTab takes a Ctrl-Tab a page left unused, true with Shift held.
+    var returnCtrlTab: (@MainActor (HtmlOverlayWebView, Bool) -> Void)?
     /// profile names the saved browser store of this state directory; setting it drops the store built
     /// from the one before.
     var profile: BrowserProfile? { didSet { persistentStore = nil } }
@@ -316,6 +318,7 @@ extension HtmlOverlayPage {
         webView.loadFailed = { [weak store] in store?.htmlOverlay(withID: id)?.loadState == .failed }
         webView.awaitsFirstContent = { [weak store] in store?.htmlOverlay(withID: id)?.awaitsFirstContent == true }
         webView.onClick = { [weak store] in store?.pageTaken(id) }
+        webView.takesCtrlTab = !overlay.ctrlTab ? nil : { [weak store] in store?.takesCtrlTab(id) == true }
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }
         // an unhandled Esc returns only after the web process replies, so the page must still hold the keyboard then

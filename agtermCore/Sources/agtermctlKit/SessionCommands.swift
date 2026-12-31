@@ -666,6 +666,7 @@ struct Session: ParsableCommand {
             @Flag(name: .long, help: Open.persistentHelp) var persistent = false
             @Flag(name: .long, help: Open.browseHelp) var browse = false
             @Option(name: .long, help: Open.escHelp) var esc: String?
+            @Flag(name: .customLong("ctrl-tab"), help: Open.ctrlTabHelp) var ctrlTab = false
             @Option(name: .long, help: """
                 Working directory (default: the session's current directory). With --html, grants read access \
                 inside this directory; relative links resolve beside FILE. Without --cwd, the page has no file access.
@@ -701,15 +702,6 @@ struct Session: ParsableCommand {
             @OptionGroup var operation: OperationOptions
             @OptionGroup var target: TargetOptions
             @OptionGroup var options: ClientOptions
-
-            private func validateLog() throws {
-                guard tail != nil || followFile else { return }
-                if text == nil { throw ValidationError("--tail and --follow-file require --text") }
-                if line != nil { throw ValidationError("--tail and --follow-file cannot be combined with --line") }
-                if let tail, !(1...TextPage.maxTail).contains(tail) {
-                    throw ValidationError("--tail must be 1...\(TextPage.maxTail)")
-                }
-            }
 
             private func validateAcceptFiles() throws {
                 guard acceptFiles else { return }
@@ -758,6 +750,7 @@ struct Session: ParsableCommand {
                 if persistent, url == nil { throw ValidationError("--persistent requires --url") }
                 if browse, url == nil { throw ValidationError("--browse requires --url") }
                 try validateEsc()
+                if ctrlTab, !javascript { throw ValidationError("--ctrl-tab requires --js") }
                 if url != nil, cwd != nil { throw ValidationError("--cwd cannot be combined with --url") }
                 if let backgroundColor, !WatermarkConfig.isValidColorHex(backgroundColor) {
                     throw ValidationError("background-color must be a #rrggbb hex value")
@@ -788,7 +781,7 @@ struct Session: ParsableCommand {
                                                                      javascript: javascript ? true : nil, acceptFiles: acceptFiles ? true : nil,
                                                                      fileDrops: fileDrops ? true : nil,
                                                                      chromeless: chromeless ? true : nil, persistent: persistent ? true : nil,
-                                                                     browse: browse ? true : nil, esc: esc,
+                                                                     browse: browse ? true : nil, esc: esc, ctrlTab: ctrlTab ? true : nil,
                                                                      image: image.map(Overlay.absolutePath),
                                                                      markdownFile: markdown.map(Overlay.absolutePath),
                                                                      textFile: text.map(Overlay.absolutePath),
@@ -980,6 +973,15 @@ extension Session.Overlay.Open {
             guard let path, path.wholeMatch(of: /\/dev\/fd\/[0-9]+/) != nil else { continue }
             let hint = flag == "--html" ? ", or use zsh =(...) with --block for self-contained HTML" : ""
             throw ValidationError("\(flag) \(path) names a process-local file descriptor. Pass a named file\(hint).")
+        }
+    }
+
+    fileprivate func validateLog() throws {
+        guard tail != nil || followFile else { return }
+        if text == nil { throw ValidationError("--tail and --follow-file require --text") }
+        if line != nil { throw ValidationError("--tail and --follow-file cannot be combined with --line") }
+        if let tail, !(1...TextPage.maxTail).contains(tail) {
+            throw ValidationError("--tail must be 1...\(TextPage.maxTail)")
         }
     }
 

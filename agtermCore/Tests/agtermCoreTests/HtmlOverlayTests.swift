@@ -529,6 +529,27 @@ struct HtmlOverlayTests {
         #expect(!store.escapeHtmlOverlay(hiding))
     }
 
+    @Test func onlyAPageInSightTakesCtrlTab() throws {
+        let url = try HtmlSource.url(#require(URL(string: "http://localhost:5001/")))
+        let page = HtmlOverlay(source: url, javascript: true, ctrlTab: true)
+        split()
+        session.splitFocused = false
+        #expect(store.openHtmlOverlay(session.id, pane: .left, overlay: page, sizePercent: nil) == nil)
+        #expect(!store.takesCtrlTab(page.id))
+        store.setHtmlLoadState(page.id, state: .loaded, error: nil)
+        #expect(store.takesCtrlTab(page.id))
+
+        session.scratchActive = true
+        #expect(!store.takesCtrlTab(page.id))
+        session.scratchActive = false
+        #expect(store.hideHtmlOverlay(page.id))
+        #expect(!store.takesCtrlTab(page.id))
+        #expect(store.toggleOverlaysHidden(session.id, pane: .left) == nil)
+        #expect(store.takesCtrlTab(page.id))
+        #expect(store.addSession(toWorkspace: workspace.id, cwd: "/tmp") != nil)
+        #expect(!store.takesCtrlTab(page.id))
+    }
+
     @Test func escapeLeavesAViewerThatIsNotOnTop() throws {
         split()
         session.splitFocused = false

@@ -76,14 +76,17 @@ public struct PresentationPage: Codable, Equatable, Sendable {
     public var fileDrops: Bool?
     /// esc is the page's `PageEscape`, left out for a page that keeps Esc; an older presenter ignores it.
     public var esc: String?
+    /// ctrlTab is `HtmlOverlay.ctrlTab`, left out when false; an older presenter ignores it and keeps the key.
+    public var ctrlTab: Bool?
 
     public init(page: String, token: String, source: PresentationPageSource, identity: String, chromeless: Bool,
                 javascript: Bool, navigation: Bool, browse: Bool, persistent: Bool, backgroundColor: String?,
                 pane: PresentationPane?, sizePercent: Int?, points: OverlayPointSize = OverlayPointSize(),
                 follow: Bool, markdownLinks: MarkdownLinkGrant? = nil, textLog: TextLog? = nil,
                 textSeed: PresentationTextState? = nil, acceptFiles: Bool = false, fileDrops: Bool = false,
-                esc: PageEscape? = nil) {
+                esc: PageEscape? = nil, ctrlTab: Bool = false) {
         self.esc = esc?.rawValue
+        self.ctrlTab = ctrlTab ? true : nil
         self.acceptFiles = acceptFiles ? true : nil
         self.fileDrops = fileDrops ? true : nil
         self.markdownLinks = markdownLinks

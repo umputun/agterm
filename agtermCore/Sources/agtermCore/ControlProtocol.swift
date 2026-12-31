@@ -586,6 +586,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var browse: Bool?
     /// esc is what a `--url` page's unhandled Esc does, `close` or `hide` (`--esc`).
     public var esc: String?
+    /// ctrlTab offers Ctrl-Tab to a `--js` page before the session switcher (`--ctrl-tab`).
+    public var ctrlTab: Bool?
     /// image is the absolute path of the picture `session.overlay.open --image` shows instead of running `command`.
     public var image: String?
     /// markdownFile is the absolute path of the markdown file `session.overlay.open --markdown` renders; its
@@ -677,7 +679,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 close: Bool? = nil, fontSize: Double? = nil, autoSize: Bool? = nil, mru: Bool? = nil,
                 html: String? = nil, current: Bool? = nil, navigation: Bool? = nil, url: String? = nil,
                 javascript: Bool? = nil, acceptFiles: Bool? = nil, fileDrops: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
-                persistent: Bool? = nil, browse: Bool? = nil, esc: String? = nil, image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, pdf: String? = nil, folder: String? = nil,
+                persistent: Bool? = nil, browse: Bool? = nil, esc: String? = nil, ctrlTab: Bool? = nil,
+                image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, pdf: String? = nil, folder: String? = nil,
                 line: Int? = nil,
                 tail: Int? = nil, followFile: Bool? = nil,
                 cancelButton: String? = nil, input: String? = nil,
@@ -779,6 +782,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.persistent = persistent
         self.browse = browse
         self.esc = esc
+        self.ctrlTab = ctrlTab
         self.image = image
         self.markdownFile = markdownFile
         self.textFile = textFile

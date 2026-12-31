@@ -11,6 +11,7 @@ final class HtmlOverlayWebView: WKWebView {
     var onUserInput: (() -> Void)?
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
+    var takesCtrlTab: (() -> Bool)?
     /// onKey takes a Files page's own keys before the page does.
     var onKey: ((NSEvent) -> Bool)?
     /// refusesFocus keeps a sidebar panel's page off the keyboard: clicks reach the page, keys stay where they were.
@@ -299,6 +300,17 @@ final class HtmlOverlayWebView: WKWebView {
     // unclaimed ⌘. here without a keyDown, so a hidden page relies on its own key checks
     override func cancelOperation(_ sender: Any?) {
         if !pageHidden { onCancel?() }
+    }
+
+    // macOS binds Ctrl-Tab to these commands, and WebKit sends them here for a press the page left unused
+    @objc func selectNextKeyView(_ sender: Any?) {
+        guard takesCtrlTab != nil else { return window?.selectNextKeyView(sender) ?? () }
+        HtmlOverlayRegistry.shared.returnCtrlTab?(self, false)
+    }
+
+    @objc func selectPreviousKeyView(_ sender: Any?) {
+        guard takesCtrlTab != nil else { return window?.selectPreviousKeyView(sender) ?? () }
+        HtmlOverlayRegistry.shared.returnCtrlTab?(self, true)
     }
 
     override func mouseDown(with event: NSEvent) {

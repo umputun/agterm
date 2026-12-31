@@ -390,6 +390,8 @@ public struct HtmlOverlay: Equatable, Sendable {
     public let browse: Bool
     /// esc is what a URL page's unhandled Esc does, nil leaving Esc to the page.
     public let esc: PageEscape?
+    /// ctrlTab offers Ctrl-Tab to the page first; a press it leaves unhandled opens the session switcher.
+    public let ctrlTab: Bool
     /// clicked marks a page a terminal click opened, which `AppStore.releaseHiddenClickedPage` lets a later click
     /// replace. Local: presentation frames do not carry it.
     public let clicked: Bool
@@ -448,14 +450,15 @@ public struct HtmlOverlay: Equatable, Sendable {
 
     public init(pageRow source: HtmlSource, options: ControlSessionOverlayOpenOptions) {
         self.init(source: source, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
-                  chromeless: options.chromeless, persistent: options.persistent, browse: options.browse,
+                  chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, ctrlTab: options.ctrlTab,
                   markdownLinks: options.markdownLinks)
     }
 
     /// init drops navigation from a markdown page without `markdownLinks`, so its strip never offers Back and
     /// Forward its links cannot use.
     public init(source: HtmlSource, navigation: Bool = false, javascript: Bool = false, acceptFiles: Bool = false, fileDrops: Bool = false,
-                chromeless: Bool = false, persistent: Bool = false, browse: Bool = false, esc: PageEscape? = nil, clicked: Bool = false,
+                chromeless: Bool = false, persistent: Bool = false, browse: Bool = false, esc: PageEscape? = nil, ctrlTab: Bool = false,
+                clicked: Bool = false,
                 id: UUID = UUID(), replicaOf: UUID? = nil, textLog: TextLog? = nil, markdownLinks: MarkdownLinkGrant? = nil,
                 imagePixels: ImagePixels? = nil) {
         self.id = id
@@ -475,6 +478,7 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.persistent = persistent
         self.browse = browse
         self.esc = esc
+        self.ctrlTab = ctrlTab && javascript
         textExpand = isTable
         textWrap = source.reviewID != nil
     }
