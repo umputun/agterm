@@ -96,6 +96,12 @@ extension Session {
             || remotePageSlots(pane).contains { $0.page?.effectiveHidden == false }
     }
 
+    /// overlayVisibilityText is the state `session overlay hide|show|toggle` answers with. A page session's page is
+    /// never hidden, though `anyOverlayShown` leaves it out as nothing a toggle could hide.
+    public func overlayVisibilityText(_ pane: OverlayPane?) -> String {
+        (pane == nil && content == .page) || anyOverlayShown(pane) ? "shown" : "hidden"
+    }
+
     /// remotePageSlots lists the reserved slots `pane` scopes that hold a page shown on the presenting Mac; every
     /// such slot for a nil `pane`.
     func remotePageSlots(_ pane: OverlayPane?) -> [RemoteOverlaySlot] {
