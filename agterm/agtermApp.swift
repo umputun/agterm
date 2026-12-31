@@ -118,6 +118,7 @@ struct agtermApp: App {
         let pacer = SpawnPacer()
         // the library puts open reviews back on the sessions it loads
         ReviewRegistry.shared.load(from: stateDirectory.appendingPathComponent("reviews", isDirectory: true))
+        HeldReviews.shared.load(from: stateDirectory.appendingPathComponent("opening-reviews", isDirectory: true))
         let restored = agtermApp.restoredRuntime(stateDirectory: stateDirectory, pacer: pacer,
                                                  flaggedLayout: launchSettings.effectiveFlaggedViewLayout)
         spawnRegistry = SpawnRegistry(pacer: pacer)

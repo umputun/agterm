@@ -518,6 +518,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_: Notification) {
+        HeldReviews.shared.finishAll()
         // a system shutdown asks nothing, so what is typed here is saved now
         if let library { ReviewClosing(library.openIDs().compactMap(library.store(for:))).saveNow() }
         // resolve in-memory pickers and asks before closing the socket: a client already polling may observe

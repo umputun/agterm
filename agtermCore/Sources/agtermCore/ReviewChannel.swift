@@ -236,6 +236,14 @@ public struct ShownReview {
         return ReviewRegistry.shared.entry(id).map { ShownReview(LocalReview(id), of: $0.review, source: source, wholeFits: source?.wholeFits == true) }
     }
 
+    /// notes is a review without its text, for ending one that is not shown; nil when nothing keeps it or it does not answer.
+    @MainActor
+    public static func notes(of id: UUID, replica: ReviewReplica?) async -> (review: Review, holder: any ReviewHolder)? {
+        guard let replica else { return ReviewRegistry.shared.entry(id).map { ($0.review, LocalReview(id)) } }
+        _ = try? await replica.readNotes()
+        return replica.state.map { ($0.review, replica) }
+    }
+
     private init(_ holder: any ReviewHolder, of review: Review, source: ReviewSource?, wholeFits: Bool) {
         self.holder = holder
         self.source = source ?? ReviewSource(review: review, text: "", content: .document("", blocks: false))
@@ -351,12 +359,18 @@ public final class ReviewReplica: ReviewHolder {
 
     /// load reads the review and its text.
     public func load() async throws {
-        try await readState()
-        guard let state else { throw PageServeClient.Failure.closed }
-        if state.lossy { notice = ReviewFlush.lossNotice }
+        let state = try await readNotes()
         guard state.readable else { return }
         let text = try await read(.text), pictures = try JSONDecoder().decode(ReviewPictures.self, from: await read(.pictures))
         source = await Self.source(state, text: text, pictures: pictures)
+    }
+
+    /// readNotes reads the review alone, which the origin wants done before it takes any request.
+    fileprivate func readNotes() async throws -> ReviewState {
+        try await readState()
+        guard let state else { throw PageServeClient.Failure.closed }
+        if state.lossy { notice = ReviewFlush.lossNotice }
+        return state
     }
 
     /// loadText reads a diff again: whole files, or the lines around its notes as they are now.

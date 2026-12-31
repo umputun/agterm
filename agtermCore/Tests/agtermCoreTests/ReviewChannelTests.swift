@@ -73,6 +73,15 @@ struct ReviewChannelTests {
 
     private var saved: [String] { registry.entry(review.id)?.draft.notes.map(\.text) ?? [] }
 
+    @Test func aReviewHeldHereIsCancelledWithoutItsText() async throws {
+        try open()
+        let replica = try attach()
+        let kept = try #require(await ShownReview.notes(of: review.id, replica: replica))
+        #expect(kept.review.id == review.id && replica.source == nil)
+        #expect(await replica.exit(.cancel) == nil)
+        #expect(registry.entry(review.id) == nil)
+    }
+
     @Test func aCommandsEditNeverDropsWhatIsBeingTyped() async throws {
         try open()
         let screen = try await connect()

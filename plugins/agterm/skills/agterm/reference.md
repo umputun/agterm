@@ -2321,6 +2321,8 @@ A file in a merge conflict shows no lines in a diff review; `--diff HEAD` compar
   `review submit ID --revision N --answers JSON` answers and submits in one step; refused, it leaves none of these answers behind.
 - `--tag TEXT` is the opener's own word for the review, given back as `tag` by `review show` and `tree`.
 - `review submit ID`, `review cancel ID`: end it. The user ends his own review: submit one only when he asked.
+- A review agterm stopped unexpectedly while opening is not drawn at the next start: its page reads `failed` in `tree`, with the reason
+  as its error, and the user sees Open Again and Cancel. Notes are kept. `session overlay reload` on its session opens it again.
 - `review move ID --target SESSION`: shows an open review over another session of its window, with all that is written so far. It
   takes that session's whole-session overlay slot. The review still belongs to its own session, which stays `blocked`; name that one as
   the target to bring it back. It also goes back, still open, when the user presses Later there, on `session overlay close`, when that

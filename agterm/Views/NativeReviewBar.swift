@@ -97,7 +97,7 @@ struct NativeReviewActions: View {
 }
 
 /// NativeReviewBarButtonStyle draws a filled button of the strip; the main one takes the accent color, muted while it is held.
-private struct NativeReviewBarButtonStyle: ButtonStyle {
+struct NativeReviewBarButtonStyle: ButtonStyle {
     let tint: Color
     var isMain = false
     var isHeld = false

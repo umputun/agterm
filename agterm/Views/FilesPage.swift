@@ -566,6 +566,8 @@ final class FilesPage: OverlayPage {
         opening = (wanted, task)
     }
 
+    var isOpening: Bool { opening != nil || preview?.isReady == false }
+
     // a refresh may put another reading in the place of the one waited for, and the next command is for the text itself
     private func finishOpening() async {
         while !closed {

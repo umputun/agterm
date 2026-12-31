@@ -14,7 +14,7 @@ final class FilePreview: HtmlPageSink {
     private var error: String?
     private var reloads = 0
     /// isReady is true once the page read the file, or could not, since the last reload.
-    private var isReady = false
+    private(set) var isReady = false
     private var waits: [CheckedContinuation<Void, Never>] = []
     // a parked page keeps quiet, since the one in its place answers to the same id
     private var live: AppStore? { files?.holds(self) == true ? store : nil }

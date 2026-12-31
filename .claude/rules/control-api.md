@@ -1937,6 +1937,13 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   from the main frame only. A rendered page loads once into a sandboxed frame: no script, no nested frame, every
   network load blocked by rule (embedded data still shows), every later navigation refused; without the rules it is not shown. Card text and markdown are escaped.
 - `by` tells a screen's submit from `review submit`. It is no proof: a program on the socket can imitate a viewer.
+- **A review agterm died opening is held** (`HeldReviews`, one empty file per review in `<state>/opening-reviews/`, on the Mac that draws it,
+  remote reviews included). `HtmlOverlayRegistry.page(for:)` writes the mark before any viewer is built, so a new viewer is covered by itself.
+  At the next start `HeldReviewPage` stands in and touches nothing of the text; `session overlay reload` and Open Again are the same step,
+  and the failed load state with its error is the read-back.
+  The mark goes only after the page has been open for a while, since drawing follows `loaded`, a folder's first file and a remote
+  diff's whole files come later still, and a hidden page is never drawn. A quit clears the marks of its run and keeps the holds.
+  A crash or kill in that time holds innocent reviews too, one click each.
 - A size set with `overlay resize`, and whether it is hidden, are written with `ReviewRegistry.setPanel`: saved with a
   review over its own session, kept in memory for one over another.
 
