@@ -348,7 +348,6 @@ extension AppStore {
         session.dropPaneChoice()
         session.splitAxis = .leftRight
         session.splitRatio = nil // promoted to a single pane; a later split should open even, not stale
-        // after the promotion: freeing a slot can place a waiting review, which must not land on the exited pane
         dropRemoteOverlay(.left, of: session)
         session.remoteOverlays.promoteRight()
         // reset search only if the torn-down primary owned the bar (or the weak ref already dangled), so a

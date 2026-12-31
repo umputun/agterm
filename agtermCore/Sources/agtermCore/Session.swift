@@ -280,8 +280,8 @@ public final class Session: Identifiable {
         countSurfaceReplacement(of: current.surface)
     }
 
-    /// swapTerminals exchanges the two terminals. `initialCwd` stays with the main slot, and each terminal takes the
-    /// directory it would launch in as its live one.
+    /// swapTerminals exchanges the two panes, overlays included. `initialCwd` stays with the main slot, and each
+    /// terminal takes the directory it would launch in as its live one.
     func swapTerminals() {
         guard let second = untrackedSplitTerminal else { return }
         let primary = untrackedTerminal
@@ -295,8 +295,9 @@ public final class Session: Identifiable {
         primary.initialCwd = primaryCwd
     }
 
-    /// promoteSplitTerminal drops the main terminal for the split one, which takes the main one's directory only when
-    /// it has none.
+    /// promoteSplitTerminal drops the main pane for the split one, whose overlay comes with it and whose terminal takes
+    /// the main one's directory only when it has none. Tear the main pane's overlay down first: teardown reports the
+    /// exit code to the pane holding the surface.
     func promoteSplitTerminal() {
         guard let survivor = untrackedSplitTerminal else { return }
         let exited = untrackedTerminal
@@ -308,7 +309,7 @@ public final class Session: Identifiable {
         countSurfaceReplacement(of: exited.surface)
     }
 
-    /// releaseSplitTerminal drops the second terminal, prepared or live.
+    /// releaseSplitTerminal drops the second pane, prepared or live. Tear its overlay down first, as for a promotion.
     func releaseSplitTerminal() {
         split.release()
     }
@@ -645,8 +646,8 @@ public final class Session: Identifiable {
     }
 
     /// The left pane overlay's surface, created on open and torn down when its command exits or the slot is
-    /// closed. Unobserved because `TerminalView` assigns it during view update. It lives with the program
-    /// `leftOverlay` holds: with none, a write is dropped, and clearing the overlay lets go of it, so tear it down first.
+    /// closed. Unobserved because `TerminalView` assigns it during view update. A write with no program
+    /// overlay up is dropped, and clearing or replacing the overlay lets go of the surface, so tear it down first.
     public var leftOverlaySurface: (any TerminalSurface)? {
         get { split.overlaySurface(.left) }
         set { split.setOverlaySurface(newValue, pane: .left) }

@@ -190,6 +190,22 @@ struct AppStorePaneSwapTests {
         #expect(session.leftOverlaySurface === replacement)
     }
 
+    @Test func replacingAnOverlayWithAnEqualOneDropsTheOldSurfaceAndWakesItsReaders() throws {
+        final class Woken: @unchecked Sendable { var count = 0 }
+        let session = makeSeededSession().session
+        let previous = try #require(session.leftOverlay)
+        let replacement = PaneOverlay(command: previous.command, cwd: previous.cwd)
+        try #require(replacement == previous)
+        let woken = Woken()
+        withObservationTracking { _ = session.leftOverlay } onChange: { woken.count += 1 }
+
+        session.leftOverlay = replacement
+
+        #expect(woken.count == 1)
+        #expect(session.leftOverlay?.mountID == replacement.mountID)
+        #expect(session.leftOverlaySurface == nil)
+    }
+
     @Test func swappedPaneIdentitiesStayPairedThroughHiddenSplitRestore() throws {
         let fixture = makeSeededSession()
         let (left, right) = (fixture.session.paneIdentity, fixture.session.splitPaneIdentity)

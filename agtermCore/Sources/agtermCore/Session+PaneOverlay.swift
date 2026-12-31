@@ -66,9 +66,9 @@ extension Session {
     ///
     /// The test is `TerminalSurface.isRealized`, NOT an occupied surface slot: the deck parks the view in the
     /// slot before its terminal is created, and creation defers until the view is sized, so a slot filled in
-    /// that gap holds a view with no libghostty surface and no process. `teardownPaneOverlay` frees that
-    /// stillborn view too, since a later open on the pane would otherwise reuse it — it is baked with the
-    /// RETIRED overlay's command, cwd, and colors.
+    /// that gap holds a view with no libghostty surface and no process. `teardownPaneOverlay` retires that
+    /// stillborn view too: emptying the slot only lets go of it, and a detached view that still reaches a
+    /// sized window would launch the closed overlay's command.
     @discardableResult public func dropUnrealizedPaneOverlays() -> Bool {
         let stranded = OverlayPane.allCases.filter {
             paneOverlay($0) != nil && !paneOverlayIsHtml($0) && paneOverlaySurface($0)?.isRealized != true
@@ -119,11 +119,5 @@ extension Session {
     /// session is discarded alongside `teardownOverlaySlot()` for the session-wide slot.
     public func teardownPaneOverlays() {
         OverlayPane.allCases.forEach { teardownPaneOverlay($0) }
-    }
-
-    /// Moves the right pane's overlay — slot, surface, and exit code together — into the left slot, which must
-    /// already be freed. A promotion moves the whole pane instead; this stays for agterm-linux.
-    public func promotePaneOverlay() {
-        split.promoteOverlay()
     }
 }

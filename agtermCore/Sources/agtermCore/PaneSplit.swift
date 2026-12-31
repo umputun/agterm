@@ -30,11 +30,11 @@ final class PaneSplit {
     }
     var firstOverlay: PaneOverlay? {
         access(keyPath: \.firstOverlay)
-        return firstPane.overlay.overlay
+        return firstPane.overlay
     }
     var secondOverlay: PaneOverlay? {
         access(keyPath: \.secondOverlay)
-        return secondPane?.overlay.overlay
+        return secondPane?.overlay
     }
 
     var untrackedFirst: TerminalBlock { firstPane.terminal }
@@ -76,7 +76,7 @@ final class PaneSplit {
 
     /// replaceFirst puts another terminal in the main pane, under the same overlay.
     func replaceFirst(_ block: TerminalBlock) {
-        withMutation(keyPath: \.first) { firstPane.replaceTerminal(block) }
+        withMutation(keyPath: \.first) { firstPane.terminal = block }
     }
 
     func swap() {
@@ -97,57 +97,56 @@ final class PaneSplit {
         guard let released = secondPane else { return }
         close()
         withMutation(keyPath: \.second) { secondPane = nil }
-        if released.overlay.content != nil { withMutation(keyPath: \.secondOverlay) {} }
+        if released.overlay != nil { withMutation(keyPath: \.secondOverlay) {} }
     }
 
-    /// setOverlay changes what covers `pane`, keeping the surface when `overlay` is the same opening. A pane that does
-    /// not exist takes nothing.
+    /// setOverlay changes what covers `pane`, waking its readers only for a new opening or a changed value. A pane that
+    /// does not exist takes nothing.
     func setOverlay(_ overlay: PaneOverlay?, pane: OverlayPane) {
-        guard let slot = slot(pane) else { return }
-        let current = slot.overlay
-        guard current != overlay || current?.mountID != overlay?.mountID else { return }
+        guard let current = self.pane(pane) else { return }
+        // equality leaves out the mount ID
+        if current.overlay == overlay, current.overlay?.mountID == overlay?.mountID {
+            return storeOverlay(overlay, pane: pane)
+        }
         switch pane {
-        case .left: withMutation(keyPath: \.firstOverlay) { firstPane.overlay.set(overlay) }
-        case .right: withMutation(keyPath: \.secondOverlay) { _ = secondPane?.overlay.set(overlay) }
+        case .left: withMutation(keyPath: \.firstOverlay) { storeOverlay(overlay, pane: pane) }
+        case .right: withMutation(keyPath: \.secondOverlay) { storeOverlay(overlay, pane: pane) }
         }
     }
 
-    func overlaySurface(_ pane: OverlayPane) -> (any TerminalSurface)? { slot(pane)?.terminal?.surface }
-
-    /// setOverlaySurface is unobserved, since a view assigns its surface while it updates. Without a program overlay
-    /// there is nothing to hold `surface`, so it is dropped.
-    func setOverlaySurface(_ surface: (any TerminalSurface)?, pane: OverlayPane) {
-        slot(pane)?.terminal?.surface = surface
+    private func storeOverlay(_ overlay: PaneOverlay?, pane: OverlayPane) {
+        switch pane {
+        case .left: firstPane.setOverlay(overlay)
+        case .right: secondPane?.setOverlay(overlay)
+        }
     }
 
-    func overlayExitCode(_ pane: OverlayPane) -> Int? { slot(pane)?.exitCode }
+    func overlaySurface(_ pane: OverlayPane) -> (any TerminalSurface)? { self.pane(pane)?.overlaySurface }
+
+    /// setOverlaySurface is unobserved, since a view assigns its surface while it updates.
+    func setOverlaySurface(_ surface: (any TerminalSurface)?, pane: OverlayPane) {
+        switch pane {
+        case .left: firstPane.setOverlaySurface(surface)
+        case .right: secondPane?.setOverlaySurface(surface)
+        }
+    }
+
+    func overlayExitCode(_ pane: OverlayPane) -> Int? { self.pane(pane)?.overlayExitCode }
 
     /// setOverlayExitCode is unobserved and needs no overlay: a program that ran on a viewer leaves its code here.
     func setOverlayExitCode(_ code: Int?, pane: OverlayPane) {
         switch pane {
-        case .left: firstPane.overlay.exitCode = code
-        case .right: secondPane?.overlay.exitCode = code
+        case .left: firstPane.overlayExitCode = code
+        case .right: secondPane?.overlayExitCode = code
         }
     }
 
-    /// promoteOverlay moves the second pane's overlay slot to the first, whose own must be torn down already.
-    func promoteOverlay() {
-        guard let moved = secondPane?.overlay else { return }
-        withMutation(keyPath: \.firstOverlay) {
-            firstPane.overlay = moved
-            secondPane?.overlay = OverlaySlot()
-        }
-        withMutation(keyPath: \.secondOverlay) {}
-    }
-
-    private func slot(_ pane: OverlayPane) -> OverlaySlot? {
-        pane == .left ? firstPane.overlay : secondPane?.overlay
-    }
+    private func pane(_ pane: OverlayPane) -> Pane? { pane == .left ? firstPane : secondPane }
 
     /// replacePanes stores both panes at once, so no observer sees one pane twice. Observers run synchronously: one of
     /// the second pane already sees the new first.
     private func replacePanes(first: Pane, second: Pane?) {
-        let movesOverlay = firstPane.overlay.content != nil || secondPane?.overlay.content != nil
+        let movesOverlay = firstPane.overlay != nil || secondPane?.overlay != nil
         withMutation(keyPath: \.first) {
             firstPane = first
             secondPane = second
