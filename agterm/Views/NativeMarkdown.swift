@@ -343,7 +343,8 @@ private struct Builder {
     }
 
     private func lines(of run: AttributedString.Runs.Run) -> ReviewLines? {
-        guard let bodyLine, let position = run.markdownSourcePosition else { return nil }
+        // text after a bare email address can get line 0 from Foundation, where real lines start at 1
+        guard let bodyLine, let position = run.markdownSourcePosition, position.startLine >= 1 else { return nil }
         return ReviewLines(position.startLine + bodyLine - 1, position.endLine + bodyLine - 1)
     }
 
