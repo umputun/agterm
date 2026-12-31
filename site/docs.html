@@ -197,7 +197,7 @@
 <li><code>agtermctl update check</code> checks from a script with no alert of its own and opens the update window only when there is something to install; <code>agtermctl version</code> shows whether checks are automatic and when the last one ran.</li>
 </ul>
 <h3 id="install-help">Optional Help-menu installers</h3>
-<p>None is needed to use agterm as a terminal; each connects it to a wider workflow, and you can run any of them later. The first launch on a Mac points them out in a welcome dialog that offers the skill and the status hooks and never appears again.</p>
+<p>None is needed to use agterm as a terminal; each connects it to a wider workflow, and you can run any of them later. The first launch on a Mac points out the first three in a welcome dialog that offers the skill and the status hooks and never appears again.</p>
 <table>
 <colgroup>
 <col style="width: 50%" />
@@ -221,6 +221,10 @@
 <tr>
 <td><strong>Install Agent Skill…</strong></td>
 <td>teaches Claude Code or Codex to drive agterm through <code>agtermctl</code>, so an agent in a session can build its own layout, run overlays and manage windows without you explaining the API. It also knows the <a href="https://github.com/umputun/agterm/tree/master/cookbook">cookbook</a>: ask it to list the recipes, set one up, or read one for reference. It needs the command-line tool</td>
+</tr>
+<tr>
+<td><strong>Install Hub…</strong></td>
+<td>installs <a href="https://github.com/umputun/agterm-hub">agterm-hub</a>, a page that gives work to Claude Code sessions and shows what each of them does, asks and has done, and opens it in this window as a session of its own. Select a session of this Mac first. Homebrew installs it when you have it; otherwise agterm downloads the latest release from GitHub, checks it against the release's checksum and puts it in <code>~/.local/bin</code>, with no administrator password. The page then shows what is missing and what its setup would change, and changes none of your settings until you press the button there. Once it is installed, the item only opens it. New versions are offered on the page itself</td>
 </tr>
 </tbody>
 </table>
@@ -1452,7 +1456,12 @@ The Appearance tab.
 <li>Window background opacity and blur. Blur needs opacity below 100%.</li>
 <li>Sidebar tint, sidebar font size, sidebar density (Default, or Compact for shorter rows and a smaller indent), and
 workspace name weight: Light, Regular (the same as session names), Medium (the default), Semibold or Bold, which
-make workspace names stand out from the session names under them.</li>
+make workspace names stand out from the session names under them. A program that wants to match the sidebar's color reads
+the tint from <code>sidebarBackgroundShift</code> in agterm's <code>settings.json</code>, in
+<code>~/Library/Application Support/agterm</code> by default or in <code>$AGTERM_STATE_DIR</code> when agterm was started
+with one: a whole number from 0 to 10, where 5 or no value is the terminal's own
+background, each step below it blends in 6% more white and each step above it 6% more black. Only read that file, since agterm
+writes it whole.</li>
 <li>Palette and switcher font size.</li>
 <li><strong>Inactive pane and backdrop mute</strong>: how much the terminal behind a floating panel dims, which covers the inactive half of a split and the session around a floating overlay or the quick terminal.</li>
 </ul>
