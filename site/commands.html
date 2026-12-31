@@ -542,7 +542,7 @@ done</code></pre>
               <code
                 >{pane?, file?, cwd?, url?, image?, markdown?, document?, text?, pdf?, fileTree?, state, error?, page?,
                 title?, canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, fileDrops, chromeless,
-                persistent, browse, esc?, zoom?, id, hidden?, remote?, replica?, clicked?, review?, methods?}</code
+                persistent, browse, esc?, ctrlTab?, zoom?, id, hidden?, remote?, replica?, clicked?, review?, methods?}</code
               >, one of file, url, image, markdown, document, text, pdf, fileTree and review set (a review of a folder
               also has fileTree, and a folder page the text or markdownView of its file), <code>review</code> being the
               id of the <a href="#review">review</a> the slot shows, with <code>text</code> (<code>file</code> is the
@@ -2395,7 +2395,7 @@ done</code></pre>
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open --html FILE [--cwd DIR] [--navigation | --chromeless] [--js
-              [--accept-files]] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb]
+              [--accept-files] [--ctrl-tab]] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb]
               [--follow] [--pane left|right] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
@@ -2471,7 +2471,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js] [--persistent] [--browse]
+              agtermctl session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js [--ctrl-tab]] [--persistent] [--browse]
               [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]
               [--target T] [--window W]
             </div>
@@ -2508,6 +2508,15 @@ done</code></pre>
               Refused with <code>--companion</code> and <code>--page</code>. Read it back as <code>esc</code>, omitted
               when unset. The iPhone ignores it, and so does a running agterm that predates the flag, whether it opens the
               page or shows it for another Mac.
+            </p>
+            <p>
+              With <code>--ctrl-tab</code>, Ctrl-Tab and Ctrl-Shift-Tab go to the page first while it has the keyboard, so
+              a web app can switch its own tabs. It needs <code>--js</code>, and also works with <code>--html</code>,
+              <code>--companion</code> and <code>--page</code>. The page keeps a press by calling
+              <code>preventDefault()</code>; one it leaves unused opens the session switcher as usual. The switcher also
+              keeps the key while it is open, under an open palette, and on a page that failed or has not loaded yet.
+              Read it back as <code>ctrlTab</code>, omitted when unset. The iPhone ignores it, and so does a running
+              agterm that predates the flag.
             </p>
             <p class="note">
               The server must be reachable from the agterm the command reaches, where <code>localhost</code> points:

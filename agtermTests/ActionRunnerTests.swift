@@ -364,6 +364,32 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertEqual(fix.store.selectedSessionID, selected)
     }
 
+    func testALateUnusedCtrlTabFromAPageSwitchesOnceAndOnlyForItsOwnPress() throws {
+        let fix = try fixture()
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        let sessions = try (0..<3).map { _ in try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp")).id }
+        let monitor = fix.monitor, page = HtmlOverlayWebView(), tab = keyDown("\t", keyCode: 48, mods: .control)
+        let release = keyDown("", keyCode: 59, mods: [], type: .flagsChanged)
+        page.takesCtrlTab = { true }
+        window.contentView = page
+        XCTAssertTrue(window.makeFirstResponder(page))
+
+        XCTAssertFalse(monitor.handle(tab, in: window))
+        XCTAssertFalse(monitor.handle(keyDown("a", keyCode: 0, mods: []), in: window))
+        monitor.returnCtrlTab(from: page, reverse: false)
+        XCTAssertFalse(monitor.switcher.isActive)
+
+        XCTAssertFalse(monitor.handle(tab, in: window))
+        XCTAssertFalse(monitor.handle(tab, in: window))
+        XCTAssertFalse(monitor.handle(release, in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, sessions[2])
+        monitor.returnCtrlTab(from: page, reverse: false)
+        XCTAssertEqual(fix.store.selectedSessionID, sessions[1])
+        monitor.returnCtrlTab(from: page, reverse: false)
+        XCTAssertEqual(fix.store.selectedSessionID, sessions[1])
+        XCTAssertFalse(monitor.switcher.isActive)
+    }
+
     // regression: with Settings in front, Ctrl-Tab and the palettes acted in the terminal window behind it.
     func testAnotherWindowWithTheKeyboardTurnsOffTheSwitcherAndPalettes() throws {
         let fix = try fixture()

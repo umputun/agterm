@@ -77,7 +77,7 @@ public struct RemotePageOptions: Equatable, Sendable {
         }
         let flags = [(options.navigation, "--navigation"), (options.javascript, "--js"), (options.acceptFiles, "--accept-files"),
                      (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),
-                     (options.browse, "--browse")].filter(\.0).map(\.1)
+                     (options.browse, "--browse"), (options.ctrlTab, "--ctrl-tab")].filter(\.0).map(\.1)
         return page + flags + (options.backgroundColor.map { ["--background-color=" + $0] } ?? [])
     }
 }

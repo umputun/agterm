@@ -76,7 +76,7 @@ extension ControlDispatcher {
             command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: args?.color,
             follow: args?.follow ?? false, pane: nil, page: page, navigation: args?.navigation ?? false,
             javascript: args?.javascript ?? false, acceptFiles: args?.acceptFiles ?? false, chromeless: args?.chromeless ?? false,
-            persistent: args?.persistent ?? false, browse: args?.browse ?? false))
+            persistent: args?.persistent ?? false, browse: args?.browse ?? false, ctrlTab: args?.ctrlTab ?? false))
     }
 
     /// CompanionMove is a validated `session.companion.move`: the new parent and the slot in its group, nil appending.

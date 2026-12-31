@@ -21,7 +21,7 @@ extension AppStore {
         let overlay = Self.seeded(HtmlOverlay(source: source, navigation: page.navigation, javascript: page.javascript,
                                               acceptFiles: page.acceptFiles == true, fileDrops: page.fileDrops == true, chromeless: page.chromeless,
                                               persistent: page.persistent, browse: page.browse,
-                                              esc: page.esc.flatMap(PageEscape.init), replicaOf: origin, textLog: page.textLog, markdownLinks: page.markdownLinks),
+                                              esc: page.esc.flatMap(PageEscape.init), ctrlTab: page.ctrlTab == true, replicaOf: origin, textLog: page.textLog, markdownLinks: page.markdownLinks),
                                   page.textSeed, markdown: Self.searchesMarkdown)
         if let failure = openHtmlOverlay(id, pane: pane, overlay: overlay, sizePercent: page.sizePercent, points: page.points,
                                          backgroundColor: page.backgroundColor) {
@@ -159,7 +159,7 @@ extension AppStore {
         guard let origin = UUID(uuidString: page.page), let source = replicaSource(page.source) else { return nil }
         return HtmlOverlay(source: source, navigation: page.navigation, javascript: page.javascript,
                            acceptFiles: page.acceptFiles == true, chromeless: page.chromeless, persistent: page.persistent,
-                           browse: page.browse, replicaOf: origin, markdownLinks: page.markdownLinks)
+                           browse: page.browse, ctrlTab: page.ctrlTab == true, replicaOf: origin, markdownLinks: page.markdownLinks)
     }
 
     private func showReplicaPage(_ overlay: HtmlOverlay, backgroundColor: String?,

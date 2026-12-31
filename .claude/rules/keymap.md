@@ -113,6 +113,7 @@ paths:
 - `KeyboardMonitor` owns the local event monitor, timers and physical key ownership.
   Ctrl-Tab runs before editor and repeat checks. If Control joins a held Tab,
   consume the matching repeat without claiming the release. Control release commits a switch and still reaches AppKit.
+  A focused `--ctrl-tab` page gets the key first ([[control-api]] owns that contract).
   `KeybindEngine` matches all other bindings, including menu shortcuts, through one `KeybindMatcher`.
   Leaders expire after 1.5 seconds. Terminal takeover and question handback claim presses through
   the same `KeyboardMonitor.Presses` instance after AppKit tries native equivalents.

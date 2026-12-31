@@ -83,6 +83,7 @@ public enum OverlayHtmlError {
     public static let browseRequiresURL = "session.overlay.open: --browse requires --url"
     public static let escRequiresURL = "session.overlay.open: --esc requires --url"
     public static let escValue = "session.overlay.open: --esc must be close or hide"
+    public static let ctrlTabRequiresJS = "session.overlay.open: --ctrl-tab requires --js"
     public static let oneSource = "session.overlay.open takes one of a command, --html, --url, --image, --markdown, --text, --pdf or --folder"
     /// imageOptions: a picture page runs no script, navigates nowhere and reads only its own file.
     public static let imageOptions =

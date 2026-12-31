@@ -308,6 +308,7 @@ struct agtermApp: App {
                         settingsModel.applyWindowSettingsToAllWindows()
                         actions.actionRunner = keyboardMonitor.runner
                         GhosttySurfaceView.keyboardPresses = keyboardMonitor.presses
+                        HtmlOverlayRegistry.shared.returnCtrlTab = { [keyboardMonitor] in keyboardMonitor.returnCtrlTab(from: $0, reverse: $1) }
                         GhosttySurfaceView.actions = actions
                         actions.palette = palette
                         // register the notification delegate + request authorization (idempotent); the hub +

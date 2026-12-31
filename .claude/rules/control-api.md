@@ -1443,6 +1443,16 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A replica page behind its loading screen (`awaitsFirstContent`) follows the same rules, except that a web page leaves
   its Paste item to WebKit's validation, so an accepting page still reports its file refusal. No paste reaches the document.
   A key held while the page appears stays dropped until its next fresh press.
+- `--ctrl-tab` (`HtmlOverlay.ctrlTab`, kept only with `--js`) lends Ctrl-Tab and Ctrl-Shift-Tab to the focused page.
+  WebKit returns a press the page leaves unhandled as `selectNextKeyView:` or `selectPreviousKeyView:`, the commands macOS
+  binds to the chord, and `KeyboardMonitor.returnCtrlTab` then runs the session switcher.
+  The answer is asynchronous, carries no event and can come after Control went up; the first one then switches one session
+  and any later one is dropped, or a second would switch straight back.
+  A cancelled press never comes back, so presses sent are not counted. Accepted: two unused presses a busy page answers
+  only after the release move one session, not two.
+  Any other fresh key or a window losing key ends the loan, so a late answer never switches behind a newer action.
+  An open switcher or palette, a failed page and one with no finished load keep the key with agterm.
+  `PresentationPage.ctrlTab` is unnegotiated, as `esc` is. Read back `htmlOverlays[].ctrlTab`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
   flags), so every hand-off the page starts goes through `HtmlBrowser.confirm`, a nonblocking sheet with
   Cancel as default; nothing in control dispatch waits on it. One pending prompt per page, a decline silences the

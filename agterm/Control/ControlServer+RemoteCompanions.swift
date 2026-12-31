@@ -67,7 +67,7 @@ enum RemoteCompanionRequest {
         }
         let flags: [(Bool, String)] = [(options.navigation, "--navigation"), (options.javascript, "--js"),
                                        (options.acceptFiles, "--accept-files"), (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),
-                                       (options.browse, "--browse")]
+                                       (options.browse, "--browse"), (options.ctrlTab, "--ctrl-tab")]
         arguments += flags.filter(\.0).map(\.1)
         if let color = options.backgroundColor { arguments += ["--background-color", color] }
         return arguments

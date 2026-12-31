@@ -22,6 +22,7 @@ final class KeyboardMonitor {
     }
 
     let presses = Presses()
+    private var loan: Loan?
     private var activeTail: UInt16?
     private var timer: Timer?
     private static let tabKey: UInt16 = 48
@@ -45,10 +46,12 @@ final class KeyboardMonitor {
         // Control may be released elsewhere, leaving the previous window's switcher open.
         observe(NSApplication.didResignActiveNotification) {
             $0.switcher.cancel()
+            $0.loan = nil
             $0.endRepeat()
         }
         observe(NSWindow.didResignKeyNotification) {
             $0.switcher.cancel()
+            $0.loan = nil
             // The quick terminal can lose focus while inactive. Switching between
             // active windows must keep a repeating next_window sequence alive.
             if !NSApp.isActive { $0.endRepeat() }
@@ -96,8 +99,10 @@ final class KeyboardMonitor {
             return false
         }
 
+        let cycle = event.type == .keyDown && code == Self.tabKey && event.modifierFlags.contains(.control)
         // A release can be lost when focus moves outside the app.
         if event.type == .keyDown && !event.isARepeat {
+            if !cycle || loan?.released == true { loan = nil }
             presses.held[code] = nil
             if code == activeTail { resetSequence() }
         }
@@ -111,13 +116,18 @@ final class KeyboardMonitor {
             return presses.held[code] != nil && !repeatsMenuStep(event)
         }
         if event.type == .flagsChanged {
-            if switcher.isActive && !event.modifierFlags.contains(.control) { switcher.commit() }
+            guard !event.modifierFlags.contains(.control) else { return false }
+            if switcher.isActive {
+                switcher.commit()
+                loan = nil
+            }
+            loan?.released = true
             return false
         }
 
+        if cycle && lend(event, in: window) { return false }
         // The switcher also works in editors. If Control joins a held key,
         // handle the repeat but leave the release with whoever got the press.
-        let cycle = code == Self.tabKey && event.modifierFlags.contains(.control)
         if cycle || (code == Self.escapeKey && switcher.isActive) {
             resetSequence()
             if !event.isARepeat { presses.held[code] = .swallow }
@@ -154,6 +164,29 @@ final class KeyboardMonitor {
         }
         guard let chord = event.menuChord else { return focusPaneIfUnbound(event, in: window) }
         return dispatch(chord, event: event, in: window, focus: focus)
+    }
+
+    private func lend(_ event: NSEvent, in window: NSWindow) -> Bool {
+        guard !switcher.isActive, event.modifierFlags.isDisjoint(with: [.command, .option]),
+              !event.isARepeat || presses.held[event.keyCode] == nil,
+              let page = window.firstResponder as? HtmlOverlayWebView, page.takesCtrlTab?() == true,
+              !GhosttySurfaceView.paletteOwnsFocus(in: window) else { return false }
+        resetSequence()
+        loan = Loan(page: page)
+        return true
+    }
+
+    // webkit answers late and names no event, so past Control's release only the first answer may switch
+    func returnCtrlTab(from page: HtmlOverlayWebView, reverse: Bool) {
+        guard let loan, loan.page === page else { return }
+        guard page.window?.firstResponder === page, !GhosttySurfaceView.paletteOwnsFocus(in: page.window) else {
+            self.loan = nil
+            return
+        }
+        switcher.cycle(reverse: reverse)
+        guard loan.released else { return }
+        self.loan = nil
+        switcher.commit()
     }
 
     private func repeatsMenuStep(_ event: NSEvent) -> Bool {
@@ -339,6 +372,11 @@ final class KeyboardMonitor {
 }
 
 extension KeyboardMonitor {
+    private struct Loan {
+        weak var page: HtmlOverlayWebView?
+        var released = false
+    }
+
     /// A terminal can claim a press after AppKit has tried native key equivalents.
     /// Its release may arrive on a replacement surface or in a different window.
     @MainActor
