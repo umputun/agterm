@@ -319,6 +319,7 @@ extension AppStore {
         session.foregroundCommand = nil
         session.clearPendingRestoreOverrides()
         session.oscTitle = nil
+        if let page = session.paneOverlay(.left)?.html { dropPageCandidate(page.id.uuidString, in: session) }
         clearProgress(of: session.leftOverlaySurface, reason: .closed)
         session.teardownPaneOverlay(.left)
         session.paneActivity[.left] = nil
