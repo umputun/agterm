@@ -28,7 +28,7 @@ final class KeyboardMonitor {
     private var loan: Loan?
     private var tabOwner: ObjectIdentifier?
     private var offers: [Offer] = []
-    private var lastOffer = 0
+    private static var offeredKey: UInt8 = 0
     private var runningOffer = false
     /// The time of the latest fresh press. WebKit sends a key its page left unused back through NSApp, older than this.
     private var newestPress: TimeInterval = 0
@@ -117,7 +117,15 @@ final class KeyboardMonitor {
     }
 
     func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
-        if event.type == .keyDown, HtmlOverlayWebView.returnedToDifferentResponder(event, window?.firstResponder) { return true }
+        if event.type == .keyDown {
+            // An unused shortcut belongs to its original offer, even if it has since been cancelled.
+            // Only another press of the same step can follow a switch to a different session.
+            if wasOffered(event) {
+                runUnusedShortcut(event, in: window)
+                return true
+            }
+            if HtmlOverlayWebView.returnedToDifferentResponder(event, window?.firstResponder) { return true }
+        }
         if swallowsLentTab(event, in: window) { return true }
         let code = event.keyCode
         switch event.type {
@@ -130,9 +138,9 @@ final class KeyboardMonitor {
         }
 
         let cycle = event.type == .keyDown && code == Self.tabKey && event.modifierFlags.contains(.control)
-        let fresh = event.type == .keyDown && !event.isARepeat && event.timestamp >= newestPress, before = lastOffer
+        let fresh = event.type == .keyDown && !event.isARepeat && event.timestamp >= newestPress
         // a late answer never acts behind a newer press, unless that press was for the same page
-        defer { if fresh && before == lastOffer { offers.removeAll() } }
+        defer { if fresh && !wasOffered(event) { offers.removeAll() } }
         // A release can be lost when focus moves outside the app.
         if fresh {
             newestPress = event.timestamp
@@ -243,32 +251,39 @@ final class KeyboardMonitor {
         return true
     }
 
+    private func wasOffered(_ event: NSEvent) -> Bool {
+        objc_getAssociatedObject(event, &Self.offeredKey) != nil
+    }
+
     /// Asks a `--page-keys-first` page about a primary shortcut; false when agterm runs it without asking.
     private func offer(_ action: Action, event: NSEvent, in window: NSWindow, claimed: Bool = true) -> Bool {
         guard precedesPage(action), !Self.reserved.contains(action),
-              let page = keysFirstPage(in: window), let ask = page.askKey else { return false }
+              let page = keysFirstPage(in: window) else { return false }
         let code = event.keyCode
-        offers.removeAll { $0.page !== page }
+        // WebKit returns only unused keys. A consumed press leaves the queue when its event goes away.
+        offers.removeAll { $0.page !== page || $0.event == nil }
         if event.isARepeat && offers.contains(where: { $0.code == code }) { return true }
-        lastOffer += 1
-        guard offers.count < Self.maxOffers else { return true }
+        objc_setAssociatedObject(event, &Self.offeredKey, true, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        guard offers.count < Self.maxOffers else {
+            if claimed { presses.held[code] = .swallow }
+            return true
+        }
         if !event.isARepeat { offeredPages[code] = ObjectIdentifier(page) }
-        let id = lastOffer
-        offers.append(Offer(id: id, page: page, window: window, action: action, code: code, repeating: event.isARepeat,
+        offers.append(Offer(event: event, page: page, window: window, action: action, code: code, repeating: event.isARepeat,
                             runs: !event.isARepeat || (claimed && action.isRepeatable)))
         page.onResign = { [weak self, weak page] in
             guard let self, !self.runningOffer else { return }
             self.offers.removeAll { $0.page === page && $0.landed == nil }
         }
-        page.onUserInput?()
-        ask(event) { [weak self] kept in self?.answer(id, kept: kept) }
+        page.keyDown(with: event)
         return true
     }
 
-    private func answer(_ id: Int, kept: Bool) {
-        guard let index = offers.firstIndex(where: { $0.id == id }) else { return }
+    private func runUnusedShortcut(_ event: NSEvent, in window: NSWindow?) {
+        guard let index = offers.firstIndex(where: { $0.event === event }) else { return }
         let offer = offers.remove(at: index)
-        guard !kept, offer.runs, let window = offer.window, Self.acceptsBindings(in: window), isCurrent(offer, in: window) else { return }
+        guard offer.runs, let window, window === offer.window, Self.acceptsBindings(in: window),
+              isCurrent(offer, in: window) else { return }
         let before = runner.activeSession
         runningOffer = true
         runner.run(offer.action, in: window)
@@ -522,7 +537,7 @@ extension KeyboardMonitor {
     }
 
     private struct Offer {
-        let id: Int
+        weak var event: NSEvent?
         weak var page: HtmlOverlayWebView?
         weak var window: NSWindow?
         let action: Action

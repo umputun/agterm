@@ -215,10 +215,6 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         #if os(macOS)
         controller.addUserScript(WKUserScript(source: Self.compositionScript, injectionTime: .atDocumentStart,
                                               forMainFrameOnly: true, in: Self.insertWorld))
-        if overlay.pageKeysFirst {
-            controller.addUserScript(WKUserScript(source: PageKey.compositionScript, injectionTime: .atDocumentStart,
-                                                  forMainFrameOnly: false, in: PageKey.world))
-        }
         if overlay.source.kind == .url {
             controller.addUserScript(WKUserScript(source: HtmlDrawnHandler.script, injectionTime: .atDocumentStart,
                                                   forMainFrameOnly: true, in: Self.themeWorld))

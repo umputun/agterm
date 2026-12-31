@@ -944,29 +944,74 @@ final class ActionRunnerTests: XCTestCase {
         let view = HtmlOverlayWebView()
         var answers: [@MainActor (Bool) -> Void] = []
 
-        init(in window: NSWindow) {
+        init(in window: NSWindow, monitor: KeyboardMonitor) {
             view.takesKeysFirst = { true }
-            view.askKey = { [unowned self] _, answer in self.answers.append(answer) }
+            view.onKey = { [unowned self] event in
+                var pending: NSEvent? = event
+                self.answers.append { [weak window, weak monitor] kept in
+                    guard let press = pending else { return }
+                    pending = nil
+                    if !kept { XCTAssertTrue(monitor?.handle(press, in: window) == true) }
+                }
+                return true
+            }
             window.contentView = view
             window.makeFirstResponder(view)
         }
     }
 
-    func testAKeysFirstPageKeepsAMappedPressOrRepeatOnlyByCancellingIt() throws {
+    func testWebKitReturnsOnlyUnusedMappedShortcutsToTheMonitor() throws {
+        let fix = try fixture(keymap: "map f5 toggle_sidebar")
+        fix.monitor.stop()
+        let observer = try XCTUnwrap(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [window] event in
+            guard event.windowNumber == window?.windowNumber else { return event }
+            XCTAssertTrue(fix.monitor.handle(event, in: window))
+            return nil
+        })
+        defer { NSEvent.removeMonitor(observer) }
+        let page = HtmlOverlayWebView()
+        page.takesKeysFirst = { true }
+        window.contentView = page
+        window.makeKeyAndOrderFront(nil)
+        page.loadHTMLString("""
+            <script>
+            let count = 0;
+            addEventListener('keydown', e => {
+                if (++count === 1) e.preventDefault();
+                document.title = String(count);
+            });
+            </script>
+            """, baseURL: nil)
+        wait { !page.isLoading }
+        XCTAssertTrue(window.makeFirstResponder(page))
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
+        wait { page.title == "1" }
+        XCTAssertEqual(page.title, "1")
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
+        wait { fix.store.sidebarVisible != fix.sidebarBefore }
+        XCTAssertEqual(page.title, "2")
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+    }
+
+    func testAKeysFirstPageCanKeepAMappedPressOrRepeat() throws {
         let fix = try fixture(keymap: "map f5 next_session\nmap f6 toggle_sidebar")
         let store = fix.store, monitor = fix.monitor
         let workspace = try XCTUnwrap(store.currentWorkspaceID)
         for _ in 0..<2 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
         let ids = store.navigableSessions.map(\.id)
         store.selectSession(ids[0])
-        let page = AskedPage(in: window)
+        let page = AskedPage(in: window, monitor: fix.monitor)
 
-        XCTAssertTrue(monitor.handle(f5(), in: window))
-        page.answers[0](true)
+        // Drain the autoreleased NSEvent as AppKit does between physical presses.
+        autoreleasepool {
+            XCTAssertTrue(monitor.handle(f5(), in: window))
+            page.answers[0](true)
+        }
         XCTAssertEqual(store.selectedSessionID, ids[0])
         XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
         XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
-        XCTAssertEqual(page.answers.count, 2)
+        guard page.answers.count == 2 else { return XCTFail("expected one pending repeat") }
         page.answers[1](false)
         page.answers[1](false)
         XCTAssertEqual(store.selectedSessionID, ids[1])
@@ -999,7 +1044,7 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertNil(store.openHtmlOverlay(ids[0], pane: nil, overlay: overlay, sizePercent: nil))
         store.setHtmlLoadState(overlay.id, state: .loaded, error: nil)
         XCTAssertTrue(store.takesKeysFirst(overlay.id))
-        let page = AskedPage(in: window)
+        let page = AskedPage(in: window, monitor: fix.monitor)
         page.view.takesKeysFirst = { store.takesKeysFirst(overlay.id) }
         return (page, ids)
     }
@@ -1052,7 +1097,7 @@ final class ActionRunnerTests: XCTestCase {
     func testLeavingThePageCancelsItsWaitingShortcutsEvenWhenTheFocusComesBack() throws {
         let fix = try fixture(keymap: "map f5 toggle_sidebar")
         let store = fix.store, monitor = fix.monitor
-        let page = AskedPage(in: window)
+        let page = AskedPage(in: window, monitor: fix.monitor)
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         window.contentView = content
         page.view.frame = NSRect(x: 0, y: 0, width: 200, height: 300)
@@ -1084,7 +1129,7 @@ final class ActionRunnerTests: XCTestCase {
         for _ in 0..<3 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
         let ids = store.navigableSessions.map(\.id)
         store.selectSession(ids[0])
-        let page = AskedPage(in: window)
+        let page = AskedPage(in: window, monitor: fix.monitor)
         // the second one shares the shortcut's physical key
         for (index, unused) in [keyDown("a", keyCode: 0, mods: [], at: 1), keyDown("\u{f708}", keyCode: 96, mods: .shift, at: 11)].enumerated() {
             let time = TimeInterval(index * 10)
@@ -1119,7 +1164,7 @@ final class ActionRunnerTests: XCTestCase {
         window.contentView = NSView()
         _ = try openPage(fix, focus: .native)
         XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
-        let page = AskedPage(in: window)
+        let page = AskedPage(in: window, monitor: fix.monitor)
         XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
         XCTAssertEqual(page.answers.count, 1)
         page.answers.first?(false)
@@ -1130,7 +1175,7 @@ final class ActionRunnerTests: XCTestCase {
     func testAStalledPageTakesAFewPressesAndNeverBlocksAnotherPage() throws {
         let fix = try fixture(keymap: "map f5 toggle_sidebar")
         let monitor = fix.monitor
-        let stalled = AskedPage(in: window)
+        let stalled = AskedPage(in: window, monitor: fix.monitor)
         for _ in 0..<KeyboardMonitor.maxOffers {
             XCTAssertTrue(monitor.handle(f5(), in: window))
             XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
@@ -1139,7 +1184,7 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertTrue(monitor.handle(f5(type: .keyUp), in: window))
         XCTAssertEqual(stalled.answers.count, KeyboardMonitor.maxOffers)
 
-        let other = AskedPage(in: window)
+        let other = AskedPage(in: window, monitor: fix.monitor)
         XCTAssertTrue(monitor.handle(f5(), in: window))
         XCTAssertEqual(other.answers.count, 1)
         for answer in stalled.answers {

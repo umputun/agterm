@@ -27,8 +27,6 @@ final class HtmlOverlayWebView: WKWebView {
     var onCancel: (() -> Void)?
     /// takesKeysFirst is set on a page opened with `--page-keys-first` and says whether it can take a key now.
     var takesKeysFirst: (() -> Bool)?
-    /// askKey offers the page a mapped shortcut and answers whether it kept the key.
-    var askKey: ((NSEvent, @escaping @MainActor (Bool) -> Void) -> Void)?
     /// onResign hears the page lose the keyboard while a shortcut waits for its answer.
     var onResign: (() -> Void)?
     /// onKey takes a Files page's own keys before the page does.

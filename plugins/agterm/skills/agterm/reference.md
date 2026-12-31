@@ -1475,13 +1475,12 @@ error keeps those names for compatibility.
   running agterm that predates the flag, whether it opens the page or shows it for another Mac.
   With `--page-keys-first`, which needs `--js` (`--page-keys-first requires --js`) and also works on an `--html` page,
   Ctrl-Tab, Ctrl-Shift-Tab and the primary shortcuts written in `keymap.conf` go to the page first while it has the
-  keyboard. The page keeps a press, or one repeat of a held key, by calling `preventDefault()` on its `keydown`; agterm
-  handles any other as usual, so a page can turn its own handling on and off without being opened again.
+  keyboard. agterm handles a press only when both the page and WebKit leave it unused. The page can keep it with
+  `preventDefault()`. Native editing commands such as ⌘⇧↑ in a textarea also keep it.
   `close_session`, `toggle_overlay`, `reload_page`, `toggle_fullscreen`, custom commands, leader sequences and secondary
-  shortcuts stay with agterm, and a single-chord `undo_close` always goes to the page. For a mapped shortcut the page
-  gets a `keydown` made by script: `isTrusted` is false, the key selects and edits no text by itself, and a frame of
-  another origin is not asked. Do not wait for a `keyup`, which often never comes. Control can be released in another
-  window, so end a pending Ctrl-Tab pick on the window's `blur`.
+  shortcuts stay with agterm, and a single-chord `undo_close` always goes to the page. The focused frame gets a
+  trusted `keydown` even across origins. For mapped shortcuts, do not rely on a `keyup` while Command is held.
+  Control can be released in another window, so end a pending Ctrl-Tab pick on the window's `blur`.
   agterm keeps the keys while the session switcher or a palette is open, and on a page that failed or has not loaded yet.
   Works with `--companion` and `--page`. Read back `pageKeysFirst` in
   `htmlOverlays`, omitted when unset. The iPhone ignores it, and so does a running agterm that predates the flag.

@@ -1450,7 +1450,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A key held while the page appears stays dropped until its next fresh press.
 - `--page-keys-first` (`HtmlOverlay.pageKeysFirst`, kept only with `--js`) asks the focused page before agterm for Ctrl-Tab,
   Ctrl-Shift-Tab and the primary shortcuts written in `keymap.conf`, except the four in `KeyboardMonitor.reserved` and
-  `undo_close`. The page keeps a press only by cancelling its `keydown`.
+  `undo_close`. The page can cancel its `keydown`, and native WebKit editing commands also keep a press.
   An open switcher or palette, a failed page, one with no finished load and one out of sight leave every key to agterm
   (`AppStore.takesKeysFirst`).
   Ctrl-Tab is lent as the real press. WebKit returns one the page leaves unhandled as `selectNextKeyView:` or
@@ -1460,12 +1460,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A cancelled press never comes back, so presses sent are not counted. Accepted: two unused presses a busy page answers
   only after the release move one session, not two.
   Any other fresh key, an opening menu or a window losing key ends the loan, so a late answer never switches behind a newer action.
-  A mapped shortcut cannot be lent that way: WebKit also reports a press as used when it only moved the selection.
-  `KeyboardMonitor.offer` holds the press back and `PageKey` dispatches a `keydown` from an isolated world at the focused
-  element, so each answer belongs to its call and the page's script cannot send one.
-  Accepted: `isTrusted` is false on that event, no text is selected or edited by it, and a press inside a frame of another
-  origin counts as unused.
-  `isComposing` comes from a tracker in every frame, since the web view does not report a composition.
+  `KeyboardMonitor.offer` sends the real key to the focused web view so it follows typing in WebKit's queue.
+  WebKit sends an unused press back through `NSApp` as the same `NSEvent`. The monitor matches it by identity,
+  swallowing cancelled offers. Offers hold events weakly because consumed keys never return.
+  An ordinary unused key carries the originating web view's token and is dropped if focus has moved elsewhere.
   Repeats of a held key are asked one at a time, and an answer after the key goes up is dropped; an action that does not
   repeat runs once.
   Every separate press is asked, up to `KeyboardMonitor.maxOffers` unanswered ones; a stalled page's further presses are

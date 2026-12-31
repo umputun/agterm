@@ -320,10 +320,6 @@ extension HtmlOverlayPage {
         webView.onClick = { [weak store] in store?.pageTaken(id) }
         if overlay.pageKeysFirst {
             webView.takesKeysFirst = { [weak store] in store?.takesKeysFirst(id) == true }
-            webView.askKey = { [weak webView] event, answer in
-                guard let webView else { return answer(false) }
-                PageKey.ask(webView, event, answer: answer)
-            }
         }
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }

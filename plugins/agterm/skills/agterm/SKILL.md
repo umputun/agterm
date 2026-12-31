@@ -1231,8 +1231,9 @@ agtermctl session overlay open --url http://localhost:5173/ --js --target "$AGTE
 - Pass `--esc close` or `--esc hide` to let the user leave the page with Esc. The site gets the key first and keeps
   it by cancelling the event, as with `preventDefault()`. Without the flag Esc stays with the page. `tree` reports `esc` when set.
 - Pass `--page-keys-first` with `--js`, on a URL or a file page, to let the page use Ctrl-Tab, Ctrl-Shift-Tab and the
-  primary shortcuts the user mapped in `keymap.conf`, for example to switch its own tabs. It keeps a key with
-  `preventDefault()`; agterm handles a press it leaves unused. Without the flag these keys go to agterm.
+  primary shortcuts the user mapped in `keymap.conf`, for example to switch its own tabs. agterm handles a key only if
+  the page and WebKit leave it unused. Both `preventDefault()` and native editing commands can keep a key.
+  Without the flag these keys go to agterm.
   With or without it, `close_session`, `toggle_overlay`, `reload_page`, `toggle_fullscreen` and secondary shortcuts always
   go to agterm, and a single-chord `undo_close` always goes to the page.
   `tree` reports `pageKeysFirst` when set.
