@@ -456,6 +456,14 @@ extension AppStore {
         return page
     }
 
+    /// takesCtrlTab reports whether page `id` gets Ctrl-Tab before the session switcher. A script can focus its page out
+    /// of sight, so it must also be on top in the selected session.
+    public func takesCtrlTab(_ id: UUID) -> Bool {
+        guard let session = htmlOverlaySlot(id)?.session, session.id == selectedSessionID,
+              let page = session.reloadablePage, page.id == id else { return false }
+        return page.ctrlTab && page.contentShown && page.loadState != .failed
+    }
+
     /// htmlOverlayNodes lists the pages in `session`'s slots, session-wide first: a local page as its web view last
     /// reported it, a page shown on the presenting Mac as that Mac last reported it, with no zoom of this
     /// Mac's and no methods, which only a local page can have.
