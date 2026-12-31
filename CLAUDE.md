@@ -107,6 +107,9 @@ C-boundary concurrency before changing the bridge.
   so `NSApp.keyWindow` stays elsewhere and a key-window-gated command such as `insert` refuses
   `window is not the key window`. Bring the running instance forward with the same
   `env -u ... open --env AGTERM_STATE_DIR=...` call on its bundle path.
+- Showing the quick terminal on a Debug instance (`quick show`) takes the user's keyboard, whatever he is typing in.
+  Ask first and say how long it takes, and never repeat it in a loop.
+  Another window taking the keyboard back in the middle of the check makes it fail with no bug in the code.
 - A fresh isolated state dir reads as a first launch and opens the welcome alert.
   `mkdir -p "$AGTERM_STATE_DIR/windows"` before launching to skip it: `FirstRunWelcome.hasPriorState`
   looks for `settings.json`, `workspaces.json`, or `windows` before the app writes anything.
