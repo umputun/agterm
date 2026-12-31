@@ -771,6 +771,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   the read-back; what the field does with its value still reads back where it lands, as a text page's Find query
   does in `htmlOverlays[].text.search.query`.
 - `insert.submit` (CLI `insert --submit`) is `insert` into a page and then a Return key press in the same field.
+  In a review's note, reply or answer it is ⌘↵, which saves that one text; Return there only adds a line.
+  An editor takes ⌘↵ only as a key equivalent, so the press offers it to the window that way first, as `NSApplication` does.
   It is a command of its own because an older app drops an unknown field and would type without submitting.
   It takes a page only, never an ask: Return in a one-line ask answers it with its highlighted button.
   The Return goes out only after the text is confirmed and the window, page and focus checks passed once more.
