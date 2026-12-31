@@ -149,7 +149,7 @@ struct AppearanceSettingsView: View {
                 HStack(spacing: 16) {
                     Stepper(value: sidebarFontSize, in: AppSettings.sidebarFontSizeRange, step: 1) {
                         Text("Sidebar font size: \(Int(model.settings.effectiveSidebarFontSize))")
-                            .help("Text size of sidebar rows, which also sets their height")
+                            .help("Text size of sidebar rows and of the file list beside a page, which also sets their height")
                     }
                     .accessibilityIdentifier("settings-sidebar-font-size")
                     .frame(maxWidth: .infinity)

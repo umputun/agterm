@@ -57,6 +57,7 @@ struct FilesTreeView: View {
     let model: FilesModel
     @FocusState private var filtering: Bool
     @State private var hovered: String?
+    private let rows = ListRows.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,7 +76,7 @@ struct FilesTreeView: View {
             }
             if let footer {
                 Text(footer)
-                    .font(.system(size: 11))
+                    .font(.system(size: rows.small))
                     .foregroundStyle(model.foreground.opacity(0.6))
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -83,7 +84,7 @@ struct FilesTreeView: View {
                     .accessibilityIdentifier("files.note")
             }
         }
-        .font(.system(size: 12))
+        .font(.system(size: rows.fontSize))
         .foregroundStyle(model.foreground)
         .background(model.foreground.opacity(0.04))
         .background(model.background)
@@ -102,13 +103,13 @@ struct FilesTreeView: View {
     private var narrowed: some View {
         Button { model.page?.narrow(to: "") } label: {
             HStack(spacing: 5) {
-                Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold)).frame(width: 10)
+                Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold)).frame(width: 11)
                 Text(FileTree.shown(model.tree.base)).lineLimit(1).truncationMode(.head)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(model.foreground.opacity(0.6))
             .padding(.horizontal, 6)
-            .frame(height: 22)
+            .frame(height: rows.height)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -152,24 +153,24 @@ struct FilesTreeView: View {
         return Button { model.page?.clicked(row) } label: {
             HStack(spacing: 5) {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .rotationEffect(.degrees(row.isOpen ? 90 : 0))
                     .foregroundStyle(model.foreground.opacity(0.6))
                     .opacity(isFolder ? 1 : 0)
-                    .frame(width: 10)
+                    .frame(width: 11)
                 Image(systemName: FileTree.symbol(for: row))
-                    .font(.system(size: 11))
+                    .font(.system(size: 13))
                     .foregroundStyle(model.foreground.opacity(0.6))
-                    .frame(width: 16)
+                    .frame(width: 18)
                 Text(row.name).lineLimit(1).truncationMode(.middle).strikethrough(row.mark == .deleted)
                 Spacer(minLength: 0)
                 if let notes = model.notes[row.path] {
                     HStack(spacing: 3) { Image(systemName: "text.bubble"); Text("\(notes)").monospacedDigit() }
-                        .font(.system(size: 11)).foregroundStyle(isSelected ? model.foreground : Color(nsColor: model.theme.color(of: .note)))
+                        .font(.system(size: rows.small)).foregroundStyle(isSelected ? model.foreground : Color(nsColor: model.theme.color(of: .note)))
                         .accessibilityLabel(notes == 1 ? "1 note" : "\(notes) notes")
                 }
                 if let mark = row.mark {
-                    Text(mark.rawValue).font(.system(size: 11, weight: .bold, design: .monospaced))
+                    Text(mark.rawValue).font(.system(size: rows.small, weight: .bold, design: .monospaced))
                         // the theme's yellow is lost on the picked row's color
                         .foregroundStyle(isSelected ? model.foreground : color(of: mark))
                 } else if row.holdsMark {
@@ -178,7 +179,7 @@ struct FilesTreeView: View {
             }
             .padding(.leading, 6 + CGFloat(row.depth) * 14)
             .padding(.trailing, 10)
-            .frame(height: 22)
+            .frame(height: rows.height)
             .background(isSelected ? (model.focused ? model.accent.opacity(0.35) : model.foreground.opacity(0.16))
                 : hovered == row.path || row.path == model.shownPath ? model.foreground.opacity(0.07) : .clear)
             .opacity(row.isIgnored ? 0.55 : 1)

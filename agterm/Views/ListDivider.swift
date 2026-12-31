@@ -1,3 +1,4 @@
+import agtermCore
 import AppKit
 
 /// ListWidth is the width of the list beside a page's text, one for a Files page's tree and a diff review's files.
@@ -12,6 +13,19 @@ final class ListWidth {
     var save: ((Double) -> Void)?
 
     func drawn(in width: CGFloat) -> CGFloat { max(Self.least, min(stored, (width / 2).rounded())) }
+}
+
+/// ListRows gives the list beside a page's text the sidebar's font size, in rows tight at any sidebar density. It stays
+/// out of the text's theme, whose change draws the text again and drops its selection.
+@MainActor
+@Observable
+final class ListRows {
+    static let shared = ListRows()
+
+    var fontSize = CGFloat(AppSettings.defaultSidebarFontSize)
+
+    var small: CGFloat { fontSize - 1 }
+    var height: CGFloat { CGFloat(AppSettings.sidebarRowHeight(fontSize: Double(fontSize), density: .compact)) }
 }
 
 /// ListDividerHost is a page view with a list at its left edge.

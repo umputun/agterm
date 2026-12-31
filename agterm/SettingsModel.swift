@@ -872,6 +872,7 @@ final class SettingsModel {
         GhosttyApp.shared.setSidebarFontSize(settings.effectiveSidebarFontSize)
         GhosttyApp.shared.setSidebarDensity(settings.effectiveSidebarDensity)
         GhosttyApp.shared.setSidebarWorkspaceWeight(settings.effectiveSidebarWorkspaceWeight)
+        ListRows.shared.fontSize = GhosttyApp.shared.sidebarFontSize
     }
 
     private func applyInterfaceFontSize() {

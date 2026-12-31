@@ -1456,7 +1456,8 @@ The Appearance tab.
 <li>Window background opacity and blur. Blur needs opacity below 100%.</li>
 <li>Sidebar tint, sidebar font size, sidebar density (Default, or Compact for shorter rows and a smaller indent), and
 workspace name weight: Light, Regular (the same as session names), Medium (the default), Semibold or Bold, which
-make workspace names stand out from the session names under them. A program that wants to match the sidebar's color reads
+make workspace names stand out from the session names under them. The list of files on the left of a Files page or a
+diff review takes the sidebar's font size too, with short rows at either density. A program that wants to match the sidebar's color reads
 the tint from <code>sidebarBackgroundShift</code> in agterm's <code>settings.json</code>, in
 <code>~/Library/Application Support/agterm</code> by default or in <code>$AGTERM_STATE_DIR</code> when agterm was started
 with one: a whole number from 0 to 10, where 5 or no value is the terminal's own
