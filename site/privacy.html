@@ -29,19 +29,7 @@
     <meta name="theme-color" content="#242e55" />
     <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css?v=8" />
-    <style>
-      .text-page {
-        max-width: 816px;
-        margin: 0 auto;
-        padding: 0 28px;
-      }
-      @media (max-width: 720px) {
-        .text-page {
-          padding: 0 18px;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="/style.css?v=9" />
   </head>
   <body>
     <header class="site-nav">
@@ -83,27 +71,38 @@
             The app’s own key for signing in to them. It is kept in the Secure Enclave and cannot leave the phone.
           </li>
           <li>The app’s settings, and what the alert service gave the phone when you allowed alerts.</li>
-          <li>Cookies and logins of a web page you open from your computer, when that page is set to keep them.</li>
+          <li>
+            Cookies and logins that web pages save, when you open a localhost link from a terminal or your computer
+            opens a page that is set to keep them.
+          </li>
         </ul>
-        <p>Deleting the app removes its settings and saved page data. iOS can keep the app’s key after that.</p>
+        <p>
+          A backup of your iPhone, in iCloud or on a computer, can contain the list of computers and the settings. The
+          app’s key works only on this iPhone, so a backup cannot move it to another phone.
+        </p>
+        <p>
+          Deleting the app removes its settings and saved page data. iOS can keep the app’s key and what the alert
+          service gave the phone after that.
+        </p>
 
         <h3>What goes to your computers</h3>
         <p>
           When you pair, the phone gives the computer the name you typed for the phone and the public half of its key.
-          After that, terminal text, what you type, files, and pages the computer itself serves travel between the two
-          over an encrypted ssh connection.
+          After that, terminal text, what you type, files, and pages on the computer’s own localhost travel between the
+          two over an encrypted ssh connection.
         </p>
         <p>
           To end the phone’s access, remove the phone on the computer: in agterm’s Settings ▸ Phones on a Mac, or with
-          <code>agtermctl phone remove</code> on Linux. A connection that is already open ends when the phone closes it.
+          <code>agtermctl phone remove NAME</code> on Linux. If it warns that the key has another entry, remove that one
+          too. A connection that is already open ends when the phone closes it.
         </p>
 
         <h3>Alerts</h3>
         <p>
           Alerts are optional and go through our service at push.agterm.com. When you allow them, the phone sends the
           service its Apple push address, an id of the computer, and Apple’s proof that the app is genuine. Your
-          computer gets back a sealed pass, good for 30 days, that only the service can read. The app renews it when it
-          connects.
+          computer gets back a sealed pass, good for 30 days, that only the service can read. The app renews the pass
+          from time to time when you open it, and hands it to the computer once they are connected.
         </p>
         <p>Your computer then sends each alert to the service, and the service hands it to Apple. An alert carries:</p>
         <ul>
@@ -119,7 +118,8 @@
         </p>
         <p>
           To stop alerts, turn off notifications for agterm in the iPhone’s Settings. The phone then takes its pass back
-          from each computer the next time it connects.
+          from each computer in its list the next time it connects. A computer you removed from the list before that can
+          keep the pass until it ends; to stop that computer from sending new alerts, remove the phone on it too.
         </p>
 
         <h3>Camera, Face ID and dictation</h3>
@@ -130,7 +130,11 @@
         </p>
 
         <h3>Web pages you open</h3>
-        <p>A page from the internet loads straight from its own site, which has its own privacy policy.</p>
+        <p>
+          Pages on the computer’s own localhost, 127.0.0.1 included, come over ssh. Any other page, on the internet or
+          in your own network, loads straight from its address. A site on the internet has its own privacy policy, and a
+          page that loads straight from an http:// address is not encrypted on the way.
+        </p>
 
         <h3>Companies involved</h3>
         <ul>

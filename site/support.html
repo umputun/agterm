@@ -29,19 +29,7 @@
     <meta name="theme-color" content="#242e55" />
     <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css?v=8" />
-    <style>
-      .text-page {
-        max-width: 816px;
-        margin: 0 auto;
-        padding: 0 28px;
-      }
-      @media (max-width: 720px) {
-        .text-page {
-          padding: 0 18px;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="/style.css?v=9" />
   </head>
   <body>
     <header class="site-nav">
@@ -125,8 +113,13 @@
           <li>Allow notifications for agterm in the iPhone’s Settings ▸ Notifications.</li>
           <li>Open the computer in the app once after that, so the phone can register with it.</li>
           <li>
-            Nothing is sent while you are at a Mac. To try it, go back to the session list on the phone, leave the
-            session running, and lock every Mac that shows it. <a href="/docs#phone-alerts">How alerts work</a>
+            A session that only runs sends no alert. For alerts when an agent needs you, choose Help ▸ Install Agent
+            Status Hooks… in agterm on the Mac. <a href="/docs#status-hooks">About the hooks</a>
+          </li>
+          <li>
+            Nothing is sent while you are at a Mac. To try it, go back to the session list on the phone, then lock the
+            Mac and every other Mac attached to it before the agent needs you.
+            <a href="/docs#phone-alerts">How alerts work</a>
           </li>
         </ul>
       </main>
