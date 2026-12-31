@@ -48,6 +48,10 @@ struct AppStoreCompanionsTests {
             #expect(row.paneRole(forIdentity: identity) == nil)
         }
         #expect(store.livePanes(of: row).isEmpty)
+        store.selectSession(row.id)
+        #expect(store.activeSession === row)
+        #expect(TerminalZoomController.resolveTarget(store: store) == nil)
+        #expect(!TerminalZoomController.isTargetValid(.session(row.id, .primary), in: store))
         if filled {
             let second = HtmlOverlay(source: .file(path: "/tmp/q.html", grantRoot: nil))
             #expect(store.openHtmlOverlay(row.id, pane: nil, overlay: second, sizePercent: nil) == .alreadyOpen)

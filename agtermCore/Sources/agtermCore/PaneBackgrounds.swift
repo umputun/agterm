@@ -95,7 +95,8 @@ public extension Session {
     }
 
     /// backgroundFileKey names a pane override's rendered text file: the pane identity, which follows the
-    /// terminal across swap and promotion, or `scratch`. Nil for a right pane that does not exist.
+    /// terminal across swap and promotion, or `scratch`. Nil for a right pane that does not exist
+    /// and for a page row's left one.
     func backgroundFileKey(for pane: StatusPane) -> String? {
         switch pane {
         case .left: terminalIdentity?.uuidString

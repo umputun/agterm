@@ -487,7 +487,7 @@ extension AppStore {
 
     /// Opens an ephemeral overlay terminal on a session running `command` (e.g. a TUI). The surface is
     /// created lazily by the detail pane and runs the command as its process; `closeOverlay` tears it down
-    /// when the program exits. False for an unknown session or one already showing a caller's PROGRAM — a
+    /// when the program exits. False for an unknown session, a page row, or one already showing a caller's PROGRAM — a
     /// HUD instead yields the slot, since it is a message about work in flight and nothing is lost by
     /// replacing it. NOT persisted.
     /// - `sizePercent` (clamped to 1...100) requests a *floating* overlay: an opaque framed panel at that

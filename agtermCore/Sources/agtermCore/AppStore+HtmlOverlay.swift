@@ -156,11 +156,11 @@ public enum TextExpandFailure: Error, Equatable, Sendable {
 }
 
 /// HtmlPagePlacement is where a page sits: as a page row's own content, over a session, or over one pane.
-public enum HtmlPagePlacement: Equatable, Sendable {
+enum HtmlPagePlacement: Equatable, Sendable {
     case base, sessionCover, pane(OverlayPane)
 
     /// pane is the slot a `--pane` command addresses, nil for a page over the whole session or row.
-    public var pane: OverlayPane? {
+    var pane: OverlayPane? {
         guard case .pane(let pane) = self else { return nil }
         return pane
     }
@@ -170,8 +170,8 @@ public enum HtmlPagePlacement: Equatable, Sendable {
 @MainActor
 public struct HtmlPagePlace {
     public let session: Session
-    public let placement: HtmlPagePlacement
-    public let workspaceID: UUID
+    let placement: HtmlPagePlacement
+    let workspaceID: UUID
 
     /// page is the page the place holds now.
     public var page: HtmlOverlay? { placement.pane.map { session.paneOverlay($0)?.html } ?? session.htmlOverlay }

@@ -385,7 +385,7 @@ extension Session {
     }
 
     /// The identity of the pane behind a surface slot, a Live scratch's included; nil for the ephemeral ones, which
-    /// have no daemon.
+    /// have no daemon, and for a page row's primary.
     public func paneIdentity(for surface: TerminalZoomSurface) -> UUID? {
         switch surface {
         case .primary: terminalIdentity
@@ -395,6 +395,7 @@ extension Session {
         }
     }
 
+    /// The identity of the terminal in `pane`, nil when there is none, as for a page row's left pane.
     public func paneIdentity(for pane: StatusPane) -> UUID? {
         switch pane {
         case .left: terminalIdentity

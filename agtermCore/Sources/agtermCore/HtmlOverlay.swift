@@ -341,7 +341,7 @@ public enum HtmlZoom {
 }
 
 /// HtmlOverlay is a page occupying an overlay slot (`session.overlay.open --html` or `--url`) in place of a
-/// program. `id` travels with the value, so a pane swap or promotion moves the page and the app's web view
+/// program, or a page row's own content. `id` travels with the value, so a pane swap or promotion moves the page and the app's web view
 /// follows it; every adapter callback addresses the page by that id.
 public struct HtmlOverlay: Equatable, Sendable {
     /// stripHeight is the identity strip's height in points; chromeHeight adds the rule under it.

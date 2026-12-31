@@ -10,6 +10,7 @@ public enum PanePlacementResolution {
 extension Session {
     /// panePlacement resolves `--pane-id`/`--pane` to a pane of this session: a live token wins over the role, an
     /// unknown token without a role is refused, and `requireVisible` refuses a pane the session does not lay out.
+    /// A page row has no pane to place in, so it takes only session-wide panels.
     public func panePlacement(_ fallback: OverlayPane?, paneID: String?, requireVisible: Bool,
                               invalidPaneError: String) -> PanePlacementResolution {
         var pane = fallback
