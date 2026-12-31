@@ -23,6 +23,7 @@ final class KeyboardMonitor {
 
     let presses = Presses()
     private var loan: Loan?
+    private var tabOwner: ObjectIdentifier?
     private var activeTail: UInt16?
     private var timer: Timer?
     private static let tabKey: UInt16 = 48
@@ -41,8 +42,11 @@ final class KeyboardMonitor {
         guard monitor == nil else { return }
         rebuild()
         observe(.agtermKeymapChanged) { $0.rebuild() }
-        // Menu tracking or losing activation can steal the release of a held tail.
-        observe(NSMenu.didBeginTrackingNotification) { $0.endRepeat() }
+        // menu tracking or losing activation can steal the release of a held tail or of Control
+        observe(NSMenu.didBeginTrackingNotification) {
+            $0.loan = nil
+            $0.endRepeat()
+        }
         // Control may be released elsewhere, leaving the previous window's switcher open.
         observe(NSApplication.didResignActiveNotification) {
             $0.switcher.cancel()
@@ -85,6 +89,7 @@ final class KeyboardMonitor {
     }
 
     func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        if swallowsLentTab(event, in: window) { return true }
         let code = event.keyCode
         switch event.type {
         case .keyUp:
@@ -173,6 +178,7 @@ final class KeyboardMonitor {
               !GhosttySurfaceView.paletteOwnsFocus(in: window) else { return false }
         resetSequence()
         loan = Loan(page: page)
+        tabOwner = ObjectIdentifier(page)
         return true
     }
 
@@ -187,6 +193,15 @@ final class KeyboardMonitor {
         guard loan.released else { return }
         self.loan = nil
         switcher.commit()
+    }
+
+    // a lent Tab can still be down after a switch; the rest of that press is for its page or for nobody
+    private func swallowsLentTab(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        guard event.type != .flagsChanged, event.keyCode == Self.tabKey, let owner = tabOwner else { return false }
+        let released = event.type == .keyUp
+        if released || !event.isARepeat { tabOwner = nil }
+        guard released || event.isARepeat else { return false }
+        return window?.firstResponder.map(ObjectIdentifier.init) != owner
     }
 
     private func repeatsMenuStep(_ event: NSEvent) -> Bool {

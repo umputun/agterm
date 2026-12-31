@@ -1634,7 +1634,7 @@ error keeps those names for compatibility.
   - open the page as a page companion of the target instead of in its overlay slot: a companion session
   (see `session new --parent`) that shows the page and never starts a shell. Its row sits under the parent,
   labelled with the page's file name or origin (a rename wins), with a page icon. The page flags of the two
-  entries above apply (`--navigation`, `--chromeless`, `--js`, `--persistent`, `--browse`,
+  entries above apply (`--navigation`, `--chromeless`, `--js`, `--ctrl-tab`, `--persistent`, `--browse`,
   `--background-color`, `--cwd` and `--accept-files` for `--html`); `--follow` selects the new row; a `--markdown` row takes
   only `--navigation` and `--background-color`. `--companion` requires
   `--html`, `--url` or `--markdown` and refuses `--pane`, `--size-percent`, `--width` and `--height`; an `--html` companion

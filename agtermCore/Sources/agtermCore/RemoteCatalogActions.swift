@@ -724,6 +724,7 @@ public final class RemoteCatalogActions {
         if let (command, what) = operation.ownCommand, tooOld(outcome, for: command) { return what }
         if case .refusedArguments = outcome, case .newWorkspace(_, _, _, _?) = operation { return "workspace new --after or --before" }
         if case .refusedArguments = outcome, case .newPage(_, let companion, let page) = operation {
+            if page.options.ctrlTab { return "--ctrl-tab" }
             if page.options.acceptFiles { return "--accept-files" }
             if case .markdown = page.source { return companion ? "--markdown with --companion" : "--markdown with --page" }
         }

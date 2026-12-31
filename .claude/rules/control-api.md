@@ -1450,7 +1450,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   and any later one is dropped, or a second would switch straight back.
   A cancelled press never comes back, so presses sent are not counted. Accepted: two unused presses a busy page answers
   only after the release move one session, not two.
-  Any other fresh key or a window losing key ends the loan, so a late answer never switches behind a newer action.
+  Any other fresh key, an opening menu or a window losing key ends the loan, so a late answer never switches behind a newer action.
   An open switcher or palette, a failed page and one with no finished load keep the key with agterm.
   `PresentationPage.ctrlTab` is unnegotiated, as `esc` is. Read back `htmlOverlays[].ctrlTab`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
