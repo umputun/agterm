@@ -7,7 +7,6 @@ cd "$(dirname "$0")/.."
 
 GHOSTTY_REPO="https://github.com/ghostty-org/ghostty"
 GHOSTTY_REV="$(sed -nE 's/^GHOSTTY_REV="([^"]+)".*/\1/p' scripts/setup.sh)"
-AROCC_PACKAGE="$(sed -nE 's/^AROCC_PACKAGE="([^"]+)".*/\1/p' scripts/setup.sh)"
 ZIG_FORMULA="$(sed -nE 's/^ZIG_FORMULA="([^"]+)".*/\1/p' scripts/setup.sh)"
 PATCH_DIR="scripts/ghostty-patches"
 PATCH_DIGEST="$(cat "$PATCH_DIR"/*.patch | shasum -a 256 | cut -c1-16)"
@@ -49,8 +48,6 @@ for patch in "$PATCH_DIR"/*.patch; do
   git -C "$build_dir" apply --whitespace=nowarn "$PWD/$patch"
 done
 
-echo "fetching $AROCC_PACKAGE..."
-"$zig" fetch "$AROCC_PACKAGE" || echo "fetch failed, leaving $AROCC_PACKAGE to zig build" >&2
 echo "building ghostty-vt.xcframework with zig..."
 ( cd "$build_dir" && "$zig" build -Doptimize=ReleaseFast -Demit-lib-vt=true -Demit-xcframework=true )
 

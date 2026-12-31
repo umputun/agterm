@@ -1,0 +1,25 @@
+diff --git a/build.zig.zon b/build.zig.zon
+--- a/build.zig.zon
++++ b/build.zig.zon
+@@ -4,12 +4,20 @@
+     .fingerprint = 0x28aad87005052b4e, // Changing this has security and trust implications.
+     .minimum_zig_version = "0.17.0",
+     .dependencies = .{
++        .aro = .{
++            .url = "git+https://github.com/Vexu/arocc#630d99ed60fe61ccabe721f1af60881f8b2adde3",
++            .hash = "aro-0.0.0-JSD1QvCRNwC2O1Jkop9TO6sXb1U1vhrH8FnYK1VdEMKn",
++        },
++        .aro_ghostty = .{
++            .url = "https://deps.files.ghostty.org/aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz",
++            .hash = "aro-0.0.0-JSD1QtuBNwCASyBtNF3pqTl_W3oAJQGEVyFAtrBSE_Pa",
++        },
+         .ghostty = .{
+             .url = "git+https://github.com/ghostty-org/ghostty#53e55147bbbb0157672dac0228aa7744e881f1fa",
+             .hash = "ghostty-1.4.1-dev-5UdBC-9XmgVchRr0CfxYzSRUiww0EdU1WAR3WwtMsqql",
+         },
+         .translate_c = .{
+-            .url = "git+https://codeberg.org/ziglang/translate-c?ref=zig-0.17.x#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
++            .url = "git+https://github.com/ziglang/translate-c#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
+             .hash = "translate_c-2.0.2-Q_BUWvBNBwDnyehSiuAJmdFcMYHYGA-Jc3KiYdrV2Dqx",
+         },
+     },

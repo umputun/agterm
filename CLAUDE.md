@@ -153,6 +153,9 @@ C-boundary concurrency before changing the bridge.
 - `scripts/setup.sh` builds pinned libghostty and zmx with Homebrew `zig@0.17` and uses Xcode's
   Metal Toolchain.
   It is idempotent after artifacts exist; `libghostty.md` and `zmx.md` own the pins and patch series.
+- Nothing agterm builds, runs or depends on may come from codeberg.org, not even as a fallback: it is often down.
+  Take the same code from another host, checked by the same hash.
+  Check every move of `GHOSTTY_REV` or `ZMX_REV` with that site blocked, as `libghostty.md` describes.
 - Commands:
   - `scripts/run.sh`: setup, generate, Debug build, launch.
   - `scripts/build.sh`: setup, generate, Release build.
