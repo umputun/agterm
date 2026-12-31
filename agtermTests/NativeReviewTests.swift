@@ -266,12 +266,16 @@ final class NativeReviewTests: HtmlPageTestCase {
             </details>
 
             last
+
+            mail a@b.com
+            or c@d.com now
             """
         let laid = NativeMarkdown(NativeMarkdown.parse(text, positions: true), embedding: MarkdownEmbedding(), links: .none)
         let places = ReviewPlaces(blocks: laid.sources, source: text.components(separatedBy: "\n"))
         let shown = laid.plain.components(separatedBy: "\n")
         for (word, lines) in [("title", ReviewLines(2, 2)), ("Head", ReviewLines(4, 4)), ("first", ReviewLines(6, 7)), ("item", ReviewLines(9, 10)),
-                              ("c", ReviewLines(14, 14)), ("func two", ReviewLines(19, 19)), ("inside", ReviewLines(24, 24)), ("last", ReviewLines(28, 28))] {
+                              ("c", ReviewLines(14, 14)), ("func two", ReviewLines(19, 19)), ("inside", ReviewLines(24, 24)), ("last", ReviewLines(28, 28)),
+                              ("mail", ReviewLines(30, 31))] {
             let line = try XCTUnwrap(shown.firstIndex { $0.contains(word) && (word != "c" || $0 == "c") }, word)
             XCTAssertEqual(places.anchor(at: line)?.lines, lines, word)
         }
