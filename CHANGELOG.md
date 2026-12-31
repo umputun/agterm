@@ -11,6 +11,7 @@
 ### Bug Fixes
 
 - an email address in a Markdown review could crash agterm, and then crash it at every start, because open reviews come back at launch. It happened when more text followed the address in the same paragraph. If this keeps 0.50.0 or 0.51.0 from starting, install this version over it and leave the review's folder in place: agterm opens the review again with its saved notes #1522 @umputun
+- a review that stops agterm while it opens no longer stops every start after that. The next start shows a line in its place, with Open Again and Cancel, and keeps its notes. A crash or force quit can hold back other reviews that were opening at the same moment, one click each #1525 @umputun
 - while a restored page session waited to reconnect to another Mac, Toggle Terminal Zoom could start a local shell in it, and a configuration editor or a custom command's error could keep the page from opening #1516 @quetz
 - a page attached from an agterm-server host stopped answering while its close could still be undone, and `agtermctl session overlay show` on a page session answered `hidden` for a page on screen @umputun
 
