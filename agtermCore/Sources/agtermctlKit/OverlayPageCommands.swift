@@ -134,9 +134,9 @@ extension Session.Overlay.Open {
         calling preventDefault(). Without --esc, Esc stays with the page.
         """
 
-    static let ctrlTabHelp: ArgumentHelp = """
-        With --js, offer Ctrl-Tab and Ctrl-Shift-Tab to the page while it has the keyboard. A page keeps the key by \
-        calling preventDefault(); otherwise the session switcher opens as usual.
+    static let pageKeysFirstHelp: ArgumentHelp = """
+        With --js, offer Ctrl-Tab, Ctrl-Shift-Tab and the shortcuts mapped in keymap.conf to the page while it has the \
+        keyboard. A page keeps a key by calling preventDefault(); otherwise agterm handles it as usual.
         """
 
     /// The `--block` poll request. Extracted from `run()` so the `--pane` forwarding is assertable

@@ -318,7 +318,13 @@ extension HtmlOverlayPage {
         webView.loadFailed = { [weak store] in store?.htmlOverlay(withID: id)?.loadState == .failed }
         webView.awaitsFirstContent = { [weak store] in store?.htmlOverlay(withID: id)?.awaitsFirstContent == true }
         webView.onClick = { [weak store] in store?.pageTaken(id) }
-        webView.takesCtrlTab = !overlay.ctrlTab ? nil : { [weak store] in store?.takesCtrlTab(id) == true }
+        if overlay.pageKeysFirst {
+            webView.takesKeysFirst = { [weak store] in store?.takesKeysFirst(id) == true }
+            webView.askKey = { [weak webView] event, answer in
+                guard let webView else { return answer(false) }
+                PageKey.ask(webView, event, answer: answer)
+            }
+        }
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }
         // an unhandled Esc returns only after the web process replies, so the page must still hold the keyboard then

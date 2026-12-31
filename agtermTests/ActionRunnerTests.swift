@@ -315,7 +315,7 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertTrue(session.splitFocused)
     }
 
-    func testDisabledAndPageOwnedPaneBindingsNeverFallBack() throws {
+    func testMappedPaneKeysNeverFallBackAndAPageNeverGetsThem() throws {
         let press = keyDown("2", keyCode: 19, mods: .control)
         let chord = try XCTUnwrap(press.menuChord).displayString
         let fix = try fixture(keymap: "map \(chord) session_forward")
@@ -323,14 +323,21 @@ final class ActionRunnerTests: XCTestCase {
         session.hasSplit = true
         session.isSplit = true
         XCTAssertFalse(Action.sessionForward.isEnabled(in: fix.actions.actionContext))
+        let release = keyDown("2", keyCode: 19, mods: [], type: .keyUp)
         XCTAssertFalse(fix.monitor.handle(press, in: window))
+        XCTAssertFalse(session.splitFocused)
+
+        _ = try openPage(fix, focus: .native)
+        XCTAssertFalse(Action.sessionForward.isEnabled(in: fix.actions.actionContext))
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertTrue(fix.monitor.handle(release, in: window))
         XCTAssertFalse(session.splitFocused)
 
         try write(keymap: "map \(chord) toggle_sidebar")
         fix.settings.reloadKeymap()
-        _ = try openPage(fix, focus: .native)
-        XCTAssertFalse(fix.monitor.handle(press, in: window))
-        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(fix.monitor.handle(press, in: window))
+        XCTAssertTrue(fix.monitor.handle(release, in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
         XCTAssertFalse(session.splitFocused)
     }
 
@@ -370,7 +377,7 @@ final class ActionRunnerTests: XCTestCase {
         let sessions = try (0..<3).map { _ in try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp")).id }
         let monitor = fix.monitor, page = HtmlOverlayWebView(), tab = keyDown("\t", keyCode: 48, mods: .control)
         let release = keyDown("", keyCode: 59, mods: [], type: .flagsChanged)
-        page.takesCtrlTab = { true }
+        page.takesKeysFirst = { true }
         window.contentView = page
         XCTAssertTrue(window.makeFirstResponder(page))
 
@@ -399,7 +406,7 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertTrue(window.makeFirstResponder(nil))
         XCTAssertTrue(monitor.handle(held, in: window))
         let other = HtmlOverlayWebView()
-        other.takesCtrlTab = { true }
+        other.takesKeysFirst = { true }
         page.addSubview(other)
         XCTAssertTrue(window.makeFirstResponder(other))
         XCTAssertTrue(monitor.handle(keyDown("\t", keyCode: 48, mods: .control, repeating: true), in: window))
@@ -615,14 +622,13 @@ final class ActionRunnerTests: XCTestCase {
     }
 
     func testFocusedPageGetsFirstChanceAtMenuShortcuts() throws {
-        let fix = try fixture(keymap: "map cmd+k session_forward")
+        let fix = try fixture()
         let selected = fix.store.selectedSessionID
         _ = try openPage(fix, focus: .web)
         XCTAssertFalse(fix.monitor.handle(keyDown("p", keyCode: 35, mods: .control), in: window))
+        XCTAssertFalse(fix.monitor.handle(nextSession(), in: window))
         XCTAssertFalse(fix.monitor.handle(keyDown("d", keyCode: 2, mods: .command), in: window))
-        XCTAssertFalse(fix.monitor.handle(keyDown("k", keyCode: 40, mods: .command), in: window))
         XCTAssertEqual(fix.store.selectedSessionID, selected)
-        XCTAssertFalse(fix.monitor.handle(keyDown("k", keyCode: 40, mods: [], type: .keyUp), in: window))
     }
 
     func testFocusedPageKeepsDisabledOverridesOutOfTheResponderChain() throws {
@@ -785,11 +791,9 @@ final class ActionRunnerTests: XCTestCase {
         keyDown("\u{f708}", keyCode: 96, mods: [], type: type, repeating: repeating)
     }
 
-    func testPageYieldsPrimaryFunctionKeyButMonitorClaimsAlternative() throws {
+    func testMonitorClaimsAnAlternativeOverAPageThroughRelease() throws {
         let fix = try fixture(keymap: "map f6|f5 toggle_sidebar")
         _ = try openPage(fix, focus: .web)
-        XCTAssertFalse(fix.monitor.handle(keyDown("\u{f709}", keyCode: 97, mods: []), in: window))
-        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
         XCTAssertTrue(fix.monitor.handle(f5(), in: window))
         XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
         window.makeFirstResponder(nil)
@@ -858,7 +862,7 @@ final class ActionRunnerTests: XCTestCase {
         }
     }
 
-    func testHeldNavigationCrossesPagesAndYieldsToEditorsAndKeepsRelease() throws {
+    func testHeldNavigationYieldsToPagesAndEditorsAndKeepsRelease() throws {
         let fix = try fixture()
         let store = fix.store
         let workspace = try XCTUnwrap(store.currentWorkspaceID)
@@ -867,10 +871,10 @@ final class ActionRunnerTests: XCTestCase {
         store.selectSession(ids[0])
         XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
         XCTAssertEqual(store.selectedSessionID, ids[1])
-        for (index, focus) in [PageFocus.web, .native].enumerated() {
+        for focus in [PageFocus.web, .native] {
             let session = try openPage(fix, focus: focus)
-            XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
-            XCTAssertEqual(store.selectedSessionID, ids[index + 2])
+            XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: window))
+            XCTAssertEqual(store.selectedSessionID, ids[1])
             XCTAssertTrue(store.closeHtmlOverlay(try XCTUnwrap(session.htmlOverlay?.id)))
             window.contentView?.subviews.forEach { $0.removeFromSuperview() }
         }
@@ -878,11 +882,126 @@ final class ActionRunnerTests: XCTestCase {
         window.contentView = editor
         XCTAssertTrue(window.makeFirstResponder(editor))
         XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: window))
-        XCTAssertEqual(store.selectedSessionID, ids[3])
+        XCTAssertEqual(store.selectedSessionID, ids[1])
         window.makeFirstResponder(nil)
         XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
-        XCTAssertEqual(store.selectedSessionID, ids[4])
+        XCTAssertEqual(store.selectedSessionID, ids[2])
         XCTAssertTrue(fix.monitor.handle(keyDown("", keyCode: 125, mods: [], type: .keyUp), in: window))
+    }
+
+    func testAHeldShortcutWrittenInTheKeymapStepsAcrossPagesEvenWhenItRepeatsTheDefault() throws {
+        let fix = try fixture(keymap: "map cmd+opt+down next_session")
+        let store = fix.store
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        for _ in 0..<3 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = store.navigableSessions.map(\.id)
+        store.selectSession(ids[0])
+        XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
+        for (index, focus) in [PageFocus.web, .native].enumerated() {
+            _ = try openPage(fix, focus: focus)
+            XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
+            XCTAssertEqual(store.selectedSessionID, ids[index + 2])
+        }
+        XCTAssertTrue(fix.monitor.handle(keyDown("", keyCode: 125, mods: [], type: .keyUp), in: window))
+    }
+
+    @MainActor
+    private final class AskedPage {
+        let view = HtmlOverlayWebView()
+        var answers: [@MainActor (Bool) -> Void] = []
+
+        init(in window: NSWindow) {
+            view.takesKeysFirst = { true }
+            view.askKey = { [unowned self] _, answer in self.answers.append(answer) }
+            window.contentView = view
+            window.makeFirstResponder(view)
+        }
+    }
+
+    func testAKeysFirstPageKeepsAMappedPressOrRepeatOnlyByCancellingIt() throws {
+        let fix = try fixture(keymap: "map f5 next_session\nmap f6 toggle_sidebar")
+        let store = fix.store, monitor = fix.monitor
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        for _ in 0..<2 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = store.navigableSessions.map(\.id)
+        store.selectSession(ids[0])
+        let page = AskedPage(in: window)
+
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        page.answers[0](true)
+        XCTAssertEqual(store.selectedSessionID, ids[0])
+        XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
+        XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
+        XCTAssertEqual(page.answers.count, 2)
+        page.answers[1](false)
+        page.answers[1](false)
+        XCTAssertEqual(store.selectedSessionID, ids[1])
+        XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
+        XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
+        page.answers[2](false)
+        XCTAssertEqual(store.selectedSessionID, ids[1])
+
+        XCTAssertTrue(monitor.handle(keyDown("\u{f709}", keyCode: 97, mods: []), in: window))
+        page.answers[3](false)
+        XCTAssertNotEqual(store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(monitor.handle(keyDown("\u{f709}", keyCode: 97, mods: [], repeating: true), in: window))
+        page.answers[4](false)
+        XCTAssertNotEqual(store.sidebarVisible, fix.sidebarBefore)
+    }
+
+    func testLateAnswersRunInARowOnlyWhileTheirPageKeepsTheKeyboard() throws {
+        let fix = try fixture(keymap: "map f5 next_session\nmap cmd+f5 toggle_sidebar")
+        let store = fix.store, monitor = fix.monitor
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        for _ in 0..<2 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = store.navigableSessions.map(\.id)
+        store.selectSession(ids[0])
+        let page = AskedPage(in: window)
+        let sidebarKey = keyDown("\u{f708}", keyCode: 96, mods: [.command, .function])
+
+        for press in [f5(), f5(), sidebarKey] {
+            XCTAssertTrue(monitor.handle(press, in: window))
+            XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
+        }
+        XCTAssertEqual(page.answers.count, 3)
+        page.answers.forEach { $0(false) }
+        XCTAssertEqual(store.selectedSessionID, ids[2])
+        XCTAssertNotEqual(store.sidebarVisible, fix.sidebarBefore)
+
+        XCTAssertTrue(monitor.handle(sidebarKey, in: window))
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        page.answers[3](false)
+        XCTAssertEqual(store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        page.answers[4](false)
+        XCTAssertEqual(store.selectedSessionID, ids[2])
+
+        XCTAssertTrue(window.makeFirstResponder(page.view))
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        XCTAssertFalse(monitor.handle(keyDown("a", keyCode: 0, mods: []), in: window))
+        page.answers[5](false)
+        XCTAssertEqual(store.selectedSessionID, ids[2])
+    }
+
+    func testAStalledPageTakesAFewPressesAndNeverBlocksAnotherPage() throws {
+        let fix = try fixture(keymap: "map f5 toggle_sidebar")
+        let monitor = fix.monitor
+        let stalled = AskedPage(in: window)
+        for _ in 0..<KeyboardMonitor.maxOffers {
+            XCTAssertTrue(monitor.handle(f5(), in: window))
+            XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
+        }
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        XCTAssertTrue(monitor.handle(f5(type: .keyUp), in: window))
+        XCTAssertEqual(stalled.answers.count, KeyboardMonitor.maxOffers)
+
+        let other = AskedPage(in: window)
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        XCTAssertEqual(other.answers.count, 1)
+        stalled.answers.forEach { $0(false) }
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        other.answers[0](false)
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
     }
 
     func testEditorCancelsLeadersAndStopsHeldTailThroughRelease() throws {

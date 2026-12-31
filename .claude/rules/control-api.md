@@ -1448,17 +1448,32 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A replica page behind its loading screen (`awaitsFirstContent`) follows the same rules, except that a web page leaves
   its Paste item to WebKit's validation, so an accepting page still reports its file refusal. No paste reaches the document.
   A key held while the page appears stays dropped until its next fresh press.
-- `--ctrl-tab` (`HtmlOverlay.ctrlTab`, kept only with `--js`) lends Ctrl-Tab and Ctrl-Shift-Tab to the focused page.
-  WebKit returns a press the page leaves unhandled as `selectNextKeyView:` or `selectPreviousKeyView:`, the commands macOS
-  binds to the chord, and `KeyboardMonitor.returnCtrlTab` then runs the session switcher.
+- `--page-keys-first` (`HtmlOverlay.pageKeysFirst`, kept only with `--js`) asks the focused page before agterm for Ctrl-Tab,
+  Ctrl-Shift-Tab and the primary shortcuts written in `keymap.conf`, except the four in `KeyboardMonitor.reserved` and
+  `undo_close`. The page keeps a press only by cancelling its `keydown`.
+  An open switcher or palette, a failed page, one with no finished load and one out of sight leave every key to agterm
+  (`AppStore.takesKeysFirst`).
+  Ctrl-Tab is lent as the real press. WebKit returns one the page leaves unhandled as `selectNextKeyView:` or
+  `selectPreviousKeyView:`, the commands macOS binds to the chord, and `KeyboardMonitor.returnCtrlTab` runs the switcher.
   The answer is asynchronous, carries no event and can come after Control went up; the first one then switches one session
   and any later one is dropped, or a second would switch straight back.
   A cancelled press never comes back, so presses sent are not counted. Accepted: two unused presses a busy page answers
   only after the release move one session, not two.
   Any other fresh key, an opening menu or a window losing key ends the loan, so a late answer never switches behind a newer action.
-  An open switcher or palette, a failed page, one with no finished load and one out of sight keep the key with agterm
-  (`AppStore.takesCtrlTab`).
-  `PresentationPage.ctrlTab` is unnegotiated, as `esc` is. Read back `htmlOverlays[].ctrlTab`.
+  A mapped shortcut cannot be lent that way: WebKit also reports a press as used when it only moved the selection.
+  `KeyboardMonitor.offer` holds the press back and `PageKey` dispatches a `keydown` from an isolated world at the focused
+  element, so each answer belongs to its call and the page's script cannot send one.
+  Accepted: `isTrusted` is false on that event, no text is selected or edited by it, and a press inside a frame of another
+  origin counts as unused.
+  Repeats of a held key are asked one at a time, and an answer after the key goes up is dropped; an action that does not
+  repeat runs once.
+  Every separate press is asked, up to `KeyboardMonitor.maxOffers` unanswered ones; a stalled page's further presses are
+  swallowed with their releases.
+  Asking another page drops what the previous one has not answered.
+  A late answer is dropped once another key was pressed or its page lost the keyboard, even to an earlier answer's own action.
+  Presses offered in a row all count while the page keeps the keyboard.
+  The page also gets the real `keyup` while it keeps the keyboard.
+  `PresentationPage.pageKeysFirst` is unnegotiated, as `esc` is. Read back `htmlOverlays[].pageKeysFirst`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
   flags), so every hand-off the page starts goes through `HtmlBrowser.confirm`, a nonblocking sheet with
   Cancel as default; nothing in control dispatch waits on it. One pending prompt per page, a decline silences the

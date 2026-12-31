@@ -666,7 +666,7 @@ struct Session: ParsableCommand {
             @Flag(name: .long, help: Open.persistentHelp) var persistent = false
             @Flag(name: .long, help: Open.browseHelp) var browse = false
             @Option(name: .long, help: Open.escHelp) var esc: String?
-            @Flag(name: .customLong("ctrl-tab"), help: Open.ctrlTabHelp) var ctrlTab = false
+            @Flag(name: .customLong("page-keys-first"), help: Open.pageKeysFirstHelp) var pageKeysFirst = false
             @Option(name: .long, help: """
                 Working directory (default: the session's current directory). With --html, grants read access \
                 inside this directory; relative links resolve beside FILE. Without --cwd, the page has no file access.
@@ -750,7 +750,7 @@ struct Session: ParsableCommand {
                 if persistent, url == nil { throw ValidationError("--persistent requires --url") }
                 if browse, url == nil { throw ValidationError("--browse requires --url") }
                 try validateEsc()
-                if ctrlTab, !javascript { throw ValidationError("--ctrl-tab requires --js") }
+                if pageKeysFirst, !javascript { throw ValidationError("--page-keys-first requires --js") }
                 if url != nil, cwd != nil { throw ValidationError("--cwd cannot be combined with --url") }
                 if let backgroundColor, !WatermarkConfig.isValidColorHex(backgroundColor) {
                     throw ValidationError("background-color must be a #rrggbb hex value")
@@ -781,7 +781,7 @@ struct Session: ParsableCommand {
                                                                      javascript: javascript ? true : nil, acceptFiles: acceptFiles ? true : nil,
                                                                      fileDrops: fileDrops ? true : nil,
                                                                      chromeless: chromeless ? true : nil, persistent: persistent ? true : nil,
-                                                                     browse: browse ? true : nil, esc: esc, ctrlTab: ctrlTab ? true : nil,
+                                                                     browse: browse ? true : nil, esc: esc, pageKeysFirst: pageKeysFirst ? true : nil,
                                                                      image: image.map(Overlay.absolutePath),
                                                                      markdownFile: markdown.map(Overlay.absolutePath),
                                                                      textFile: text.map(Overlay.absolutePath),

@@ -60,7 +60,7 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try """
             <script>let seen = 0; addEventListener('keydown', e => { if (e.key !== 'Tab') return; seen++; if (seen === 1) e.preventDefault() })</script>
             """.write(to: url, atomically: true, encoding: .utf8)
-        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true, ctrlTab: true)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true, pageKeysFirst: true)
         XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
         let view = try XCTUnwrap(registry.page(for: overlay, store: store) as? HtmlOverlayPage).webView
         let window = try host(view)
@@ -71,7 +71,7 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         window.makeKeyAndOrderFront(nil)
         XCTAssertTrue(window.makeFirstResponder(view))
         try await waitFor("the page loaded") { self.current?.loadState == .loaded }
-        XCTAssertEqual(view.takesCtrlTab?(), true)
+        XCTAssertEqual(view.takesKeysFirst?(), true)
         for (key, mods) in [("\t", NSEvent.ModifierFlags.control), ("\t", .control), ("\u{19}", [.control, .shift])] {
             window.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
@@ -80,6 +80,54 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         }
         try await waitForScript("seen", in: view) { $0 == "3" }
         try await waitFor("the unused presses came back") { returned == [false, true] }
+    }
+
+    func testAPageIsAskedForAShortcutWhereItsKeyboardIsAndKeepsItOnlyByCancelling() async throws {
+        let url = pages.appendingPathComponent("shortcut.html")
+        try """
+            <textarea id='t'>one two</textarea><iframe id='near'></iframe><iframe id='far' sandbox srcdoc='<p>far</p>'></iframe>
+            <script>
+            let seen = [], keep = false
+            const log = name => e => { seen.push([name, e.key, e.code, e.keyCode, e.metaKey, e.shiftKey, e.repeat].join()); if (keep) e.preventDefault() }
+            addEventListener('keydown', log('page'))
+            document.getElementById('t').addEventListener('keydown', e => { if (!keep) e.stopPropagation(); log('field')(e) })
+            </script>
+            """.write(to: url, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true, pageKeysFirst: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let view = try registry.webPage(for: overlay, store: store).webView
+        let window = try host(view)
+        defer { window.orderOut(nil) }
+        try await waitFor("the page loaded") { self.current?.loadState == .loaded }
+        let event = try keyEvent("\u{f700}", keyCode: 126, modifiers: [.command, .shift, .function, .numericPad], in: window)
+        let ask = try XCTUnwrap(view.askKey)
+        func kept() async -> Bool { await withCheckedContinuation { done in ask(event) { done.resume(returning: $0) } } }
+        func run(_ script: String) async throws -> String? {
+            try await view.callAsyncJavaScript(script, contentWorld: .page) as? String
+        }
+
+        _ = try await run("t.focus(); t.setSelectionRange(3, 3)")
+        let unused = await kept()
+        XCTAssertFalse(unused)
+        let first = try await run("return [seen.join('|'), t.selectionStart, t.selectionEnd].join(' ')")
+        XCTAssertEqual(first, "field,ArrowUp,ArrowUp,38,true,true,false 3 3")
+        _ = try await run("keep = true")
+        let cancelled = await kept()
+        XCTAssertTrue(cancelled)
+
+        _ = try await run("""
+            seen = []
+            const child = near.contentDocument, input = child.body.appendChild(child.createElement('input'))
+            child.addEventListener('keydown', log('child'))
+            input.focus()
+            """)
+        let childKept = await kept()
+        XCTAssertTrue(childKept)
+        _ = try await run("far.focus()")
+        let farKept = await kept()
+        XCTAssertFalse(farKept)
+        let last = try await run("return seen.join('|')")
+        XCTAssertEqual(last, "child,ArrowUp,ArrowUp,38,true,true,false")
     }
 
     // a page's tooltip stayed on screen over what hid or covered the page

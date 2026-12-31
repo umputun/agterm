@@ -13,23 +13,28 @@ final class KeyboardMonitor {
 
     enum Focus { case terminal, textEditor, page }
 
-    private static let pageOverrides: Set<Action> = [
-        .closeSession, .toggleOverlay, .reloadPage, .toggleFullscreen,
-        .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession,
-        .previousAttentionSession, .nextAttentionSession, .firstSession, .lastSession,
-    ]
+    /// The actions no page ever gets, `--page-keys-first` included.
+    private static let reserved: Set<Action> = [.closeSession, .toggleOverlay, .reloadPage, .toggleFullscreen]
 
     fileprivate enum HeldKey {
         case swallow
         case step(Action, Chord, primary: Bool)
+        /// A press offered to a page whose action does not repeat: the page still gets the repeats.
+        case offered(Action, Chord)
         case tail(Chord)
     }
 
     let presses = Presses()
     private var loan: Loan?
     private var tabOwner: ObjectIdentifier?
+    private var offers: [Offer] = []
+    private var lastOffer = 0
+    /// The page each offered key went to, which also gets the release while it keeps the keyboard.
+    private var offeredPages: [UInt16: ObjectIdentifier] = [:]
     private var activeTail: UInt16?
     private var timer: Timer?
+    /// A stalled page holds this many presses; agterm swallows the rest, or they would all run once it recovers.
+    static let maxOffers = 8
     private static let tabKey: UInt16 = 48
     private static let escapeKey: UInt16 = 53
     private static let leaderTimeout: TimeInterval = 1.5
@@ -49,17 +54,20 @@ final class KeyboardMonitor {
         // menu tracking or losing activation can steal the release of a held tail or of Control
         observe(NSMenu.didBeginTrackingNotification) {
             $0.loan = nil
+            $0.offers.removeAll()
             $0.endRepeat()
         }
         // Control may be released elsewhere, leaving the previous window's switcher open.
         observe(NSApplication.didResignActiveNotification) {
             $0.switcher.cancel()
             $0.loan = nil
+            $0.offers.removeAll()
             $0.endRepeat()
         }
         observe(NSWindow.didResignKeyNotification) {
             $0.switcher.cancel()
             $0.loan = nil
+            $0.offers.removeAll()
             // The quick terminal can lose focus while inactive. Switching between
             // active windows must keep a repeating next_window sequence alive.
             if !NSApp.isActive { $0.endRepeat() }
@@ -82,11 +90,14 @@ final class KeyboardMonitor {
         observers.removeAll()
         resetSequence()
         presses.held.removeAll()
+        offers.removeAll()
+        offeredPages.removeAll()
         switcher.cancel()
     }
 
     private func rebuild() {
         resetSequence()
+        offers.removeAll()
         // A held press still owns its release, but cannot repeat a new binding.
         presses.held = presses.held.mapValues { _ in .swallow }
         engine = KeybindEngine(keymap: settings.keymap)
@@ -97,11 +108,7 @@ final class KeyboardMonitor {
         let code = event.keyCode
         switch event.type {
         case .keyUp:
-            if code == activeTail {
-                activeTail = nil
-                scheduleReset(after: Self.repeatTimeout)
-            }
-            return presses.held.removeValue(forKey: code) != nil
+            return release(code, in: window)
         case .keyDown, .flagsChanged:
             break
         default:
@@ -109,8 +116,12 @@ final class KeyboardMonitor {
         }
 
         let cycle = event.type == .keyDown && code == Self.tabKey && event.modifierFlags.contains(.control)
+        let fresh = event.type == .keyDown && !event.isARepeat, before = lastOffer
+        // a late answer never acts behind a newer press, unless that press was for the same page
+        defer { if fresh && before == lastOffer { offers.removeAll() } }
         // A release can be lost when focus moves outside the app.
-        if event.type == .keyDown && !event.isARepeat {
+        if fresh {
+            offeredPages[code] = nil
             if !cycle || loan?.released == true { loan = nil }
             presses.held[code] = nil
             if code == activeTail { resetSequence() }
@@ -175,15 +186,62 @@ final class KeyboardMonitor {
         return dispatch(chord, event: event, in: window, focus: focus)
     }
 
+    private func release(_ code: UInt16, in window: NSWindow?) -> Bool {
+        if code == activeTail {
+            activeTail = nil
+            scheduleReset(after: Self.repeatTimeout)
+        }
+        offers.removeAll { $0.code == code && $0.repeating }
+        let claimed = presses.held.removeValue(forKey: code) != nil
+        if let page = offeredPages.removeValue(forKey: code), page == window?.firstResponder.map(ObjectIdentifier.init) { return false }
+        return claimed
+    }
+
     private func lend(_ event: NSEvent, in window: NSWindow) -> Bool {
-        guard !switcher.isActive, event.modifierFlags.isDisjoint(with: [.command, .option]),
+        guard event.modifierFlags.isDisjoint(with: [.command, .option]),
               !event.isARepeat || presses.held[event.keyCode] == nil,
-              let page = window.firstResponder as? HtmlOverlayWebView, page.takesCtrlTab?() == true,
-              !GhosttySurfaceView.paletteOwnsFocus(in: window) else { return false }
+              let page = keysFirstPage(in: window) else { return false }
         resetSequence()
         loan = Loan(page: page)
         tabOwner = ObjectIdentifier(page)
         return true
+    }
+
+    private func keysFirstPage(in window: NSWindow) -> HtmlOverlayWebView? {
+        guard !switcher.isActive, let page = window.firstResponder as? HtmlOverlayWebView, page.takesKeysFirst?() == true,
+              !GhosttySurfaceView.paletteOwnsFocus(in: window) else { return nil }
+        return page
+    }
+
+    /// Whether a primary shortcut goes to agterm before a focused page: any the user wrote in `keymap.conf`, the
+    /// shipped chord included.
+    private func precedesPage(_ action: Action) -> Bool {
+        action != .undoClose && (Self.reserved.contains(action) || settings.keymap.builtinOverrides[action] != nil)
+    }
+
+    /// Asks a `--page-keys-first` page about a primary shortcut; false when agterm runs it without asking.
+    private func offer(_ action: Action, event: NSEvent, in window: NSWindow) -> Bool {
+        guard precedesPage(action), !Self.reserved.contains(action),
+              let page = keysFirstPage(in: window), let ask = page.askKey else { return false }
+        let code = event.keyCode
+        offers.removeAll { $0.page !== page }
+        if event.isARepeat && offers.contains(where: { $0.code == code }) { return true }
+        lastOffer += 1
+        guard offers.count < Self.maxOffers else { return true }
+        if !event.isARepeat { offeredPages[code] = ObjectIdentifier(page) }
+        let id = lastOffer
+        offers.append(Offer(id: id, page: page, action: action, code: code, repeating: event.isARepeat))
+        page.onUserInput?()
+        ask(event) { [weak self] kept in self?.answer(id, kept: kept) }
+        return true
+    }
+
+    private func answer(_ id: Int, kept: Bool) {
+        guard let index = offers.firstIndex(where: { $0.id == id }) else { return }
+        let offer = offers.remove(at: index)
+        guard !kept, !offer.repeating || offer.action.isRepeatable, let page = offer.page, let window = page.window,
+              Self.acceptsBindings(in: window), keysFirstPage(in: window) === page else { return }
+        runner.run(offer.action, in: window)
     }
 
     // webkit answers late and names no event, so past Control's release only the first answer may switch
@@ -211,7 +269,7 @@ final class KeyboardMonitor {
     private func repeatsMenuStep(_ event: NSEvent, overPage: Bool = false) -> Bool {
         // Only a primary shortcut has a menu equivalent for AppKit to handle.
         guard case .step(let action, let chord, primary: true) = presses.held[event.keyCode] else { return false }
-        if overPage && Self.pageOverrides.contains(action) { return false }
+        if overPage && precedesPage(action) { return false }
         return event.menuChord == chord
     }
 
@@ -263,9 +321,13 @@ final class KeyboardMonitor {
     private func repeatPress(_ press: HeldKey, event: NSEvent, in window: NSWindow, focus: Focus) {
         switch press {
         case .swallow: break
-        case .step(let action, let chord, _):
+        case .step(let action, let chord, let primary):
             guard event.menuChord == chord else { return }
+            if primary && focus == .page && offer(action, event: event, in: window) { return }
             _ = runner.run(action, in: window)
+        case .offered(let action, let chord):
+            guard focus == .page, event.menuChord == chord else { return }
+            _ = offer(action, event: event, in: window)
         case .tail(let chord):
             guard activeTail == event.keyCode, event.menuChord == chord, engine.isRepeatTail(chord) else { return }
             _ = dispatch(chord, event: event, in: window, focus: focus)
@@ -303,8 +365,12 @@ final class KeyboardMonitor {
         case .firedBuiltin(let action, let viaLeader):
             let primary = !viaLeader && settings.keymap.equivalent(for: action) == matchedChord
             if focus == .page {
-                if primary && !Self.pageOverrides.contains(action) { return false }
+                if primary && !precedesPage(action) { return false }
                 if !viaLeader && action == .undoClose { return false }
+                if primary {
+                    presses.held[code] = action.isRepeatable ? .step(action, chord, primary: true) : .offered(action, chord)
+                    if offer(action, event: event, in: window) { return true }
+                }
             }
             // Claim before dispatch. An action can reload the keymap or move focus synchronously.
             if viaLeader {
@@ -395,6 +461,14 @@ extension KeyboardMonitor {
     private struct Loan {
         weak var page: HtmlOverlayWebView?
         var released = false
+    }
+
+    private struct Offer {
+        let id: Int
+        weak var page: HtmlOverlayWebView?
+        let action: Action
+        let code: UInt16
+        let repeating: Bool
     }
 
     /// A terminal can claim a press after AppKit has tried native key equivalents.

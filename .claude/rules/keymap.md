@@ -113,7 +113,7 @@ paths:
 - `KeyboardMonitor` owns the local event monitor, timers and physical key ownership.
   Ctrl-Tab runs before editor and repeat checks. If Control joins a held Tab,
   consume the matching repeat without claiming the release. Control release commits a switch and still reaches AppKit.
-  A focused `--ctrl-tab` page gets the key first ([[control-api]] owns that contract).
+  A focused `--page-keys-first` page gets Ctrl-Tab and mapped primary shortcuts first ([[control-api]] owns that contract).
   `KeybindEngine` matches all other bindings, including menu shortcuts, through one `KeybindMatcher`.
   Leaders expire after 1.5 seconds. Terminal takeover and question handback claim presses through
   the same `KeyboardMonitor.Presses` instance after AppKit tries native equivalents.
@@ -169,12 +169,11 @@ paths:
   through the monitor, Undo Close and Ctrl-1/2 included, by decision, and a step the menu started keeps repeating there.
   With no key window (every window minimized) the monitor still runs a primary Undo Close, which has no menu equivalent.
   `KeyboardMonitor.focus(of:)` checks the first responder on every press and repeat. Focused web and
-  read-only native pages get first chance at primary menu shortcuts and matching step repeats
-  except for `pageOverrides`. The monitor keeps previous, next, first and last session shortcuts,
-  including visible and attention navigation, so a held step continues across pages.
-  Back and Forward still go to the page first. The monitor keeps the release of a step it started.
-  It also claims `close_session`, `toggle_overlay`, `reload_page` and `toggle_fullscreen` over a page,
-  even when unavailable.
+  read-only native pages get first chance at default primary shortcuts and matching step repeats.
+  A primary shortcut in `Keymap.builtinOverrides` goes to agterm first, the shipped chord written out included and even
+  when its action is disabled; a `--page-keys-first` page is asked before it ([[control-api]]).
+  The monitor always claims `close_session`, `toggle_overlay`, `reload_page` and `toggle_fullscreen` over a page,
+  even when unavailable, and keeps the release of a step it started.
 - Palette `run(_:)` no-ops without an active session. A no-surface chord uses the active session when
   available; otherwise `spawnSessionless` supplies empty session fields plus frontmost window/socket so
   launchers still work. If `referencesSessionScopedContext` finds any session/workspace/selection token
