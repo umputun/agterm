@@ -2924,9 +2924,10 @@ fires the panel and the menu binding never sees it. A `map` line with no single-
 kept. A malformed alternative rejects the whole line; one that merely breaks a rule or collides with
 another binding drops by itself and its siblings keep working. A line left binding nothing at all leaves
 the action on the shortcut it shipped with. Native text fields use AppKit's normal menu and editing
-shortcuts. Custom commands, leaders and secondary bindings pause there. Focused pages get first chance
-at primary menu shortcuts, including navigation. agterm keeps `close_session`, `toggle_overlay`,
-`reload_page` and `toggle_fullscreen` under its control. Focused pages keep native undo
+shortcuts. Custom commands, leaders and secondary bindings pause there. On focused pages, agterm handles
+previous, next, first and last session shortcuts, including visible and attention navigation.
+It also handles `close_session`, `toggle_overlay`, `reload_page` and `toggle_fullscreen` first.
+Pages get first chance at other menu shortcuts, including Back and Forward. Focused pages keep native undo
 for single-chord `undo_close` bindings. An explicit leader sequence still fires on a page.
 
 Navigation steps and font size increases and decreases repeat on any held direct shortcut,

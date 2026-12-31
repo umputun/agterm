@@ -13,7 +13,11 @@ final class KeyboardMonitor {
 
     enum Focus { case terminal, textEditor, page }
 
-    private static let pageOverrides: Set<Action> = [.closeSession, .toggleOverlay, .reloadPage, .toggleFullscreen]
+    private static let pageOverrides: Set<Action> = [
+        .closeSession, .toggleOverlay, .reloadPage, .toggleFullscreen,
+        .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession,
+        .previousAttentionSession, .nextAttentionSession, .firstSession, .lastSession,
+    ]
 
     fileprivate enum HeldKey {
         case swallow
@@ -146,7 +150,7 @@ final class KeyboardMonitor {
         let focus = Self.focus(of: window.firstResponder)
         if focus == .textEditor { resetSequence() }
         // Yield matching menu repeats without giving up ownership of the release.
-        if focus != .terminal && repeatsMenuStep(event) { return false }
+        if focus != .terminal && repeatsMenuStep(event, overPage: focus == .page) { return false }
         if focus == .textEditor {
             if event.isARepeat { return presses.held[code] != nil }
             return focusPaneIfUnbound(event, in: window)
@@ -204,9 +208,10 @@ final class KeyboardMonitor {
         return window?.firstResponder.map(ObjectIdentifier.init) != owner
     }
 
-    private func repeatsMenuStep(_ event: NSEvent) -> Bool {
+    private func repeatsMenuStep(_ event: NSEvent, overPage: Bool = false) -> Bool {
         // Only a primary shortcut has a menu equivalent for AppKit to handle.
-        guard case .step(_, let chord, primary: true) = presses.held[event.keyCode] else { return false }
+        guard case .step(let action, let chord, primary: true) = presses.held[event.keyCode] else { return false }
+        if overPage && Self.pageOverrides.contains(action) { return false }
         return event.menuChord == chord
     }
 

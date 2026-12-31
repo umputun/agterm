@@ -619,7 +619,6 @@ final class ActionRunnerTests: XCTestCase {
         let selected = fix.store.selectedSessionID
         _ = try openPage(fix, focus: .web)
         XCTAssertFalse(fix.monitor.handle(keyDown("p", keyCode: 35, mods: .control), in: window))
-        XCTAssertFalse(fix.monitor.handle(nextSession(), in: window))
         XCTAssertFalse(fix.monitor.handle(keyDown("d", keyCode: 2, mods: .command), in: window))
         XCTAssertFalse(fix.monitor.handle(keyDown("k", keyCode: 40, mods: .command), in: window))
         XCTAssertEqual(fix.store.selectedSessionID, selected)
@@ -800,7 +799,7 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertFalse(fix.monitor.handle(f5(repeating: true), in: window))
     }
 
-    func testPrimaryFunctionKeyRepeatsAndYieldsToPagesAndEditors() throws {
+    func testPrimaryFunctionKeyRepeatsOnPagesAndYieldsToEditors() throws {
         let fix = try fixture(keymap: "map f5 next_session")
         let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
         for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
@@ -811,12 +810,13 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertTrue(fix.monitor.handle(f5(repeating: true), in: window))
         XCTAssertEqual(fix.store.selectedSessionID, ids[2])
         _ = try openPage(fix, focus: .web)
-        XCTAssertFalse(fix.monitor.handle(f5(repeating: true), in: window))
+        XCTAssertTrue(fix.monitor.handle(f5(repeating: true), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[0])
         let editor = NSTextView()
         window.contentView = editor
         XCTAssertTrue(window.makeFirstResponder(editor))
         XCTAssertFalse(fix.monitor.handle(f5(repeating: true), in: window))
-        XCTAssertEqual(fix.store.selectedSessionID, ids[2])
+        XCTAssertEqual(fix.store.selectedSessionID, ids[0])
         XCTAssertTrue(fix.monitor.handle(f5(type: .keyUp), in: window))
     }
 
@@ -837,7 +837,28 @@ final class ActionRunnerTests: XCTestCase {
         keyDown("\u{f701}", keyCode: 125, mods: [.command, .option], repeating: repeating)
     }
 
-    func testHeldNavigationYieldsToPagesAndEditorsAndKeepsRelease() throws {
+    func testVisibleSessionShortcutsLeaveAFocusedWebPageWithoutClosingIt() throws {
+        let fix = try fixture(keymap: "map cmd+shift+up previous_visible_session\nmap cmd+shift+down next_visible_session")
+        let store = fix.store
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        for _ in 0..<2 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        store.noteSidebarExpansion([workspace])
+        let ids = store.navigableSessions.map(\.id)
+        store.selectSession(ids[1])
+        let session = try openPage(fix, focus: .web)
+        let page = try XCTUnwrap(session.htmlOverlay?.id)
+        let web = try XCTUnwrap(window.firstResponder)
+        for (key, code, target) in [("\u{f700}", UInt16(126), ids[0]), ("\u{f701}", UInt16(125), ids[2])] {
+            store.selectSession(session.id)
+            XCTAssertTrue(window.makeFirstResponder(web))
+            XCTAssertTrue(fix.monitor.handle(keyDown(key, keyCode: code, mods: [.command, .shift]), in: window))
+            XCTAssertEqual(store.selectedSessionID, target)
+            XCTAssertEqual(session.htmlOverlay?.id, page)
+            XCTAssertTrue(fix.monitor.handle(keyDown(key, keyCode: code, mods: [], type: .keyUp), in: window))
+        }
+    }
+
+    func testHeldNavigationCrossesPagesAndYieldsToEditorsAndKeepsRelease() throws {
         let fix = try fixture()
         let store = fix.store
         let workspace = try XCTUnwrap(store.currentWorkspaceID)
@@ -846,10 +867,10 @@ final class ActionRunnerTests: XCTestCase {
         store.selectSession(ids[0])
         XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
         XCTAssertEqual(store.selectedSessionID, ids[1])
-        for focus in [PageFocus.web, .native] {
+        for (index, focus) in [PageFocus.web, .native].enumerated() {
             let session = try openPage(fix, focus: focus)
-            XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: window))
-            XCTAssertEqual(store.selectedSessionID, ids[1])
+            XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
+            XCTAssertEqual(store.selectedSessionID, ids[index + 2])
             XCTAssertTrue(store.closeHtmlOverlay(try XCTUnwrap(session.htmlOverlay?.id)))
             window.contentView?.subviews.forEach { $0.removeFromSuperview() }
         }
@@ -857,10 +878,10 @@ final class ActionRunnerTests: XCTestCase {
         window.contentView = editor
         XCTAssertTrue(window.makeFirstResponder(editor))
         XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: window))
-        XCTAssertEqual(store.selectedSessionID, ids[1])
+        XCTAssertEqual(store.selectedSessionID, ids[3])
         window.makeFirstResponder(nil)
         XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
-        XCTAssertEqual(store.selectedSessionID, ids[2])
+        XCTAssertEqual(store.selectedSessionID, ids[4])
         XCTAssertTrue(fix.monitor.handle(keyDown("", keyCode: 125, mods: [], type: .keyUp), in: window))
     }
 

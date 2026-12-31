@@ -169,9 +169,12 @@ paths:
   through the monitor, Undo Close and Ctrl-1/2 included, by decision, and a step the menu started keeps repeating there.
   With no key window (every window minimized) the monitor still runs a primary Undo Close, which has no menu equivalent.
   `KeyboardMonitor.focus(of:)` checks the first responder on every press and repeat. Focused web and
-  read-only native pages get first chance at primary menu shortcuts and matching step repeats.
-  The monitor keeps the release of a step it started. It always claims `close_session`, `toggle_overlay`,
-  `reload_page` and `toggle_fullscreen` over a page, even when unavailable.
+  read-only native pages get first chance at primary menu shortcuts and matching step repeats
+  except for `pageOverrides`. The monitor keeps previous, next, first and last session shortcuts,
+  including visible and attention navigation, so a held step continues across pages.
+  Back and Forward still go to the page first. The monitor keeps the release of a step it started.
+  It also claims `close_session`, `toggle_overlay`, `reload_page` and `toggle_fullscreen` over a page,
+  even when unavailable.
 - Palette `run(_:)` no-ops without an active session. A no-surface chord uses the active session when
   available; otherwise `spawnSessionless` supplies empty session fields plus frontmost window/socket so
   launchers still work. If `referencesSessionScopedContext` finds any session/workspace/selection token
