@@ -15,6 +15,8 @@ final class HtmlOverlayWebView: WKWebView {
     var takesKeysFirst: (() -> Bool)?
     /// askKey offers the page a mapped shortcut and answers whether it kept the key.
     var askKey: ((NSEvent, @escaping @MainActor (Bool) -> Void) -> Void)?
+    /// onResign hears the page lose the keyboard while a shortcut waits for its answer.
+    var onResign: (() -> Void)?
     /// onKey takes a Files page's own keys before the page does.
     var onKey: ((NSEvent) -> Bool)?
     /// refusesFocus keeps a sidebar panel's page off the keyboard: clicks reach the page, keys stay where they were.
@@ -113,6 +115,12 @@ final class HtmlOverlayWebView: WKWebView {
         let became = super.becomeFirstResponder()
         if became { onFocus?() }
         return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { onResign?() }
+        return resigned
     }
 
     // refusing in the lookup instead would hand the drop to the terminal behind the page

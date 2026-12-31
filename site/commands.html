@@ -2516,7 +2516,8 @@ done</code></pre>
               It needs <code>--js</code>, and also works with <code>--html</code>, <code>--companion</code> and
               <code>--page</code>. The page keeps a press by calling <code>preventDefault()</code>; agterm handles one it
               leaves unused as usual. <code>close_session</code>, <code>toggle_overlay</code>, <code>reload_page</code>,
-              <code>toggle_fullscreen</code>, custom commands, leader sequences and secondary shortcuts stay with agterm.
+              <code>toggle_fullscreen</code>, custom commands, leader sequences and secondary shortcuts stay with agterm, and
+              a single-chord <code>undo_close</code> always goes to the page.
               For a mapped shortcut the page gets a <code>keydown</code> whose <code>isTrusted</code> is false, and a frame
               of another origin is not asked. agterm keeps the keys while the session switcher or a palette is open, and on
               a page that failed or has not loaded yet.

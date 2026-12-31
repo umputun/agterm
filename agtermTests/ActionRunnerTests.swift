@@ -96,8 +96,8 @@ final class ActionRunnerTests: XCTestCase {
     }
 
     private func keyDown(_ key: String, keyCode: UInt16, mods: NSEvent.ModifierFlags,
-                         type: NSEvent.EventType = .keyDown, repeating: Bool = false) -> NSEvent {
-        NSEvent.keyEvent(with: type, location: .zero, modifierFlags: mods, timestamp: 0,
+                         type: NSEvent.EventType = .keyDown, repeating: Bool = false, at time: TimeInterval = 0) -> NSEvent {
+        NSEvent.keyEvent(with: type, location: .zero, modifierFlags: mods, timestamp: time,
                          windowNumber: window.windowNumber, context: nil,
                          characters: key, charactersIgnoringModifiers: key, isARepeat: repeating, keyCode: keyCode)!
     }
@@ -787,8 +787,8 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertFalse(fix.monitor.handle(held, in: window))
     }
 
-    private func f5(type: NSEvent.EventType = .keyDown, repeating: Bool = false) -> NSEvent {
-        keyDown("\u{f708}", keyCode: 96, mods: [], type: type, repeating: repeating)
+    private func f5(type: NSEvent.EventType = .keyDown, repeating: Bool = false, at time: TimeInterval = 0) -> NSEvent {
+        keyDown("\u{f708}", keyCode: 96, mods: [], type: type, repeating: repeating, at: time)
     }
 
     func testMonitorClaimsAnAlternativeOverAPageThroughRelease() throws {
@@ -949,38 +949,148 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertNotEqual(store.sidebarVisible, fix.sidebarBefore)
     }
 
-    func testLateAnswersRunInARowOnlyWhileTheirPageKeepsTheKeyboard() throws {
-        let fix = try fixture(keymap: "map f5 next_session\nmap cmd+f5 toggle_sidebar")
+    private func nextVisible(at time: TimeInterval) -> NSEvent {
+        keyDown("\u{f701}", keyCode: 125, mods: [.command, .shift], at: time)
+    }
+
+    /// A `--page-keys-first` page open in the first of four sessions, asked for keys only while it is in sight there.
+    private func steppingPage(_ fix: Fixture) throws -> (page: AskedPage, ids: [UUID]) {
+        let store = fix.store
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        for _ in 0..<3 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        store.noteSidebarExpansion([workspace])
+        let ids = store.navigableSessions.map(\.id)
+        store.selectSession(ids[0])
+        let overlay = HtmlOverlay(source: .file(path: "/tmp/agterm-runner-page.html", grantRoot: nil), javascript: true, pageKeysFirst: true)
+        XCTAssertNil(store.openHtmlOverlay(ids[0], pane: nil, overlay: overlay, sizePercent: nil))
+        store.setHtmlLoadState(overlay.id, state: .loaded, error: nil)
+        XCTAssertTrue(store.takesKeysFirst(overlay.id))
+        let page = AskedPage(in: window)
+        page.view.takesKeysFirst = { store.takesKeysFirst(overlay.id) }
+        return (page, ids)
+    }
+
+    private static let steppingKeymap = "map cmd+shift+down next_visible_session\nmap f5 toggle_sidebar\nmap f6 toggle_split"
+
+    // regression: the first answer took its page out of sight, and the second quick press was lost.
+    func testQuickPressesOfOneSessionStepAllCountAndNoOtherWaitingShortcutFollows() throws {
+        let fix = try fixture(keymap: Self.steppingKeymap)
+        let store = fix.store, monitor = fix.monitor
+        let (page, ids) = try steppingPage(fix)
+        let split = keyDown("\u{f709}", keyCode: 97, mods: [], at: 3)
+        for press in [nextVisible(at: 1), keyDown("\u{f708}", keyCode: 96, mods: [], at: 2), split, nextVisible(at: 4)] {
+            XCTAssertTrue(monitor.handle(press, in: window))
+        }
+        XCTAssertEqual(page.answers.count, 4)
+        page.answers[0](false)
+        XCTAssertEqual(store.selectedSessionID, ids[1])
+        page.answers[1](false)
+        page.answers[2](false)
+        page.answers[3](false)
+        XCTAssertEqual(store.selectedSessionID, ids[2])
+        XCTAssertEqual(store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertFalse(store.navigableSessions.contains { $0.hasSplit })
+    }
+
+    func testAWaitingStepStopsWhenAnotherSessionIsPickedOrAnythingIsClicked() throws {
+        let fix = try fixture(keymap: Self.steppingKeymap)
+        let store = fix.store, monitor = fix.monitor
+        let (page, ids) = try steppingPage(fix)
+        for round in 0..<2 {
+            store.selectSession(ids[0])
+            XCTAssertTrue(window.makeFirstResponder(page.view))
+            let first = page.answers.count, time = TimeInterval(round * 10)
+            XCTAssertTrue(monitor.handle(nextVisible(at: time + 1), in: window))
+            XCTAssertTrue(monitor.handle(nextVisible(at: time + 2), in: window))
+            page.answers[first](false)
+            XCTAssertEqual(store.selectedSessionID, ids[1])
+            if round == 0 { store.selectSession(ids[3]) } else { monitor.clicked(try click(at: NSPoint(x: 10, y: 10))) }
+            page.answers[first + 1](false)
+            XCTAssertEqual(store.selectedSessionID, round == 0 ? ids[3] : ids[1])
+        }
+    }
+
+    private func click(at point: NSPoint) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                                         windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    func testLeavingThePageCancelsItsWaitingShortcutsEvenWhenTheFocusComesBack() throws {
+        let fix = try fixture(keymap: "map f5 toggle_sidebar")
+        let store = fix.store, monitor = fix.monitor
+        let page = AskedPage(in: window)
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        window.contentView = content
+        page.view.frame = NSRect(x: 0, y: 0, width: 200, height: 300)
+        content.addSubview(page.view)
+        XCTAssertTrue(window.makeFirstResponder(page.view))
+
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        XCTAssertTrue(window.makeFirstResponder(page.view))
+        page.answers[0](false)
+        XCTAssertEqual(store.sidebarVisible, fix.sidebarBefore)
+
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        monitor.clicked(try click(at: NSPoint(x: 300, y: 100)))
+        page.answers[1](false)
+        XCTAssertEqual(store.sidebarVisible, fix.sidebarBefore)
+
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        monitor.clicked(try click(at: NSPoint(x: 100, y: 100)))
+        page.answers[2](false)
+        XCTAssertNotEqual(store.sidebarVisible, fix.sidebarBefore)
+    }
+
+    // regression: WebKit sends a key its page left unused back through NSApp, which cancelled the shortcut after it.
+    func testAnotherKeyCancelsOnlyTheShortcutsPressedBeforeIt() throws {
+        let fix = try fixture(keymap: "map f5 next_session")
         let store = fix.store, monitor = fix.monitor
         let workspace = try XCTUnwrap(store.currentWorkspaceID)
-        for _ in 0..<2 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        for _ in 0..<3 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
         let ids = store.navigableSessions.map(\.id)
         store.selectSession(ids[0])
         let page = AskedPage(in: window)
-        let sidebarKey = keyDown("\u{f708}", keyCode: 96, mods: [.command, .function])
-
-        for press in [f5(), f5(), sidebarKey] {
-            XCTAssertTrue(monitor.handle(press, in: window))
-            XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
+        // the second one shares the shortcut's physical key
+        for (index, unused) in [keyDown("a", keyCode: 0, mods: [], at: 1), keyDown("\u{f708}", keyCode: 96, mods: .shift, at: 11)].enumerated() {
+            let time = TimeInterval(index * 10)
+            XCTAssertFalse(monitor.handle(unused, in: window))
+            XCTAssertTrue(monitor.handle(f5(at: time + 2), in: window))
+            XCTAssertFalse(monitor.handle(unused, in: window))
+            page.answers[index](false)
+            XCTAssertEqual(store.selectedSessionID, ids[index + 1])
         }
-        XCTAssertEqual(page.answers.count, 3)
-        page.answers.forEach { $0(false) }
-        XCTAssertEqual(store.selectedSessionID, ids[2])
-        XCTAssertNotEqual(store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(monitor.handle(f5(repeating: true, at: 13), in: window))
+        page.answers[2](false)
+        XCTAssertEqual(store.selectedSessionID, ids[3])
 
-        XCTAssertTrue(monitor.handle(sidebarKey, in: window))
-        XCTAssertTrue(monitor.handle(f5(), in: window))
+        XCTAssertTrue(monitor.handle(f5(at: 20), in: window))
+        XCTAssertFalse(monitor.handle(keyDown("a", keyCode: 0, mods: [], at: 21), in: window))
         page.answers[3](false)
-        XCTAssertEqual(store.sidebarVisible, fix.sidebarBefore)
-        XCTAssertTrue(window.makeFirstResponder(nil))
-        page.answers[4](false)
-        XCTAssertEqual(store.selectedSessionID, ids[2])
+        XCTAssertEqual(store.selectedSessionID, ids[3])
+    }
 
-        XCTAssertTrue(window.makeFirstResponder(page.view))
-        XCTAssertTrue(monitor.handle(f5(), in: window))
-        XCTAssertFalse(monitor.handle(keyDown("a", keyCode: 0, mods: []), in: window))
-        page.answers[5](false)
-        XCTAssertEqual(store.selectedSessionID, ids[2])
+    // regression: the page under the pointer got the repeats of a mapped key the terminal had been sent.
+    func testRepeatsOfAKeyAgtermNeverClaimedStayOffAPageAndRunNothing() throws {
+        let fix = try fixture(keymap: "map f5 next_session")
+        let store = fix.store, monitor = fix.monitor
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        _ = store.addSession(toWorkspace: workspace, cwd: "/tmp")
+        let editor = NSTextView()
+        window.contentView = editor
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        XCTAssertFalse(monitor.handle(f5(), in: window))
+        let selected = store.selectedSessionID
+
+        window.contentView = NSView()
+        _ = try openPage(fix, focus: .native)
+        XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
+        let page = AskedPage(in: window)
+        XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
+        XCTAssertEqual(page.answers.count, 1)
+        page.answers.first?(false)
+        XCTAssertEqual(store.selectedSessionID, selected)
+        XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
     }
 
     func testAStalledPageTakesAFewPressesAndNeverBlocksAnotherPage() throws {
@@ -998,8 +1108,10 @@ final class ActionRunnerTests: XCTestCase {
         let other = AskedPage(in: window)
         XCTAssertTrue(monitor.handle(f5(), in: window))
         XCTAssertEqual(other.answers.count, 1)
-        stalled.answers.forEach { $0(false) }
-        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        for answer in stalled.answers {
+            answer(false)
+            XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        }
         other.answers[0](false)
         XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
     }

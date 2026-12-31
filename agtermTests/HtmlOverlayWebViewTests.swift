@@ -82,38 +82,52 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try await waitFor("the unused presses came back") { returned == [false, true] }
     }
 
-    func testAPageIsAskedForAShortcutWhereItsKeyboardIsAndKeepsItOnlyByCancelling() async throws {
+    private func keysFirstPage(_ html: String) async throws -> (HtmlOverlayWebView, NSWindow) {
         let url = pages.appendingPathComponent("shortcut.html")
-        try """
-            <textarea id='t'>one two</textarea><iframe id='near'></iframe><iframe id='far' sandbox srcdoc='<p>far</p>'></iframe>
+        try html.write(to: url, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true, pageKeysFirst: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let view = try registry.webPage(for: overlay, store: store).webView
+        let window = try host(view)
+        try await waitFor("the page loaded") { self.current?.loadState == .loaded }
+        return (view, window)
+    }
+
+    private func kept(_ event: NSEvent, by view: HtmlOverlayWebView) async throws -> Bool? {
+        let ask = try XCTUnwrap(view.askKey)
+        var answer: Bool?
+        ask(event) { answer = $0 }
+        try await waitFor("the page answered") { answer != nil }
+        return answer
+    }
+
+    private func run(_ script: String, in view: HtmlOverlayWebView) async throws -> String? {
+        try await view.callAsyncJavaScript(script, contentWorld: .page) as? String
+    }
+
+    func testAPageIsAskedForAShortcutWhereItsKeyboardIsAndKeepsItOnlyByCancelling() async throws {
+        let (view, window) = try await keysFirstPage("""
+            <img name='activeElement'><img name='defaultView'><textarea id='t'>one two</textarea><iframe id='near'></iframe><iframe id='far' sandbox srcdoc='<p>far</p>'></iframe>
             <script>
             let seen = [], keep = false
             const log = name => e => { seen.push([name, e.key, e.code, e.keyCode, e.metaKey, e.shiftKey, e.repeat].join()); if (keep) e.preventDefault() }
             addEventListener('keydown', log('page'))
             document.getElementById('t').addEventListener('keydown', e => { if (!keep) e.stopPropagation(); log('field')(e) })
             </script>
-            """.write(to: url, atomically: true, encoding: .utf8)
-        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true, pageKeysFirst: true)
-        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
-        let view = try registry.webPage(for: overlay, store: store).webView
-        let window = try host(view)
+            """)
         defer { window.orderOut(nil) }
-        try await waitFor("the page loaded") { self.current?.loadState == .loaded }
         let event = try keyEvent("\u{f700}", keyCode: 126, modifiers: [.command, .shift, .function, .numericPad], in: window)
-        let ask = try XCTUnwrap(view.askKey)
-        func kept() async -> Bool { await withCheckedContinuation { done in ask(event) { done.resume(returning: $0) } } }
-        func run(_ script: String) async throws -> String? {
-            try await view.callAsyncJavaScript(script, contentWorld: .page) as? String
-        }
+        func kept() async throws -> Bool? { try await self.kept(event, by: view) }
+        func run(_ script: String) async throws -> String? { try await self.run(script, in: view) }
 
         _ = try await run("t.focus(); t.setSelectionRange(3, 3)")
-        let unused = await kept()
-        XCTAssertFalse(unused)
+        let unused = try await kept()
+        XCTAssertEqual(unused, false)
         let first = try await run("return [seen.join('|'), t.selectionStart, t.selectionEnd].join(' ')")
         XCTAssertEqual(first, "field,ArrowUp,ArrowUp,38,true,true,false 3 3")
         _ = try await run("keep = true")
-        let cancelled = await kept()
-        XCTAssertTrue(cancelled)
+        let cancelled = try await kept()
+        XCTAssertEqual(cancelled, true)
 
         _ = try await run("""
             seen = []
@@ -121,13 +135,57 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
             child.addEventListener('keydown', log('child'))
             input.focus()
             """)
-        let childKept = await kept()
-        XCTAssertTrue(childKept)
+        let childKept = try await kept()
+        XCTAssertEqual(childKept, true)
         _ = try await run("far.focus()")
-        let farKept = await kept()
-        XCTAssertFalse(farKept)
+        let farKept = try await kept()
+        XCTAssertEqual(farKept, false)
         let last = try await run("return seen.join('|')")
         XCTAssertEqual(last, "child,ArrowUp,ArrowUp,38,true,true,false")
+    }
+
+    // a page that sends on ⌘Return would send text the input method has not finished
+    func testAShortcutSaysWhetherItsFieldHasAnOpenComposition() async throws {
+        let (view, window) = try await keysFirstPage("""
+            <textarea id='t'></textarea><iframe id='near' srcdoc="<input id='i'>"></iframe>
+            <script>
+            let composing = false, seen = ''
+            const watch = doc => {
+              doc.addEventListener('compositionstart', () => { composing = true })
+              doc.addEventListener('compositionend', () => { composing = false })
+              doc.addEventListener('keydown', e => { seen = String(e.isComposing) })
+            }
+            watch(document)
+            </script>
+            """)
+        defer { window.orderOut(nil) }
+        window.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(window.makeFirstResponder(view))
+        try await waitForScript("near.contentDocument?.getElementById('i') != null", in: view) { $0 == "true" }
+        _ = try await run("watch(near.contentDocument)", in: view)
+        let input = try XCTUnwrap(view as Any as? NSTextInputClient)
+        let anywhere = NSRange(location: NSNotFound, length: 0)
+        let event = try keyEvent("\r", keyCode: 36, modifiers: .command, in: window)
+        for field in ["t", "near.contentDocument.getElementById('i')"] {
+            _ = try await run("\(field).focus()", in: view)
+            input.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: anywhere)
+            try await waitForScript("composing", in: view) { $0 == "true" }
+            _ = try await kept(event, by: view)
+            let during = try await run("return seen", in: view)
+            XCTAssertEqual(during, "true", field)
+            input.insertText("か", replacementRange: anywhere)
+            try await waitForScript("composing", in: view) { $0 == "false" }
+            _ = try await kept(event, by: view)
+            let after = try await run("return seen", in: view)
+            XCTAssertEqual(after, "false", field)
+        }
+    }
+
+    // regression: `&` on a French layout reached the page as ArrowUp's code
+    func testAShortcutsKeyCodeNeverNamesAnotherKey() {
+        for (key, typed, expected) in [(UInt16(18), "&", 55), (30, "+", 187), (19, "é", 50), (27, "ß", 189), (0, "q", 81), (87, "5", 101)] {
+            XCTAssertEqual(PageKey.legacyCode(key, typing: typed), expected, typed)
+        }
     }
 
     // a page's tooltip stayed on screen over what hid or covered the page

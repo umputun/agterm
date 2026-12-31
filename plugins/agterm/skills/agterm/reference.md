@@ -1478,9 +1478,10 @@ error keeps those names for compatibility.
   keyboard. The page keeps a press, or one repeat of a held key, by calling `preventDefault()` on its `keydown`; agterm
   handles any other as usual, so a page can turn its own handling on and off without being opened again.
   `close_session`, `toggle_overlay`, `reload_page`, `toggle_fullscreen`, custom commands, leader sequences and secondary
-  shortcuts stay with agterm. For a mapped shortcut the page gets a `keydown` made by script: `isTrusted` is false, the key
-  selects and edits no text by itself, and a frame of another origin is not asked. The page also gets the `keyup` while it
-  keeps the keyboard. Control can be released in another window, so end a pending Ctrl-Tab pick on the window's `blur`.
+  shortcuts stay with agterm, and a single-chord `undo_close` always goes to the page. For a mapped shortcut the page
+  gets a `keydown` made by script: `isTrusted` is false, the key selects and edits no text by itself, and a frame of
+  another origin is not asked. Do not wait for a `keyup`, which often never comes. Control can be released in another
+  window, so end a pending Ctrl-Tab pick on the window's `blur`.
   agterm keeps the keys while the session switcher or a palette is open, and on a page that failed or has not loaded yet.
   Works with `--companion` and `--page`. Read back `pageKeysFirst` in
   `htmlOverlays`, omitted when unset. The iPhone ignores it, and so does a running agterm that predates the flag.

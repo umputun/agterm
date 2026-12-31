@@ -6,23 +6,38 @@ import agtermCore
 /// used when it only moved the selection, so the page gets a script-made `keydown` and the press itself never reaches it.
 @MainActor
 enum PageKey {
-    private static let world = WKContentWorld.world(name: "agterm-keys")
+    static let world = WKContentWorld.world(name: "agterm-keys")
 
-    // a frame of another origin hides its document: its press counts as unused, never as its parent's key
+    /// compositionScript keeps the field an input method is composing in, which the web view cannot tell.
+    /// It starts as an own property, or a page element of that name would be read instead.
+    static let compositionScript = """
+        globalThis.agtermComposing = null;
+        addEventListener('compositionstart', e => { if (e.isTrusted) globalThis.agtermComposing = e.composedPath()[0]; }, true);
+        addEventListener('compositionend', e => { if (e.isTrusted) globalThis.agtermComposing = null; }, true);
+        """
+
+    // a frame of another origin hides its document: its press counts as unused, never as its parent's key;
+    // through the prototypes: an element named like a property shadows it on its document or form
     private static let script = """
-        let doc = document, at = doc.activeElement;
-        for (;;) {
-          if (at?.shadowRoot?.activeElement) {
-            at = at.shadowRoot.activeElement;
-          } else if (at && /^i?frame$/i.test(at.localName)) {
-            if (!at.contentDocument) return false;
-            doc = at.contentDocument;
-            at = doc.activeElement;
-          } else break;
+        const get = (proto, name, of) => Object.getOwnPropertyDescriptor(proto, name).get.call(of);
+        let doc = document, at = get(Document.prototype, 'activeElement', doc);
+        while (at) {
+          const root = get(Element.prototype, 'shadowRoot', at);
+          const inner = root && get(ShadowRoot.prototype, 'activeElement', root);
+          if (inner) {
+            at = inner;
+            continue;
+          }
+          const name = get(Element.prototype, 'localName', at);
+          if (name !== 'iframe' && name !== 'frame') break;
+          doc = get((name === 'iframe' ? HTMLIFrameElement : HTMLFrameElement).prototype, 'contentDocument', at);
+          if (!doc) return false;
+          at = get(Document.prototype, 'activeElement', doc);
         }
-        const view = doc.defaultView;
-        const event = new view.KeyboardEvent('keydown', {...init, view, bubbles: true, cancelable: true, composed: true});
-        return !(at ?? doc.documentElement ?? doc).dispatchEvent(event);
+        const view = get(Document.prototype, 'defaultView', doc);
+        const isComposing = !!at && view.agtermComposing === at;
+        const event = new view.KeyboardEvent('keydown', {...init, view, isComposing, bubbles: true, cancelable: true, composed: true});
+        return !EventTarget.prototype.dispatchEvent.call(at ?? doc, event);
         """
 
     /// ask answers whether the page cancelled `event`; a page that cannot be asked did not.
@@ -37,8 +52,7 @@ enum PageKey {
         let special = named[event.keyCode]
         // Control turns `characters` into a control code, which no page expects in `key`
         let typed = (mods.contains(.control) ? event.charactersIgnoringModifiers : event.characters) ?? ""
-        let base = event.menuChord?.key ?? ""
-        let legacy = special?.legacy ?? legacyCode(base)
+        let legacy = special?.legacy ?? legacyCode(event.keyCode, typing: event.menuChord?.key ?? "")
         return [
             "key": special?.key ?? typed, "code": special?.code ?? code(of: event.keyCode), "keyCode": legacy, "which": legacy,
             "location": mods.contains(.numericPad) && special?.code.hasPrefix("Arrow") != true ? 3 : 0, "repeat": event.isARepeat,
@@ -48,17 +62,22 @@ enum PageKey {
     }
 
     private static func code(of keyCode: UInt16) -> String {
-        if let name = keypad[keyCode] { return "Numpad" + name }
+        if let key = keypad[keyCode] { return "Numpad" + key.name }
         guard let key = latinKey(forKeyCode: keyCode), let scalar = key.unicodeScalars.first else { return "" }
         if let symbol = symbols[key] { return symbol.code }
         return (scalar.properties.isAlphabetic ? "Key" : "Digit") + key.uppercased()
     }
 
-    // `keyCode` follows the character on the active layout, as WebKit's own does; hotkey libraries still read it
-    private static func legacyCode(_ base: String) -> Int {
-        if let symbol = symbols[base] { return symbol.legacy }
-        guard base.count == 1, let ascii = base.uppercased().first?.asciiValue else { return 0 }
-        return Int(ascii)
+    /// legacyCode is the event's `keyCode`, which hotkey libraries still read. As WebKit's own does, it follows the
+    /// character on the active layout; one with no code of its own takes the code of its key's US character.
+    static func legacyCode(_ keyCode: UInt16, typing base: String) -> Int {
+        if let key = keypad[keyCode] { return key.legacy }
+        for character in [base, latinKey(forKeyCode: keyCode) ?? ""] {
+            if let legacy = symbols[character]?.legacy ?? shifted[character] { return legacy }
+            guard character.utf8.count == 1, let ascii = character.uppercased().utf8.first else { continue }
+            if (48...57).contains(ascii) || (65...90).contains(ascii) { return Int(ascii) }
+        }
+        return 0
     }
 
     private static let symbols: [String: (code: String, legacy: Int)] = [
@@ -67,9 +86,15 @@ enum PageKey {
         "/": ("Slash", 191), ".": ("Period", 190), "`": ("Backquote", 192),
     ]
 
-    private static let keypad: [UInt16: String] = [
-        65: "Decimal", 67: "Multiply", 69: "Add", 75: "Divide", 78: "Subtract", 81: "Equal",
-        82: "0", 83: "1", 84: "2", 85: "3", 86: "4", 87: "5", 88: "6", 89: "7", 91: "8", 92: "9",
+    private static let shifted: [String: Int] = [
+        ")": 48, "!": 49, "@": 50, "#": 51, "$": 52, "%": 53, "^": 54, "&": 55, "*": 56, "(": 57, "+": 187, "_": 189,
+        "{": 219, "}": 221, "\"": 222, ":": 186, "|": 220, "<": 188, ">": 190, "?": 191, "~": 192,
+    ]
+
+    private static let keypad: [UInt16: (name: String, legacy: Int)] = [
+        65: ("Decimal", 110), 67: ("Multiply", 106), 69: ("Add", 107), 75: ("Divide", 111), 78: ("Subtract", 109), 81: ("Equal", 187),
+        82: ("0", 96), 83: ("1", 97), 84: ("2", 98), 85: ("3", 99), 86: ("4", 100), 87: ("5", 101), 88: ("6", 102), 89: ("7", 103),
+        91: ("8", 104), 92: ("9", 105),
     ]
 
     private static let named: [UInt16: (key: String, code: String, legacy: Int)] = {

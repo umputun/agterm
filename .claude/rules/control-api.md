@@ -1465,14 +1465,19 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   element, so each answer belongs to its call and the page's script cannot send one.
   Accepted: `isTrusted` is false on that event, no text is selected or edited by it, and a press inside a frame of another
   origin counts as unused.
+  `isComposing` comes from a tracker in every frame, since the web view does not report a composition.
   Repeats of a held key are asked one at a time, and an answer after the key goes up is dropped; an action that does not
   repeat runs once.
   Every separate press is asked, up to `KeyboardMonitor.maxOffers` unanswered ones; a stalled page's further presses are
   swallowed with their releases.
   Asking another page drops what the previous one has not answered.
-  A late answer is dropped once another key was pressed or its page lost the keyboard, even to an earlier answer's own action.
-  Presses offered in a row all count while the page keeps the keyboard.
-  The page also gets the real `keyup` while it keeps the keyboard.
+  A newer key drops the waiting presses. WebKit sends a key its page left unused back through `NSApp` with its first
+  timestamp, so an older key drops nothing.
+  A click away from the page, or the page losing the keyboard, drops them too, even when the focus comes back.
+  When an answer's action selects another session, only pending presses of the same step carry over.
+  Each runs only if the session the previous step reached is selected when its answer arrives, and any click cancels them.
+  A repeat of a mapped key agterm never claimed, such as one held while the focus moves from a terminal, is kept off every
+  page and starts no action; a `--page-keys-first` page is still asked.
   `PresentationPage.pageKeysFirst` is unnegotiated, as `esc` is. Read back `htmlOverlays[].pageKeysFirst`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
   flags), so every hand-off the page starts goes through `HtmlBrowser.confirm`, a nonblocking sheet with

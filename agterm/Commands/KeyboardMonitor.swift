@@ -29,12 +29,20 @@ final class KeyboardMonitor {
     private var tabOwner: ObjectIdentifier?
     private var offers: [Offer] = []
     private var lastOffer = 0
+    private var runningOffer = false
+    /// The time of the latest fresh press. WebKit sends a key its page left unused back through NSApp, older than this.
+    private var newestPress: TimeInterval = 0
     /// The page each offered key went to, which also gets the release while it keeps the keyboard.
     private var offeredPages: [UInt16: ObjectIdentifier] = [:]
     private var activeTail: UInt16?
     private var timer: Timer?
     /// A stalled page holds this many presses; agterm swallows the rest, or they would all run once it recovers.
     static let maxOffers = 8
+    /// The steps whose waiting presses go on in the session an earlier one reached.
+    private static let sessionSteps: Set<Action> = [
+        .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession, .previousAttentionSession,
+        .nextAttentionSession, .previousWorkspace, .nextWorkspace, .sessionBack, .sessionForward,
+    ]
     private static let tabKey: UInt16 = 48
     private static let escapeKey: UInt16 = 53
     private static let leaderTimeout: TimeInterval = 1.5
@@ -72,8 +80,13 @@ final class KeyboardMonitor {
             // active windows must keep a repeating next_window sequence alive.
             if !NSApp.isActive { $0.endRepeat() }
         }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
-            self?.handle(event, in: NSApp.keyWindow) == true ? nil : event
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        monitor = NSEvent.addLocalMonitorForEvents(matching: clicks.union([.keyDown, .keyUp, .flagsChanged])) { [weak self] event in
+            if clicks.contains(NSEvent.EventTypeMask(type: event.type)) {
+                self?.clicked(event)
+                return event
+            }
+            return self?.handle(event, in: NSApp.keyWindow) == true ? nil : event
         }
     }
 
@@ -116,11 +129,12 @@ final class KeyboardMonitor {
         }
 
         let cycle = event.type == .keyDown && code == Self.tabKey && event.modifierFlags.contains(.control)
-        let fresh = event.type == .keyDown && !event.isARepeat, before = lastOffer
+        let fresh = event.type == .keyDown && !event.isARepeat && event.timestamp >= newestPress, before = lastOffer
         // a late answer never acts behind a newer press, unless that press was for the same page
         defer { if fresh && before == lastOffer { offers.removeAll() } }
         // A release can be lost when focus moves outside the app.
         if fresh {
+            newestPress = event.timestamp
             offeredPages[code] = nil
             if !cycle || loan?.released == true { loan = nil }
             presses.held[code] = nil
@@ -170,7 +184,7 @@ final class KeyboardMonitor {
             guard let press = presses.held[code] else {
                 // Focus may have moved from an editor, or Command joined a held key.
                 // Suppress only this repeat. The original responder still owns key-up.
-                return focus == .terminal && isDisabledCommandShortcut(event)
+                return focus == .page ? keepsFromPage(event, in: window) : isDisabledCommandShortcut(event)
             }
             repeatPress(press, event: event, in: window, focus: focus)
             return true
@@ -219,8 +233,17 @@ final class KeyboardMonitor {
         action != .undoClose && (Self.reserved.contains(action) || settings.keymap.builtinOverrides[action] != nil)
     }
 
+    /// A repeat of a key agterm never claimed starts no action, but a mapped shortcut stays off the page all the same.
+    private func keepsFromPage(_ event: NSEvent, in window: NSWindow) -> Bool {
+        guard let chord = event.menuChord,
+              let action = Action.bindable.first(where: { settings.keymap.equivalent(for: $0) == chord }),
+              precedesPage(action) else { return false }
+        _ = offer(action, event: event, in: window, claimed: false)
+        return true
+    }
+
     /// Asks a `--page-keys-first` page about a primary shortcut; false when agterm runs it without asking.
-    private func offer(_ action: Action, event: NSEvent, in window: NSWindow) -> Bool {
+    private func offer(_ action: Action, event: NSEvent, in window: NSWindow, claimed: Bool = true) -> Bool {
         guard precedesPage(action), !Self.reserved.contains(action),
               let page = keysFirstPage(in: window), let ask = page.askKey else { return false }
         let code = event.keyCode
@@ -230,7 +253,12 @@ final class KeyboardMonitor {
         guard offers.count < Self.maxOffers else { return true }
         if !event.isARepeat { offeredPages[code] = ObjectIdentifier(page) }
         let id = lastOffer
-        offers.append(Offer(id: id, page: page, action: action, code: code, repeating: event.isARepeat))
+        offers.append(Offer(id: id, page: page, window: window, action: action, code: code, repeating: event.isARepeat,
+                            runs: !event.isARepeat || (claimed && action.isRepeatable)))
+        page.onResign = { [weak self, weak page] in
+            guard let self, !self.runningOffer else { return }
+            self.offers.removeAll { $0.page === page && $0.landed == nil }
+        }
         page.onUserInput?()
         ask(event) { [weak self] kept in self?.answer(id, kept: kept) }
         return true
@@ -239,9 +267,38 @@ final class KeyboardMonitor {
     private func answer(_ id: Int, kept: Bool) {
         guard let index = offers.firstIndex(where: { $0.id == id }) else { return }
         let offer = offers.remove(at: index)
-        guard !kept, !offer.repeating || offer.action.isRepeatable, let page = offer.page, let window = page.window,
-              Self.acceptsBindings(in: window), keysFirstPage(in: window) === page else { return }
+        guard !kept, offer.runs, let window = offer.window, Self.acceptsBindings(in: window), isCurrent(offer, in: window) else { return }
+        let before = runner.activeSession
+        runningOffer = true
         runner.run(offer.action, in: window)
+        runningOffer = false
+        let after = runner.activeSession
+        if after === before {
+            if window.firstResponder !== offer.page { offers.removeAll() }
+            return
+        }
+        // presses of the same step go on from here; any other was meant for the session left behind
+        guard let after, Self.sessionSteps.contains(offer.action) else { return offers.removeAll() }
+        offers.removeAll { $0.action != offer.action }
+        for index in offers.indices { offers[index].landed = ObjectIdentifier(after) }
+    }
+
+    private func isCurrent(_ offer: Offer, in window: NSWindow) -> Bool {
+        guard let landed = offer.landed else { return offer.page != nil && keysFirstPage(in: window) === offer.page }
+        return runner.activeSession.map(ObjectIdentifier.init) == landed && !switcher.isActive
+            && !GhosttySurfaceView.paletteOwnsFocus(in: window) && !Self.editsText(window.firstResponder)
+    }
+
+    /// A click away from the asked page cancels its waiting presses; the keyboard can stay on the page or come back to it.
+    func clicked(_ event: NSEvent) {
+        guard !offers.isEmpty else { return }
+        let hit = event.window?.contentView.flatMap { content in
+            content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
+        }
+        offers.removeAll { offer in
+            guard offer.landed == nil, let page = offer.page else { return true }
+            return hit?.isDescendant(of: page) != true
+        }
     }
 
     // webkit answers late and names no event, so past Control's release only the first answer may switch
@@ -466,9 +523,14 @@ extension KeyboardMonitor {
     private struct Offer {
         let id: Int
         weak var page: HtmlOverlayWebView?
+        weak var window: NSWindow?
         let action: Action
         let code: UInt16
         let repeating: Bool
+        /// Whether an unused press runs its action.
+        let runs: Bool
+        /// The session an earlier press of the same step reached, where this one goes on without its page.
+        var landed: ObjectIdentifier?
     }
 
     /// A terminal can claim a press after AppKit has tried native key equivalents.
