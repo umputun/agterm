@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.51.1 - 2026-12-31
+
+### Improved
+
+- `--ctrl-tab` with `--js` lets a page opened by `agtermctl session overlay open` use Ctrl-Tab and Ctrl-Shift-Tab for its own tabs. A press the page does not use still switches sessions, and the iPhone ignores the flag #1520 @umputun
+- the file list of a Files page and of a diff review follows the sidebar's font size @umputun
+- page sessions report an empty `surfaces` list in `agtermctl tree --json`, and their Split and Scratch buttons are disabled #1516 @quetz
+
+### Bug Fixes
+
+- an email address in a Markdown review could crash agterm, and then crash it at every start, because open reviews come back at launch. It happened when more text followed the address in the same paragraph. If this keeps 0.50.0 or 0.51.0 from starting, install this version over it and leave the review's folder in place: agterm opens the review again with its saved notes #1522 @umputun
+- while a restored page session waited to reconnect to another Mac, Toggle Terminal Zoom could start a local shell in it, and a configuration editor or a custom command's error could keep the page from opening #1516 @quetz
+- a page attached from an agterm-server host stopped answering while its close could still be undone, and `agtermctl session overlay show` on a page session answered `hidden` for a page on screen @umputun
+
 ## v0.51.0 - 2026-12-30
 
 ### New Features
