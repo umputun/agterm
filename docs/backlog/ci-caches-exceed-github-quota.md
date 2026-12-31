@@ -11,7 +11,7 @@ the repository held 11.7 GB. The owner's pushes now save an estimated 0.9 GB, an
 authors' commits and for `ci.yml` changes.
 
 The 15 MB `ghostty-vt` cache had no master copy that day, which fits eviction but is not established. Without it the
-"iOS app tests and device build" step rebuilds the library with zig, which fetches from codeberg.org. Codeberg failed at
+"iOS app tests and device build" step rebuilds the library with zig, which downloads its packages. One download failed at
 that moment, so Build app went red on master (run 51504967606, a6faad7b) before any iPhone test ran. A rerun passed once
 another push had saved the cache.
 

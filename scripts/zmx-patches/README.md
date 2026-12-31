@@ -101,6 +101,10 @@ Ghostty version preserves skipped cells during VT replay by moving the cursor ac
   change its cell layout. A wide character that wrapped from the last
   history row onto the screen is sent once. A line that crosses from history onto the screen is still
   replayed as two.
+- `0016-packages-without-codeberg.patch` takes `translate_c` and both `aro` versions from other hosts than
+  codeberg.org, with unchanged hashes. `aro` is the one zmx's `translate_c` needs, and `aro_ghostty` the one the
+  pinned ghostty needs, whose own entry is lazy. Drop `aro_ghostty` when that ghostty includes
+  [ghostty PR 15531](https://github.com/ghostty-org/ghostty/pull/15531).
 
 `check.py <zmx>` drives managed clients on PTYs of different sizes against one daemon in a throwaway
 `ZMX_DIR` and exits nonzero when a check fails. Pass a second argument pointing to the previous

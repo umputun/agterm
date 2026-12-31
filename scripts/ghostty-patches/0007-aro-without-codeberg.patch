@@ -1,0 +1,14 @@
+diff --git a/build.zig.zon b/build.zig.zon
+--- a/build.zig.zon
++++ b/build.zig.zon
+@@ -5,6 +5,10 @@
+     .fingerprint = 0x64407a2a0b4147e5,
+     .minimum_zig_version = "0.17.0",
+     .dependencies = .{
++        .aro = .{
++            .url = "https://deps.files.ghostty.org/aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz",
++            .hash = "aro-0.0.0-JSD1QtuBNwCASyBtNF3pqTl_W3oAJQGEVyFAtrBSE_Pa",
++        },
+         // Our higher-level C translation helper (this also helps ensure we
+         // only need to maintain one external dependency point)
+         .translate_c = .{ .path = "./pkg/translate-c" },

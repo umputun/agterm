@@ -434,11 +434,17 @@ paths:
   font-increase case when moving it, and check `minimum_zig_version` in `build.zig.zon` against
   `ZIG_FORMULA`, which zmx shares: the compiler is part of zmx's stamp and cache keys, so a jump
   rebuilds zmx too.
-- `AROCC_PACKAGE` is the arocc commit ghostty's `translate_c` dependency names on codeberg.org, fetched from GitHub.
-  Move it with `GHOSTTY_REV`: `pkg/translate-c/build.zig.zon` links the `translate_c` archive, whose `build.zig.zon`
-  names the commit.
-  A stale pin fails nothing while codeberg.org answers, since zig then downloads the named commit there.
-  Use `git+https`: zig 0.17.1 stores GitHub's `.tar.gz` with an extra top folder and rejects it on the next build.
+- ghostty and zmx reach packages whose own manifests name codeberg.org, which agterm must not use (`CLAUDE.md`).
+  `scripts/ghostty-patches/0007` and `scripts/zmx-patches/0016` list each one in the root `build.zig.zon` under
+  the same hash and another URL, and zig then never asks for the nested one.
+  The entry must not be `.lazy`: zig 0.17 replaces a lazy entry with the nested URL.
+  A pin move that changes a hash brings codeberg.org back with no error while the site answers.
+  So after a move, before anything is staged from it, run `scripts/setup.sh --zmx-only`, `scripts/setup.sh` and
+  `scripts/setup-ios.sh` in that order, each with its own new `ZIG_GLOBAL_CACHE_DIR` and with a
+  `DYLD_INSERT_LIBRARIES` library whose `getaddrinfo` refuses codeberg.org.
+  A matching stamp makes a script exit without building, and a shared cache hides a package one manifest lacks.
+  `zig build --fetch=needed` is not enough: it skips lazy packages and whatever their manifests name.
+  Start the scripts with Homebrew's `bash`: macOS drops that variable from `/bin/bash` and `env`.
 - `.ghostty-build-stamp` records the revision and patch digest the staged artifacts came from
   and is what decides a rebuild.
   Presence alone would serve an xcframework built from a different rev silently, so a `GHOSTTY_REV`
