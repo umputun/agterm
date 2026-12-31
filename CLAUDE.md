@@ -17,6 +17,9 @@ C-boundary concurrency before changing the bridge.
   name it with its fix as a question, never as out of scope.
   A control that already exists elsewhere in the app (a search bar, a button, a picker) looks and behaves the same
   in the new place: reuse its component, and show the user the rendered result before writing tests.
+- Users must not be surprised: a review, plan or proposal keeps the shipped default and offers new behavior as an
+  option that is off until asked for.
+  A changed default is never the recommended choice; list it last, with what it breaks for existing users.
 - The iPhone app follows the Mac's visual rules: order, icons, labels, colors and status marks.
   A difference needs a reason that comes from iOS or from data the phone is not sent; a phone or sidebar change
   checks the other side.
