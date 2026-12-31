@@ -604,6 +604,40 @@ final class ActionRunnerTests: XCTestCase {
 
     private var commandW: NSEvent { keyDown("w", keyCode: 13, mods: [.command]) }
 
+    func testUnusedReturnFromWebKitCannotFollowFocus() throws {
+        let monitor = try fixture().monitor
+        monitor.stop() // intercept WebKit's resend below and drive handle with the test window
+        let page = HtmlOverlayWebView()
+        window.contentView = page
+        window.makeKeyAndOrderFront(nil)
+        page.loadHTMLString("<p>Return is unused</p>", baseURL: nil)
+        wait { !page.isLoading }
+        XCTAssertFalse(page.isLoading)
+        XCTAssertTrue(window.makeFirstResponder(page))
+        let press = keyDown("\r", keyCode: 36, mods: [])
+        var returned: NSEvent?
+        let observer = try XCTUnwrap(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.windowNumber == press.windowNumber, event.keyCode == press.keyCode else { return event }
+            returned = event
+            return nil
+        })
+        defer { NSEvent.removeMonitor(observer) }
+        window.sendEvent(press)
+        let field = NSTextField()
+        page.addSubview(field)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        wait { returned != nil }
+        let event = try XCTUnwrap(returned)
+        XCTAssertIdentical(event, press)
+        XCTAssertTrue(monitor.handle(event, in: window))
+        XCTAssertFalse(monitor.handle(keyDown("\r", keyCode: 36, mods: []), in: window))
+        XCTAssertTrue(window.makeFirstResponder(page))
+        XCTAssertFalse(monitor.handle(event, in: window))
+        window.contentView = HtmlOverlayWebView()
+        XCTAssertTrue(window.makeFirstResponder(window.contentView))
+        XCTAssertTrue(monitor.handle(event, in: window))
+    }
+
     // regression: a focused page swallowed ⌘W and chords, leaving a chromeless page with no way to close
     func testChordsReachTheCommandsOverAFocusedPage() throws {
         let fix = try fixture()

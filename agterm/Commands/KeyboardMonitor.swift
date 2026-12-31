@@ -117,6 +117,7 @@ final class KeyboardMonitor {
     }
 
     func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        if event.type == .keyDown, HtmlOverlayWebView.returnedToDifferentResponder(event, window?.firstResponder) { return true }
         if swallowsLentTab(event, in: window) { return true }
         let code = event.keyCode
         switch event.type {

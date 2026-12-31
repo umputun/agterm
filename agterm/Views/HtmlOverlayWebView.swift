@@ -5,6 +5,20 @@ import agtermCore
 /// HtmlOverlayWebView reports focus and input to the model: a click on a pane page moves split focus like a
 /// click on a pane program does, and typing counts as activity so auto-follow cannot switch sessions.
 final class HtmlOverlayWebView: WKWebView {
+    // WebKit sends an unused keyDown back through NSApp on the same NSEvent. Keep the
+    // token alive on the event so even a replacement view at the same address differs.
+    private static var originKey: UInt8 = 0
+    private let keyOrigin = NSObject()
+
+    static func returnedToDifferentResponder(_ event: NSEvent, _ responder: NSResponder?) -> Bool {
+        guard let origin = objc_getAssociatedObject(event, &originKey) as? NSObject else { return false }
+        return origin !== (responder as? HtmlOverlayWebView)?.keyOrigin
+    }
+
+    private func markOrigin(_ event: NSEvent) {
+        objc_setAssociatedObject(event, &Self.originKey, keyOrigin, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
     var pageID: UUID?
     var onFocus: (() -> Void)?
     var onClick: (() -> Void)?
@@ -252,6 +266,7 @@ final class HtmlOverlayWebView: WKWebView {
         if onCancel != nil, event.isARepeat, Self.cancels(event) { return }
         guard Self.drops(event, hidden: pageHidden, keys: &droppedKeys) else {
             if onKey?(event) == true { return }
+            markOrigin(event)
             return super.keyDown(with: event)
         }
         if Self.cancels(event, hidden: true) { onCancel?() }
@@ -279,6 +294,7 @@ final class HtmlOverlayWebView: WKWebView {
         let hidden = pageHidden, focused = window?.firstResponder === self
         // claimed, or the menu would run a dropped chord's repeats
         if focused, Self.drops(event, hidden: hidden, keys: &droppedKeys), !hidden { return true }
+        if focused && !hidden { markOrigin(event) }
         guard Self.cancels(event, hidden: hidden), focused else {
             return hidden ? false : super.performKeyEquivalent(with: event)
         }
