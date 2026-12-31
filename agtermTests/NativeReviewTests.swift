@@ -32,6 +32,36 @@ final class NativeReviewTests: HtmlPageTestCase {
         XCTAssertTrue(window.firstResponder === page.textView.body)
     }
 
+    // regression: a review that crashed agterm was restored and drawn at every start, and crashed each one
+    func testAReviewAgtermDiedOpeningIsDrawnOnlyWhenAskedFor() async throws {
+        let marks = directory.appendingPathComponent("opening"), review = Review(title: "notes.md", path: "notes.md", kind: .document)
+        let mark = marks.appendingPathComponent(review.id.uuidString)
+        try FileManager.default.createDirectory(at: marks, withIntermediateDirectories: true)
+        try Data().write(to: mark)
+        let held = HeldReviews(), check = registry.openingCheck
+        held.load(from: marks)
+        (registry.heldReviews, registry.openingCheck) = (held, .milliseconds(20))
+        defer { (registry.heldReviews, registry.openingCheck) = (.shared, check) }
+
+        _ = try store.openReview(ReviewSource(review: review, text: "one\n", content: ReviewSource.content("one\n", of: review)), in: session.id, pane: nil).get()
+        _ = try ReviewRegistry.shared.apply(.note(ReviewAnchor(), "keep me"), to: review.id).get()
+        let overlay = try XCTUnwrap(current), page = registry.page(for: overlay, store: store)
+        XCTAssertTrue(page is HeldReviewPage)
+        try await waitFor("the reason shows") { self.current?.loadError == HeldReviewPage.reason }
+        let window = try host(page.view)
+        XCTAssertTrue(window.makeFirstResponder(page.focusView))
+        try sendKey("\u{1B}", keyCode: 53, to: window)
+        page.reviewed?.stepBack()
+        try await waitFor("the notes are asked about") { page.reviewed?.status.alert?.confirms == true }
+        try sendKey("\u{1B}", keyCode: 53, to: window, repeating: true)
+        XCTAssertEqual(ReviewRegistry.shared.entry(review.id)?.draft.notes.map(\.text), ["keep me"])
+
+        XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+        try await waitFor("the review opens") { self.current?.loadState == .loaded && self.registry.existing(overlay.id) is NativeTextPage }
+        try await waitFor("its mark is gone") { !FileManager.default.fileExists(atPath: mark.path) }
+        XCTAssertEqual(ReviewRegistry.shared.entry(review.id)?.draft.notes.map(\.text), ["keep me"])
+    }
+
     // regression: the Files page took ⌘↵ ahead of the editor and saved the note without the character being composed
     func testSubmitInAFolderReviewWaitsForAComposition() async throws {
         let root = directory.appendingPathComponent("folder")
@@ -58,6 +88,7 @@ final class NativeReviewTests: HtmlPageTestCase {
 
     // a view still drawing the old overlay built its page again, which took the review from the page that showed it
     func testAReviewMovedToAnotherSessionStaysOnThePageThere() async throws {
+        registry.heldReviews = HeldReviews()
         let (_, first, window) = try await openReview("notes.md", "one\ntwo\n")
         let left = try XCTUnwrap(current)
         let target = try XCTUnwrap(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/tmp"))
@@ -65,12 +96,17 @@ final class NativeReviewTests: HtmlPageTestCase {
         XCTAssertNil(refusal)
         let page = try XCTUnwrap(registry.viewPage(for: try XCTUnwrap(target.htmlOverlay), store: store, backgroundColor: nil) as? NativeTextPage)
         window.contentView = page.view
+        let marks = directory.appendingPathComponent("opening"), mark = marks.appendingPathComponent(first.review.id.uuidString)
+        registry.heldReviews.load(from: marks)
+        registry.heldReviews.begin(first.review.id, on: page.id)
+        defer { registry.heldReviews = .shared }
         try await waitFor("the page loads there") { page.bar.review?.ready == true }
 
         let stale = registry.viewPage(for: left, store: store, backgroundColor: nil)
         for _ in 0..<50 { await Task.yield() }
         withExtendedLifetime(stale) {}
         XCTAssertNil(registry.existing(left.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mark.path), "the page there is still protected")
         page.review?.write(.note(ReviewAnchor()))
         page.review?.typed("still here")
         XCTAssertEqual(page.review?.save(), true)

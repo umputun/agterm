@@ -47,7 +47,7 @@ struct HtmlOverlayView: View {
                         controlsRow(native)
                         Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
                     }
-                    if let reviewed = reviewedPage {
+                    if !isHeld, let reviewed = reviewedPage {
                         NativeReviewProblem(page: reviewed, foreground: foreground, background: background, toolTipsShown: toolTipsShown)
                     }
                 }
@@ -56,6 +56,8 @@ struct HtmlOverlayView: View {
             HtmlWebViewHost(store: store, session: session, overlay: overlay, backgroundColor: backgroundColor,
                             isActive: isActive, visible: visible,
                             toolTipsShown: toolTipsShown && loaded, takesPointer: uncovered && loaded)
+                // opening a held review puts another view in place of the stand-in's
+                .id(isHeld)
                 .background(pageBackground, ignoresSafeAreaEdges: [])
                 .overlay {
                     if overlay.loadState == .failed { failure }
@@ -119,7 +121,7 @@ struct HtmlOverlayView: View {
                 pageButtons
                     .padding(.trailing, (hideShown || filesPage != nil) && overlay.source.reviewID != nil ? 10 : 0)
                     .onGeometryChange(for: CGFloat.self, of: \.size.width) { rightWidth = $0; fitControls() }
-                if let reviewed = reviewedPage {
+                if !isHeld, let reviewed = reviewedPage {
                     NativeReviewActions(page: reviewed, form: actionsForm, hasPanel: hasPanel, foreground: foreground, toolTipsShown: toolTipsShown)
                         .frame(minWidth: reviewed.status.alert == nil ? nil : actionsWidths[actionsForm], alignment: .trailing)
                         .background { measuredActions(reviewed) }
@@ -306,7 +308,7 @@ struct HtmlOverlayView: View {
             VStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 24))
-                Text("The page could not be loaded")
+                Text(isHeld ? "This review is not shown" : "The page could not be loaded")
                     .font(.headline)
                 if let error = overlay.loadError {
                     Text(error)
@@ -314,11 +316,28 @@ struct HtmlOverlayView: View {
                         .multilineTextAlignment(.center)
                         .textSelection(.enabled)
                 }
+                if isHeld, let problem = reviewedPage?.status.problem {
+                    Text(problem)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.red)
+                }
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("htmlOverlay.error")
-            button("arrow.clockwise", "Reload", "htmlOverlay.failureReload", enabled: true) {
-                HtmlOverlayRegistry.shared.reload(overlay.id, target: .current, store: store)
+            if isHeld {
+                HStack(spacing: 8) {
+                    Button("Open Again") { HtmlOverlayRegistry.shared.reload(overlay.id, target: .current, store: store) }
+                        .accessibilityIdentifier("review.openAgain")
+                    Button(reviewedPage?.status.cancelLabel ?? "Cancel") { reviewedPage?.cancel() }
+                        .accessibilityIdentifier("review.cancel")
+                }
+                .buttonStyle(NativeReviewBarButtonStyle(tint: foreground))
+                .font(.system(size: 12))
+                .focusable(false)
+            } else {
+                button("arrow.clockwise", "Reload", "htmlOverlay.failureReload", enabled: true) {
+                    HtmlOverlayRegistry.shared.reload(overlay.id, target: .current, store: store)
+                }
             }
         }
         .foregroundStyle(foreground)
@@ -326,6 +345,8 @@ struct HtmlOverlayView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(pageBackground, ignoresSafeAreaEdges: [])
     }
+
+    private var isHeld: Bool { overlay.source.reviewID.map(HtmlOverlayRegistry.shared.heldReviews.held.contains) == true }
 
     // a slow remote load must not look like an ignored click
     private var loading: some View {
@@ -407,7 +428,7 @@ private struct HtmlToolbarButton: View {
 }
 
 /// HtmlWebViewHost mounts the registry's view for a page. Like `TerminalView` it never owns the view:
-/// dismantling is a no-op, so the page survives remounts and only `HtmlOverlayRegistry.release` ends it.
+/// dismantling is a no-op, so the page survives remounts and only `HtmlOverlayRegistry` ends it.
 struct HtmlWebViewHost: NSViewRepresentable {
     let store: AppStore
     let session: Session

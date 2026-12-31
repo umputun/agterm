@@ -150,8 +150,10 @@ extension FilesPage {
     func show(_ wanted: Wanted) {
         self.wanted = wanted
         if model.showsDiff { setDiff(false) }
+        jumps += 1
         Task { [weak self] in
             let refusal = await self?.go(to: wanted.path, byUser: wanted.takesKeys)
+            self?.jumps -= 1
             guard let self, let refusal, refusal != OverlayHtmlError.folderMoved else { return }
             self.wanted = nil
             model.refusal = refusal

@@ -69,7 +69,7 @@ final class ReviewPageBridge {
     private var holdsWhole = true
     private var loads = 0
     /// isFilled is true while the page holds the text, so it can be given the draft.
-    private var isFilled = false { didSet { if isFilled { endWaits(true) } } }
+    private(set) var isFilled = false { didSet { if isFilled { endWaits(true) } } }
     private var waits: [CheckedContinuation<Bool, Never>] = []
     /// hasFailed is true from a load that ended with nothing to show until the next one starts.
     private(set) var hasFailed = false

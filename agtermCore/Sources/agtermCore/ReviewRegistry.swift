@@ -310,6 +310,7 @@ public final class ReviewRegistry {
         open[id] = nil
         loaded.removeValue(forKey: id)?.files?.end()
         forgetScreens(of: id)
+        HeldReviews.shared.forget(id)
         self.answers.append(answer)
         dropOldAnswers()
         onEvent?(event(.ended(outcome, route), entry))

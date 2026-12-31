@@ -23,6 +23,8 @@ final class FilesPage: OverlayPage {
     var review: FolderReview?
     /// wanted is a card or a note to show once its file does.
     var wanted: Wanted?
+    /// jumps counts the ways to a wanted file still under way, which read the folder before `opening` is set.
+    var jumps = 0
     /// opened is what the root is, nil until its owner said.
     private var opened: FolderAnswer.Opened?
     /// started is set once the page has the place it opens at; until then it reports none.
@@ -565,6 +567,8 @@ final class FilesPage: OverlayPage {
         }
         opening = (wanted, task)
     }
+
+    var isOpening: Bool { jumps > 0 || opening != nil || preview?.isReady == false }
 
     // a refresh may put another reading in the place of the one waited for, and the next command is for the text itself
     private func finishOpening() async {

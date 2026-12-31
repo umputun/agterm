@@ -767,6 +767,7 @@ agtermctl review open --folder .</code></pre>
 <h3 id="reviews-keep">What happens to an open review</h3>
 <ul>
 <li>Notes and answers are saved as you type. After an agterm restart the review is back in its session with what was saved. In <a href="#restore-live">Live sessions</a> mode a script that waits for the answer still gets it; otherwise it can ask again by the review's id.</li>
+<li>If agterm stops unexpectedly while a review opens, it does not open that review again by itself, so one bad document cannot stop every start. The review says so in place of its text. <strong>Open Again</strong> tries once more, and Cancel throws it away; your notes stay until then. A script opens it again with <code>agtermctl session overlay reload</code>.</li>
 <li>⇧⌘J hides the review and brings it back, like any overlay. It stays open.</li>
 <li>Closing its window keeps it for the next time you open the window, and detaching its session from a remote window keeps it until you reattach the session. Closing its session cancels it once the time to undo the close has passed. When you close a session of another host that you attached in an ordinary window, undo it here or attach it again in that time: an undo on the host alone does not bring the review back. If the undo here leaves the session unattached, attach it again within a minute. Closing its split pane or deleting its window cancels it at once.</li>
 <li>When the disk is full, the bar says <strong>Not saved, try again</strong>. The text stays on screen, and Submit is refused until it is saved.</li>
