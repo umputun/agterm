@@ -245,6 +245,15 @@ To separate "never posted" from "posted but not shown": `tree --json` shows a ri
 target session whenever the command reached the notification path, and the log above records both the
 posted and the suppressed case under the `NotificationManager` category.
 
+### "Codex sends no desktop notifications"
+
+Codex does not recognize `TERM_PROGRAM=agterm`, so with its default notification method it rings the
+terminal bell, which agterm does not turn into a notification. Fix: in Codex's `config.toml`
+(`~/.codex`, or `CODEX_HOME` when set), add or change `notification_method = "osc9"` in the `[tui]`
+table, adding `[tui]` only if the file does not have it, and restart Codex. The setting applies in
+every terminal, so one without OSC 9 support loses its bell. Codex notifies only while its pane is not
+focused, unless `notification_condition = "always"` is set.
+
 ### "a tool cannot get a macOS permission"
 
 Programs run in a session request Automation, Camera, Microphone, Contacts, Calendars, Reminders, Photos,

@@ -483,7 +483,8 @@ extension AgentHooksFiles.CodexResult {
     /// Reports the selected root while preserving default-path wording for existing callers.
     public func text(codexHome: String?) -> String {
         let directory = codexHome ?? "~/.codex"
-        let approve = "Run /hooks in Codex to review and approve them before they take effect."
+        let approve = "Run /hooks in Codex to review and approve them before they take effect. "
+            + "If status shows on another session or none, start Codex with --no-daemon."
         let manual = "See the Add Codex hooks by hand section of the agterm docs for the block to add, then run /hooks in Codex."
         switch self {
         case .merged:
