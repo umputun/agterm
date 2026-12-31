@@ -164,9 +164,9 @@
           <h2>Overview</h2>
           <p>
             agterm listens on a local unix-domain socket. Each connection carries one newline-delimited JSON request and
-            receives one response, then closes. The scope is personal scripting: fire-and-forget commands, plus a polled
-            event feed (<code>events.read</code>) for watching status and lifecycle changes. There is no scrollback or
-            terminal-output streaming.
+            receives one response, then closes, except for the <a href="#socket">streams</a> of agterm's own helpers. The
+            scope is personal scripting: fire-and-forget commands, plus a polled event feed (<code>events.read</code>)
+            for watching status and lifecycle changes. There is no scrollback or terminal-output streaming.
           </p>
           <p>
             <strong>Socket resolution.</strong> With <code>--socket</code> omitted, agtermctl resolves the same
