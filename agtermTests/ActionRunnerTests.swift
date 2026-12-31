@@ -371,13 +371,25 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertEqual(fix.store.selectedSessionID, selected)
     }
 
+    func testCtrlTabAloneLeavesMappedShortcutsWithAgterm() throws {
+        let fix = try fixture(keymap: "map f5 toggle_sidebar")
+        let page = HtmlOverlayWebView()
+        page.takesCtrlTab = { true }
+        window.contentView = page
+        XCTAssertTrue(window.makeFirstResponder(page))
+        XCTAssertFalse(fix.monitor.handle(keyDown("\t", keyCode: 48, mods: .control), in: window))
+        XCTAssertFalse(fix.monitor.switcher.isActive)
+        XCTAssertTrue(fix.monitor.handle(f5(), in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+    }
+
     func testALateUnusedCtrlTabFromAPageSwitchesOnceAndOnlyForItsOwnPress() throws {
         let fix = try fixture()
         let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
         let sessions = try (0..<3).map { _ in try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp")).id }
         let monitor = fix.monitor, page = HtmlOverlayWebView(), tab = keyDown("\t", keyCode: 48, mods: .control)
         let release = keyDown("", keyCode: 59, mods: [], type: .flagsChanged)
-        page.takesKeysFirst = { true }
+        page.takesCtrlTab = { true }
         window.contentView = page
         XCTAssertTrue(window.makeFirstResponder(page))
 
@@ -406,7 +418,7 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertTrue(window.makeFirstResponder(nil))
         XCTAssertTrue(monitor.handle(held, in: window))
         let other = HtmlOverlayWebView()
-        other.takesKeysFirst = { true }
+        other.takesCtrlTab = { true }
         page.addSubview(other)
         XCTAssertTrue(window.makeFirstResponder(other))
         XCTAssertTrue(monitor.handle(keyDown("\t", keyCode: 48, mods: .control, repeating: true), in: window))
@@ -945,7 +957,8 @@ final class ActionRunnerTests: XCTestCase {
         var answers: [@MainActor (Bool) -> Void] = []
 
         init(in window: NSWindow, monitor: KeyboardMonitor) {
-            view.takesKeysFirst = { true }
+            view.pageKeysFirst = true
+            view.takesCtrlTab = { true }
             view.onKey = { [unowned self] event in
                 var pending: NSEvent? = event
                 self.answers.append { [weak window, weak monitor] kept in
@@ -970,7 +983,8 @@ final class ActionRunnerTests: XCTestCase {
         })
         defer { NSEvent.removeMonitor(observer) }
         let page = HtmlOverlayWebView()
-        page.takesKeysFirst = { true }
+        page.pageKeysFirst = true
+        page.takesCtrlTab = { true }
         window.contentView = page
         window.makeKeyAndOrderFront(nil)
         page.loadHTMLString("""
@@ -1043,9 +1057,9 @@ final class ActionRunnerTests: XCTestCase {
         let overlay = HtmlOverlay(source: .file(path: "/tmp/agterm-runner-page.html", grantRoot: nil), javascript: true, pageKeysFirst: true)
         XCTAssertNil(store.openHtmlOverlay(ids[0], pane: nil, overlay: overlay, sizePercent: nil))
         store.setHtmlLoadState(overlay.id, state: .loaded, error: nil)
-        XCTAssertTrue(store.takesKeysFirst(overlay.id))
+        XCTAssertTrue(store.takesCtrlTab(overlay.id))
         let page = AskedPage(in: window, monitor: fix.monitor)
-        page.view.takesKeysFirst = { store.takesKeysFirst(overlay.id) }
+        page.view.takesCtrlTab = { store.takesCtrlTab(overlay.id) }
         return (page, ids)
     }
 

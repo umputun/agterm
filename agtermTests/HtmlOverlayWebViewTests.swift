@@ -60,7 +60,7 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try """
             <script>let seen = 0; addEventListener('keydown', e => { if (e.key !== 'Tab') return; seen++; if (seen === 1) e.preventDefault() })</script>
             """.write(to: url, atomically: true, encoding: .utf8)
-        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true, pageKeysFirst: true)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true, ctrlTab: true)
         XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
         let view = try XCTUnwrap(registry.page(for: overlay, store: store) as? HtmlOverlayPage).webView
         let window = try host(view)
@@ -71,7 +71,8 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         window.makeKeyAndOrderFront(nil)
         XCTAssertTrue(window.makeFirstResponder(view))
         try await waitFor("the page loaded") { self.current?.loadState == .loaded }
-        XCTAssertEqual(view.takesKeysFirst?(), true)
+        XCTAssertEqual(view.takesCtrlTab?(), true)
+        XCTAssertFalse(view.pageKeysFirst)
         for (key, mods) in [("\t", NSEvent.ModifierFlags.control), ("\t", .control), ("\u{19}", [.control, .shift])] {
             window.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
@@ -113,6 +114,8 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         defer { window.orderOut(nil) }
         window.makeKeyAndOrderFront(nil)
         XCTAssertTrue(window.makeFirstResponder(view))
+        XCTAssertTrue(view.pageKeysFirst)
+        XCTAssertEqual(view.takesCtrlTab?(), true)
         _ = try await view.evaluateJavaScript("field.focus()")
         func send(_ text: String, _ code: UInt16, _ mods: NSEvent.ModifierFlags = []) throws {
             view.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(

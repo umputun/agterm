@@ -25,8 +25,9 @@ final class HtmlOverlayWebView: WKWebView {
     var onUserInput: (() -> Void)?
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
-    /// takesKeysFirst is set on a page opened with `--page-keys-first` and says whether it can take a key now.
-    var takesKeysFirst: (() -> Bool)?
+    /// Both keyboard flags offer Ctrl-Tab. Only --page-keys-first also offers mapped primary shortcuts.
+    var pageKeysFirst = false
+    var takesCtrlTab: (() -> Bool)?
     /// onResign hears the page lose the keyboard while a shortcut waits for its answer.
     var onResign: (() -> Void)?
     /// onKey takes a Files page's own keys before the page does.
@@ -329,12 +330,12 @@ final class HtmlOverlayWebView: WKWebView {
 
     // macOS binds Ctrl-Tab to these commands, and WebKit sends them here for a press the page left unused
     @objc func selectNextKeyView(_ sender: Any?) {
-        guard takesKeysFirst != nil else { return window?.selectNextKeyView(sender) ?? () }
+        guard takesCtrlTab != nil else { return window?.selectNextKeyView(sender) ?? () }
         HtmlOverlayRegistry.shared.returnCtrlTab?(self, false)
     }
 
     @objc func selectPreviousKeyView(_ sender: Any?) {
-        guard takesKeysFirst != nil else { return window?.selectPreviousKeyView(sender) ?? () }
+        guard takesCtrlTab != nil else { return window?.selectPreviousKeyView(sender) ?? () }
         HtmlOverlayRegistry.shared.returnCtrlTab?(self, true)
     }
 

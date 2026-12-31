@@ -116,17 +116,19 @@ final class KeyboardMonitor {
         engine = KeybindEngine(keymap: settings.keymap)
     }
 
-    func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
-        if event.type == .keyDown {
-            // An unused shortcut belongs to its original offer, even if it has since been cancelled.
-            // Only another press of the same step can follow a switch to a different session.
-            if wasOffered(event) {
-                runUnusedShortcut(event, in: window)
-                return true
-            }
-            if HtmlOverlayWebView.returnedToDifferentResponder(event, window?.firstResponder) { return true }
+    private func consumesReturnedKey(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        guard event.type == .keyDown else { return false }
+        // An unused shortcut belongs to its original offer, even if it has since been cancelled.
+        // Only another press of the same step can follow a switch to a different session.
+        if wasOffered(event) {
+            runUnusedShortcut(event, in: window)
+            return true
         }
-        if swallowsLentTab(event, in: window) { return true }
+        return HtmlOverlayWebView.returnedToDifferentResponder(event, window?.firstResponder)
+    }
+
+    func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        if consumesReturnedKey(event, in: window) || swallowsLentTab(event, in: window) { return true }
         let code = event.keyCode
         switch event.type {
         case .keyUp:
@@ -223,15 +225,16 @@ final class KeyboardMonitor {
     private func lend(_ event: NSEvent, in window: NSWindow) -> Bool {
         guard event.modifierFlags.isDisjoint(with: [.command, .option]),
               !event.isARepeat || presses.held[event.keyCode] == nil,
-              let page = keysFirstPage(in: window) else { return false }
+              let page = keysFirstPage(in: window, ctrlTab: true) else { return false }
         resetSequence()
         loan = Loan(page: page)
         tabOwner = ObjectIdentifier(page)
         return true
     }
 
-    private func keysFirstPage(in window: NSWindow) -> HtmlOverlayWebView? {
-        guard !switcher.isActive, let page = window.firstResponder as? HtmlOverlayWebView, page.takesKeysFirst?() == true,
+    private func keysFirstPage(in window: NSWindow, ctrlTab: Bool = false) -> HtmlOverlayWebView? {
+        guard !switcher.isActive, let page = window.firstResponder as? HtmlOverlayWebView,
+              ctrlTab || page.pageKeysFirst, page.takesCtrlTab?() == true,
               !GhosttySurfaceView.paletteOwnsFocus(in: window) else { return nil }
         return page
     }

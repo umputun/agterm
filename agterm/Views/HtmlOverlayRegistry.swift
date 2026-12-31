@@ -318,8 +318,9 @@ extension HtmlOverlayPage {
         webView.loadFailed = { [weak store] in store?.htmlOverlay(withID: id)?.loadState == .failed }
         webView.awaitsFirstContent = { [weak store] in store?.htmlOverlay(withID: id)?.awaitsFirstContent == true }
         webView.onClick = { [weak store] in store?.pageTaken(id) }
-        if overlay.pageKeysFirst {
-            webView.takesKeysFirst = { [weak store] in store?.takesKeysFirst(id) == true }
+        if overlay.ctrlTab || overlay.pageKeysFirst {
+            webView.pageKeysFirst = overlay.pageKeysFirst
+            webView.takesCtrlTab = { [weak store] in store?.takesCtrlTab(id) == true }
         }
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }

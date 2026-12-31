@@ -19,6 +19,8 @@ struct ControlDispatcherOverlayTests {
         (ControlArgs(command: "cat", chromeless: true), OverlayHtmlError.chromelessRequiresFile),
         (ControlArgs(command: "cat", javascript: true, acceptFiles: true), OverlayHtmlError.acceptFilesRequiresHtml),
         (ControlArgs(url: "http://localhost:5173/", javascript: true, acceptFiles: true), OverlayHtmlError.acceptFilesRequiresHtml),
+        (ControlArgs(html: "/tmp/r.html", ctrlTab: true), OverlayHtmlError.ctrlTabRequiresJS),
+        (ControlArgs(html: "/tmp/r.html", pageKeysFirst: true), OverlayHtmlError.pageKeysFirstRequiresJS),
         (ControlArgs(html: "/tmp/r.html", acceptFiles: true), OverlayHtmlError.acceptFilesRequiresJS),
         (ControlArgs(url: "http://example.com/", chromeless: true), OverlayHtmlError.chromelessRequiresLoopback),
         (ControlArgs(url: "http://127.0.0.2:8792/", chromeless: true), OverlayHtmlError.chromelessRequiresLoopback),

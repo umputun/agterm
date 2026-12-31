@@ -1448,6 +1448,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A replica page behind its loading screen (`awaitsFirstContent`) follows the same rules, except that a web page leaves
   its Paste item to WebKit's validation, so an accepting page still reports its file refusal. No paste reaches the document.
   A key held while the page appears stays dropped until its next fresh press.
+- `--ctrl-tab` with `--js` offers only Ctrl-Tab and Ctrl-Shift-Tab before the session switcher.
+  `--page-keys-first` includes that behavior. Preserve both fields independently when both flags are set.
 - `--page-keys-first` (`HtmlOverlay.pageKeysFirst`, kept only with `--js`) asks the focused page before agterm for Ctrl-Tab,
   Ctrl-Shift-Tab and the primary shortcuts written in `keymap.conf`, except the four in `KeyboardMonitor.reserved` and
   `undo_close`. The page can cancel its `keydown`, and native WebKit editing commands also keep a press.
@@ -1476,7 +1478,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   Each runs only if the session the previous step reached is selected when its answer arrives, and any click cancels them.
   A repeat of a mapped key agterm never claimed, such as one held while the focus moves from a terminal, is kept off every
   page and starts no action; a `--page-keys-first` page is still asked.
-  `PresentationPage.pageKeysFirst` is unnegotiated, as `esc` is. Read back `htmlOverlays[].pageKeysFirst`.
+  `PresentationPage.ctrlTab` and `pageKeysFirst` are unnegotiated. Read both back under `htmlOverlays[]`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
   flags), so every hand-off the page starts goes through `HtmlBrowser.confirm`, a nonblocking sheet with
   Cancel as default; nothing in control dispatch waits on it. One pending prompt per page, a decline silences the

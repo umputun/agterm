@@ -542,7 +542,7 @@ done</code></pre>
               <code
                 >{pane?, file?, cwd?, url?, image?, markdown?, document?, text?, pdf?, fileTree?, state, error?, page?,
                 title?, canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, fileDrops, chromeless,
-                persistent, browse, esc?, pageKeysFirst?, zoom?, id, hidden?, remote?, replica?, clicked?, review?, methods?}</code
+                persistent, browse, esc?, ctrlTab?, pageKeysFirst?, zoom?, id, hidden?, remote?, replica?, clicked?, review?, methods?}</code
               >, one of file, url, image, markdown, document, text, pdf, fileTree and review set (a review of a folder
               also has fileTree, and a folder page the text or markdownView of its file), <code>review</code> being the
               id of the <a href="#review">review</a> the slot shows, with <code>text</code> (<code>file</code> is the
@@ -2396,7 +2396,7 @@ done</code></pre>
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open --html FILE [--cwd DIR] [--navigation | --chromeless] [--js
-              [--accept-files] [--page-keys-first]] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb]
+              [--accept-files] [--ctrl-tab] [--page-keys-first]] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb]
               [--follow] [--pane left|right] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
@@ -2472,7 +2472,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js [--page-keys-first]] [--persistent] [--browse]
+              agtermctl session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js [--ctrl-tab] [--page-keys-first]] [--persistent] [--browse]
               [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]
               [--target T] [--window W]
             </div>
@@ -2511,6 +2511,9 @@ done</code></pre>
               page or shows it for another Mac.
             </p>
             <p>
+              With <code>--js --ctrl-tab</code>, the focused page gets Ctrl-Tab and Ctrl-Shift-Tab before the session
+              switcher. Use it for a page with its own tabs that should leave mapped shortcuts with agterm.
+              <code>--page-keys-first</code> includes this behavior, so passing both works like <code>--page-keys-first</code> alone.
               With <code>--page-keys-first</code>, Ctrl-Tab, Ctrl-Shift-Tab and the primary shortcuts written in
               <code>keymap.conf</code> go to the page first while it has the keyboard, so a web app can use them itself.
               It needs <code>--js</code>, and also works with <code>--html</code>, <code>--companion</code> and
@@ -2521,8 +2524,8 @@ done</code></pre>
               a single-chord <code>undo_close</code> always goes to the page.
               The focused frame gets the real key even across origins. agterm keeps the keys while the session switcher
               or a palette is open, and on a page that failed or has not loaded yet.
-              Read it back as <code>pageKeysFirst</code>, omitted when unset. The iPhone ignores it, and so does a running
-              agterm that predates the flag.
+              Read back <code>ctrlTab</code> and <code>pageKeysFirst</code> separately. Each is omitted when unset.
+              The iPhone ignores both flags.
             </p>
             <p class="note">
               The server must be reachable from the agterm the command reaches, where <code>localhost</code> points:
@@ -2817,7 +2820,7 @@ done</code></pre>
               Open the page as a page companion of the target instead of in its overlay slot: a companion session that
               shows the page and never starts a shell. Its row sits under the parent, labelled with the page's file name
               or origin (a rename wins), with a page icon. The page flags above apply (<code>--navigation</code>,
-              <code>--chromeless</code>, <code>--js</code>, <code>--page-keys-first</code>, <code>--persistent</code>, <code>--browse</code>,
+              <code>--chromeless</code>, <code>--js</code>, <code>--ctrl-tab</code>, <code>--page-keys-first</code>, <code>--persistent</code>, <code>--browse</code>,
               <code>--background-color</code>, <code>--cwd</code> and <code>--accept-files</code> for
               <code>--html</code>; a <code>--markdown</code> page takes only <code>--navigation</code> and
               <code>--background-color</code>); <code>--follow</code> selects the new row. The wire target is the parent, a

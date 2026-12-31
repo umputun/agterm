@@ -53,6 +53,7 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
     public let persistent: Bool
     public let browse: Bool
     public let esc: PageEscape?
+    public let ctrlTab: Bool
     public let pageKeysFirst: Bool
     /// clicked marks a page opened by a terminal click (`HtmlOverlay.clicked`); the dispatcher never sets it.
     public let clicked: Bool
@@ -73,7 +74,8 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
     public init(command: String, cwd: String?, wait: Bool, sizePercent: Int?, backgroundColor: String?,
                 follow: Bool = false, pane: OverlayPane? = nil, page: HtmlSource? = nil, navigation: Bool = false,
                 javascript: Bool = false, acceptFiles: Bool = false, fileDrops: Bool = false, chromeless: Bool = false, persistent: Bool = false,
-                browse: Bool = false, esc: PageEscape? = nil, pageKeysFirst: Bool = false, points: OverlayPointSize = OverlayPointSize(), clicked: Bool = false, imagePixels: ImagePixels? = nil,
+                browse: Bool = false, esc: PageEscape? = nil, ctrlTab: Bool = false,
+                pageKeysFirst: Bool = false, points: OverlayPointSize = OverlayPointSize(), clicked: Bool = false, imagePixels: ImagePixels? = nil,
                 textLog: TextLog? = nil, forwardedTo: Int? = nil, markdownLinks: MarkdownLinkGrant? = nil) {
         self.markdownLinks = markdownLinks
         self.textLog = textLog
@@ -97,6 +99,7 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
         self.persistent = persistent
         self.browse = browse
         self.esc = esc
+        self.ctrlTab = ctrlTab
         self.pageKeysFirst = pageKeysFirst
     }
 

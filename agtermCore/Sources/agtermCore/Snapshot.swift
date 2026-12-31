@@ -377,12 +377,13 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
     public var chromeless: Bool
     public var persistent: Bool
     public var browse: Bool
+    public var ctrlTab: Bool
     public var pageKeysFirst: Bool
     /// backgroundColor is the `#rrggbb` painted behind the page; nil is the theme's.
     public var backgroundColor: String?
 
     public init(source: Source, javascript: Bool = false, acceptFiles: Bool = false, navigation: Bool = false,
-                chromeless: Bool = false, persistent: Bool = false, browse: Bool = false, pageKeysFirst: Bool = false,
+                chromeless: Bool = false, persistent: Bool = false, browse: Bool = false, ctrlTab: Bool = false, pageKeysFirst: Bool = false,
                 backgroundColor: String? = nil) {
         self.source = source
         self.javascript = javascript
@@ -391,6 +392,7 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
+        self.ctrlTab = ctrlTab
         self.pageKeysFirst = pageKeysFirst
         self.backgroundColor = backgroundColor
     }
@@ -410,6 +412,7 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
         chromeless = overlay.chromeless
         persistent = overlay.persistent
         browse = overlay.browse
+        ctrlTab = overlay.ctrlTab
         pageKeysFirst = overlay.pageKeysFirst
         self.backgroundColor = backgroundColor
     }
@@ -428,7 +431,7 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
         case .unreadable(let reason): html = .unreadable(reason: reason)
         }
         var overlay = HtmlOverlay(source: html, navigation: navigation, javascript: javascript, acceptFiles: acceptFiles,
-                                  chromeless: chromeless, persistent: persistent, browse: browse, pageKeysFirst: pageKeysFirst, markdownLinks: links)
+                                  chromeless: chromeless, persistent: persistent, browse: browse, ctrlTab: ctrlTab, pageKeysFirst: pageKeysFirst, markdownLinks: links)
         if case .unreadable(let reason) = source {
             overlay.loadState = .failed
             overlay.loadError = reason
@@ -437,7 +440,7 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case file, grantRoot, url, markdown, unreadable, javascript, acceptFiles, navigation, chromeless, persistent, browse, pageKeysFirst, backgroundColor
+        case file, grantRoot, url, markdown, unreadable, javascript, acceptFiles, navigation, chromeless, persistent, browse, ctrlTab, pageKeysFirst, backgroundColor
     }
 
     // the source is strict and throws on a descriptor naming neither a file nor a web URL, which
@@ -462,6 +465,7 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
         chromeless = flag(.chromeless)
         persistent = flag(.persistent)
         browse = flag(.browse)
+        ctrlTab = flag(.ctrlTab)
         pageKeysFirst = flag(.pageKeysFirst)
         backgroundColor = (try? c.decodeIfPresent(String.self, forKey: .backgroundColor)) ?? nil
     }
@@ -481,7 +485,7 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
         }
         let flags: [(CodingKeys, Bool)] = [(.javascript, javascript), (.acceptFiles, acceptFiles), (.navigation, navigation),
                                            (.chromeless, chromeless), (.persistent, persistent), (.browse, browse),
-                                           (.pageKeysFirst, pageKeysFirst)]
+                                           (.ctrlTab, ctrlTab), (.pageKeysFirst, pageKeysFirst)]
         for (key, value) in flags where value { try c.encode(true, forKey: key) }
         try c.encodeIfPresent(backgroundColor, forKey: .backgroundColor)
     }
