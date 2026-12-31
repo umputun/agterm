@@ -14,10 +14,12 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var ble: BleChannel? = null
+    private var network: NetworkChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ble = BleChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        network = NetworkChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         // `view` opens a web link in the browser, `share` shows the share sheet; no plugin dependency for two calls
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "elis/open").setMethodCallHandler { call, result ->
             try {
@@ -62,6 +64,7 @@ class MainActivity : FlutterActivity() {
     // Back finishes the activity (before Android 12) and takes the Dart side with it: nothing is left to watch
     override fun onDestroy() {
         ble?.closeAll() // the engine and its Dart links go with the activity
+        network?.close()
         if (isFinishing) stopService(Intent(this, ForegroundService::class.java))
         super.onDestroy()
     }

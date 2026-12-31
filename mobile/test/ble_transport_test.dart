@@ -333,4 +333,255 @@ void main() {
     expect(seen.map((m) => m['auth'] ?? m['cmd']).toList(), [v['token'], 'session.text']);
     c.close();
   });
+
+  group('wifi upgrade from bluetooth', () {
+    final both = Pairing.parse('elis://pair?h=h&p=2&t=$token&f=$fp&n=studio&b=1')!;
+    final bleOnly = Pairing.parse('elis://pair?t=$token&f=$fp&n=studio&b=1')!;
+
+    Future<Connection> fakeBt() => Connection.open(bleOnly, ble: (p) async => fakeRelay('BT'));
+    Future<Connection> fakeWifi() => Connection.openWifi(both, tls: (p, t) async => fakeRelay('Wi-Fi'));
+
+    Future<void> waitUntil(bool Function() check, {Duration timeout = const Duration(seconds: 2)}) async {
+      final deadline = DateTime.now().add(timeout);
+      while (!check() && DateTime.now().isBefore(deadline)) {
+        await Future.delayed(const Duration(milliseconds: 5));
+      }
+      expect(check(), isTrue);
+    }
+
+    setUp(() {
+      BluetoothPref.prefer = false;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('dexterous.com/flutter/local_notifications'), (_) async => null);
+    });
+
+    tearDown(() {
+      BluetoothPref.prefer = false;
+    });
+
+    test('openWifi connects over TLS, exposes isClosed, and refuses Bluetooth-only pairings', () async {
+      final c = await Connection.openWifi(both, tls: (p, t) async => fakeRelay('Wi-Fi'));
+      expect((c.via, c.isClosed), ('Wi-Fi', false));
+      c.close();
+      expect(c.isClosed, isTrue);
+      await expectLater(Connection.openWifi(bleOnly, tls: (p, t) => fail('called tls')), throwsA(isA<ElisError>()));
+    });
+
+    test('periodic probe upgrades BT to Wi-Fi without going offline and stops probing after', () async {
+      late Connection bt;
+      var wifiCalls = 0;
+      final net = StreamController<void>.broadcast();
+      addTearDown(net.close);
+      final states = <LinkState>[];
+      final m = ElisModel(
+        both,
+        open: (p, {preferBluetooth = false}) async => bt = await fakeBt(),
+        openWifi: (p) async {
+          wifiCalls++;
+          if (wifiCalls == 1) throw const SocketException('unreachable');
+          return fakeWifi();
+        },
+        wifiProbeDelay: (_, {required background}) => const Duration(milliseconds: 15),
+        networkChanges: net.stream,
+      );
+      m.addListener(() {
+        if (m.state == LinkState.connected || states.isNotEmpty) states.add(m.state);
+      });
+      m.start();
+      await waitUntil(() => m.state == LinkState.connected && m.via == 'BT');
+      await waitUntil(() => m.via == 'Wi-Fi');
+      expect(wifiCalls, 2);
+      expect(bt.isClosed, isTrue);
+      expect(states, everyElement(LinkState.connected));
+      await Future.delayed(const Duration(milliseconds: 60));
+      expect(wifiCalls, 2);
+      m.dispose();
+    });
+
+    test('network change event immediately triggers Wi-Fi upgrade', () async {
+      final net = StreamController<void>.broadcast();
+      addTearDown(net.close);
+      var wifiCalls = 0;
+      final m = ElisModel(
+        both,
+        open: (p, {preferBluetooth = false}) => fakeBt(),
+        openWifi: (p) async {
+          wifiCalls++;
+          return fakeWifi();
+        },
+        wifiProbeDelay: (_, {required background}) => const Duration(minutes: 10),
+        networkChanges: net.stream,
+      )..start();
+      await waitUntil(() => m.state == LinkState.connected && m.via == 'BT');
+      expect(wifiCalls, 0);
+      net.add(null);
+      await waitUntil(() => m.via == 'Wi-Fi');
+      expect(wifiCalls, 1);
+      m.dispose();
+    });
+
+    test('network change during a failing probe triggers an immediate retry', () async {
+      final net = StreamController<void>.broadcast();
+      addTearDown(net.close);
+      final firstProbe = Completer<Connection>();
+      var wifiCalls = 0;
+      final m = ElisModel(
+        both,
+        open: (p, {preferBluetooth = false}) => fakeBt(),
+        openWifi: (p) {
+          wifiCalls++;
+          return wifiCalls == 1 ? firstProbe.future : fakeWifi();
+        },
+        wifiProbeDelay: (_, {required background}) => const Duration(minutes: 10),
+        networkChanges: net.stream,
+      )..start();
+      await waitUntil(() => m.state == LinkState.connected && m.via == 'BT');
+      net.add(null);
+      await waitUntil(() => wifiCalls == 1);
+      net.add(null); // arrives while the first probe is still failing
+      await Future.delayed(Duration.zero);
+      firstProbe.completeError(const SocketException('pre-DHCP'));
+      await waitUntil(() => m.via == 'Wi-Fi');
+      expect(wifiCalls, 2);
+      m.dispose();
+    });
+
+    test('Prefer Bluetooth suppresses probing until turned off', () async {
+      BluetoothPref.prefer = true;
+      final net = StreamController<void>.broadcast();
+      addTearDown(net.close);
+      var wifiCalls = 0;
+      final m = ElisModel(
+        both,
+        open: (p, {preferBluetooth = false}) => fakeBt(),
+        openWifi: (p) async {
+          wifiCalls++;
+          return fakeWifi();
+        },
+        wifiProbeDelay: (_, {required background}) => const Duration(milliseconds: 10),
+        networkChanges: net.stream,
+      )..start();
+      await waitUntil(() => m.state == LinkState.connected && m.via == 'BT');
+      net.add(null);
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect((wifiCalls, m.via), (0, 'BT'));
+      BluetoothPref.prefer = false;
+      m.onPreferBluetoothChanged();
+      await waitUntil(() => m.via == 'Wi-Fi');
+      expect(wifiCalls, 1);
+      m.dispose();
+    });
+
+    test('Bluetooth-only pairing never probes Wi-Fi', () async {
+      var wifiCalls = 0;
+      final m = ElisModel(
+        bleOnly,
+        open: (p, {preferBluetooth = false}) => fakeBt(),
+        openWifi: (p) async {
+          wifiCalls++;
+          return fakeWifi();
+        },
+        wifiProbeDelay: (_, {required background}) => const Duration(milliseconds: 10),
+      )..start();
+      await waitUntil(() => m.state == LinkState.connected && m.via == 'BT');
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect((wifiCalls, m.via), (0, 'BT'));
+      m.dispose();
+    });
+
+    test('resume while connected on BT immediately probes and upgrades to Wi-Fi', () async {
+      var wifiCalls = 0;
+      final net = StreamController<void>.broadcast();
+      addTearDown(net.close);
+      final m = ElisModel(
+        both,
+        open: (p, {preferBluetooth = false}) => fakeBt(),
+        openWifi: (p) async {
+          wifiCalls++;
+          return fakeWifi();
+        },
+        wifiProbeDelay: (_, {required background}) => const Duration(minutes: 10),
+        networkChanges: net.stream,
+      )..start();
+      await waitUntil(() => m.state == LinkState.connected && m.via == 'BT');
+      m.resume();
+      await waitUntil(() => m.via == 'Wi-Fi');
+      expect(wifiCalls, 1);
+      m.dispose();
+    });
+
+    test('revoked error from Wi-Fi probe closes BT, goes offline, and stops reconnecting', () async {
+      late Connection bt;
+      var openCalls = 0;
+      var wifiCalls = 0;
+      final net = StreamController<void>.broadcast();
+      addTearDown(net.close);
+      final m = ElisModel(
+        both,
+        open: (p, {preferBluetooth = false}) async {
+          openCalls++;
+          return bt = await fakeBt();
+        },
+        openWifi: (p) async {
+          wifiCalls++;
+          throw Revoked();
+        },
+        wifiProbeDelay: (_, {required background}) => const Duration(milliseconds: 10),
+        networkChanges: net.stream,
+      )..start();
+      await waitUntil(() => m.state == LinkState.offline && m.error == revokedMessage);
+      expect((bt.isClosed, openCalls, wifiCalls), (true, 1, 1));
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect((openCalls, wifiCalls), (1, 1));
+      m.dispose();
+    });
+
+    test('certificate mismatch from Wi-Fi probe keeps BT connected with no error', () async {
+      late Connection bt;
+      var wifiCalls = 0;
+      final net = StreamController<void>.broadcast();
+      addTearDown(net.close);
+      final m = ElisModel(
+        both,
+        open: (p, {preferBluetooth = false}) async => bt = await fakeBt(),
+        openWifi: (p) async {
+          wifiCalls++;
+          throw ElisError('The computer presented a different certificate. Pair it again.');
+        },
+        wifiProbeDelay: (_, {required background}) => const Duration(minutes: 10),
+        networkChanges: net.stream,
+      )..start();
+      await waitUntil(() => m.state == LinkState.connected && m.via == 'BT');
+      net.add(null);
+      await waitUntil(() => wifiCalls == 1);
+      await Future.delayed(const Duration(milliseconds: 30));
+      expect((bt.isClosed, m.state, m.via, m.error), (false, LinkState.connected, 'BT', null));
+      m.dispose();
+    });
+
+    test('dispose during in-flight Wi-Fi probe closes the late Wi-Fi connection', () async {
+      final pending = Completer<Connection>();
+      var wifiCalls = 0;
+      final net = StreamController<void>.broadcast();
+      addTearDown(net.close);
+      final m = ElisModel(
+        both,
+        open: (p, {preferBluetooth = false}) => fakeBt(),
+        openWifi: (p) {
+          wifiCalls++;
+          return pending.future;
+        },
+        wifiProbeDelay: (_, {required background}) => const Duration(minutes: 10),
+        networkChanges: net.stream,
+      )..start();
+      await waitUntil(() => m.state == LinkState.connected && m.via == 'BT');
+      net.add(null);
+      await waitUntil(() => wifiCalls == 1);
+      m.dispose();
+      final lateWifi = await fakeWifi();
+      pending.complete(lateWifi);
+      await waitUntil(() => lateWifi.isClosed);
+    });
+  });
 }

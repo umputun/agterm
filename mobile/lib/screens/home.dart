@@ -207,6 +207,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                             ? (v) async {
                                 if (v) await requestBluetooth();
                                 await BluetoothPref.set(v);
+                                m.onPreferBluetoothChanged();
                                 setSheet(() {});
                               }
                             : null,
@@ -280,7 +281,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               openSession: (s) => open(s.id),
               child: SafeArea(
                 child: RefreshIndicator(
-                  onRefresh: m.refresh,
+                  onRefresh: () async {
+                    m.probeWifi(resetBackoff: true);
+                    await m.refresh();
+                  },
                   child: CustomScrollView(slivers: [
                     SliverToBoxAdapter(child: _header(all)),
                     if (m.state != LinkState.connected) SliverToBoxAdapter(child: _offline()),

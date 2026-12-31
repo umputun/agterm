@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -205,13 +206,33 @@ String connectError(Object e, Pairing p, Duration unseen) => switch (e) {
 
 enum LinkState { connecting, connected, offline }
 
+Duration _defaultWifiProbeDelay(int attempt, {required bool background}) {
+  const steps = [5, 10, 20, 30];
+  final seconds = attempt < steps.length ? steps[attempt] : (background ? 60 : 30);
+  return Duration(seconds: seconds);
+}
+
+Stream<void> _androidNetworkChanges() => const EventChannel('elis/network').receiveBroadcastStream().map<void>((_) {});
+
 class ElisModel extends ChangeNotifier {
-  ElisModel(this.pairing, {@visibleForTesting this.open = Connection.open}) {
+  ElisModel(
+    this.pairing, {
+    @visibleForTesting this.open = Connection.open,
+    @visibleForTesting this.openWifi = Connection.openWifi,
+    @visibleForTesting this.wifiProbeDelay = _defaultWifiProbeDelay,
+    @visibleForTesting this.networkChanges,
+  }) {
     _lifecycle = AppLifecycleListener(onResume: resume, onPause: _background);
   }
 
   final Pairing pairing;
   final Future<Connection> Function(Pairing p, {bool preferBluetooth}) open;
+  final Future<Connection> Function(Pairing p) openWifi;
+  final Duration Function(int attempt, {required bool background}) wifiProbeDelay;
+  final Stream<void>? networkChanges;
+  void Function({bool resetBackoff})? _triggerWifiProbe;
+  VoidCallback? _syncWifiProbe;
+  VoidCallback? _stopWifiProbe;
   late final AppLifecycleListener _lifecycle;
   Connection? _c;
   Mux? mux; // null on a relay before the mux (M4a): screens keep the text view
@@ -256,6 +277,7 @@ class ElisModel extends ChangeNotifier {
     fitted.clear(); // the computer gives back every grid this phone set when the link closes
     _run = null; // not watching: back in the foreground, only new events matter
     _generation++;
+    _stopWifiProbe?.call();
     _c?.close();
     _c = null;
     mux = null;
@@ -268,7 +290,15 @@ class ElisModel extends ChangeNotifier {
     seen = DateTime.now();
     Watch.check();
     start();
+    probeWifi(resetBackoff: true);
     unawaited(rereadAssistant()); // the background read nothing for an open sheet; a reconnect re-reads after its refresh
+  }
+
+  void probeWifi({bool resetBackoff = false}) => _triggerWifiProbe?.call(resetBackoff: resetBackoff);
+
+  void onPreferBluetoothChanged() {
+    _syncWifiProbe?.call();
+    if (!BluetoothPref.prefer) _triggerWifiProbe?.call(resetBackoff: true);
   }
 
   void _background() {
@@ -279,14 +309,17 @@ class ElisModel extends ChangeNotifier {
 
   Future<void> _connectLoop() async {
     var backoff = 1;
+    ({Connection connection, Mux? mux})? ready;
     while (_running && !_disposed) {
       final gen = ++_generation;
-      _set(LinkState.connecting);
+      final upgraded = ready;
+      ready = null;
+      if (upgraded == null) _set(LinkState.connecting);
       try {
-        final c = await open(pairing, preferBluetooth: BluetoothPref.prefer);
+        final c = upgraded?.connection ?? await open(pairing, preferBluetooth: BluetoothPref.prefer);
         if (gen != _generation) return c.close();
         // first, before any other call: a large answer in flight could push the upgrade answer past its timeout
-        final mx = await Mux.upgrade(c);
+        final mx = upgraded != null ? upgraded.mux : await Mux.upgrade(c);
         if (gen != _generation) return c.close();
         // rows can be lost (`{"dropped":N}`, `{"gap":true}`), tree rows among them: re-read the tree
         mx?.events.where(rereadsTree).listen((_) {
@@ -301,29 +334,144 @@ class ElisModel extends ChangeNotifier {
         muxing = mx != null;
         _set(LinkState.connected);
         await refresh();
+        if (gen != _generation) return c.close();
         // only now: a screen that saw the mux earlier would open panes from the tree of the link before
         mux = mx;
         AttachBlocks.tooOld.clear(); // a refusal holds until the phone reconnects
         if (!_disposed) notifyListeners();
         unawaited(rereadAssistant());
         unawaited(_eventLoop(gen));
-        await _c!.closed;
+        ready = await _waitOrUpgrade(c, gen);
       } catch (e) {
+        ready?.connection.close();
+        ready = null;
         if (e is! BleNotFound) seen = DateTime.now();
         error = connectError(e, pairing, DateTime.now().difference(seen));
         if (e is Revoked) _running = false; // no transport can succeed: wait for a new pairing or a resume
       }
-      if (gen != _generation || _disposed) return;
+      if (gen != _generation || _disposed) {
+        ready?.connection.close();
+        return;
+      }
       _c?.close(); // a failure after connecting (e.g. in refresh) must not leak the connection
       _c = null;
       mux = null;
       muxing = false;
       fitted.clear();
+      if (ready != null) continue;
       _set(LinkState.offline);
       await Future.delayed(Duration(seconds: backoff));
       if (gen != _generation || _disposed) return; // paused and resumed meanwhile: the new loop runs
       backoff = (backoff * 2).clamp(1, 15);
     }
+  }
+
+  Future<({Connection connection, Mux? mux})?> _waitOrUpgrade(Connection c, int gen) {
+    if (c.via != 'BT' || pairing.host == null) return c.closed.then((_) => null);
+    final done = Completer<({Connection connection, Mux? mux})?>();
+    Timer? timer;
+    StreamSubscription<void>? netSub;
+    var attempt = 0;
+    var probing = false;
+    var probeAgain = false;
+
+    bool active() => !done.isCompleted && gen == _generation && _running && !_disposed;
+
+    void finish(({Connection connection, Mux? mux})? upgrade, [Object? err]) {
+      if (done.isCompleted) {
+        upgrade?.connection.close();
+        return;
+      }
+      timer?.cancel();
+      timer = null;
+      netSub?.cancel();
+      netSub = null;
+      _triggerWifiProbe = null;
+      _syncWifiProbe = null;
+      _stopWifiProbe = null;
+      if (err != null) {
+        done.completeError(err);
+      } else {
+        done.complete(upgrade);
+      }
+    }
+
+    late final Future<void> Function() probe;
+
+    void schedule() {
+      timer?.cancel();
+      timer = null;
+      if (!active() || BluetoothPref.prefer) return;
+      timer = Timer(wifiProbeDelay(attempt, background: background), () => unawaited(probe()));
+    }
+
+    probe = () async {
+      if (!active() || BluetoothPref.prefer) return;
+      if (probing) {
+        probeAgain = true;
+        return;
+      }
+      probing = true;
+      timer?.cancel();
+      timer = null;
+      Connection? wifi;
+      try {
+        wifi = await openWifi(pairing);
+        final mx = await Mux.upgrade(wifi);
+        if (!active() || BluetoothPref.prefer || wifi.isClosed) {
+          wifi.close();
+          return;
+        }
+        final ready = wifi;
+        wifi = null;
+        finish((connection: ready, mux: mx));
+        return;
+      } on Revoked catch (e) {
+        wifi?.close();
+        finish(null, e);
+        return;
+      } catch (_) {
+        wifi?.close();
+        attempt++;
+      } finally {
+        probing = false;
+      }
+      if (active() && !BluetoothPref.prefer) {
+        if (probeAgain) {
+          probeAgain = false;
+          unawaited(probe());
+        } else {
+          schedule();
+        }
+      }
+    };
+
+    void trigger({bool resetBackoff = false}) {
+      if (!active() || BluetoothPref.prefer) return;
+      if (resetBackoff) attempt = 0;
+      unawaited(probe());
+    }
+
+    void sync() {
+      if (!active()) return;
+      if (BluetoothPref.prefer) {
+        timer?.cancel();
+        timer = null;
+        netSub?.cancel();
+        netSub = null;
+        probeAgain = false;
+      } else {
+        netSub ??= (networkChanges ?? _androidNetworkChanges()).listen((_) => trigger(resetBackoff: true), onError: (_, _) {});
+        if (timer == null && !probing) schedule();
+      }
+    }
+
+    _triggerWifiProbe = trigger;
+    _syncWifiProbe = sync;
+    _stopWifiProbe = () => finish(null);
+    unawaited(c.closed.then((_) => finish(null)));
+    sync();
+    return done.future;
   }
 
   void _set(LinkState s) {
@@ -487,6 +635,7 @@ class ElisModel extends ChangeNotifier {
     _disposed = true;
     _running = false;
     _generation++;
+    _stopWifiProbe?.call();
     _refreshSoon?.cancel();
     _lifecycle.dispose();
     _c?.close();

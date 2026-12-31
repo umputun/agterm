@@ -130,6 +130,7 @@ class Connection {
   Future<void>? _upgrading;
 
   Future<void> get closed => _closed.future;
+  bool get isClosed => _closed.isCompleted;
   String get via => _link.via;
 
   /// TLS when the pairing has an address, Bluetooth when it offers it; [preferBluetooth] flips the order.
@@ -147,6 +148,12 @@ class Connection {
       }
     }
     throw error ?? ElisError('This pairing has neither an address nor Bluetooth. Pair the computer again.');
+  }
+
+  /// Connects over TLS only (for upgrading an active Bluetooth link back to Wi-Fi).
+  static Future<Connection> openWifi(Pairing p, {TlsOpener tls = openTls, Duration timeout = const Duration(seconds: 3)}) async {
+    if (p.host == null) throw ElisError('This pairing has no Wi-Fi address.');
+    return _authenticate(await tls(p, timeout), p);
   }
 
   static Future<Connection> _authenticate(Link link, Pairing p) async {
