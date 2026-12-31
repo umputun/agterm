@@ -80,6 +80,10 @@ struct SettingsView: View {
                         .textSelection(.enabled)
                     Link("Phone guide", destination: URL(string: "https://agterm.com/docs#phone")!)
                     Link("Discussions", destination: URL(string: "https://github.com/umputun/agterm/discussions")!)
+                    Link("Support", destination: URL(string: "https://agterm.com/support")!)
+                    Link("Privacy policy", destination: URL(string: "https://agterm.com/privacy")!)
+                    NavigationLink("Licenses") { LicensesView() }
+                        .accessibilityIdentifier("settings-licenses")
                 }
             }
             .navigationTitle("Settings")
@@ -91,6 +95,29 @@ struct SettingsView: View {
         // a sheet is its own presentation, so the host list's scheme reaches it only when it opens; a nil scheme set
         // from inside one leaves the earlier pick in place, so System passes the iPhone's own setting
         .preferredColorScheme(look.scheme ?? (SystemAppearance.shared.dark ? .dark : .light))
+    }
+}
+
+struct LicensesView: View {
+    @State private var paragraphs: [String] = []
+
+    var body: some View {
+        ScrollView {
+            // one Text of the whole file is taller than iOS draws at the largest text sizes and shows blank
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(paragraphs.indices, id: \.self) { Text(paragraphs[$0]) }
+            }
+            .font(.caption.monospaced())
+            .textSelection(.enabled)
+            .padding()
+        }
+        .navigationTitle("Licenses")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard let url = Bundle.main.url(forResource: "Licenses", withExtension: "txt"),
+                  let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+            paragraphs = text.components(separatedBy: "\n\n")
+        }
     }
 }
 

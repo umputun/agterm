@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm: support</title>
+    <meta
+      name="description"
+      content="How to get help with agterm for Mac and iPhone, how to pair the iPhone app with a computer, and what to check when it does not connect."
+    />
+    <meta name="author" content="umputun" />
+    <link rel="canonical" href="https://agterm.com/support" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm: support" />
+    <meta
+      property="og:description"
+      content="How to get help with agterm for Mac and iPhone, how to pair the iPhone app with a computer, and what to check when it does not connect."
+    />
+    <meta property="og:url" content="https://agterm.com/support" />
+    <meta property="og:image" content="https://agterm.com/assets/agterm-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:site_name" content="agterm" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png" />
+    <meta name="theme-color" content="#242e55" />
+    <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css?v=9" />
+  </head>
+  <body>
+    <header class="site-nav">
+      <div class="site-nav-bar">
+        <a class="site-brand" href="/"
+          ><img src="/assets/favicon-180.png" width="36" height="36" alt="" />
+          <span>agterm</span>
+          <span class="site-tag">support</span>
+        </a>
+        <nav class="site-nav-desktop">
+          <a href="/">← home</a>
+          <a href="/docs">docs</a>
+          <a href="https://github.com/umputun/agterm">GitHub ↗</a>
+        </nav>
+        <details class="site-nav-mobile">
+          <summary>menu</summary>
+          <nav aria-label="Mobile navigation">
+            <a href="/">← home</a>
+            <a href="/docs">docs</a>
+            <a href="https://github.com/umputun/agterm">GitHub ↗</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <div class="text-page">
+      <main class="doc-content">
+        <h1>Support</h1>
+        <p>
+          Write to <a href="mailto:support@agterm.com">support@agterm.com</a> about agterm for Mac or iPhone. Say which
+          version you use: on the iPhone it is in Settings, under About; on the Mac, in agterm ▸ About agterm.
+        </p>
+        <p>
+          You can also ask in public in
+          <a href="https://github.com/umputun/agterm/discussions">Discussions</a> or report a bug in
+          <a href="https://github.com/umputun/agterm/issues">Issues</a>. Leave out passwords, keys, pairing codes and
+          private host names there.
+        </p>
+
+        <h3>Start with the iPhone app</h3>
+        <p>
+          The app shows the terminal sessions of your own Mac or Linux computer, so it needs agterm there first. agterm
+          is free.
+        </p>
+        <ol>
+          <li><a href="/docs#install">Install agterm</a> on the Mac, and open it.</li>
+          <li>
+            In agterm, choose Help ▸ Install Command Line Tool. The phone needs it on the Mac. Homebrew installs it for
+            you.
+          </li>
+          <li>
+            In agterm, open Settings ▸ General and set Restore sessions to Live sessions. Quit agterm and open it again.
+          </li>
+          <li>Turn on Remote Login in the Mac’s System Settings ▸ General ▸ Sharing.</li>
+          <li>In agterm, open Settings ▸ Phones and click Add Phone. Pick an address the phone can reach.</li>
+          <li>On the iPhone, tap Add a host, point the camera at the code, and tap Done once it says Paired.</li>
+          <li>Tap the Mac in the list, then a session.</li>
+        </ol>
+        <p>
+          Never send anybody the pairing code or a picture of it: until it ends, whoever has it can add a phone to your
+          computer.
+        </p>
+        <p>The <a href="/docs#phone">phone guide</a> describes everything else, Linux computers included.</p>
+
+        <h3>The phone does not connect</h3>
+        <ul>
+          <li>
+            The phone has to reach the address you paired with. With a Tailscale address, keep Tailscale connected on
+            both, at home too.
+          </li>
+          <li>Allow Local Network for agterm in the iPhone’s Settings ▸ Privacy &amp; Security.</li>
+          <li>Check that Remote Login is still on, and that the Mac is awake.</li>
+          <li>A pairing code works once and for five minutes. Click Add Phone again for a new one.</li>
+        </ul>
+
+        <h3>The list of sessions is empty</h3>
+        <p>Set Restore sessions to Live sessions on the Mac, as in step 3, and restart agterm.</p>
+
+        <h3>Alerts do not arrive</h3>
+        <ul>
+          <li>Allow notifications for agterm in the iPhone’s Settings ▸ Notifications.</li>
+          <li>Open the computer in the app once after that, so the phone can register with it.</li>
+          <li>
+            A session that only runs sends no alert. For alerts when an agent needs you, choose Help ▸ Install Agent
+            Status Hooks… in agterm on the Mac. <a href="/docs#status-hooks">About the hooks</a>
+          </li>
+          <li>
+            Nothing is sent while you are at a Mac. To try it, go back to the session list on the phone, then lock the
+            Mac and every other Mac attached to it before the agent needs you.
+            <a href="/docs#phone-alerts">How alerts work</a>
+          </li>
+        </ul>
+      </main>
+    </div>
+
+    <footer class="site-foot">
+      <div>
+        <a href="/">← agterm.com</a>
+        <div>
+          <a href="/support">Support</a>
+          <a href="/privacy">Privacy</a>
+          <a href="https://github.com/umputun/agterm">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm: privacy policy</title>
+    <meta
+      name="description"
+      content="What agterm for iPhone keeps on the phone, what an alert carries, and what this website handles. No accounts, no ads, no analytics, no tracking."
+    />
+    <meta name="author" content="umputun" />
+    <link rel="canonical" href="https://agterm.com/privacy" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm: privacy policy" />
+    <meta
+      property="og:description"
+      content="What agterm for iPhone keeps on the phone, what an alert carries, and what this website handles. No accounts, no ads, no analytics, no tracking."
+    />
+    <meta property="og:url" content="https://agterm.com/privacy" />
+    <meta property="og:image" content="https://agterm.com/assets/agterm-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:site_name" content="agterm" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png" />
+    <meta name="theme-color" content="#242e55" />
+    <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css?v=9" />
+  </head>
+  <body>
+    <header class="site-nav">
+      <div class="site-nav-bar">
+        <a class="site-brand" href="/"
+          ><img src="/assets/favicon-180.png" width="36" height="36" alt="" />
+          <span>agterm</span>
+          <span class="site-tag">privacy</span>
+        </a>
+        <nav class="site-nav-desktop">
+          <a href="/">← home</a>
+          <a href="/docs">docs</a>
+          <a href="https://github.com/umputun/agterm">GitHub ↗</a>
+        </nav>
+        <details class="site-nav-mobile">
+          <summary>menu</summary>
+          <nav aria-label="Mobile navigation">
+            <a href="/">← home</a>
+            <a href="/docs">docs</a>
+            <a href="https://github.com/umputun/agterm">GitHub ↗</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <div class="text-page">
+      <main class="doc-content">
+        <h1>Privacy policy</h1>
+        <p>This policy covers agterm for iPhone, its alerts, and this website. It took effect on December 31, 2026.</p>
+        <p>
+          agterm has no accounts, no ads, no analytics and no tracking. The iPhone app connects to your own computers,
+          and your terminal text and keystrokes do not pass through our servers.
+        </p>
+
+        <h3>What stays on your iPhone</h3>
+        <ul>
+          <li>The computers you paired: their names, addresses, user names and identity keys.</li>
+          <li>
+            The app’s own key for signing in to them. It is kept in the Secure Enclave and cannot leave the phone.
+          </li>
+          <li>The app’s settings, and what the alert service gave the phone when you allowed alerts.</li>
+          <li>
+            Cookies and logins that web pages save, when you open a localhost link from a terminal or your computer
+            opens a page that is set to keep them.
+          </li>
+        </ul>
+        <p>
+          A backup of your iPhone, in iCloud or on a computer, can contain the list of computers and the settings. The
+          app’s key works only on this iPhone, so a backup cannot move it to another phone.
+        </p>
+        <p>
+          Deleting the app removes its settings and saved page data. iOS can keep the app’s key and what the alert
+          service gave the phone after that.
+        </p>
+
+        <h3>What goes to your computers</h3>
+        <p>
+          When you pair, the phone gives the computer the name you typed for the phone and the public half of its key.
+          After that, terminal text, what you type, files, and pages on the computer’s own localhost travel between the
+          two over an encrypted ssh connection.
+        </p>
+        <p>
+          To end the phone’s access, remove the phone on the computer: in agterm’s Settings ▸ Phones on a Mac, or with
+          <code>agtermctl phone remove NAME</code> on Linux. If it warns that the key has another entry, remove that one
+          too. A connection that is already open ends when the phone closes it.
+        </p>
+
+        <h3>Alerts</h3>
+        <p>
+          Alerts are optional and go through our service at push.agterm.com. When you allow them, the phone sends the
+          service its Apple push address, an id of the computer, and Apple’s proof that the app is genuine. Your
+          computer gets back a sealed pass, good for 30 days, that only the service can read. The app renews the pass
+          from time to time when you open it, and hands it to the computer once they are connected.
+        </p>
+        <p>Your computer then sends each alert to the service, and the service hands it to Apple. An alert carries:</p>
+        <ul>
+          <li>
+            the name of the computer and the name of the session, which can be a folder name or a title set by a
+            program;
+          </li>
+          <li>ids of the computer, window, session, pane and question, so a tap opens the right place.</li>
+        </ul>
+        <p>
+          The two names are the text of the alert, so they can show on the lock screen. An alert has no terminal output
+          and no text of a question. The service has no database and keeps no log of alerts or registrations.
+        </p>
+        <p>
+          To stop alerts, turn off notifications for agterm in the iPhone’s Settings. The phone then takes its pass back
+          from each computer in its list the next time it connects. A computer you removed from the list before that can
+          keep the pass until it ends; to stop that computer from sending new alerts, remove the phone on it too.
+        </p>
+
+        <h3>Camera, Face ID and dictation</h3>
+        <p>
+          The camera reads the pairing code and keeps no picture. Face ID, Touch ID and the passcode are checked by iOS,
+          and the app learns only whether the check passed. Dictation is the iPhone keyboard’s own, under Apple’s
+          privacy policy.
+        </p>
+
+        <h3>Web pages you open</h3>
+        <p>
+          Pages on the computer’s own localhost, 127.0.0.1 included, come over ssh. Any other page, on the internet or
+          in your own network, loads straight from its address. A site on the internet has its own privacy policy, and a
+          page that loads straight from an http:// address is not encrypted on the way.
+        </p>
+
+        <h3>Companies involved</h3>
+        <ul>
+          <li>
+            Cloudflare runs this website and the alert service for us, and handles internet addresses and other
+            connection data to do that. See
+            <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.
+          </li>
+          <li>
+            Apple delivers the app and its alerts. If you share crash reports and usage data with developers in the
+            iPhone’s settings, Apple passes them to us. See
+            <a href="https://www.apple.com/legal/privacy/">Apple’s privacy policy</a>.
+          </li>
+        </ul>
+        <p>We do not sell personal data or share it for advertising.</p>
+
+        <h3>When you write to us</h3>
+        <p>
+          We use your email address and message only to answer you. Write to
+          <a href="mailto:support@agterm.com">support@agterm.com</a> to have them deleted.
+        </p>
+
+        <h3>Changes and contact</h3>
+        <p>
+          A change to this policy appears on this page with a new date. Questions go to
+          <a href="mailto:support@agterm.com">support@agterm.com</a>.
+        </p>
+      </main>
+    </div>
+
+    <footer class="site-foot">
+      <div>
+        <a href="/">← agterm.com</a>
+        <div>
+          <a href="/support">Support</a>
+          <a href="/privacy">Privacy</a>
+          <a href="https://github.com/umputun/agterm">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

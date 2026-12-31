@@ -269,6 +269,11 @@ html:has(.zoom[open]) {
 .doc-drawer-overlay {
   display: none;
 }
+.text-page {
+  max-width: 816px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
 .doc-layout {
   display: grid;
   grid-template-columns: 236px minmax(0, 760px);
@@ -622,6 +627,9 @@ html:has(.zoom[open]) {
   }
   .site-nav-mobile {
     display: block;
+  }
+  .text-page {
+    padding: 0 18px;
   }
   .doc-layout {
     grid-template-columns: minmax(0, 1fr);

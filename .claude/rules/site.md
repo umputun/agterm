@@ -14,7 +14,7 @@ paths:
   The card is `agterm-card.png`; `agterm-og.png` stays because links already posted still load it.
   Pages are edited in place; `prettier --print-width 120` formats everything except `docs.html`, whose long prose
   lines stay as they are.
-- The look is "Blueprint", shared by all four pages: blue grounds (`--ground` `#242e55`, `--panel` `#303f70`,
+- The look is "Blueprint", shared by every page: blue grounds (`--ground` `#242e55`, `--panel` `#303f70`,
   `--code-ground` `#1f294b`), light text, `--gold` `#ffdb9f` for small headings, selected tabs and callouts,
   `--link` `#bceaff`, and isometric line drawings of sessions and overlays. Fraunces for h1/h2, DM Sans for prose
   and UI, IBM Plex Mono for code.
