@@ -40,6 +40,7 @@ paths:
   `effectiveSidebarFontSize`/`effectiveInterfaceFontSize`. Neither falls back to the other: the sidebar
   is a density knob, the palette a readability one.
   `sidebarFontSize` drives sidebar rows and their height (clamped size + 15, so 13 gives 28).
+  The list beside a Files page's or a diff review's text follows it through `ListRows`, always at the compact row height.
   `interfaceFontSize` drives the palette/picker, the session switcher, and the title-bar popover rows
   that share `SessionSwitcherRow`; `InterfaceMetrics` derives the secondary (subtitle/badge) and
   shortcut sizes plus the panel scale from it, anchored so 13 reproduces the previously hardcoded

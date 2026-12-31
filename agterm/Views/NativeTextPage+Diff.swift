@@ -362,6 +362,7 @@ struct NativeReviewFiles: View {
 
     let model: NativeTextBarModel
     @State private var hovered: Int?
+    private let rows = ListRows.shared
 
     private static let keys = [("tab", "files or text"), ("J K", "next, previous file"), ("] [", "next, previous change"), ("v", "changes only"),
                                ("a", "note on the line"), ("c", "note on the change"), ("A", "note on the file"), ("n p", "next, previous note"),
@@ -380,7 +381,7 @@ struct NativeReviewFiles: View {
             }
             if model.keysShown { keys }
         }
-        .font(.system(size: 12))
+        .font(.system(size: rows.fontSize))
         .foregroundStyle(model.foreground)
         .background(model.foreground.opacity(0.04))
         .background(model.background)
@@ -396,17 +397,17 @@ struct NativeReviewFiles: View {
             model.page?.openFile(row.index)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(row.status.rawValue).font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(color(of: row.status))
+                Text(row.status.rawValue).font(.system(size: rows.small, weight: .bold, design: .monospaced)).foregroundStyle(color(of: row.status))
                 (Text(row.folder).foregroundStyle(model.foreground.opacity(0.5)) + Text(row.name)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 if row.notes > 0 {
                     HStack(spacing: 3) { Image(systemName: "text.bubble"); Text("\(row.notes)").monospacedDigit() }
-                        .font(.system(size: 11)).foregroundStyle(model.warning)
+                        .font(.system(size: rows.small)).foregroundStyle(model.warning)
                         .accessibilityLabel(row.notes == 1 ? "1 note" : "\(row.notes) notes")
                 }
             }
             .padding(.horizontal, 10)
-            .frame(height: 22)
+            .frame(height: rows.height)
             .background(isOpen ? (model.filesFocused ? model.accent.opacity(0.35) : model.foreground.opacity(0.16))
                 : hovered == row.index ? model.foreground.opacity(0.07) : .clear)
             .contentShape(Rectangle())
@@ -439,7 +440,7 @@ struct NativeReviewFiles: View {
                 }
             }
         }
-        .font(.system(size: 11))
+        .font(.system(size: rows.small))
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { Rectangle().fill(model.rule).frame(height: 1) }
