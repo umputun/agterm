@@ -118,7 +118,11 @@ final class SpySurface: PaneRoleMutableSurface {
         self.paneToken = paneToken
         self.backedByZmx = backedByZmx
     }
-    func teardown() { teardownCount += 1 }
+    var onTeardown: (() -> Void)?
+    func teardown() {
+        teardownCount += 1
+        onTeardown?()
+    }
     func promoteToPrimaryPane() { promotedCount += 1 }
     func setPaneRole(_ role: SwappablePaneRole) { assignedRoles.append(role) }
 }

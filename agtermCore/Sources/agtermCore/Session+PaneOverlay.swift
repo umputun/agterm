@@ -66,9 +66,9 @@ extension Session {
     ///
     /// The test is `TerminalSurface.isRealized`, NOT an occupied surface slot: the deck parks the view in the
     /// slot before its terminal is created, and creation defers until the view is sized, so a slot filled in
-    /// that gap holds a view with no libghostty surface and no process. `teardownPaneOverlay` frees that
-    /// stillborn view too, since a later open on the pane would otherwise reuse it — it is baked with the
-    /// RETIRED overlay's command, cwd, and colors.
+    /// that gap holds a view with no libghostty surface and no process. `teardownPaneOverlay` retires that
+    /// stillborn view too: emptying the slot only lets go of it, and a detached view that still reaches a
+    /// sized window would launch the closed overlay's command.
     @discardableResult public func dropUnrealizedPaneOverlays() -> Bool {
         let stranded = OverlayPane.allCases.filter {
             paneOverlay($0) != nil && !paneOverlayIsHtml($0) && paneOverlaySurface($0)?.isRealized != true
@@ -79,8 +79,8 @@ extension Session {
     }
 
     /// The pane whose overlay slot CURRENTLY holds `surface`, nil when neither does. Derived LIVE from slot
-    /// occupancy, like `paneRole(forToken:)`: `promotePaneOverlay` moves the right pane's overlay surface
-    /// into the LEFT slot without rebuilding it, so its own exit/status/focus callbacks must ask which slot
+    /// occupancy, like `paneRole(forToken:)`: a swap or promotion moves a pane's overlay surface to the
+    /// other slot without rebuilding it, so its own exit/status/focus callbacks must ask which slot
     /// they now sit in rather than trust the pane captured when the factory built them — a captured `.right`
     /// would close nothing, record the status on a dead slot, and leave the promoted pane covered forever.
     public func paneOverlayRole(of surface: any TerminalSurface) -> OverlayPane? {
@@ -91,12 +91,13 @@ extension Session {
     /// exit code. Used where the PANE ITSELF goes away, unlike `AppStore.closePaneOverlay`, which keeps the
     /// exit code readable by `session.overlay.result`; here no pane survives to be asked. `teardown()` nils
     /// the surface's store-capturing callbacks, breaking the store/session/surface/closure cycle.
+    ///
+    /// The surface is torn down in its slot: `teardown()` reports the exit code to whichever pane holds it.
     public func teardownPaneOverlay(_ pane: OverlayPane) {
         let replica = paneOverlay(pane)?.replica
         HtmlOverlayReleases.shared.release(paneOverlay(pane)?.html)
         paneOverlaySurface(pane)?.teardown()
         setPaneOverlay(nil, pane: pane)
-        setPaneOverlaySurface(nil, pane: pane)
         setPaneOverlayExitCode(nil, pane: pane)
         if let replica { onReplicaOverlayClosed?(replica.job) }
     }
@@ -118,18 +119,5 @@ extension Session {
     /// session is discarded alongside `teardownOverlaySlot()` for the session-wide slot.
     public func teardownPaneOverlays() {
         OverlayPane.allCases.forEach { teardownPaneOverlay($0) }
-    }
-
-    /// Moves the right pane's overlay — slot, surface, and exit code together — into the left slot, following
-    /// the split survivor `closePrimaryPane` promotes into the primary pane, so the overlay keeps covering the
-    /// same shell. The left slot must already be freed. The surface MOVES rather than being rebuilt, so its
-    /// callbacks re-resolve their pane through `paneOverlayRole(of:)` instead of a captured one.
-    public func promotePaneOverlay() {
-        setPaneOverlay(rightOverlay, pane: .left)
-        setPaneOverlaySurface(rightOverlaySurface, pane: .left)
-        setPaneOverlayExitCode(rightOverlayExitCode, pane: .left)
-        setPaneOverlay(nil, pane: .right)
-        setPaneOverlaySurface(nil, pane: .right)
-        setPaneOverlayExitCode(nil, pane: .right)
     }
 }

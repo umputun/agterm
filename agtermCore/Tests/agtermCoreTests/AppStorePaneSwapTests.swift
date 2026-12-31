@@ -112,6 +112,100 @@ struct AppStorePaneSwapTests {
         #expect(session.savedForegroundCommand(of: .right) == nil)
     }
 
+    // the app's overlay surface reports its exit from teardown, to the pane holding it, else the one it opened on
+    @Test(arguments: [true, false]) func aClosedPanesOverlayExitNeverReachesTheSurvivor(closesLeft: Bool) {
+        let fixture = makeSeededSession()
+        let (store, session) = (fixture.store, fixture.session)
+        for (surface, opened) in [(fixture.leftOverlay, OverlayPane.left), (fixture.rightOverlay, OverlayPane.right)] {
+            surface.onTeardown = { [weak store, weak session, weak surface] in
+                guard let store, let session, let surface else { return }
+                store.recordPaneOverlayExit(session.id, pane: session.paneOverlayRole(of: surface) ?? opened, code: 1)
+            }
+        }
+        #expect(store.swapPanes(session.id) == nil)
+
+        if closesLeft { store.closePrimaryPane(session.id) } else { store.closeSplit(session.id) }
+
+        let (closed, survivor) = closesLeft ? (fixture.rightOverlay, fixture.leftOverlay) : (fixture.leftOverlay, fixture.rightOverlay)
+        #expect(closed.teardownCount == 1)
+        #expect(survivor.teardownCount == 0)
+        #expect(session.leftOverlaySurface === survivor)
+        #expect(session.leftOverlayExitCode == (closesLeft ? 7 : 9))
+        #expect(session.openPaneOverlays == [.left])
+
+        #expect(store.closePaneOverlay(session.id, pane: .left))
+        #expect(survivor.teardownCount == 1)
+        #expect(session.leftOverlaySurface == nil)
+        #expect(session.leftOverlayExitCode == 1)
+    }
+
+    @Test func anOverlayOutlivesItsPanesTerminalAndItsExitCodeLastsUntilTheNextOpen() throws {
+        let store = makeStore()
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        let surface = SpySurface()
+        #expect(store.openPaneOverlay(session.id, pane: .left, command: "htop") == nil)
+        session.leftOverlaySurface = surface
+        let opening = try #require(session.leftOverlay?.mountID)
+        surface.onTeardown = { [weak store, weak session, weak surface] in
+            guard let store, let session, let surface, let pane = session.paneOverlayRole(of: surface) else { return }
+            store.recordPaneOverlayExit(session.id, pane: pane, code: 5)
+        }
+
+        let replacement = UUID()
+        session.replacePrimaryTerminal(id: replacement)
+        #expect(session.paneIdentity == replacement)
+        #expect(session.leftOverlay?.mountID == opening)
+        #expect(session.leftOverlaySurface === surface)
+        #expect(surface.teardownCount == 0)
+        #expect(session.overlayResult(pane: .left).error == OverlayResultError.stillRunning)
+
+        #expect(store.closePaneOverlay(session.id, pane: .left))
+        #expect(surface.teardownCount == 1)
+        #expect(session.overlayResult(pane: .left).result?.exitCode == 5)
+
+        #expect(store.openPaneOverlay(session.id, pane: .left, command: "top") == nil)
+        #expect(session.leftOverlaySurface == nil)
+        #expect(session.leftOverlayExitCode == nil)
+        #expect(session.overlayResult(pane: .left).error == OverlayResultError.stillRunning)
+    }
+
+    @Test func overlayWritesWakeOnlyTheReadersOfThatOverlay() throws {
+        final class Woken: @unchecked Sendable { var names: Set<String> = [] }
+        let fixture = makeSeededSession()
+        let session = fixture.session
+        let woken = Woken()
+        withObservationTracking { _ = (session.paneIdentity, session.oscTitle, session.splitTitle) } onChange: { woken.names.insert("terminals") }
+        withObservationTracking { _ = session.leftOverlay } onChange: { woken.names.insert("left") }
+        withObservationTracking { _ = session.rightOverlay } onChange: { woken.names.insert("right") }
+
+        let replacement = SpySurface()
+        session.leftOverlaySurface = replacement
+        session.leftOverlayExitCode = 3
+        #expect(woken.names.isEmpty)
+
+        let opening = try #require(session.leftOverlay?.mountID)
+        session.setOverlayHidden(true, slot: .left)
+        #expect(woken.names == ["left"])
+        #expect(session.leftOverlay?.mountID == opening)
+        #expect(session.leftOverlaySurface === replacement)
+    }
+
+    @Test func replacingAnOverlayWithAnEqualOneDropsTheOldSurfaceAndWakesItsReaders() throws {
+        final class Woken: @unchecked Sendable { var count = 0 }
+        let session = makeSeededSession().session
+        let previous = try #require(session.leftOverlay)
+        let replacement = PaneOverlay(command: previous.command, cwd: previous.cwd)
+        try #require(replacement == previous)
+        let woken = Woken()
+        withObservationTracking { _ = session.leftOverlay } onChange: { woken.count += 1 }
+
+        session.leftOverlay = replacement
+
+        #expect(woken.count == 1)
+        #expect(session.leftOverlay?.mountID == replacement.mountID)
+        #expect(session.leftOverlaySurface == nil)
+    }
+
     @Test func swappedPaneIdentitiesStayPairedThroughHiddenSplitRestore() throws {
         let fixture = makeSeededSession()
         let (left, right) = (fixture.session.paneIdentity, fixture.session.splitPaneIdentity)

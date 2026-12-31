@@ -169,11 +169,6 @@ extension AppStore {
         }
 
         session.swapTerminals()
-        (session.leftOverlay, session.rightOverlay) = (session.rightOverlay, session.leftOverlay)
-        (session.leftOverlaySurface, session.rightOverlaySurface) =
-            (session.rightOverlaySurface, session.leftOverlaySurface)
-        (session.leftOverlayExitCode, session.rightOverlayExitCode) =
-            (session.rightOverlayExitCode, session.leftOverlayExitCode)
         session.remoteOverlays.swapPanes()
         if holdsPaneOverlay(session) { scheduleTreeChanged() }
         // rendered text files are keyed by pane identity, which swapped above, so they follow without a move
@@ -335,6 +330,13 @@ extension AppStore {
         // the survivor's override moves left with it; its text file is keyed by the identity promoted below
         dropPaneBackground(.left, of: session)
         (session.paneBackgrounds.left, session.paneBackgrounds.right) = (session.paneBackgrounds.right, nil)
+        // a torn-down left overlay and a right one changing role both move the tree's pane slots
+        if holdsPaneOverlay(session) { scheduleTreeChanged() }
+        // the exiting primary's overlay ends in its slot, before the survivor takes the slot with its own overlay
+        // and exit code
+        if let page = session.paneOverlay(.left)?.html { dropPageCandidate(page.id.uuidString, in: session) }
+        clearProgress(of: session.leftOverlaySurface, reason: .closed)
+        session.teardownPaneOverlay(.left)
         session.promoteSplitTerminal()
         session.daemonBackedPanes.remove(exited)
         if heldElsewhere?().panes.contains(exited) != true {
@@ -346,14 +348,6 @@ extension AppStore {
         session.dropPaneChoice()
         session.splitAxis = .leftRight
         session.splitRatio = nil // promoted to a single pane; a later split should open even, not stale
-        // the pane overlays follow their panes: the exiting primary's dies with it, the survivor's moves into
-        // the left slot WITH its exit code, so `session.overlay.result --pane left` still answers afterwards.
-        // a torn-down left overlay and a right one changing role both move the tree's pane slots
-        if holdsPaneOverlay(session) { scheduleTreeChanged() }
-        if let page = session.paneOverlay(.left)?.html { dropPageCandidate(page.id.uuidString, in: session) }
-        clearProgress(of: session.leftOverlaySurface, reason: .closed)
-        session.teardownPaneOverlay(.left)
-        session.promotePaneOverlay()
         dropRemoteOverlay(.left, of: session)
         session.remoteOverlays.promoteRight()
         // reset search only if the torn-down primary owned the bar (or the weak ref already dangled), so a
@@ -427,11 +421,11 @@ extension AppStore {
     func forgetSplit(of session: Session) {
         dropPaneBackground(.right, of: session)
         if let page = session.paneOverlay(.right)?.html { dropPageCandidate(page.id.uuidString, in: session) }
+        clearProgress(of: session.rightOverlaySurface, reason: .closed)
+        session.teardownPaneOverlay(.right)
         session.releaseSplitTerminal()
         session.splitAxis = .leftRight
         session.splitRatio = nil
-        clearProgress(of: session.rightOverlaySurface, reason: .closed)
-        session.teardownPaneOverlay(.right)
         dropRemoteOverlay(.right, of: session)
     }
 
@@ -707,10 +701,10 @@ extension AppStore {
         guard let overlay = session.paneOverlay(pane) else { return }
         if let page = overlay.html { dropPageCandidate(page.id.uuidString, in: session) }
         HtmlOverlayReleases.shared.release(overlay.html)
-        session.setPaneOverlay(nil, pane: pane)
         clearProgress(of: session.paneOverlaySurface(pane), reason: .closed)
+        // before the slot empties: the exit code goes to whichever pane holds the surface
         session.paneOverlaySurface(pane)?.teardown()
-        session.setPaneOverlaySurface(nil, pane: pane)
+        session.setPaneOverlay(nil, pane: pane)
         if let replica = overlay.replica { session.onReplicaOverlayClosed?(replica.job) }
         if let review = overlay.html?.source.reviewID { forgetReview(review, in: session) }
         placeWaitingReviews(of: session)

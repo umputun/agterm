@@ -280,8 +280,8 @@ public final class Session: Identifiable {
         countSurfaceReplacement(of: current.surface)
     }
 
-    /// swapTerminals exchanges the two terminals. `initialCwd` stays with the main slot, and each terminal takes the
-    /// directory it would launch in as its live one.
+    /// swapTerminals exchanges the two panes, overlays included. `initialCwd` stays with the main slot, and each
+    /// terminal takes the directory it would launch in as its live one.
     func swapTerminals() {
         guard let second = untrackedSplitTerminal else { return }
         let primary = untrackedTerminal
@@ -295,8 +295,9 @@ public final class Session: Identifiable {
         primary.initialCwd = primaryCwd
     }
 
-    /// promoteSplitTerminal drops the main terminal for the split one, which takes the main one's directory only when
-    /// it has none.
+    /// promoteSplitTerminal drops the main pane for the split one, whose overlay comes with it and whose terminal takes
+    /// the main one's directory only when it has none. Tear the main pane's overlay down first: teardown reports the
+    /// exit code to the pane holding the surface.
     func promoteSplitTerminal() {
         guard let survivor = untrackedSplitTerminal else { return }
         let exited = untrackedTerminal
@@ -308,7 +309,7 @@ public final class Session: Identifiable {
         countSurfaceReplacement(of: exited.surface)
     }
 
-    /// releaseSplitTerminal drops the second terminal, prepared or live.
+    /// releaseSplitTerminal drops the second pane, prepared or live. Tear its overlay down first, as for a promotion.
     func releaseSplitTerminal() {
         split.release()
     }
@@ -639,24 +640,44 @@ public final class Session: Identifiable {
 
     /// The left pane's overlay, covering that pane only and leaving the sibling live; nil means none is up,
     /// so the slot itself IS the "active" signal. Observed, ephemeral, control-channel only.
-    public var leftOverlay: PaneOverlay?
+    public var leftOverlay: PaneOverlay? {
+        get { split.firstOverlay }
+        set { split.setOverlay(newValue, pane: .left) }
+    }
 
     /// The left pane overlay's surface, created on open and torn down when its command exits or the slot is
-    /// closed. `@ObservationIgnored` because `TerminalView` assigns it during view update.
-    @ObservationIgnored public var leftOverlaySurface: (any TerminalSurface)?
+    /// closed. Unobserved because `TerminalView` assigns it during view update. A write with no program
+    /// overlay up is dropped, and clearing or replacing the overlay lets go of the surface, so tear it down first.
+    public var leftOverlaySurface: (any TerminalSurface)? {
+        get { split.overlaySurface(.left) }
+        set { split.setOverlaySurface(newValue, pane: .left) }
+    }
 
     /// The left pane overlay program's exit status, kept OUTSIDE `PaneOverlay` so `session.overlay.result`
     /// can still read it after the slot goes nil. Reset on the next open; in-memory only.
-    @ObservationIgnored public var leftOverlayExitCode: Int?
+    public var leftOverlayExitCode: Int? {
+        get { split.overlayExitCode(.left) }
+        set { split.setOverlayExitCode(newValue, pane: .left) }
+    }
 
-    /// The right pane's overlay, the split-pane analogue of `leftOverlay`.
-    public var rightOverlay: PaneOverlay?
+    /// The right pane's overlay, the split-pane analogue of `leftOverlay`. With no split terminal, a write to this or
+    /// the two below is dropped.
+    public var rightOverlay: PaneOverlay? {
+        get { split.secondOverlay }
+        set { split.setOverlay(newValue, pane: .right) }
+    }
 
     /// The right pane overlay's surface (see `leftOverlaySurface`).
-    @ObservationIgnored public var rightOverlaySurface: (any TerminalSurface)?
+    public var rightOverlaySurface: (any TerminalSurface)? {
+        get { split.overlaySurface(.right) }
+        set { split.setOverlaySurface(newValue, pane: .right) }
+    }
 
     /// The right pane overlay program's exit status (see `leftOverlayExitCode`).
-    @ObservationIgnored public var rightOverlayExitCode: Int?
+    public var rightOverlayExitCode: Int? {
+        get { split.overlayExitCode(.right) }
+        set { split.setOverlayExitCode(newValue, pane: .right) }
+    }
 
     /// Whether the scratch terminal covers this session (full single-pane size, like a full overlay); the
     /// detail pane shows/hides it. A third per-session shell that, unlike the ephemeral overlay, behaves like

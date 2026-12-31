@@ -47,9 +47,8 @@ public enum OverlayPane: String, CaseIterable, Codable, Sendable {
 }
 
 /// One pane's ephemeral overlay — the session-scoped overlay's fields minus the size percent, which a
-/// pane overlay never has (it is always full-pane). The surface lives beside this in
-/// `leftOverlaySurface`/`rightOverlaySurface`, not inside, because `TerminalView` writes that slot back
-/// during view update and an observed write there would loop.
+/// pane overlay never has (it is always full-pane). The surface is stored beside this in the `Pane`,
+/// so that `TerminalView` writing it while creating its view does not invalidate that view's host.
 public struct PaneOverlay: Equatable, Sendable {
     /// Host identity follows one opening through a swap or promotion, independent of value equality.
     public let mountID = UUID()

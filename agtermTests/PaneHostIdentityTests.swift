@@ -60,8 +60,6 @@ final class PaneHostIdentityTests: XCTestCase {
         session.surface = primary
         session.splitSurface = split
         session.hasSplit = true
-        session.leftOverlaySurface = leftOverlay
-        session.rightOverlaySurface = rightOverlay
         session.scratchSurface = scratch
         session.overlaySurface = overlay
         return Fixture(directory: directory, store: store, session: session, primary: primary, split: split,
@@ -76,7 +74,6 @@ final class PaneHostIdentityTests: XCTestCase {
         let fixture = makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let session = fixture.session
-        session.leftOverlaySurface = nil
         session.isSplit = true
         let surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "/usr/bin/true")
         defer { surface.teardown() }
@@ -111,6 +108,8 @@ final class PaneHostIdentityTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         fixture.session.leftOverlay = PaneOverlay(command: "true")
         fixture.session.rightOverlay = PaneOverlay(command: "true")
+        fixture.session.leftOverlaySurface = fixture.leftOverlay
+        fixture.session.rightOverlaySurface = fixture.rightOverlay
         let right = token(.overlayRight, in: fixture.session)
         let overlayInvalidations = InvalidationCounter()
         withObservationTracking {
@@ -132,6 +131,7 @@ final class PaneHostIdentityTests: XCTestCase {
 
         XCTAssertEqual(overlayInvalidations.value, 1)
         XCTAssertEqual(token(.overlayLeft, in: fixture.session), right)
+        XCTAssertTrue(fixture.session.leftOverlaySurface === fixture.rightOverlay)
         XCTAssertEqual(invalidations.value, 1)
         XCTAssertNotEqual(token(.split, in: fixture.session), before)
     }
