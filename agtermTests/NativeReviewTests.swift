@@ -27,7 +27,7 @@ final class NativeReviewTests: HtmlPageTestCase {
 
         for (key, code) in [("j", UInt16(38)), ("w", 13)] { try sendKey(key, keyCode: code, to: window) }
         XCTAssertEqual(review.model.editor?.text, "jw")
-        try sendKey("\r", keyCode: 36, modifiers: .command, to: window)
+        XCTAssertTrue(ControlServer.pressReturn(in: window, modifiers: .command).ok)
         XCTAssertEqual(draft(review)?.notes, [ReviewNote(anchor: ReviewAnchor(lines: ReviewLines(2, 2)), text: "jw")])
         XCTAssertTrue(window.firstResponder === page.textView.body)
     }

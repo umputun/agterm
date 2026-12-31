@@ -14,7 +14,7 @@ struct Insert: RequestCommand {
     @Option(name: .long, help: "Window id or unique prefix from window list; 'active' is refused.") var window: String
     @Option(name: .long, help: "Page id from tree's htmlOverlays[].id.") var page: String?
     @Option(name: .long, help: "Ask id from tree's session ask.id or the window's askPending.") var ask: String?
-    @Flag(name: .long, help: "Press Return in the page's field once it holds the text; not with --ask.") var submit = false
+    @Flag(name: .long, help: "Press Return in the page's field once it holds the text, Command-Return in a review's note or answer; not with --ask.") var submit = false
     @OptionGroup var options: BasicOptions
 
     func validate() throws {

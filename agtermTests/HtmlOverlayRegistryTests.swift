@@ -800,6 +800,14 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         try sendKey("\r", keyCode: 36, modifiers: .control, to: window)
         try await waitFor("the note closes") { bridge.model?.editor == nil }
         XCTAssertNotNil(ReviewRegistry.shared.entry(review.id))
+
+        try click(try XCTUnwrap(place as? [Double]), in: page.webView, window: window)
+        try await waitForScript("document.activeElement?.tagName", in: page.webView) { $0 == "TEXTAREA" }
+        page.webView.insertText("dictated")
+        try await waitFor("the text arrives") { bridge.model?.editor?.text == "dictated" }
+        XCTAssertTrue(ControlServer.pressReturn(in: window, modifiers: .command).ok)
+        try await waitFor("the note is saved") { bridge.model?.editor == nil }
+        XCTAssertEqual(ReviewRegistry.shared.entry(review.id)?.draft.notes.map(\.text), ["dictated"])
     }
 
     private func writeBeacon() async throws -> (LoopbackServer, String) {

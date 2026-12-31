@@ -791,9 +791,9 @@ the batch in one step. Mail is in memory only and is dropped when the pane close
 HTML page (`htmlOverlays[].id`) or a question (`ask` id), as typing does, only while that window is key, the page or
 question is on top and its field has the keyboard. On the Mac showing the field, `W` comes from `window list` and the page or ask id
 from `tree --window W --json`. Exit 1: refused, nothing typed; exit 2: unconfirmed, the field
-may hold the text, so check before retrying. `--submit` (pages only) then presses Return in the field; exit 3: the text
-is in, Return was not pressed, so never send the text again. Never fall back to `session type`/`session paste`: the target may be
-stale. See [reference.md](reference.md#insert).
+may hold the text, so check before retrying. `--submit` (pages only) then presses Return in the field, or
+Command-Return in a review's note or answer, which saves it; exit 3: the text is in, Return was not
+pressed, so never send the text again. Never fall back to `session type`/`session paste`: the target may be stale. See [reference.md](reference.md#insert).
 
 **font** — `font inc|dec|reset [--pane left|right|scratch]` — change a session pane's font size (omitted/`left` = main pane, `right` = the split pane, `scratch` = the scratch terminal). Read the resulting size back from `tree` (`fontSize`/`splitFontSize`/`scratchFontSize` per pane). A pane under an HTML overlay changes the page instead (one size for text viewers and reviews, another for web pages, pictures and PDFs), read back as `htmlOverlays[].zoom`.
 

@@ -2628,7 +2628,8 @@ it replaces the selection, and an HTML page gets `beforeinput` and `input`, so a
   to `session type` or `session paste` on 1 or 2: the target may be stale. Exit 64: usage. Each refusal names its
   check; the texts are in the [command reference](https://agterm.com/commands#insert).
 - `--submit` (pages only, refused with `--ask`) presses Return in the field once it holds the text, on an HTML page after the window,
-  page and focus checks pass again: a chat box sends, a form submits, a plain textarea gets a line break. Exit 0 then also means Return was
+  page and focus checks pass again: a chat box sends, a form submits, a plain textarea gets a line break. In a review's note, reply or answer it presses
+  Command-Return, which saves that text and leaves the review open; agterm 0.49.1 and 0.50.0 press Return there, which adds a line. Exit 0 then also means Return was
   pressed, not what the page did with it. Exit 3: the field holds the text but Return was not pressed, `ok: false` with
   `result.insert = "unsubmitted"`; never send the text again. Exit 2 after a lost reply can include the Return. An app
   too old for it refuses and types nothing.

@@ -207,7 +207,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case questionPresence = "question.presence"
     /// insert types text into the focused field of a page or ask the user is looking at, refusing anything else.
     case insert = "insert"
-    /// insertSubmit is `insert` into a page, then Return in the same field; its own command so an older app refuses it.
+    /// insertSubmit is `insert` into a page, then Return in the same field, ⌘↵ in a review's note; its own command so an
+    /// older app refuses it.
     case insertSubmit = "insert.submit"
     case recentList = "recent.list"
     case recentOpen = "recent.open"
