@@ -47,7 +47,7 @@ struct HtmlOverlayView: View {
                         controlsRow(native)
                         Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
                     }
-                    if let reviewed = reviewedPage {
+                    if !isHeld, let reviewed = reviewedPage {
                         NativeReviewProblem(page: reviewed, foreground: foreground, background: background, toolTipsShown: toolTipsShown)
                     }
                 }
@@ -316,6 +316,11 @@ struct HtmlOverlayView: View {
                         .multilineTextAlignment(.center)
                         .textSelection(.enabled)
                 }
+                if isHeld, let problem = reviewedPage?.status.problem {
+                    Text(problem)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.red)
+                }
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("htmlOverlay.error")
@@ -423,7 +428,7 @@ private struct HtmlToolbarButton: View {
 }
 
 /// HtmlWebViewHost mounts the registry's view for a page. Like `TerminalView` it never owns the view:
-/// dismantling is a no-op, so the page survives remounts and only `HtmlOverlayRegistry.release` ends it.
+/// dismantling is a no-op, so the page survives remounts and only `HtmlOverlayRegistry` ends it.
 struct HtmlWebViewHost: NSViewRepresentable {
     let store: AppStore
     let session: Session

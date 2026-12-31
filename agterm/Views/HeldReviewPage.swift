@@ -30,7 +30,14 @@ final class HeldReviewPage: OverlayPage {
         accent = Self.accent(theme)
         heldView.onCancel = { [weak self] in self?.cancel() }
         // the page is built inside a view update, which must not write the model
-        Task { [weak self] in self?.showReason() }
+        Task { [weak self] in
+            self?.showReason()
+            guard let review = overlay.source.reviewID, let replica, let kept = await ShownReview.notes(of: review, replica: replica.review),
+                  let self, HtmlOverlayRegistry.shared.existing(id) === self else { return }
+            // the keeping machine tells of lost text once, and drops a report that comes before it has given the page to this Mac
+            status.problem = kept.holder.problem
+            showReason()
+        }
     }
 
     var view: NSView { heldView }
@@ -54,21 +61,27 @@ final class HeldReviewPage: OverlayPage {
 
     func cancel() {
         if let model { return model.cancel() }
-        guard reading == nil, let review = overlay.source.reviewID else { return }
+        guard let review = overlay.source.reviewID else { return }
+        // closing the page of a review kept here would end it unasked; one kept elsewhere stays open there
+        guard reading == nil else { return replica == nil ? () : leave() }
         reading = Task { [weak self] in
             let kept = await ShownReview.notes(of: review, replica: self?.replica?.review)
-            guard let self else { return }
+            // a page opened again meanwhile has this one's id
+            guard let self, !Task.isCancelled else { return }
             reading = nil
-            guard let kept else { return status.problem = "The review could not be read" }
+            // with its record gone nothing can answer the review, and only its page is left
+            guard let kept else { return leave() }
             let model = ReviewModel(kept.review, in: kept.holder)
             model.onChange = { [weak self] in self?.showStatus() }
             model.onEnd = { [weak self] exit, done in self?.end(review, exit, done) }
-            model.onLeave = { [weak self] in self.map { $0.store?.closeHtmlOverlay($0.id) } }
+            model.onLeave = { [weak self] in self?.leave() }
             self.model = model
             model.cancel()
             showStatus()
         }
     }
+
+    private func leave() { store?.closeHtmlOverlay(id) }
 
     private func showStatus() {
         guard let model else { return }
@@ -127,8 +140,19 @@ private final class HeldReviewView: NSView, OverlayPageView {
 
     override var acceptsFirstResponder: Bool { true }
 
-    override func keyDown(with event: NSEvent) {
+    override func keyDown(with event: NSEvent) { _ = takesCancel(event) }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        window?.firstResponder === self && takesCancel(event) || super.performKeyEquivalent(with: event)
+    }
+
+    // left to the window, it takes a full-screen window out of full screen
+    override func cancelOperation(_: Any?) {}
+
+    private func takesCancel(_ event: NSEvent) -> Bool {
+        guard HtmlOverlayWebView.cancels(event, hidden: true) else { return false }
         // a key held down would answer the question it asked
-        if !event.isARepeat, HtmlOverlayWebView.cancels(event, hidden: true), !GhosttySurfaceView.paletteOwnsFocus(in: window) { onCancel?() }
+        if !event.isARepeat, !GhosttySurfaceView.paletteOwnsFocus(in: window) { onCancel?() }
+        return true
     }
 }

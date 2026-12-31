@@ -4,8 +4,8 @@ import agtermCore
 
 /// HtmlOverlayRegistry owns the page of every open HTML overlay, web or native text, keyed by the page's id rather than
 /// by a host view or a pane, so a page survives remounts, session switches, pane swaps and the soft-close
-/// window. It drops a page only when the model releases it through `HtmlOverlayReleases`, or at once when `viewPage` built
-/// it for an overlay that has left its slot.
+/// window. It drops a page only when the model releases it through `HtmlOverlayReleases`, when `open` puts a held review in
+/// the place of its stand-in, or at once when `viewPage` built it for an overlay that has left its slot.
 @MainActor
 final class HtmlOverlayRegistry {
     static let shared = HtmlOverlayRegistry()

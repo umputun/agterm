@@ -51,6 +51,7 @@ final class NativeReviewTests: HtmlPageTestCase {
         let window = try host(page.view)
         XCTAssertTrue(window.makeFirstResponder(page.focusView))
         try sendKey("\u{1B}", keyCode: 53, to: window)
+        page.reviewed?.stepBack()
         try await waitFor("the notes are asked about") { page.reviewed?.status.alert?.confirms == true }
         try sendKey("\u{1B}", keyCode: 53, to: window, repeating: true)
         XCTAssertEqual(ReviewRegistry.shared.entry(review.id)?.draft.notes.map(\.text), ["keep me"])
