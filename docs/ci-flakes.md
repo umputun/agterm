@@ -590,6 +590,16 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   With that event delayed by 300 ms, the old call failed 5 of 5 and the new one passed 5 of 5.
 - **Fix.** The test calls the `contentWorld:` overload.
 
+### `NativeReviewTests.testSubmitInAFolderReviewWaitsForAComposition`
+
+- **Symptom.** `the editor takes the keyboard not reached within 10.0s`, then `XCTAssertNotNil failed` on
+  `review.model.editor`.
+- **Runs.** CI run 52852694166 (PR #1510) on 2026-12-30. The PR does not touch reviews.
+- **Cause, demonstrated.** `NativeReview.write` ignores a note on a file that is not drawn yet. The test waited for
+  the review to exist and the folder to report loaded, and both can happen before the file is drawn. A note
+  written as soon as that wait allowed was ignored 10 of 10 times locally.
+- **Fix.** The test waits for the file to be drawn. With that wait the first write opened the editor 10 of 10 times.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.
