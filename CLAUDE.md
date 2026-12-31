@@ -107,6 +107,8 @@ C-boundary concurrency before changing the bridge.
   so `NSApp.keyWindow` stays elsewhere and a key-window-gated command such as `insert` refuses
   `window is not the key window`. Bring the running instance forward with the same
   `env -u ... open --env AGTERM_STATE_DIR=...` call on its bundle path.
+  To check `insert` without that, retry it in a loop while a zero-length `app_drag` clicks into the field, which makes
+  the window key for a moment.
 - Showing the quick terminal on a Debug instance (`quick show`) takes the user's keyboard, whatever he is typing in.
   Ask first and say how long it takes, and never repeat it in a loop.
   Another window taking the keyboard back in the middle of the check makes it fail with no bug in the code.
