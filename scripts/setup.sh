@@ -17,8 +17,16 @@ cd "$(dirname "$0")/.."
 
 GHOSTTY_REPO="https://github.com/ghostty-org/ghostty"
 GHOSTTY_REV="83fb95624b0439ee660c2679b43b38c8b63769cd"  # v1.4.0, 2026-10-27
+# ghostty's translate_c names this arocc commit on codeberg.org, which is often down. move it with GHOSTTY_REV.
+AROCC_PACKAGE="git+https://github.com/Vexu/arocc#d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b"
 ZMX_REPO="https://github.com/neurosnap/zmx"
 ZMX_REV="a35f00a2118b15a5e9d522a43035c8d7487df9b7"  # v1.0.1, 2026-11-06
+# the same for zmx, which pins a ghostty of its own, so both arocc commits here follow ZMX_REV.
+ZMX_PACKAGES=(
+  "git+https://github.com/ziglang/translate-c#cfac21f3199b2b02ce3fd7db652aa456421fe4ab"
+  "git+https://github.com/Vexu/arocc#630d99ed60fe61ccabe721f1af60881f8b2adde3"
+  "git+https://github.com/Vexu/arocc#d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b"
+)
 # zig defaults to the builder's OS version and CPU; ship the app's arm64/macOS 14 baseline.
 ZMX_TARGET="aarch64-macos.14.0"
 # setup-zmx-linux.sh builds the same pin for a Linux target into its own stage dir and stamp. Unquoted, so
@@ -110,6 +118,17 @@ zig_for() {
   printf '%s\n' "$zig"
 }
 
+# zig build looks a package up in the global cache by hash, whatever URL names it.
+prefetch() {
+  local zig="$1" package
+  shift
+  for package in "$@"; do
+    echo "fetching $package..."
+    { "$zig" fetch "$package" || echo "fetch failed, leaving $package to zig build" >&2; } &
+  done
+  wait
+}
+
 # Metal Toolchain is needed only when the xcframework build runs.
 if { $need_xc || $need_res; } && ! xcrun metal --version >/dev/null 2>&1; then
   echo "downloading Xcode Metal Toolchain (one-time)..."
@@ -133,6 +152,7 @@ if $need_xc || $need_res; then
   done
 
   GHOSTTY_ZIG="$(zig_for)"
+  prefetch "$GHOSTTY_ZIG" "$AROCC_PACKAGE"
   echo "building GhosttyKit.xcframework with zig (a few minutes)..."
   ( cd "$ghostty_build" && "$GHOSTTY_ZIG" build -Doptimize=ReleaseFast -Demit-xcframework=true \
       -Dxcframework-target=native -Demit-macos-app=false )
@@ -174,6 +194,7 @@ if $need_zmx; then
 
   ZMX_ZIG="$(zig_for "${AGTERM_ZMX_ZIG:-}")"
 
+  prefetch "$ZMX_ZIG" "${ZMX_PACKAGES[@]}"
   echo "building zmx with zig..."
   ( cd "$zmx_build" && "$ZMX_ZIG" build -Doptimize=ReleaseSafe -Dtarget="$ZMX_TARGET" )
   echo "testing the zmx patches..."
