@@ -26,12 +26,12 @@ extension RemoteAttachLines {
 /// PanePlaces is where a row's panes are on screen; the axis of a hidden split places nothing.
 @MainActor
 private struct PanePlaces: Equatable {
-    let primary: UUID
+    let primary: UUID?
     let split: UUID?
     let shownAxis: SplitAxis?
 
     init(_ session: Session) {
-        primary = session.paneIdentity
+        primary = session.terminalIdentity
         split = session.openSplitIdentity
         shownAxis = session.isSplit ? session.splitAxis : nil
     }
@@ -54,7 +54,7 @@ extension AppStore {
             }
             arrangeMappedPair(session, as: layout)
         }
-        return [session.splitPaneIdentity, session.paneIdentity].compactMap { $0 }.filter {
+        return [session.splitPaneIdentity, session.terminalIdentity].compactMap { $0 }.filter {
             canCloseRemovedRemotePane($0, forSession: id)
         }
     }
@@ -225,7 +225,7 @@ extension AppStore {
         session.remoteConnectionRevision += 1
         withdrawRemoteReplicas(of: session)
         if session.scratchFollowsOrigin, session.scratchDaemon != nil { dropOriginScratch(of: session) }
-        return [session.splitPaneIdentity, session.paneIdentity].compactMap { $0 }.filter {
+        return [session.splitPaneIdentity, session.terminalIdentity].compactMap { $0 }.filter {
             canCloseRemovedRemotePane($0, forSession: id)
         }
     }

@@ -146,7 +146,7 @@ extension WindowLibrary {
         if windows.first(where: { $0.id == id })?.isRemote == true { onRemoteStoreClosed?(id) }
         // a reopen reuses the pane ids, and a wait left here would retry over the reopen's attach
         for session in stores[id]?.workspaces.flatMap(\.sessions) ?? [] {
-            for pane in [session.paneIdentity, session.splitPaneIdentity, session.scratchClientIdentity].compactMap({ $0 }) {
+            for pane in [session.terminalIdentity, session.splitPaneIdentity, session.scratchClientIdentity].compactMap({ $0 }) {
                 RemoteReconnectBook.shared.cancel(pane: pane)
             }
         }

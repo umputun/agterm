@@ -238,7 +238,7 @@ extension ControlServer {
             },
             viewed: { [weak self] in
                 guard let self, let store = library.store(forSession: id), let session = store.session(withID: id) else { return [] }
-                let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
+                let panes = [session.terminalIdentity, session.splitPaneIdentity].compactMap { $0 }
                 return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session)
             },
             inUse: { [weak self] in self?.macInUse() },

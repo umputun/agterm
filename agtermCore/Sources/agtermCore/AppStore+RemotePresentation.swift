@@ -176,7 +176,7 @@ extension AppStore {
     /// reports; a pane with no origin twin claims nothing.
     public func originLeads(of session: Session) -> Set<UUID> {
         guard let binding = session.remotePresentation?.binding else { return [] }
-        let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
+        let panes = [session.terminalIdentity, session.splitPaneIdentity].compactMap { $0 }
         return Set(panes.filter(ZmxLeadBook.shared.leadsHere).compactMap { binding.remotePane(forLocal: $0) })
     }
 
@@ -249,7 +249,7 @@ extension AppStore {
     private func originPane(of pane: StatusPane, in session: Session) -> PresentationPane? {
         switch pane {
         case .scratch: return session.scratchDaemon != nil ? .scratch : nil
-        case .left: return session.remotePresentation?.binding.remotePane(forLocal: session.paneIdentity).map { .identity($0) }
+        case .left: return session.terminalIdentity.flatMap { session.remotePresentation?.binding.remotePane(forLocal: $0) }.map { .identity($0) }
         case .right: return session.splitPaneIdentity.flatMap { session.remotePresentation?.binding.remotePane(forLocal: $0) }.map { .identity($0) }
         }
     }
@@ -426,7 +426,7 @@ extension AppStore {
     /// remotelyPresented is the `tree` read-back of whether `pane`, a primary or split pane of `session`, hands its
     /// next work to an attached Mac; nil for any other pane and when it does not.
     func remotelyPresented(_ session: Session, pane: UUID?) -> Bool? {
-        guard let pane, pane == session.paneIdentity || pane == session.splitPaneIdentity,
+        guard let pane, pane == session.terminalIdentity || pane == session.splitPaneIdentity,
               remoteRecipient(session, paneIdentity: pane, for: .overlay) != nil else { return nil }
         return true
     }

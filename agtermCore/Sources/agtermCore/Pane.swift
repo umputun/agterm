@@ -1,16 +1,26 @@
 import Foundation
 
-/// Pane is one side of a `PaneSplit`: its terminal and the overlay covering it, which move together.
+/// Pane is one side of a `PaneSplit`: its content and the overlay covering it, which move together.
 @MainActor
 struct Pane {
-    var terminal: TerminalBlock
+    var content: Block
     private(set) var overlay: PaneOverlay?
     private(set) var overlaySurface: (any TerminalSurface)?
     /// overlayExitCode outlives the overlay, for `session.overlay.result`.
     var overlayExitCode: Int?
 
-    init(terminal: TerminalBlock) {
-        self.terminal = terminal
+    init(content: Block) {
+        self.content = content
+    }
+
+    var terminal: TerminalBlock? {
+        guard case .terminal(let block) = content else { return nil }
+        return block
+    }
+
+    var page: PageBlock? {
+        guard case .page(let block) = content else { return nil }
+        return block
     }
 
     /// setOverlay keeps the surface only for the same opening, and never under a page.

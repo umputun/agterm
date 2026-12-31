@@ -45,9 +45,9 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
         init(of session: Session) {
             let focused = session.hasSplit && session.splitFocused ? session.splitPaneIdentity : nil
             var overrides: [UUID: BackgroundWatermark] = [:]
-            overrides[session.paneIdentity] = session.paneBackgrounds.left
+            if let primary = session.terminalIdentity { overrides[primary] = session.paneBackgrounds.left }
             if session.hasSplit, let split = session.splitPaneIdentity { overrides[split] = session.paneBackgrounds.right }
-            let panes = [session.paneIdentity] + (session.hasSplit ? [session.splitPaneIdentity].compactMap { $0 } : [])
+            let panes = [session.terminalIdentity, session.hasSplit ? session.splitPaneIdentity : nil].compactMap { $0 }
             let leads = panes.reduce(into: [UUID: String]()) { $0[$1] = ZmxLeadBook.shared.savedLead(pane: $1) }
             self.init(focusedPane: focused, fontSize: session.fontSize, splitRatio: session.splitRatio,
                       background: session.backgroundWatermark, paneBackgrounds: overrides.isEmpty ? nil : overrides,
@@ -69,7 +69,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
             if let focusedPane, session.hasSplit { session.splitFocused = focusedPane == session.splitPaneIdentity }
             session.backgroundWatermark = background
             let right = session.hasSplit ? session.splitPaneIdentity.flatMap { paneBackgrounds?[$0] } : nil
-            session.paneBackgrounds = PaneBackgrounds(left: paneBackgrounds?[session.paneIdentity], right: right,
+            session.paneBackgrounds = PaneBackgrounds(left: session.terminalIdentity.flatMap { paneBackgrounds?[$0] }, right: right,
                                                       scratch: session.paneBackgrounds.scratch)
             session.isExpanded = collapsed != true
             session.context = context

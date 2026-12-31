@@ -1,12 +1,17 @@
 import Foundation
 
-/// The per-pane properties callers address a session's two terminals by, each kept in that pane's `TerminalBlock`.
+/// The per-pane properties callers address a session's two terminals by, each kept in that pane's `TerminalBlock`. A page
+/// row has no terminal: it answers nil or false and drops writes, except for the directory, which its `PageBlock` keeps.
 /// State a view must not observe goes through the untracked references, or reading a surface would subscribe to swaps.
 /// A split value set with no split terminal is dropped, since a title or cwd report can arrive after its pane closed.
 /// Only a non-nil `splitInitialCommand` creates the terminal, for a caller that sets it before showing the split.
 extension Session {
-    /// Stable process identity for the primary pane. It follows a promoted split survivor.
-    public var paneIdentity: UUID { terminal.id }
+    /// Stable process identity for the primary pane, nil on a page row. It follows a promoted split survivor.
+    public var terminalIdentity: UUID? { terminal?.id }
+
+    /// paneIdentity is `terminalIdentity` for a caller that knows the row is a terminal. A page row answers an identity
+    /// that resolves to nothing, kept non-optional for agterm-linux.
+    public var paneIdentity: UUID { split.firstIdentity }
 
     /// Stable process identity for an existing split pane, including a hidden split.
     public var splitPaneIdentity: UUID? { splitTerminal?.id }
@@ -14,24 +19,30 @@ extension Session {
     /// Live cwd from the latest OSC 7 / PWD report; the sidebar row refreshes. Persisted by `snapshot()` on
     /// quit + structural mutations only (OSC 7 fires constantly), so a crash loses cwd since the last save.
     public var currentCwd: String? {
-        get { terminal.currentCwd }
-        set { untrackedTerminal.currentCwd = newValue }
+        get { split.isPage ? split.pageCwd : terminal?.currentCwd }
+        set {
+            untrackedTerminal?.currentCwd = newValue
+            if let newValue { split.setPageCwd(newValue) }
+        }
     }
 
     /// initialCwd is where the primary shell starts; a respawned parent restarts from its last cwd.
     public internal(set) var initialCwd: String {
         get {
             access(keyPath: \.initialCwd)
-            return terminal.initialCwd ?? ""
+            return split.pageCwd ?? terminal?.initialCwd ?? ""
         }
-        set { withMutation(keyPath: \.initialCwd) { untrackedTerminal.initialCwd = newValue } }
+        set {
+            withMutation(keyPath: \.initialCwd) { untrackedTerminal?.initialCwd = newValue }
+            split.setPageCwd(newValue)
+        }
     }
 
     /// Terminal title from the latest OSC 0/1/2 set-title report — shell `PROMPT_COMMAND`, ghostty shell
     /// integration, or a remote host over SSH; the sidebar row refreshes on change. Ephemeral, no save.
     public var oscTitle: String? {
-        get { terminal.title }
-        set { untrackedTerminal.title = newValue }
+        get { terminal?.title }
+        set { untrackedTerminal?.title = newValue }
     }
 
     /// The split (right) pane's live cwd and title, reported by the surface flagged `isSplitPane`. Observed,
@@ -49,7 +60,7 @@ extension Session {
     /// The app-side surface (a `GhosttySurfaceView`), created lazily on first display and owned here so it
     /// survives sidebar/detail view churn.
     public var surface: (any TerminalSurface)? {
-        get { untrackedTerminal.surface }
+        get { untrackedTerminal?.surface }
         set { setPrimarySurface(newValue) }
     }
 
@@ -74,8 +85,8 @@ extension Session {
     /// foreground-pid capture because that pane's group is led by unreadable setuid-root `login` — re-runs it
     /// on restore in `rerun` launch mode (via `wasRestored`); a fresh session always runs it.
     public var initialCommand: String? {
-        get { untrackedTerminal.initialCommand }
-        set { untrackedTerminal.initialCommand = newValue }
+        get { untrackedTerminal?.initialCommand }
+        set { untrackedTerminal?.initialCommand = newValue }
     }
 
     /// Whether a `--command` session HOLDS its surface after the command exits — libghostty's "press any key
@@ -83,8 +94,8 @@ extension Session {
     /// The same libghostty `wait_after_command` `overlayWait` uses, applied to the PRIMARY surface; meaningful
     /// only with `initialCommand`. Persisted, so a restored session that re-runs its command holds again.
     public var commandWait: Bool {
-        get { untrackedTerminal.commandWait }
-        set { untrackedTerminal.commandWait = newValue }
+        get { untrackedTerminal?.commandWait ?? false }
+        set { untrackedTerminal?.commandWait = newValue }
     }
 
     /// The split pane's creation command, the split analogue of `initialCommand`. Persisted so a pane moved
@@ -111,8 +122,8 @@ extension Session {
     /// factory on a launch restore, then cleared. Persisted; nil at a prompt. Capture sites and the
     /// launch-only replay gate: `.claude/rules/settings.md`.
     public var foregroundCommand: [String]? {
-        get { untrackedTerminal.foregroundCommand }
-        set { untrackedTerminal.foregroundCommand = newValue }
+        get { untrackedTerminal?.foregroundCommand }
+        set { untrackedTerminal?.foregroundCommand = newValue }
     }
 
     /// The split (right) pane's foreground command (full argv), the split analogue of `foregroundCommand`.
@@ -127,8 +138,8 @@ extension Session {
     /// it stays set until changed. Needs its OWN slot — sharing `foregroundCommand` would let
     /// the quit-time capture clobber it with the live process's argv.
     public var restoreCommand: String? {
-        get { untrackedTerminal.restoreCommand }
-        set { untrackedTerminal.restoreCommand = newValue }
+        get { untrackedTerminal?.restoreCommand }
+        set { untrackedTerminal?.restoreCommand = newValue }
     }
 
     /// The split (right) pane's persisted restore-command override, the split analogue of `restoreCommand`.
@@ -143,8 +154,8 @@ extension Session {
     /// ONLY restore-override state a surface factory may read: no command written over the socket enters it,
     /// so none executes in the session it was written to; a write only leaves `""` for a pane not started yet.
     public var pendingRestoreCommand: String? {
-        get { untrackedTerminal.pendingRestoreCommand }
-        set { untrackedTerminal.pendingRestoreCommand = newValue }
+        get { untrackedTerminal?.pendingRestoreCommand }
+        set { untrackedTerminal?.pendingRestoreCommand = newValue }
     }
 
     /// The split analogue of `pendingRestoreCommand`, seeded for a shown or hidden restored split; a hidden
@@ -160,8 +171,8 @@ extension Session {
     /// goes nil the moment the replay is armed, so no save landing before the surface spawns can write the
     /// argv back over the file the strip just cleaned.
     public var pendingForegroundCommand: [String]? {
-        get { untrackedTerminal.pendingForegroundCommand }
-        set { untrackedTerminal.pendingForegroundCommand = newValue }
+        get { untrackedTerminal?.pendingForegroundCommand }
+        set { untrackedTerminal?.pendingForegroundCommand = newValue }
     }
 
     /// The split analogue of `pendingForegroundCommand`, seeded for every surviving split (`hasSplit`),

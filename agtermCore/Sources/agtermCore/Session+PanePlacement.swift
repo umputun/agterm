@@ -29,7 +29,10 @@ extension Session {
         }
         switch pane {
         case .left:
-            return .resolved(identity: paneIdentity, pane: .left)
+            guard let identity = terminalIdentity else {
+                return .rejected(ControlResponse(ok: false, error: PaneOverlayError.paneNotVisible))
+            }
+            return .resolved(identity: identity, pane: .left)
         case .right:
             guard let identity = openSplitIdentity else {
                 let error = requireVisible ? PaneOverlayError.paneNotVisible : "session has no split"

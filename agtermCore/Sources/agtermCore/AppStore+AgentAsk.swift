@@ -60,7 +60,7 @@ extension AppStore {
     private static func blockedPane(of session: Session) -> UUID? {
         guard session.agentIndicator.status == .blocked else { return nil }
         switch session.agentIndicator.normalizedPane(hasSplit: session.hasSplit) ?? .left {
-        case .left: return session.paneIdentity
+        case .left: return session.terminalIdentity
         case .right: return session.splitPaneIdentity
         default: return nil
         }

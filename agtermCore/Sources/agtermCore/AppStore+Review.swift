@@ -16,7 +16,7 @@ extension Session {
     /// reviewIndicator is the block the oldest open review puts on the session, nil with none.
     var reviewIndicator: AgentIndicator? {
         guard let review = openReviews.first else { return nil }
-        let role: StatusPane? = review.pane.flatMap { $0 == splitPaneIdentity ? .right : $0 == paneIdentity ? .left : nil }
+        let role: StatusPane? = review.pane.flatMap { $0 == splitPaneIdentity ? .right : $0 == terminalIdentity ? .left : nil }
         return AgentIndicator(status: .blocked, blink: true, statusPane: role)
     }
 
@@ -24,7 +24,7 @@ extension Session {
     func reviewSlot(_ pane: UUID?) -> OverlayPane?? {
         guard let pane else { return .some(nil) }
         if pane == openSplitIdentity { return .some(.right) }
-        return pane == paneIdentity ? .some(.left) : nil
+        return pane == terminalIdentity ? .some(.left) : nil
     }
 
     /// holdsReview says whether the slot `pane` names, the session's for nil, holds a review here or on another screen.
@@ -56,7 +56,7 @@ extension AppStore {
             return .failure(ReviewOpenError(message: "no such session"))
         }
         let id = source.review.id
-        let identity = pane.flatMap { $0 == .right ? session.splitPaneIdentity : session.paneIdentity }
+        let identity = pane.flatMap { $0 == .right ? session.splitPaneIdentity : session.terminalIdentity }
         guard pane == nil || identity != nil else {
             source.discard()
             return .failure(ReviewOpenError(message: PaneOverlayError.paneNotVisible))
@@ -77,7 +77,7 @@ extension AppStore {
             session.statusRestored = false
             session.openReviews.append(SessionReview(id: id, pane: identity))
         }
-        if !wasBlocked { notePhoneWaiting(session, pane: identity ?? session.paneIdentity, blocked: true) }
+        if !wasBlocked, let waiting = identity ?? session.terminalIdentity { notePhoneWaiting(session, pane: waiting, blocked: true) }
         ReviewRegistry.shared.announceOpened(id)
         return .success(id)
     }

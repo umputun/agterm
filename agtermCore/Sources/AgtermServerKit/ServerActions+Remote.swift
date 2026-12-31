@@ -14,7 +14,7 @@ extension ServerActions {
         let running = Set(listed.filter { $0.clients != nil }.map(\.name))
         var daemons: [String: [String: String]] = [:]
         for session in store.workspaces.flatMap(\.sessions) {
-            var roles = [(session.paneIdentity, "left")]
+            var roles: [(UUID, String)] = session.terminalIdentity.map { [($0, "left")] } ?? []
             if session.hasSplit, let split = session.splitPaneIdentity { roles.append((split, "right")) }
             for (identity, role) in roles where session.daemonBackedPanes.contains(identity) {
                 let name = ZmxSupport.daemonName(for: identity)

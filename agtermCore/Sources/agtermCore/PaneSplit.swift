@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// PaneSplit is a session's pane layout, kept for the session's whole life: its main pane and an optional second.
+/// PaneSplit is a session's pane layout, kept for the session's whole life: its main pane and an optional second. A page
+/// in the main pane is the whole layout: a second terminal beside it is refused.
 @Observable
 @MainActor
 final class PaneSplit {
@@ -20,7 +21,7 @@ final class PaneSplit {
     var focused = false
     @ObservationIgnored var ratio: Double?
 
-    var first: TerminalBlock {
+    var first: TerminalBlock? {
         access(keyPath: \.first)
         return firstPane.terminal
     }
@@ -37,26 +38,74 @@ final class PaneSplit {
         return secondPane?.overlay
     }
 
-    var untrackedFirst: TerminalBlock { firstPane.terminal }
+    var untrackedFirst: TerminalBlock? { firstPane.terminal }
     var untrackedSecond: TerminalBlock? { secondPane?.terminal }
 
-    init(first: TerminalBlock, second: TerminalBlock? = nil) {
-        firstPane = Pane(terminal: first)
-        secondPane = second.map { Pane(terminal: $0) }
+    /// isPage is fixed for the layout's life, so reading it needs no observation.
+    var isPage: Bool { firstPane.page != nil }
+    /// firstIdentity is the main terminal's identity, or a page's placeholder.
+    var firstIdentity: UUID {
+        access(keyPath: \.first)
+        switch firstPane.content {
+        case .terminal(let block): return block.id
+        case .page(let block): return block.placeholderIdentity
+        }
+    }
+
+    var page: HtmlOverlay? {
+        access(keyPath: \.page)
+        return firstPane.page?.page
+    }
+    /// hasPage changes only as a page arrives or leaves, so its readers sleep through the page's own reports.
+    var hasPage: Bool {
+        access(keyPath: \.hasPage)
+        return firstPane.page?.page != nil
+    }
+    var pageCwd: String? {
+        access(keyPath: \.pageCwd)
+        return firstPane.page?.cwd
+    }
+    var pageBackgroundColor: String? { firstPane.page?.backgroundColor }
+
+    init(first: Block, second: TerminalBlock? = nil) {
+        firstPane = Pane(content: first)
+        secondPane = firstPane.page == nil ? second.map { Pane(content: .terminal($0)) } : nil
+    }
+
+    func setPage(_ page: HtmlOverlay?) {
+        guard var block = firstPane.page, block.page != page else { return }
+        let arrivesOrLeaves = (block.page == nil) != (page == nil)
+        block.page = page
+        withMutation(keyPath: \.page) { firstPane.content = .page(block) }
+        if arrivesOrLeaves { withMutation(keyPath: \.hasPage) {} }
+    }
+
+    func setPageCwd(_ cwd: String) {
+        guard var block = firstPane.page, block.cwd != cwd else { return }
+        block.cwd = cwd
+        withMutation(keyPath: \.pageCwd) { firstPane.content = .page(block) }
+    }
+
+    func setPageBackgroundColor(_ color: String?) {
+        guard var block = firstPane.page else { return }
+        block.backgroundColor = color
+        firstPane.content = .page(block)
     }
 
     func prepare(_ block: TerminalBlock) {
+        guard !isPage else { return }
         precondition(secondPane == nil, "the session already has a split terminal")
-        withMutation(keyPath: \.second) { secondPane = Pane(terminal: block) }
+        withMutation(keyPath: \.second) { secondPane = Pane(content: .terminal(block)) }
     }
 
     /// Install a fully configured terminal before publishing the open state. Restores and remote
     /// layouts can start hidden without first showing the pane or taking keyboard focus.
     func install(_ block: TerminalBlock, shown: Bool, axis: SplitAxis, focused: Bool = false) {
+        guard !isPage else { return }
         precondition(secondPane == nil, "the session already has a split terminal")
         self.axis = axis
         self.focused = focused
-        withMutation(keyPath: \.second) { secondPane = Pane(terminal: block) }
+        withMutation(keyPath: \.second) { secondPane = Pane(content: .terminal(block)) }
         move(to: shown ? .visible : .hidden)
     }
 
@@ -76,7 +125,8 @@ final class PaneSplit {
 
     /// replaceFirst puts another terminal in the main pane, under the same overlay.
     func replaceFirst(_ block: TerminalBlock) {
-        withMutation(keyPath: \.first) { firstPane.terminal = block }
+        guard !isPage else { return }
+        withMutation(keyPath: \.first) { firstPane.content = .terminal(block) }
     }
 
     func swap() {

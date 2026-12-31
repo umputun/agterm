@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// One sidebar session: a `PaneSplit` holding its main terminal and an optional second, plus its scratch and overlays.
+/// One sidebar session: a `PaneSplit` holding its main terminal and an optional second, or its page, plus its scratch
+/// and overlays.
 ///
 /// `@MainActor`, so implicitly `Sendable` via isolation — never make it an `actor`. `TerminalBlock.surface` is
 /// `@ObservationIgnored` so assigning the lazy NSView never churns observation; `customName`/`currentCwd`
@@ -12,12 +13,12 @@ import Observation
 public final class Session: Identifiable {
     public let id: UUID
     let split: PaneSplit
-    /// The main pane's terminal, always with an `initialCwd`: observers run synchronously, so a replacement is complete
-    /// before it is assigned.
-    var terminal: TerminalBlock { split.first }
+    /// The main pane's terminal, nil on a page row and always with an `initialCwd`: observers run synchronously, so a
+    /// replacement is complete before it is assigned.
+    var terminal: TerminalBlock? { split.first }
     /// The split pane's terminal: shown, hidden, or prepared before `hasSplit`.
     var splitTerminal: TerminalBlock? { split.second }
-    var untrackedTerminal: TerminalBlock { split.untrackedFirst }
+    var untrackedTerminal: TerminalBlock? { split.untrackedFirst }
     var untrackedSplitTerminal: TerminalBlock? { split.untrackedSecond }
     /// openSplitIdentity is a shown or hidden split's identity; `splitPaneIdentity` names a prepared one too.
     var openSplitIdentity: UUID? { hasSplit ? splitPaneIdentity : nil }
@@ -123,7 +124,7 @@ public final class Session: Identifiable {
         }
     }
 
-    private var focusedPaneIdentity: UUID? { splitFocused ? splitPaneIdentity : paneIdentity }
+    private var focusedPaneIdentity: UUID? { splitFocused ? splitPaneIdentity : terminalIdentity }
 
     /// Whether a plain visit leaves the maximized pane of a hidden split alone instead of revealing the status pane.
     public var keepsChosenPane: Bool { hasSplit && !isSplit && (paneChoice.made || paneChoice.hide != nil) }
@@ -142,7 +143,7 @@ public final class Session: Identifiable {
     public let remoteSessionID: String?
 
     /// What the session shows, fixed at construction for the same first-save reason as `remoteHost`.
-    public let content: SessionContent
+    public var content: SessionContent { split.isPage ? .page : .terminal }
 
     /// isPersistable admits local terminals and page rows with a restorable source.
     public var isPersistable: Bool { remoteHost == nil && (content == .terminal || pageSnapshot != nil) }
@@ -253,19 +254,20 @@ public final class Session: Identifiable {
     @ObservationIgnored var lastRespawnAt: Date?
 
     func setPrimarySurface(_ surface: (any TerminalSurface)?) {
-        let terminal = untrackedTerminal
+        guard let terminal = untrackedTerminal else { return }
         let replaced = terminal.surface
         terminal.surface = surface
         countSurfaceReplacement(of: replaced)
     }
 
     private func countSurfaceReplacement(of replaced: (any TerminalSurface)?) {
-        guard let replaced, let surface = untrackedTerminal.surface, replaced !== surface else { return }
+        guard let replaced, let surface = untrackedTerminal?.surface, replaced !== surface else { return }
         primarySurfaceHostRevision &+= 1
     }
 
     /// createSplitTerminal prepares the split with its terminal, without opening it. Call only when no split terminal
-    /// exists. Setting `hasSplit` or `isSplit` to true or a non-nil `splitInitialCommand` also creates a missing one.
+    /// exists; a page row takes none. Setting `hasSplit` or `isSplit` to true or a non-nil `splitInitialCommand` also
+    /// creates a missing one.
     public func createSplitTerminal(id: UUID = UUID(), initialCwd: String? = nil, initialCommand: String? = nil,
                                     commandWait: Bool = false) {
         split.prepare(TerminalBlock(id: id, initialCwd: initialCwd, initialCommand: initialCommand, commandWait: commandWait))
@@ -273,7 +275,7 @@ public final class Session: Identifiable {
 
     /// replacePrimaryTerminal puts another shell in the main slot, starting where the row already is.
     func replacePrimaryTerminal(id: UUID, initialCommand: String? = nil, commandWait: Bool = false) {
-        let current = untrackedTerminal
+        guard let current = untrackedTerminal else { return }
         let replacement = TerminalBlock(id: id, initialCwd: current.initialCwd, initialCommand: initialCommand, commandWait: commandWait)
         replacement.currentCwd = current.currentCwd
         split.replaceFirst(replacement)
@@ -283,8 +285,7 @@ public final class Session: Identifiable {
     /// swapTerminals exchanges the two panes, overlays included. `initialCwd` stays with the main slot, and each
     /// terminal takes the directory it would launch in as its live one.
     func swapTerminals() {
-        guard let second = untrackedSplitTerminal else { return }
-        let primary = untrackedTerminal
+        guard let second = untrackedSplitTerminal, let primary = untrackedTerminal else { return }
         let launchCwd = primary.initialCwd
         let primaryCwd = primary.currentCwd ?? launchCwd
         second.currentCwd = second.currentCwd ?? second.initialCwd ?? primaryCwd
@@ -299,8 +300,7 @@ public final class Session: Identifiable {
     /// the main one's directory only when it has none. Tear the main pane's overlay down first: teardown reports the
     /// exit code to the pane holding the surface.
     func promoteSplitTerminal() {
-        guard let survivor = untrackedSplitTerminal else { return }
-        let exited = untrackedTerminal
+        guard let survivor = untrackedSplitTerminal, let exited = untrackedTerminal else { return }
         survivor.currentCwd = survivor.currentCwd ?? survivor.initialCwd ?? exited.currentCwd
         survivor.initialCwd = exited.initialCwd
         // with no surface the primary factory attaches the pane, and starts it here if its daemon is gone
@@ -319,6 +319,7 @@ public final class Session: Identifiable {
         get { split.state == .visible }
         set {
             guard newValue else { return split.hide() }
+            guard content == .terminal else { return }
             if untrackedSplitTerminal == nil { createSplitTerminal() }
             split.show()
         }
@@ -332,6 +333,7 @@ public final class Session: Identifiable {
         get { split.state != .closed }
         set {
             guard newValue else { return split.close() }
+            guard content == .terminal else { return }
             if untrackedSplitTerminal == nil { createSplitTerminal() }
             split.open()
         }
@@ -362,7 +364,7 @@ public final class Session: Identifiable {
     /// A pane hidden since launch has no surface yet, so its realized sibling answers for the shared launch disposition.
     public func zmxBacking(for surface: TerminalZoomSurface) -> Bool? {
         switch surface {
-        case .primary: (self.surface ?? splitSurface)?.backedByZmx ?? daemonBackedPanes.contains(paneIdentity)
+        case .primary: (self.surface ?? splitSurface)?.backedByZmx ?? terminalIdentity.map(daemonBackedPanes.contains) ?? false
         case .split: (splitSurface ?? self.surface)?.backedByZmx ?? splitPaneIdentity.map(daemonBackedPanes.contains) ?? false
         case .scratch: scratchSurface?.backedByZmx == true ? true : nil
         default: nil
@@ -393,10 +395,8 @@ public final class Session: Identifiable {
     /// a plain shell in any other mode). Never persisted.
     @ObservationIgnored public var wasRestored = false
 
-    /// overlayActive says the session-wide slot is occupied, by a covering program, session panel or page, or by a passive HUD.
-    /// Where focus, coverage or input is decided, ask `coverOverlayVisible`, `programOverlayVisible` or
-    /// `hudActive` instead. Ephemeral and control-channel only.
-    public var overlayActive: Bool = false
+    /// coverActive says the session-wide slot is occupied; `overlayActive` also answers for a page row.
+    var coverActive = false
     /// overlayHidden keeps the session-wide program or page running while it covers nothing.
     public var overlayHidden: Bool = false
 
@@ -416,10 +416,8 @@ public final class Session: Identifiable {
     /// The overlay's working directory, or nil to inherit `effectiveCwd`. Read by the factory at creation.
     @ObservationIgnored public var overlayCwd: String?
 
-    /// The overlay's own solid background as `#rrggbb`, nil for the theme default; set via
-    /// `session.overlay.open --background-color`, read by the factory at creation, cleared on close, never
-    /// persisted. Independent of `backgroundWatermark`: the overlay surface is not wired to the session.
-    @ObservationIgnored public var overlayBackgroundColor: String?
+    /// coverBackgroundColor is the cover's own background, which `overlayBackgroundColor` reads.
+    @ObservationIgnored var coverBackgroundColor: String?
 
     /// Whether the overlay keeps its surface after the command exits, showing libghostty's "press any key to
     /// close" prompt with the final output, instead of closing. Read by the factory at creation.
@@ -430,8 +428,8 @@ public final class Session: Identifiable {
     /// `session.overlay.result`; in-memory only.
     @ObservationIgnored public var overlayExitCode: Int?
 
-    /// htmlOverlay is the page the session-wide slot shows instead of a program; see `HtmlOverlay`.
-    public var htmlOverlay: HtmlOverlay?
+    /// coverPage is the page the session-wide slot shows instead of a program, never a page row's own.
+    var coverPage: HtmlOverlay?
 
     /// The percent of the pane an opaque framed panel occupies with the session still VISIBLE behind it; nil
     /// is the full-pane program overlay, which hides it and draws translucent. 1...100 for a floating PROGRAM
@@ -571,7 +569,7 @@ public final class Session: Identifiable {
 
     /// paneRole resolves a captured pane identity to its current role, following a promotion.
     public func paneRole(forIdentity identity: UUID) -> OverlayPane? {
-        if paneIdentity == identity { return .left }
+        if terminalIdentity == identity { return .left }
         if openSplitIdentity == identity { return .right }
         return nil
     }
@@ -721,13 +719,14 @@ public final class Session: Identifiable {
     /// START callback, cleared on close; weak, since the session strongly owns its panes. Ephemeral.
     @ObservationIgnored public weak var searchSurface: (any TerminalSurface)?
 
-    /// `splitPaneIdentity` prepares a split without opening it; it stays for agterm-linux, whose tests pass it.
+    /// `splitPaneIdentity` prepares a split without opening it; it stays for agterm-linux, whose tests pass it. A page row
+    /// takes neither identity.
     public init(id: UUID = UUID(), initialCwd: String, customName: String? = nil,
                 paneIdentity: UUID = UUID(), splitPaneIdentity: UUID? = nil,
                 remoteHost: String? = nil, remoteSessionID: String? = nil, content: SessionContent = .terminal) {
-        self.content = content
         self.id = id
-        self.split = PaneSplit(first: TerminalBlock(id: paneIdentity, initialCwd: initialCwd),
+        self.split = PaneSplit(first: content == .page ? .page(PageBlock(cwd: initialCwd))
+                                   : .terminal(TerminalBlock(id: paneIdentity, initialCwd: initialCwd)),
                                second: splitPaneIdentity.map { TerminalBlock(id: $0) })
         self.customName = customName
         self.remoteHost = remoteHost
@@ -787,7 +786,7 @@ public final class Session: Identifiable {
     public func paneToken(for pane: CommandContext.Pane) -> String {
         switch pane {
         case .left:
-            return surface?.paneToken ?? daemonToken(paneIdentity)
+            return surface?.paneToken ?? terminalIdentity.map(daemonToken) ?? ""
         case .right:
             return splitSurface?.paneToken ?? openSplitIdentity.map(daemonToken) ?? ""
         case .scratch:
@@ -821,7 +820,7 @@ public final class Session: Identifiable {
         if surface?.paneToken == token { return .left }
         if splitSurface?.paneToken == token { return .right }
         if scratchSurface?.paneToken == token { return .scratch }
-        if surface == nil, paneIdentity.uuidString == token { return .left }
+        if surface == nil, terminalIdentity?.uuidString == token { return .left }
         if splitSurface == nil, openSplitIdentity?.uuidString == token { return .right }
         if scratchSurface == nil, (scratchClientIdentity ?? scratchDaemon?.identity)?.uuidString == token { return .scratch }
         return nil

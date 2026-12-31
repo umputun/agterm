@@ -72,7 +72,7 @@ extension AppStore {
     }
 
     private func place(_ session: Session, pane: UUID?, for work: RemoteWork) -> WorkPlace? {
-        let pane = pane ?? session.paneIdentity
+        guard let pane = pane ?? session.terminalIdentity else { return nil }
         if !headless {
             if ZmxLeadBook.shared.leadsHere(pane: pane) { return .origin }
             guard ZmxLeadBook.shared.role(pane: pane) == .follower else { return nil }

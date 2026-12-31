@@ -120,7 +120,7 @@ extension ServerActions {
         let pending = store.pendingCloseMembers().map { ($0.session, $0.workspaceID, $0.workspaceName, true) }
         var claims: [ZmxPaneClaim] = []
         for (session, workspaceID, workspaceName, pendingClose) in shown + pending {
-            var roles: [(UUID, ZmxPaneRole)] = [(session.paneIdentity, .left)]
+            var roles: [(UUID, ZmxPaneRole)] = session.terminalIdentity.map { [($0, .left)] } ?? []
             if session.hasSplit, let split = session.splitPaneIdentity { roles.append((split, .right)) }
             for (identity, role) in roles where session.daemonBackedPanes.contains(identity) {
                 claims.append(ZmxPaneClaim(paneIdentity: identity, pane: role, pendingClose: pendingClose, windowID: catalog.id,

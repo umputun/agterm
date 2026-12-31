@@ -98,7 +98,7 @@ public extension Session {
     /// terminal across swap and promotion, or `scratch`. Nil for a right pane that does not exist.
     func backgroundFileKey(for pane: StatusPane) -> String? {
         switch pane {
-        case .left: paneIdentity.uuidString
+        case .left: terminalIdentity?.uuidString
         case .right: splitPaneIdentity?.uuidString
         case .scratch: "scratch"
         }
