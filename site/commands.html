@@ -583,12 +583,13 @@ done</code></pre>
               <code class="nowrap">session collapse</code>/<code class="nowrap">expand</code>; omitted otherwise),
               <code>content</code> (<code>&quot;page&quot;</code> for a page session, the read side of
               <code class="nowrap">session overlay open --companion</code> or <code>--page</code>; omitted for a
-              terminal session; such a node has no terminal, so <code>realized</code> is false and
-              <code>cwd</code> reports a companion's parent directory, or the directory a top-level page was created
-              in), <code>context</code> (the local context, or on an attached row without one the origin's mirrored
-              context; omitted when neither is set), <code>tint</code> and <code>tintOn</code> (the sidebar row's tint
-              color and the parts it colors, such as <code>["icon"]</code> or <code>["icon","name"]</code>; both omitted
-              when untinted), <code>status</code>, <code>statusPane</code>, <code>statusBlink</code>,
+              terminal session; such a node has no terminal, so <code>realized</code> is false,
+              <code>surfaces</code> is empty and <code>cwd</code> reports a companion's parent directory, or the
+              directory a top-level page was created in), <code>context</code> (the local context, or on an
+              attached row without one the origin's mirrored context; omitted when neither is set), <code>tint</code>
+              and <code>tintOn</code> (the sidebar row's tint color and the parts it colors, such as
+              <code>["icon"]</code> or <code>["icon","name"]</code>; both omitted when untinted),
+              <code>status</code>, <code>statusPane</code>, <code>statusBlink</code>,
               <code>statusColor</code>, <code>statusShape</code>, <code>statusChangedAt</code> (when the status was last
               set, in epoch seconds on the same clock as an event's <code>ts</code>; omitted before any set, refreshed
               by every set including idle and repeated values, and retained for a restored or promoted completion),

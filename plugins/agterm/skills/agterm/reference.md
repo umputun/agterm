@@ -302,8 +302,8 @@ Read it with `active`: an active session is selected right now),
 top-level session), `collapsed` (true only for a parent whose companions are saved folded, the read side of
 `session collapse`/`expand`; omitted otherwise),
 `content` (`"page"` for a page session, the read side of `session overlay open --companion` or `--page`; omitted
-for a terminal session. Such a node has no terminal, so `realized` is false and `cwd` reports a companion's parent
-directory, or the directory a top-level page was created in),
+for a terminal session. Such a node has no terminal, so `realized` is false, `surfaces` is empty and `cwd` reports a
+companion's parent directory, or the directory a top-level page was created in),
 `foreground`/`splitForeground` (the live argv of each pane's foreground
 process — what it is running — omitted when the pane sits at its shell prompt, and also for a
 setuid/setgid foreground process like `top` or `sudo`, whose argv macOS refuses to expose),
