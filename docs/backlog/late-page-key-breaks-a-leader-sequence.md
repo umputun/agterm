@@ -15,3 +15,7 @@ With `ctrl+a>j` mapped as well, the returned `j` runs that command.
 Found by reading the code while reviewing PR #1523, not reproduced. It is in v0.51.1 as well.
 A returned key keeps its first timestamp, so it can be told from a new press.
 That PR is asked to remember the keys handed to a page; the same record can keep them out of the engine.
+
+The same late key cancels a Ctrl-Tab. On a page opened with `--ctrl-tab` that is busy for a moment, type a letter the page
+ignores, then Ctrl-Tab. The letter comes back first, counts as a new press and drops the loan in `handle`, so
+`returnCtrlTab` finds none and the switcher does not open. One fix covers both: a returned key is no new press.
