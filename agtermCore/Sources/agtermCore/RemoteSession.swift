@@ -196,22 +196,31 @@ public enum RemoteSession {
                                      lead: ZmxLeadAttachment? = nil, awaitsDaemon: Bool = false,
                                      connectTimeout: Int = 5, controlPath: String? = nil) throws -> [String] {
         try validate(host: host, endpoint: endpoint, daemon: daemon)
-        let guardScript = "printf '%s\\n' 'agterm: remote session is gone'; exit 1"
         let wait = awaitsDaemon
             ? ["/bin/sh", "-c", daemonWait(nonce: lead?.nonce), endpoint.socketDirectory + "/" + daemon] : []
-        let remote = CommandRestore.shellQuotedLine(wait + [
+        let remote = CommandRestore.shellQuotedLine(wait + guardedAttach(endpoint: endpoint, daemon: daemon, lead: lead))
+        var argv = sshArguments(host: host, connectTimeout: connectTimeout, interactive: true, controlPath: controlPath) + [remote]
+        // why ERROR: control-api.md, Remote sessions
+        argv.insert(contentsOf: ["-o", "LogLevel=ERROR"], at: argv.count - 2)
+        return argv
+    }
+
+    /// localAttachCommand attaches to `daemon` of this Mac under the same create-only guard, for a panel pane.
+    public static func localAttachCommand(endpoint: ControlZmxEndpoint, daemon: String, lead: ZmxLeadAttachment) -> String {
+        CommandRestore.shellQuotedLine(guardedAttach(endpoint: endpoint, daemon: daemon, lead: lead))
+    }
+
+    private static func guardedAttach(endpoint: ControlZmxEndpoint, daemon: String, lead: ZmxLeadAttachment?) -> [String] {
+        [
             // the four the LOCAL pane sets in `ZmxSupport`, empty being unset to zmx: an inherited
             // `ZMX_SESSION` makes attach SWITCH session instead, never reaching the create-only guard,
             // and an inherited prefix resolves a name agterm never created.
             "/usr/bin/env", "ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_NO_DETACH_KEY=1",
             "ZMX_DIR=" + endpoint.socketDirectory,
         ] + (lead?.assignments ?? []) + [
-            endpoint.executable, "attach", daemon, "/bin/sh", "-c", guardScript,
-        ])
-        var argv = sshArguments(host: host, connectTimeout: connectTimeout, interactive: true, controlPath: controlPath) + [remote]
-        // why ERROR: control-api.md, Remote sessions
-        argv.insert(contentsOf: ["-o", "LogLevel=ERROR"], at: argv.count - 2)
-        return argv
+            endpoint.executable, "attach", daemon, "/bin/sh", "-c",
+            "printf '%s\\n' 'agterm: remote session is gone'; exit 1",
+        ]
     }
 
     /// daemonWait is shell that waits for the socket `$0` and then runs its arguments.

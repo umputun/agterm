@@ -222,7 +222,7 @@ public enum HtmlBridge {
             guard request.target != nil || (batched.contains(request.cmd) && !targets.isEmpty) else { return false }
         }
         let named = targets + (args.recipients ?? []) + (args.sessions ?? [])
-            + [request.target, args.parent, args.after, args.before, args.identity].compactMap { $0 }
+            + [request.target, args.session, args.parent, args.after, args.before, args.identity].compactMap { $0 }
         return named.allSatisfy(isNamed)
     }
 

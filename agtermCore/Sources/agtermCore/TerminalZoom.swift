@@ -36,7 +36,7 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
         case .primary: return session.surface
         case .split: return session.splitSurface
         case .scratch: return session.scratchSurface
-        case .overlay: return session.overlaySurface
+        case .overlay: return session.focusedOverlaySurface
         case .overlayLeft: return session.leftOverlaySurface
         case .overlayRight: return session.rightOverlaySurface
         }

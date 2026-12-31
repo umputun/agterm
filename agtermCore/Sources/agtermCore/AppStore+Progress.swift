@@ -45,7 +45,7 @@ extension AppStore {
     /// realized program, a HUD and a terminal held at its exit prompt have none, nor does a structural identity
     /// whose shell is gone.
     func progressWriteToken(of session: Session, slot: TerminalZoomSurface) -> String? {
-        if slot == .overlay, !session.programOverlayActive { return nil }
+        if slot == .overlay, !session.programOverlayActive || session.sessionPanel != nil { return nil }
         if let surface = slot.surface(in: session), surface.isRealized, !surface.progressToken.isEmpty {
             // a held exit already cleared its report, and a later write would put the bar back over a dead program
             return surface.childExitHeld ? nil : surface.progressToken
@@ -160,7 +160,7 @@ extension Session {
             // a full session page hides the scratch along with the panes
             return scratchActive && !fullOverlayVisible ? .scratch : pane
         }
-        if programOverlayVisible { return .overlay }
+        if programOverlayVisible, sessionPanel == nil { return .overlay }
         if scratchActive { return .scratch }
         if let overlay = focusedOverlayPane { return overlay == .right ? .overlayRight : .overlayLeft }
         return pane

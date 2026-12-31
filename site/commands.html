@@ -419,7 +419,11 @@ done</code></pre>
               <code>splitAxis</code> (<code>vertical</code> for left/right or <code>horizontal</code> for top/bottom),
               <code>splitRatio</code>, <code>splitFocused</code>, <code>overlay</code>, <code>overlaySizePercent</code>,
               <code>overlayWidth</code>/<code>overlayHeight</code> (a floating overlay's content size in points as laid
-              out), <code>paneOverlays</code> (the panes covered by their own pane-scoped overlay —
+              out), <code>overlaySession</code> (another session shown in a panel here:
+              <code>{session, panes, focused, axis, ratio, titleBar?}</code>, each pane <code>{pane, id, lead?}</code>;
+              <code>pane</code> and <code>focused</code> are <code>left</code> or <code>right</code>, <code>axis</code>
+              is <code>vertical</code> or <code>horizontal</code>, <code>titleBar</code> is there only when on; omitted
+              without a panel), <code>paneOverlays</code> (the panes covered by their own pane-scoped overlay —
               <code>["left"]</code>, <code>["right"]</code> or <code>["left","right"]</code>, omitted when neither is),
               <code>hiddenOverlays</code> (the hidden slots among <code>session</code>, <code>left</code> and
               <code>right</code>, omitted when none is hidden; see <a href="#overlay">session overlay hide</a>),
@@ -517,7 +521,8 @@ done</code></pre>
               true while it holds its origin's companion list and attaches new companions under itself; omitted for an
               origin too old to send one and while the stream is down), <code>remoteOverlays</code> (on an origin
               session: its reserved overlay slots, held by a presenting Mac or a phone or waiting for one, each
-              <code>{pane?, sizePercent?, pageID?, device?}</code>, <code>pageID</code> for a page,
+              <code>{pane?, sizePercent?, pageID?, session?, device?}</code>, <code>pageID</code> for a page,
+              <code>session</code> for a panel showing another session,
               <code>device</code> (<code>iphone</code> or <code>android</code>) when a phone holds it, while the session stays uncovered here;
               omitted when there are no reservations), <code>progress</code> (each terminal's OSC 9;4 report or
               <code>session progress</code> write as <code>{pane, state, percent?}</code>, <code>pane</code> one of
@@ -1670,7 +1675,9 @@ done</code></pre>
               it on the other Mac, exactly as a key press or click on the cover does. <code>--pane</code> defaults to
               the primary pane. <code>--pane-id</code> names the pane by its identity (<code>$AGTERM_PANE_ID</code>)
               instead, wherever a swap or a closed pane moved it; an identity the session no longer has answers
-              <code>no pane ID in this session</code> and leads nothing.
+              <code>no pane ID in this session</code> and leads nothing. A pane of a
+              <a href="/docs#agtermctl-session-panel">session panel</a> has an identity of its own, the <code>id</code>
+              in <code>overlaySession.panes</code>.
             </p>
             <p class="note">
               A pane that already leads answers ok. One whose terminal reports no lead answers
@@ -1730,6 +1737,10 @@ done</code></pre>
               split is shown in either orientation or hidden. When hidden, focusing a pane swaps which one shows
               maximized. Read back via the session node's <code>splitFocused</code>.
             </p>
+            <p class="note">
+              While a session panel is in front, this moves focus between the panel's panes, whether or not the session
+              has a split. Read back <code>overlaySession.focused</code>.
+            </p>
           </div>
 
           <div class="cmd">
@@ -1750,6 +1761,10 @@ done</code></pre>
               GUI, menu, or keymap action reaches any other fraction — bind a key by mapping a
               <code>command "agtermctl session resize …"</code> custom action. Resizing a hidden split updates the
               stored fraction, applied when it is next shown.
+            </p>
+            <p class="note">
+              While a session panel is in front, this moves the panel's divider, whether or not the session has a split.
+              The panel's ratio is not saved. Read back <code>overlaySession.ratio</code>.
             </p>
           </div>
 
@@ -2177,6 +2192,52 @@ done</code></pre>
               <code>hiddenOverlays</code> lists <code>session</code> meanwhile. Read the covered panes back from the
               session node's <code>paneOverlays</code>; each one also appears in <code>surfaces</code> as
               <code>overlay-left</code>/<code>overlay-right</code> for <code class="nowrap">surface zoom</code>.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">
+              agtermctl session overlay open --session ID [--size-percent N] [--width PT] [--height PT] [--title-bar]
+              [--follow] [--target T] [--window W]
+            </div>
+            <div class="wire">session.overlay.open</div>
+            <p>
+              Show another session in a floating panel over the target, one pane or both, while its programs keep running
+              where they are. <code>--session</code> takes an id, a unique prefix or <code>active</code>, looked up in
+              every open window; <code>--window</code> scopes the target only. The panes must be running in Live
+              sessions. The size defaults to 95 percent, and <code>--width</code>/<code>--height</code> need no percent
+              here. <code>--title-bar</code> adds a bar with the shown session's title, as the window title bar writes
+              it, and a close button. <strong>Returns</strong> the target's <code>result.id</code>. The
+              <a href="/docs#agtermctl-session-panel">guide</a> describes how the panel behaves.
+            </p>
+            <p class="note">
+              Read back <code>overlaySession</code> on the target's node, beside <code>overlay: true</code>. While the
+              panel is in front, <code>session focus</code> and <code>session resize</code> act on it, and answer
+              <code>panel has one pane</code> when it has one. <code>session lead --pane-id</code> takes the id
+              <code>overlaySession.panes</code> reports. <code>overlay result</code> answers
+              <code>session.overlay.result: a session panel has no result</code>.
+            </p>
+            <p class="note">
+              When another Mac leads the target, the panel opens there and the target's node lists it in
+              <code>remoteOverlays</code> with <code>session</code>. <code>overlay close</code> and
+              <code>resize</code> then work from here. <code>copy</code>, <code>text</code>, <code>session focus</code>,
+              <code>session resize</code> and a <code>hide</code>, <code>show</code> or <code>toggle</code> without
+              <code>--pane</code> answer <code>overlay is shown on another Mac</code>. On an agterm-server the first four
+              answer that the command is not available there.
+            </p>
+            <p class="note">
+              Refused, with nothing opened: any other open option
+              (<code>session.overlay.open: --session takes only a size, --title-bar and --follow</code>), the target
+              itself (<code>session.overlay.open: a session cannot be shown over itself</code>), a session with a pane to
+              show that is not running in Live sessions, or not attached right now
+              (<code>session.overlay.open: that session has no running Live panes to show</code>), an occupied slot
+              (<code>overlay already open</code>, or <code>overlay hidden</code> for a hidden one; a HUD is replaced), a Mac
+              too old to show one
+              (<code>session.overlay.open: the Mac showing this session is too old to show a session panel</code>), a
+              session from a third host for a panel on another Mac
+              (<code>session.overlay.open: a session attached from another host can be shown only on this Mac</code>)
+              and, on agterm-server, no connected Mac (<code>no connected Mac to show the overlay</code>). An agterm
+              without the option answers <code>session.overlay.open requires a command</code>.
             </p>
           </div>
 
@@ -5562,6 +5623,9 @@ done</code></pre>
               <code class="error">overlay still running</code>
               <code class="error">no overlay result</code>
               <code class="error">pane overlay already open</code>
+              <code class="error">session.overlay.open: a session cannot be shown over itself</code>
+              <code class="error">session.overlay.open: that session has no running Live panes to show</code>
+              <code class="error">panel has one pane</code>
               <code class="error">pane not visible<span> (overlay or HUD open)</span></code>
               <code class="error">no hud<span> (hud update/close)</span></code>
               <code class="error">no overlay result: the slot holds a hud</code>

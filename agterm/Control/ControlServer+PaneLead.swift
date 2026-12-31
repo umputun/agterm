@@ -21,7 +21,7 @@ extension ControlServer {
     /// kept on the surface while the pane leads.
     func paneSource(_ surface: GhosttySurfaceView, viewport: Bool = false) -> PaneSource {
         let covered = surface.leadCovered
-        guard covered || ZmxLeadBook.shared.role(pane: UUID(uuidString: surface.paneToken)) != nil else { return .surface }
+        guard covered || ZmxLeadBook.shared.role(pane: surface.leadIdentity) != nil else { return .surface }
         guard let name = surface.zmxSessionName, let client = zmxClient else {
             // an attached pane's daemon is on another Mac, out of reach of a synchronous read
             return covered
@@ -66,8 +66,8 @@ extension ControlServer {
     func takeSessionLead(_ target: String?, window: String?, identity: UUID) -> ControlResponse {
         return resolver.resolveSession(target, window: window) { store, id in
             let session = store.session(withID: id)
-            let surfaces = [session?.surface, session?.splitSurface, session?.scratchSurface].compactMap { $0 as? GhosttySurfaceView }
-            guard let surface = surfaces.first(where: { UUID(uuidString: $0.paneToken) == identity }) else {
+            let slots = [session?.surface, session?.splitSurface, session?.scratchSurface, session?.overlaySurface, session?.overlaySplitSurface]
+            guard let surface = slots.compactMap({ $0 as? GhosttySurfaceView }).first(where: { $0.leadIdentity == identity }) else {
                 return ControlResponse(ok: false, error: "no pane \(identity.uuidString) in this session")
             }
             return takeLead(of: surface, session: id)
@@ -75,7 +75,7 @@ extension ControlServer {
     }
 
     private func takeLead(of surface: GhosttySurfaceView?, session id: UUID) -> ControlResponse {
-        guard let surface, let identity = UUID(uuidString: surface.paneToken) else {
+        guard let surface, let identity = surface.leadIdentity else {
             return ControlResponse(ok: false, error: "session not realized")
         }
         guard ZmxLeadBook.shared.role(pane: identity) != nil || surface.leadCovered else {

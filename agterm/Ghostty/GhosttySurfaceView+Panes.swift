@@ -2,6 +2,15 @@ import agtermCore
 import GhosttyKit
 import Foundation
 
+/// PanelAttachment is what a session panel's surface shows: `pane` of `shown`, drawn over `owner`.
+struct PanelAttachment {
+    let pane: SessionPanel.Pane
+    weak var owner: Session?
+    /// shown looks the session up each time: closing and reopening its window replaces the object under the same id.
+    /// It finds nothing for a panel another host opened here.
+    let shown: @MainActor () -> Session?
+}
+
 extension GhosttySurfaceView {
     // MARK: - Pane role
 
@@ -26,6 +35,17 @@ extension GhosttySurfaceView {
     /// token never changes, so `Session.paneRole(forToken:)` maps a status hook's `--pane-id` to the
     /// surface's CURRENT slot even after a promote + re-split (#199).
     var paneToken: String { env["AGTERM_PANE_ID"] ?? "" }
+
+    /// leadIdentity keys this surface's zmx attachment in `ZmxLeadBook`: a panel pane attaches beside the pane it shows,
+    /// so it has an identity of its own.
+    var leadIdentity: UUID? { panelAttachment?.pane.id ?? UUID(uuidString: paneToken) }
+
+    /// inputPane is the pane whose program takes this surface's keys, and its session when known. A panel another host
+    /// opened here answers with the session it covers.
+    var inputPane: (session: Session?, pane: UUID)? {
+        if let panelAttachment { return (panelAttachment.shown() ?? panelAttachment.owner, panelAttachment.pane.sourcePane) }
+        return UUID(uuidString: paneToken).map { (session, $0) }
+    }
 
     /// The session whose live scratch this surface is, nil for every other surface.
     var scratchOwner: Session? {

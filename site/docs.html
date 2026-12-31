@@ -529,7 +529,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <p>A split is one session with two terminals, sharing one sidebar row.</p>
 <ul>
 <li>⌘D splits side by side, ⌘⇧D top and bottom. The other shortcut turns a shown split to its axis; the current one hides the split without closing the second shell.</li>
-<li>⌥⌘← and Ctrl-1 focus the left or top pane, ⌥⌘→ and Ctrl-2 the right or bottom one. On a hidden split they swap which pane is shown. <code>agtermctl session focus</code> with no pane switches to the other one.</li>
+<li>⌥⌘← and Ctrl-1 focus the left or top pane, ⌥⌘→ and Ctrl-2 the right or bottom one. On a hidden split they swap which pane is shown. While the quick terminal has the keyboard they do nothing. <code>agtermctl session focus</code> with no pane switches to the other one.</li>
 <li>The divider follows the axis and remembers its position. Drag it to resize, double-click it for an even split.</li>
 <li><strong>Close Split</strong> in the action palette ends the second pane, whatever it is running.</li>
 <li>When the first pane's shell exits, the second pane takes its place and the session stays. In Live mode that includes a split still hidden since a relaunch, while its program runs.</li>
@@ -1022,6 +1022,13 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>Closing the attached session or its window here moves its page the same way. Closing the page itself ends it on both Macs.</li>
 <li>If this Mac refuses a question, it goes back to the other Mac. An overlay this Mac cannot show fails rather than opening over there. Closing such an overlay from a script asks it to end, and its result says how it did.</li>
 <li>A status sound follows the same rule, for the pane that set the status: it plays on the attached Mac it goes to, with that Mac's own blocked sound.</li>
+</ul>
+<p><strong><a href="#agtermctl-session-panel">Another session in a panel</a></strong> opens on the attached Mac too, with each pane connected to the other Mac or agterm-server, and stays on the Mac it opened on:</p>
+<ul>
+<li>From the other Mac's command line, <code>overlay close</code> and <code>resize</code> work. Hiding it, reading it and moving between its panes are done on this Mac.</li>
+<li>It closes when the connection drops. It is refused when this Mac's agterm is too old to show one, and when the session to show is itself attached from a third host.</li>
+<li>An agterm-server host with no Mac connected refuses it with <code>no connected Mac to show the overlay</code>.</li>
+<li>The iPhone app does not show these panels. With the phone leading a session on a Mac, the panel opens on that Mac.</li>
 </ul>
 <p><strong>Pages</strong> follow the same rule, and below, "this Mac" is the Mac a page opened on:</p>
 <ul>
@@ -2310,7 +2317,8 @@ agtermctl session overlay close --target 9f3c
 agtermctl session overlay result                       # the last overlay&#39;s exit status
 agtermctl session overlay open &quot;revdiff HEAD~3&quot; --target 9f3c --pane right   # cover one split pane
 agtermctl session overlay copy --target 9f3c --pane right   # the selection made inside it
-agtermctl session overlay text --target 9f3c --pane right   # its screen</code></pre>
+agtermctl session overlay text --target 9f3c --pane right   # its screen
+agtermctl session overlay open --session 41d0 --title-bar --target 9f3c   # another session, in a panel</code></pre>
 <table>
 <colgroup>
 <col style="width: 50%" />
@@ -2358,6 +2366,23 @@ agtermctl session overlay text --target 9f3c --pane right   # its screen</code><
 <li><code>tree --json</code> reports the covered panes as <code>paneOverlays</code>.</li>
 <li><code>AGTERM_PANE</code> is the spawn role and is not updated after a promotion or swap, so a long-running shell should not assume <code>--pane "$AGTERM_PANE"</code> still names its slot.</li>
 </ul>
+<h3 id="agtermctl-session-panel">Another session in a panel</h3>
+<p><code>session overlay open --session ID</code> shows another session in a floating panel over the target, so you can look at it and type in it without leaving the session you are in. Its programs keep running where they are. Both sessions can be in any open window, and the shown one needs <a href="#restore-live">Live sessions</a>.</p>
+<figure>
+<a href="/assets/docs-session-panel.webp" title="Enlarge"><img src="/assets/docs-session-panel.webp" alt="A session named release notes with a floating panel over it that shows both panes of the pane split session, its title and a close button" width="1187" height="696" loading="lazy"></a>
+<figcaption>The <strong>pane split</strong> session in a panel over <strong>release notes</strong>, opened with <code>--title-bar</code>.</figcaption>
+</figure>
+<p>A session with a split shows both panes, side by side or stacked as it has them. A hidden split shows only the pane that was in use. A pane added later appears the next time you open the panel.</p>
+<ul>
+<li><strong>Size.</strong> 95 percent of the target unless you give <code>--size-percent</code>, <code>--width</code> or <code>--height</code>.</li>
+<li><strong>Title bar.</strong> <code>--title-bar</code> adds a bar with a close button and the shown session's title, written as the window's title bar writes it, with the same Settings ▸ Interface choices. Without it the panel has no bar.</li>
+<li><strong>Keys.</strong> <kbd>⌘W</kbd> closes the panel; when it is zoomed, the first <kbd>⌘W</kbd> leaves zoom. <kbd>⌃1</kbd>, <kbd>⌃2</kbd> and the other pane keys move between the panel's panes. Dragging its divider leaves the shown session's own divider alone.</li>
+<li><strong>In its own place</strong> the shown session is covered with <strong>In use in a panel on this Mac</strong>, since its programs are now sized for the panel. When the panel is on another Mac, the Mac running the session says <strong>In use from another Mac</strong>. A click there takes the pane back, and the panel's pane then says <strong>In use elsewhere</strong>. Closing the panel gives the session its size back.</li>
+<li><strong>When a pane ends</strong>, or is restarted, the other one fills the panel. The panel closes with its last pane, and when the connection to a session on another host drops.</li>
+<li><strong>Clicked files.</strong> A <kbd>⌘</kbd>-click on an absolute path shows the file in Finder; a relative path does nothing. When the shown session runs on another host it plays the alert sound and opens nothing.</li>
+</ul>
+<p>From a script, <code>overlay close</code>, <code>resize</code>, <code>hide</code>, <code>show</code>, <code>copy</code> and <code>text</code> work on the panel, the last two reading its focused pane and refused while that pane is covered. <code>session focus</code> and <code>session resize</code> act on its panes while it is in front. There is no exit status, so <code>--block</code> and <code>overlay result</code> are refused. <code>tree --json</code> reports the panel as <code>overlaySession</code>.</p>
+<p>When another Mac leads the target, the panel opens there: see <a href="#remote-sessions-present">Questions, overlays and pages from the other Mac</a>.</p>
 <h3 id="agtermctl-hud">Message panel (HUD)</h3>
 <p>A HUD shows a message over a session while a script or agent works, so the session says what is happening instead of sitting silent. It is passive: the session keeps the keyboard, the terminal is neither dimmed nor blocked, and nothing waits for an answer.</p>
 <pre class="bash"><code>agtermctl session hud &quot;gathering options…&quot; --spinner --detail &quot;scanning branches&quot; --target &quot;$AGTERM_SESSION_ID&quot;

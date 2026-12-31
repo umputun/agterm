@@ -178,6 +178,8 @@ paths:
   On a page session Find is enabled only for such a page (`Session.searchablePage`).
   A HUD is passive and a pane overlay on the other pane of a split
   covers nothing the user types into, so neither takes it.
+- While a session panel is the visible cover, the pane focus actions and ⌃1/⌃2 move between its panes, titled by the
+  panel's axis; Close Split keeps acting on the session's own split.
 - Scratch is searchable. With no cover on top, `searchTarget` checks the scratch FIRST, then the focused surface,
   so the scratch above a pane overlay keeps Command-F.
 - On scratch exit, clear search only when `searchSurface === scratchSurface`; pane-owned search survives.
@@ -196,8 +198,9 @@ paths:
   command; `closeSplitPane` keeps primary when both exist and otherwise closes the session.
   `focusAfterReparent` restores focus after the surviving view changes host.
 - Pane focus actions, menu/palette, and `session.focus` gate on `hasSplit`, not `isSplit`, so they also swap
-  the maximized hidden pane. KeyboardMonitor uses physical Ctrl-1 and Ctrl-2 as fallbacks when
+  the maximized hidden pane; over a session panel they gate on its second pane. KeyboardMonitor uses physical Ctrl-1 and Ctrl-2 as fallbacks when
   no binding matches and consumes the fallback even when no split exists.
+  Focus Left Pane and Focus Right Pane are disabled while the quick terminal holds the keys; `session.focus` still works.
 - Swap Panes is a role-and-view exchange, exposed through View, the action palette, and `session.swap` with
   no default shortcut. It gates on `hasSplit`, including a hidden split, and stays available under terminal
   zoom and the dashboard. Focus follows the terminal; axis and ratio stay with the layout.

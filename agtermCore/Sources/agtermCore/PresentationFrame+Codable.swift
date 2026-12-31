@@ -2,7 +2,7 @@ import Foundation
 
 extension PresentationFrame: Codable {
     private enum CodingKeys: String, CodingKey {
-        case kind, gen, rev, hello, snapshot, status, context, info, layout, hud, notify, message, mail, companions, progress, sound, ask, pick, overlay, page, respawn, link,
+        case kind, gen, rev, hello, snapshot, status, context, info, layout, hud, notify, message, mail, companions, progress, sound, ask, pick, overlay, panel, page, respawn, link,
              folder, pending, lead, devices, view, held, handback, name, rename, appearance, statusSince
     }
 
@@ -54,6 +54,9 @@ extension PresentationFrame: Codable {
         case "overlay.close": body = .overlayClose(try container.decode(PresentationOverlayChange.self, forKey: .overlay))
         case "overlay.resize": body = .overlayResize(try container.decode(PresentationOverlayChange.self, forKey: .overlay))
         case "overlay.closed": body = .overlayClosed(try container.decode(PresentationOverlayChange.self, forKey: .overlay))
+        case "overlay.session": body = .panelRequest(try container.decode(PresentationSessionPanel.self, forKey: .panel))
+        case "overlay.session.state": body = .panelState(try container.decode(PresentationPanelUpdate.self, forKey: .panel))
+        case "overlay.session.typed": body = .panelTyped(try container.decode(PresentationPanelTyped.self, forKey: .panel))
         case "page.request": body = .pageRequest(try container.decode(PresentationPage.self, forKey: .page))
         case "page.rejected": body = .pageRejected(try container.decode(PresentationPageChange.self, forKey: .page))
         case "page.close": body = .pageClose(try container.decode(PresentationPageChange.self, forKey: .page))
@@ -111,6 +114,9 @@ extension PresentationFrame: Codable {
         case .overlayRejected(let change), .overlayClose(let change), .overlayResize(let change),
              .overlayClosed(let change):
             try container.encode(change, forKey: .overlay)
+        case .panelRequest(let panel): try container.encode(panel, forKey: .panel)
+        case .panelState(let update): try container.encode(update, forKey: .panel)
+        case .panelTyped(let typed): try container.encode(typed, forKey: .panel)
         case .pageRequest(let page): try container.encode(page, forKey: .page)
         case .pageRejected(let change), .pageClose(let change), .pageClosed(let change):
             try container.encode(change, forKey: .page)

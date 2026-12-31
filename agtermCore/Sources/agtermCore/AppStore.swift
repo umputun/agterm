@@ -159,8 +159,8 @@ public final class AppStore {
 
     /// The persisted split-divider primary-pane fraction bounds: live capture skips degenerate extremes outside
     /// this range and `restore()` clamps to it, so the on-disk ratio is always within bounds.
-    public static let splitRatioMin: Double = 0.05
-    public static let splitRatioMax: Double = 0.95
+    public nonisolated static let splitRatioMin: Double = 0.05
+    public nonisolated static let splitRatioMax: Double = 0.95
     /// The even split a never-moved divider renders at; the base for a relative
     /// `session.resize` while `Session.splitRatio` is nil.
     public static let splitRatioDefault: Double = 0.5
@@ -270,6 +270,8 @@ public final class AppStore {
     @ObservationIgnored let paneFinalizer: (([UUID]) -> Void)?
     /// heldElsewhere reports what the library's other windows hold of this one's panes; nil outside a library.
     @ObservationIgnored var heldElsewhere: (() -> HeldElsewhere)?
+    /// onAttachedRowLeft closes every window's panels attached through a row that left this one; nil outside a library.
+    @ObservationIgnored var onAttachedRowLeft: ((UUID) -> Void)?
     /// onSplitPromoted is told the session whose split pane took the primary slot, by any path. It runs before a view
     /// can redraw: afterwards a promotion looks the same as the split's own end.
     @ObservationIgnored var onSplitPromoted: ((UUID) -> Void)?

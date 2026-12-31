@@ -25,9 +25,10 @@ extension GhosttySurfaceView {
     }
 
     /// hiddenInDeck says this surface's session is mounted but not selected, so a grab would type where the user
-    /// cannot see. A zoomed surface (`suppressFocusChange`) shows above the deck and is never hidden.
+    /// cannot see. A zoomed surface (`suppressFocusChange`) shows above the deck and is never hidden; a panel pane reports focus in zoom too.
     var hiddenInDeck: Bool {
         guard !suppressFocusChange, let focusSession, let actions = Self.actions else { return false }
+        if panelAttachment != nil { return !actions.showsPanel(focusSession) }
         return !actions.sessionIsSelected(focusSession)
     }
 

@@ -20,7 +20,7 @@ final class AppActions {
     var quickTerminal: QuickTerminalController { .shared }
 
     /// The frontmost window's zoom controller; `WindowContentView` renders its target above the chrome.
-    private var frontmostTerminalZoom: TerminalZoomController? {
+    var frontmostTerminalZoom: TerminalZoomController? {
         TerminalZoomRegistry.shared.controller(for: library.activeWindowID)
     }
 
@@ -821,9 +821,10 @@ final class AppActions {
         store.toggleSidebarVisible()
     }
 
-    /// Focus a pane of the active session's split: `.split` -> right, anything else -> left/primary; no-op with no split.
+    /// focusPane moves the focus in the panel on screen, else in the active session's split: `.split` -> right, anything else -> left/primary.
     func focusPane(_ pane: PaneRole) {
-        guard uiActionsEnabled else { return }
+        guard Action.focusLeftPane.isEnabled(in: actionContext) else { return }
+        if let owner = panelOwner { return focusPanelPane(second: pane == .split, of: owner) }
         guard let session = store?.activeSession else { return }
         setSplitFocus(pane == .split, of: session)
     }

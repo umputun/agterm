@@ -20,7 +20,7 @@ public enum SwapRefusal: Equatable, Sendable {
 
 extension AppStore {
     /// Clamp a primary-pane split fraction to `splitRatioMin...splitRatioMax`.
-    public static func clampSplitRatio(_ ratio: Double) -> Double {
+    public nonisolated static func clampSplitRatio(_ ratio: Double) -> Double {
         min(splitRatioMax, max(splitRatioMin, ratio))
     }
 
@@ -604,6 +604,7 @@ extension AppStore {
         clearProgress(of: session.overlaySurface, reason: .closed)
         session.overlaySurface?.teardown()
         session.overlaySurface = nil
+        session.discardSessionPanel()
         let page = session.htmlOverlay
         HtmlOverlayReleases.shared.release(page)
         session.htmlOverlay = nil

@@ -12,6 +12,18 @@ extension ServerActions {
         }
     }
 
+    public func openSessionPanel(_ target: String?, window: String?, options: ControlSessionPanelOpenOptions) -> ControlResponse {
+        withSession(options.session, window: nil) { shown in
+            withSession(target, window: window) { session in
+                let refusal = store.openPanel(session.id, showing: shown.id, in: store, options: options) { [weak store] in
+                    store?.panelState(of: $0, window: nil)
+                }
+                if let refusal { return ControlResponse(ok: false, error: refusal) }
+                return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString))
+            }
+        }
+    }
+
     func openProgram(in session: Session, options: ControlSessionOverlayOpenOptions) -> ControlResponse {
         let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
         let context = OverlayLaunchContext(
@@ -20,7 +32,7 @@ extension ServerActions {
             sessionEnvironment: panes.agtermEnvironment(session: session.id, workspace: store.workspace(forSession: session.id)?.id))
         switch store.openRemoteOverlay(session.id, options: options, context: context) {
         case .notPresented:
-            return ControlResponse(ok: false, error: "no connected Mac to show the overlay")
+            return ControlResponse(ok: false, error: OverlayResultError.noViewer)
         case .slotTaken:
             return ControlResponse(ok: false, error: options.pane == nil ? "overlay already open" : PaneOverlayError.alreadyOpen)
         case .paneMissing:

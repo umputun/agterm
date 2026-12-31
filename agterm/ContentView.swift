@@ -16,6 +16,7 @@ struct ContentView: View {
     let makeSurface: (Session, AppStore) -> GhosttySurfaceView
     let makeSplitSurface: (Session, AppStore) -> GhosttySurfaceView
     let makeOverlaySurface: (Session, AppStore, PaneOverlayMount?) -> GhosttySurfaceView
+    let makePanelSurface: (Session, SessionPanel.Pane) -> GhosttySurfaceView
     let makeScratchSurface: (Session, AppStore) -> GhosttySurfaceView
     let captureOnExit: AppDelegate.ExitCapture?
     let actions: AppActions
@@ -61,6 +62,7 @@ struct ContentView: View {
                     makeSurface: { makeSurface($0, store) },
                     makeSplitSurface: { makeSplitSurface($0, store) },
                     makeOverlaySurface: { makeOverlaySurface($0, store, $1) },
+                    makePanelSurface: makePanelSurface,
                     makeScratchSurface: { makeScratchSurface($0, store) },
                     captureOnExit: captureOnExit,
                     actions: actions,

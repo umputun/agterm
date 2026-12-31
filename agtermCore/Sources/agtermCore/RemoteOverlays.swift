@@ -23,6 +23,8 @@ public struct RemoteOverlaySlot: Equatable, Sendable {
     /// presenterSized marks a picture or a review the presenter fitted itself, whose points only it knows, until a resize
     /// replaces its size whole.
     public var presenterSized = false
+    /// panel is another session the viewer shows in the slot, with no job behind `job`.
+    public var panel: RemotePanel?
     /// request is a program's request as first made, sent again at each offer.
     var request: PresentationOverlay?
 
@@ -36,6 +38,12 @@ public struct RemoteOverlaySlot: Equatable, Sendable {
         self.ended = ended
         self.page = page
     }
+}
+
+public struct RemotePanel: Equatable, Sendable {
+    public let session: UUID
+    public let panes: Set<UUID>
+    var sent: PresentationPanelState
 }
 
 /// RemotePage is a page a reserved slot holds: the origin's record of what it opened, and what the presenting
@@ -187,10 +195,10 @@ public struct RemoteOverlays: Equatable, Sendable {
         return slot
     }
 
-    /// The viewer's surface is gone: a slot whose program ended is freed; a running one is freed when it ends.
+    /// `job`'s surface is gone on the viewer: a running program keeps its slot until it ends, a panel has none to wait for.
     mutating func surfaceGone(job: String) {
         guard let index = slots.firstIndex(where: { $0.job == job }) else { return }
-        if slots[index].ended {
+        if slots[index].ended || slots[index].panel != nil {
             slots.remove(at: index)
         } else {
             slots[index].wait = false

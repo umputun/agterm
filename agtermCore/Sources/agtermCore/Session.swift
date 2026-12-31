@@ -392,7 +392,7 @@ public final class Session: Identifiable {
     /// a plain shell in any other mode). Never persisted.
     @ObservationIgnored public var wasRestored = false
 
-    /// overlayActive says the session-wide slot is occupied, by a covering program or page or by a passive HUD.
+    /// overlayActive says the session-wide slot is occupied, by a covering program, session panel or page, or by a passive HUD.
     /// Where focus, coverage or input is decided, ask `coverOverlayVisible`, `programOverlayVisible` or
     /// `hudActive` instead. Ephemeral and control-channel only.
     public var overlayActive: Bool = false
@@ -401,6 +401,13 @@ public final class Session: Identifiable {
 
     /// The overlay's surface, created on open and kept, hidden or not, until the overlay closes.
     @ObservationIgnored public var overlaySurface: (any TerminalSurface)?
+
+    /// sessionPanel is the other session the session-wide slot shows instead of a program; its first pane uses
+    /// `overlaySurface`, its second `overlaySplitSurface`.
+    public var sessionPanel: SessionPanel?
+    @ObservationIgnored public var overlaySplitSurface: (any TerminalSurface)?
+    /// onPanelPaneEnded is told each panel pane that left, so its ssh connection can be released.
+    @ObservationIgnored public var onPanelPaneEnded: ((SessionPanel.Pane) -> Void)?
 
     /// The command the overlay runs as its process (e.g. `revdiff`), read by the overlay factory at creation.
     @ObservationIgnored public var overlayCommand: String?
@@ -620,8 +627,9 @@ public final class Session: Identifiable {
     /// hudActive says the slot holds a passive HUD; the one predicate separating it from the covers.
     public var hudActive: Bool { overlayActive && hudSpec != nil }
 
-    /// programOverlayActive: the slot runs a CALLER'S PROGRAM, either coverage variant, the terminal-surface
-    /// question, hidden or not. Neither a HUD nor a page counts; "a cover owns input" is `coverOverlayVisible`.
+    /// programOverlayActive: the slot shows a terminal, a caller's program or a session panel, either coverage
+    /// variant, hidden or not. What only a program has, a command, an exit code or progress, also needs
+    /// `sessionPanel == nil`. Neither a HUD nor a page counts; "a cover owns input" is `coverOverlayVisible`.
     public var programOverlayActive: Bool { overlayActive && !hudActive && htmlOverlay == nil }
 
     /// fullOverlayActive says a program or page fills the whole session slot, with no size percent. Shown
@@ -903,7 +911,7 @@ public final class Session: Identifiable {
     /// layer down.
     public var topmostSurface: (any TerminalSurface)? {
         if htmlOverlayVisible { return nil }
-        if programOverlayVisible { return overlaySurface }
+        if programOverlayVisible { return focusedOverlaySurface }
         if scratchActive { return scratchSurface }
         if let pane = focusedOverlayPane { return paneOverlaySurface(pane) }
         return activeSurface

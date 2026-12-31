@@ -28,6 +28,7 @@ struct WindowContentView: View {
     let makeSurface: (Session) -> GhosttySurfaceView
     let makeSplitSurface: (Session) -> GhosttySurfaceView
     let makeOverlaySurface: (Session, PaneOverlayMount?) -> GhosttySurfaceView
+    let makePanelSurface: (Session, SessionPanel.Pane) -> GhosttySurfaceView
     let makeScratchSurface: (Session) -> GhosttySurfaceView
     let captureOnExit: AppDelegate.ExitCapture?
     let actions: AppActions

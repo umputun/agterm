@@ -370,6 +370,8 @@ extension WindowContentView {
                                             hideShown: shows(.overlayToggle) && session.content == .terminal,
                                             onClose: session.content == .page ? { actions.closeSession(session.id, in: store) } : nil,
                                             foreground: chromeText, background: terminalColor)
+                        } else if let panel = session.sessionPanel {
+                            sessionPanel(panel, over: session, live: live, onScreen: onScreen && shown)
                         } else {
                             TerminalView(session: session, surfaceKeyPath: \.overlaySurface,
                                          makeSurface: { makeOverlaySurface($0, nil) },
@@ -599,7 +601,7 @@ struct OverlayPanelStyle: Equatable {
                                           position: .center)
             if let percent = session.overlaySizePercent, !session.overlayPoints.isEmpty {
                 style.pointSizing = PointSizing(sizePercent: percent, points: session.overlayPoints,
-                                                chrome: session.htmlOverlay?.chrome ?? 0)
+                                                chrome: session.overlayChrome)
             }
             return style
         }

@@ -631,6 +631,8 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
     /// openLink acts on a clicked terminal link (`GHOSTTY_ACTION_OPEN_URL`); what happens to it is the host-free
     /// `LinkPolicy`'s decision.
     func openLink(_ raw: String, intent: LinkPolicy.ClickIntent, source: LinkPolicy.ClickSource) {
+        // the path names a file on the shown pane's host, never one of this Mac
+        if panelAttachment?.pane.source.remoteRow != nil, LinkPolicy.forwardsRemotely(raw) { return NSSound.beep() }
         LinkOpener.shared.follow(raw, from: linkClickOrigin, pane: linkClickPane, cwd: linkClickCwd,
                                  gesture: LinkOpener.Gesture(intent: intent, source: source), remote: linkClickRemoteSession,
                                  surface: self)
@@ -657,8 +659,9 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
     }
 
     /// linkClickRemoteSession is the row whose host runs this surface's program, so a loopback address it prints names
-    /// that host: a remote pane, a scratch on its origin, or an overlay showing an origin job. Nil for what runs here.
+    /// that host: a remote pane, a scratch on its origin, a panel pane, or an overlay showing an origin job. Nil for what runs here.
     var linkClickRemoteSession: UUID? {
+        if let panelAttachment { return panelAttachment.pane.source.remoteRow }
         if let session { return session.remoteHost == nil ? nil : session.id }
         if let owner = scratchOwner { return owner.originScratch == nil ? nil : owner.id }
         guard let owner = focusSession, owner.overlayRunsOnOrigin(self) else { return nil }

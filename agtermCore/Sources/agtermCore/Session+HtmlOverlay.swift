@@ -62,6 +62,7 @@ extension Session {
         for review in openReviews { ReviewRegistry.shared.end(review.id, .cancelled, by: .control) }
         openReviews = []
         overlaySurface?.teardown()
+        discardSessionPanel()
         HtmlOverlayReleases.shared.release(htmlOverlay)
         htmlOverlay = nil
     }

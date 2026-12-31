@@ -427,6 +427,8 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     /// omitted when none is open. A local page's slot is also reported covered by `overlay` and `paneOverlays`;
     /// a page shown on the presenting Mac (`remote`) covers nothing here.
     public let htmlOverlays: [ControlHtmlOverlayNode]?
+    /// overlaySession is the session the session-wide slot shows in a panel here; `overlay` is true beside it.
+    public let overlaySession: ControlSessionPanelNode?
     /// hiddenOverlays lists the hidden slots as `session`, `left`, `right`, omitted when none is hidden. A
     /// hidden local slot still counts in `overlay` and `paneOverlays`, which report occupancy; a remote page
     /// is listed when the presenting Mac reports it hidden.
@@ -475,7 +477,8 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
                 content: String? = nil, info: SessionInfo? = nil, remoteSessionID: String? = nil, followsCompanions: Bool? = nil,
                 progress: [ControlPaneProgress]? = nil, snoozedUntil: Double? = nil, snoozeEffectiveUntil: Double? = nil,
                 snoozeWake: String? = nil, snoozeShowing: Bool? = nil, reviews: [ControlReviewNode]? = nil,
-                reportedStatus: String? = nil, reportedStatusPane: String? = nil) {
+                reportedStatus: String? = nil, reportedStatusPane: String? = nil, overlaySession: ControlSessionPanelNode? = nil) {
+        self.overlaySession = overlaySession
         self.reviews = reviews
         self.reportedStatus = reportedStatus
         self.reportedStatusPane = reportedStatusPane
@@ -761,13 +764,16 @@ public struct ControlRemoteOverlayNode: Codable, Sendable, Equatable {
     public let sizePercent: Int?
     /// pageID names the page the slot holds, the id `htmlOverlays` reports; omitted for a program overlay.
     public let pageID: String?
+    /// session is the other session the slot shows; omitted for a program or a page.
+    public let session: String?
     /// device names the phone holding the slot (`iphone` or `android`); omitted for a Mac viewer or a slot nobody holds.
     public let device: String?
 
-    public init(pane: String?, sizePercent: Int?, pageID: String? = nil, device: String? = nil) {
+    public init(pane: String?, sizePercent: Int?, pageID: String? = nil, session: String? = nil, device: String? = nil) {
         self.pane = pane
         self.sizePercent = sizePercent
         self.pageID = pageID
+        self.session = session
         self.device = device
     }
 }

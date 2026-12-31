@@ -480,6 +480,8 @@ extension ControlServer: ControlActions {
             guard let session = store.session(withID: id) else {
                 return ControlResponse(ok: false, error: "no such session: \(target ?? "active")")
             }
+            if session.remoteOverlays.slot(nil)?.panel != nil { return ControlResponse(ok: false, error: OverlayResultError.shownElsewhere) }
+            if session.visiblePanel != nil { return self.focusPanel(of: session, pane: pane) }
             guard session.hasSplit else {
                 return ControlResponse(ok: false, error: "session has no split")
             }
@@ -504,6 +506,8 @@ extension ControlServer: ControlActions {
             guard let session = store.session(withID: id) else {
                 return ControlResponse(ok: false, error: "no such session: \(target ?? "active")")
             }
+            if session.remoteOverlays.slot(nil)?.panel != nil { return ControlResponse(ok: false, error: OverlayResultError.shownElsewhere) }
+            if session.visiblePanel != nil { return self.resizePanel(of: session, resize: resize) }
             guard session.hasSplit else {
                 return ControlResponse(ok: false, error: "session has no split")
             }

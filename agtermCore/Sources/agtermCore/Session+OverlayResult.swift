@@ -7,11 +7,17 @@ extension Session {
         if remoteOverlays.slot(pane)?.page != nil {
             return ControlResponse(ok: false, error: OverlayHtmlError.noResult)
         }
+        if remoteOverlays.slot(pane)?.panel != nil {
+            return ControlResponse(ok: false, error: SessionPanelError.noResult)
+        }
         if let slot = remoteOverlays.slot(pane), !slot.ended {
             return ControlResponse(ok: false, error: OverlayResultError.stillRunning)
         }
         if htmlCovers(pane) {
             return ControlResponse(ok: false, error: OverlayHtmlError.noResult)
+        }
+        if pane == nil, sessionPanel != nil {
+            return ControlResponse(ok: false, error: SessionPanelError.noResult)
         }
         let (running, exitCode) = pane.map { (paneOverlay($0) != nil, paneOverlayExitCode($0)) }
             ?? (programOverlayActive, overlayExitCode)

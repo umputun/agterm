@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// HeldQuestion is an agent's question held for the phone list while nobody is at a Mac. It is drawn nowhere,
 /// answered through `question.answer`, and handed back to the agent once someone is back or opens the pane.
@@ -9,7 +10,6 @@ public struct HeldQuestion: Equatable, Sendable {
     public let window: WindowInfo.ID
     /// token chains the same agent's next step to this hold.
     public let token: String
-    var polled: Date
 }
 
 /// CatalogQuestion is a held question as the phone list shows it: the ask the phone's answer card renders, the pane
@@ -59,7 +59,7 @@ public enum HeldAnswerOutcome: Equatable, Sendable {
 /// HeldQuestions keeps the questions held for the phone list and the phones' open-pane leases that keep new ones out.
 /// A hold lives only while its hook polls: a hook killed hard, or one whose cancel never arrived, stops polling and
 /// its hold is swept `pollGrace` later.
-@MainActor
+@MainActor @Observable
 public final class HeldQuestions {
     /// pollGrace is how long a hold outlives its hook's last poll; the hook polls every half second at most.
     public static let pollGrace: TimeInterval = 10
@@ -80,19 +80,21 @@ public final class HeldQuestions {
     }
 
     public private(set) var held: [HeldQuestion] = []
-    private var leases: [String: Lease] = [:]
+    // apart from `held`, or every poll would republish the lists that observe it
+    @ObservationIgnored private var polled: [String: Date] = [:]
+    @ObservationIgnored private var leases: [String: Lease] = [:]
     // a cleared viewer token stays dead for a lease's length, so a renewal that arrives late cannot revive it
-    private var cleared: [String: Date] = [:]
-    private var finished: [Finished] = []
+    @ObservationIgnored private var cleared: [String: Date] = [:]
+    @ObservationIgnored private var finished: [Finished] = []
     private let now: () -> Date
     /// onChange runs after the held set changes, so the hosts republish the list.
-    public var onChange: (() -> Void)?
+    @ObservationIgnored public var onChange: (() -> Void)?
     /// heldPanes are the panes holding a question, by session.
     public var heldPanes: [UUID: Set<UUID>] { held.reduce(into: [:]) { $0[$1.session, default: []].insert($1.pane) } }
     /// onEnded runs for each hold that ends, however it ends.
-    var onEnded: ((HeldQuestion) -> Void)?
+    @ObservationIgnored var onEnded: ((HeldQuestion) -> Void)?
     /// onReleased runs for each hold that ends, for the host's own use; `onEnded` belongs to the phone push.
-    public var onReleased: ((HeldQuestion) -> Void)?
+    @ObservationIgnored public var onReleased: ((HeldQuestion) -> Void)?
 
     public init(now: @escaping () -> Date = Date.init) {
         self.now = now
@@ -114,7 +116,8 @@ public final class HeldQuestions {
     @discardableResult
     public func hold(_ ask: PendingAsk, session: UUID, pane: UUID, window: WindowInfo.ID) -> String {
         let token = UUID().uuidString
-        held.append(HeldQuestion(ask: ask, session: session, pane: pane, window: window, token: token, polled: now()))
+        polled[ask.id] = now()
+        held.append(HeldQuestion(ask: ask, session: session, pane: pane, window: window, token: token))
         onChange?()
         return token
     }
@@ -137,9 +140,9 @@ public final class HeldQuestions {
     /// result is `id`'s outcome for the hook's poll, pending while held, which also marks the hook alive; nil for an
     /// id this book never held.
     public func result(_ id: String) -> (result: ControlAskResult, window: WindowInfo.ID)? {
-        if let index = held.firstIndex(where: { $0.ask.id == id }) {
-            held[index].polled = now()
-            return (ControlAskResult(result: .pending), held[index].window)
+        if let hold = question(id) {
+            polled[id] = now()
+            return (ControlAskResult(result: .pending), hold.window)
         }
         return finished.first { $0.id == id }.map { ($0.result, $0.window) }
     }
@@ -154,7 +157,7 @@ public final class HeldQuestions {
     public func answer(_ id: String, button: String, text: String?, selected: [String]?) -> HeldAnswerOutcome {
         let current = now()
         guard let hold = question(id), !hold.ask.expired(at: current),
-              current.timeIntervalSince(hold.polled) <= Self.pollGrace else { return .ended }
+              pollLive(id, at: current) else { return .ended }
         guard let result = hold.ask.validatedAnswer(buttonID: button, text: text, selected: selected) else { return .invalid }
         finish(id, result)
         return .accepted
@@ -196,10 +199,14 @@ public final class HeldQuestions {
     /// sweep ends holds whose hook stopped polling or whose deadline passed, and drops expired leases.
     public func sweep() {
         let current = now()
-        for hold in held where hold.ask.expired(at: current) || current.timeIntervalSince(hold.polled) > Self.pollGrace {
+        for hold in held where hold.ask.expired(at: current) || !pollLive(hold.ask.id, at: current) {
             finish(hold.ask.id, ControlAskResult(result: .cancelled))
         }
         prune(current)
+    }
+
+    private func pollLive(_ id: String, at current: Date) -> Bool {
+        polled[id].map { current.timeIntervalSince($0) <= Self.pollGrace } ?? false
     }
 
     // readers compare expiry themselves; pruning only bounds the maps, so it rides on the writes as well as the sweep,
@@ -212,6 +219,7 @@ public final class HeldQuestions {
     private func finish(_ id: String, _ result: ControlAskResult) {
         guard let index = held.firstIndex(where: { $0.ask.id == id }) else { return }
         let hold = held.remove(at: index)
+        polled[id] = nil
         finished.append(Finished(id: id, result: result, window: hold.window, token: hold.token))
         if finished.count > Self.retainedLimit { finished.removeFirst() }
         onEnded?(hold)

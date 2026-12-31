@@ -355,8 +355,7 @@ extension KeyboardMonitor {
                 held[code] = nil
             }
 
-            let pane = UUID(uuidString: view.paneToken)
-            let waiting = RemoteReconnectBook.shared.waiting(pane: pane)
+            let waiting = RemoteReconnectBook.shared.waiting(pane: view.leadIdentity)
             if event.modifierFlags.contains(.command) { return !waiting && view.leadCovered }
             guard event.type == .keyDown, !event.isARepeat else { return waiting || view.leadCovered }
 
@@ -365,7 +364,7 @@ extension KeyboardMonitor {
             } else if view.leadCovered {
                 PaneLead.take(view)
             } else {
-                guard let pane, HeldQuestionKey.handBack?(view.session, pane) == true else { return false }
+                guard let input = view.inputPane, HeldQuestionKey.handBack?(input.session, input.pane) == true else { return false }
             }
             held[code] = .swallow
             return true

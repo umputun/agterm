@@ -160,10 +160,15 @@ extension WindowContentView {
                 .id("\(session.id.uuidString)-zoom-scratch-\(hostToken)")
                 .overlay { PaneLeadCover(session: session, pane: .scratch, background: terminalColor, foreground: chromeText) }
         case .overlay:
-            TerminalView(session: session, surfaceKeyPath: \.overlaySurface,
-                         makeSurface: { makeOverlaySurface($0, nil) },
-                         isActive: true, deckVisible: true, reportsFocusChange: false)
-                .id("\(session.id.uuidString)-zoom-overlay-\(hostToken)")
+            if let panel = session.sessionPanel {
+                sessionPanel(panel, over: session, live: true, onScreen: true)
+                    .id("\(session.id.uuidString)-zoom-panel-\(session.overlaySlotGeneration)")
+            } else {
+                TerminalView(session: session, surfaceKeyPath: \.overlaySurface,
+                             makeSurface: { makeOverlaySurface($0, nil) },
+                             isActive: true, deckVisible: true, reportsFocusChange: false)
+                    .id("\(session.id.uuidString)-zoom-overlay-\(hostToken)")
+            }
         case .overlayLeft, .overlayRight:
             let pane: OverlayPane = surface == .overlayLeft ? .left : .right
             if let mount = PaneOverlayMount(pane, in: session) {
@@ -188,7 +193,8 @@ extension WindowContentView {
             // land before the zoom layer's TerminalView has mounted and flipped the flag, and an unsuppressed
             // makeFirstResponder on the still-deck-hosted surface fires onFocusChange(true) and mutates
             // splitFocused — the exact write zoom must not make. The deck TerminalView resets it on exit.
-            view.suppressFocusChange = true
+            // a panel's report moves only the panel's own focus, so it stays on.
+            view.suppressFocusChange = view.panelAttachment == nil
             view.focusAfterReparent()
             return
         }

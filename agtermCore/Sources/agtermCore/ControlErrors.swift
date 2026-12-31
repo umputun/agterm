@@ -3,6 +3,9 @@
 public enum OverlayResultError {
     public static let stillRunning = "overlay still running"
     public static let noResult = "no overlay result"
+    public static let slotTaken = "overlay already open"
+    /// noViewer answers a headless origin with no Mac attached to draw the overlay.
+    public static let noViewer = "no connected Mac to show the overlay"
     /// An overlay a viewer showed that ended without an exit code: `launch-failed`, `canceled`, `unknown`.
     public static func ended(_ outcome: String) -> String { "overlay ended: \(outcome)" }
     /// The overlay runs on another Mac's surface, so this Mac has nothing to read or copy.
@@ -31,6 +34,18 @@ public enum OverlayHudError {
     /// would hand a caller back the text it wrote rather than a program's output, and the slot being
     /// occupied is not enough to tell the two apart.
     public static let noRead = "no overlay to read: the slot holds a hud"
+}
+
+/// SessionPanelError holds the error strings for a session shown in another one's overlay slot.
+public enum SessionPanelError {
+    public static let options = "session.overlay.open: --session takes only a size, --title-bar and --follow"
+    public static let titleBarWithoutSession = "session.overlay.open: --title-bar requires --session"
+    public static let itself = "session.overlay.open: a session cannot be shown over itself"
+    public static let noPanes = "session.overlay.open: that session has no running Live panes to show"
+    public static let oldViewer = "session.overlay.open: the Mac showing this session is too old to show a session panel"
+    public static let thirdHost = "session.overlay.open: a session attached from another host can be shown only on this Mac"
+    public static let onePane = "panel has one pane"
+    public static let noResult = "session.overlay.result: a session panel has no result"
 }
 
 /// BrowserClearError holds the reasons the saved browser store cannot be cleared or opened right now.

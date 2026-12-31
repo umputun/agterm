@@ -46,7 +46,8 @@ extension ControlServer {
     }
 
     private func pasteRow(_ surface: GhosttySurfaceView) -> UUID? {
-        surface.linkClickRemoteSession ?? surface.session?.id ?? surface.scratchOwner?.id ?? surface.focusSession?.id
+        // the row a panel shows can be off screen, so its messages go where the panel is
+        surface.panelAttachment?.owner?.id ?? surface.linkClickRemoteSession ?? surface.session?.id ?? surface.scratchOwner?.id ?? surface.focusSession?.id
     }
 
     private func pasteHud(row: UUID?) -> RemoteAttachHud {

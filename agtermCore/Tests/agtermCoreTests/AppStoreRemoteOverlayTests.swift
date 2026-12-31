@@ -42,7 +42,7 @@ struct AppStoreRemoteOverlayTests {
         jobs = OverlayJobs(now: { clock.now })
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-tests-\(UUID().uuidString)")
         store = AppStore(persistence: PersistenceStore(directory: dir),
-                         controlEventSink: { drafts.kinds.append($0.kind) })
+                         controlEventSink: { drafts.kinds.append($0.kind) }, paneFinalizer: nil, daemonProbe: { _ in .running(42) })
     }
 
     @Test func twoViewersEachGetTheirPanesOverlayAndOnlyItsOwnerAnswersIt() throws {
@@ -62,6 +62,111 @@ struct AppStoreRemoteOverlayTests {
         store.rejectRemoteOverlay(rightJob, forSession: session.id, from: right.gen)
         #expect(session.remoteOverlays.slot(.right) == nil)
         #expect(session.remoteOverlays.slot(.left)?.job == leftJob)
+    }
+
+    @Test func aPanelRefusedClosedOrLosingItsViewerFreesTheSlotForTheNextOne() throws {
+        let (session, _) = try origin(split: true)
+        let workspace = try #require(store.workspaces.first).id
+        let shown = try #require(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        let viewer = try claimant(session, leads: [session.paneIdentity], kinds: [PresentationHub.leadReportKind, PresentationHub.sessionPanelKind])
+
+        #expect(openPanel(showing: shown, over: session) == nil)
+        store.rejectRemoteOverlay(try #require(panels(viewer.sink).last).job, forSession: session.id, from: viewer.gen)
+        #expect(openPanel(showing: shown, over: session) == nil)
+        #expect(openPanel(showing: shown, over: session) == OverlayResultError.slotTaken)
+        store.remoteOverlaySurfaceClosed(try #require(panels(viewer.sink).last).job, forSession: session.id, from: viewer.gen)
+        #expect(openPanel(showing: shown, over: session) == nil)
+        #expect(panels(viewer.sink).last?.panes == [shown.paneIdentity])
+        #expect(!session.overlayActive)
+
+        hub.unsubscribe(viewer.id)
+        #expect(session.remoteOverlays.slot(nil) == nil)
+    }
+
+    @Test func aPanelIsRefusedWhereTheViewerCannotShowIt() throws {
+        let (session, _) = try origin()
+        let workspace = try #require(store.workspaces.first).id
+        let shown = try #require(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        let old = try claimant(session, leads: [session.paneIdentity])
+        #expect(openPanel(showing: shown, over: session) == SessionPanelError.oldViewer)
+        #expect(session.remoteOverlays.slots.isEmpty)
+        hub.unsubscribe(old.id)
+
+        _ = try claimant(session, leads: [session.paneIdentity], kinds: [PresentationHub.leadReportKind, PresentationHub.sessionPanelKind])
+        let row = try addAttachedRow(to: store, workspace: workspace)
+        setLead(.leader, pane: row.paneIdentity)
+        #expect(openPanel(showing: row, over: session) == SessionPanelError.thirdHost)
+        #expect(session.remoteOverlays.slots.isEmpty)
+    }
+
+    @Test func hidingOverlaysLeavesThePaneOverlayUnderAPanelOnAnotherMacAlone() throws {
+        let (session, _) = try origin()
+        let workspace = try #require(store.workspaces.first).id
+        let shown = try #require(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        _ = try claimant(session, leads: [session.paneIdentity], kinds: [PresentationHub.leadReportKind, PresentationHub.sessionPanelKind])
+        session.setPaneOverlay(PaneOverlay(command: "hub", cwd: "/"), pane: .left)
+        #expect(openPanel(showing: shown, over: session) == nil)
+
+        #expect(store.applyOverlayVisibility(session.id, pane: nil, mode: .toggle) == .remote)
+        #expect(!session.overlayHidden(.left))
+        #expect(store.applyOverlayVisibility(session.id, pane: .left, mode: .hide) == nil)
+    }
+
+    @Test func aPanelHandsAQuestionBackOnceForAStateThatStillListsIt() throws {
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+        let pane = UUID(), other = UUID()
+        var sent: [PresentationPanelTyped] = []
+        store.onOriginFrame = { _, body in
+            if case .panelTyped(let typed) = body { sent.append(typed) }
+            return true
+        }
+        let panel = SessionPanel(session: UUID(), name: "s", panes: [pane, other].map { SessionPanel.Pane(sourcePane: $0, source: .local(daemon: "")) },
+                                 axis: .leftRight, ratio: 0.5, secondFocused: false)
+        let held = PresentationPanelState(held: [pane], title: nil)
+        let request = PresentationSessionPanel(job: "j", panel: panel, sizePercent: 95, points: OverlayPointSize(), follow: false, state: held)
+        #expect(store.presentReplicaPanel(request, forSession: row.id) { _ in })
+
+        #expect(!store.handBackPanelQuestion(pane: other, forSession: row.id))
+        #expect(store.handBackPanelQuestion(pane: pane, forSession: row.id))
+        store.applyPanelState(PresentationPanelUpdate(job: "j", state: held), forSession: row.id)
+        #expect(!store.handBackPanelQuestion(pane: pane, forSession: row.id))
+        #expect(sent == [PresentationPanelTyped(job: "j", pane: pane, keystroke: nil)])
+    }
+
+    @Test func aQuestionHeldUnderAnOpenPanelReachesItsViewerAndEndsWithTheKeyTypedThere() async throws {
+        let (session, _) = try origin()
+        let workspace = try #require(store.workspaces.first).id
+        let shown = try #require(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        let kinds = [PresentationHub.leadReportKind, PresentationHub.sessionPanelKind]
+        let viewer = try claimant(session, leads: [session.paneIdentity], kinds: kinds)
+        let questions = HeldQuestions()
+        store.heldQuestions = questions
+        #expect(openPanel(showing: shown, over: session) == nil)
+        let job = try #require(panels(viewer.sink).last).job
+        let states = { viewer.sink.bodies.compactMap { if case .panelState(let update) = $0 { update.state.held } else { nil } } }
+
+        questions.hold(PendingAsk(id: "q", title: "t", message: "m", buttons: []), session: shown.id, pane: shown.paneIdentity, window: UUID())
+        for _ in 0..<200 where states().isEmpty { await Task.yield() }
+        #expect(states() == [[shown.paneIdentity]])
+
+        let typed = PresentationPanelTyped(job: job, pane: shown.paneIdentity, keystroke: nil)
+        #expect(store.sessionTyped(typed, over: session.id, from: viewer.gen + 1000) == nil)
+        let id = try #require(store.sessionTyped(typed, over: session.id, from: viewer.gen))
+        store.applyPanelTyped(typed, forSession: id, reset: .firstKey, badgeReset: .firstKey)
+        #expect(questions.held.isEmpty)
+        for _ in 0..<200 where states().count < 2 { await Task.yield() }
+        #expect(states().last == [])
+    }
+
+    private func openPanel(showing shown: Session, over session: Session) -> String? {
+        store.openPanel(session.id, showing: shown.id, in: store, options: ControlSessionPanelOpenOptions(
+            session: shown.id.uuidString, sizePercent: 95, points: OverlayPointSize(), titleBar: true, follow: false)) { [store] in
+                store.panelState(of: $0, window: nil)
+            }
+    }
+
+    private func panels(_ sink: Sink) -> [PresentationSessionPanel] {
+        sink.bodies.compactMap { if case .panelRequest(let request) = $0 { request } else { nil } }
     }
 
     private func claimant(_ session: Session, leads: [UUID],

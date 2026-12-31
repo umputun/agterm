@@ -98,11 +98,13 @@ public final class PresentationHub {
                                         pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
                                         jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind, pickSearchKind,
-                                        statusRestoredKind, pageReviewKind, linkSaveKind, pageFolderKind, pageFolderReviewKind]
+                                        statusRestoredKind, pageReviewKind, linkSaveKind, pageFolderKind, pageFolderReviewKind, sessionPanelKind]
                                         + pageKinds + pickKinds
     /// nameKind is the capability of taking the session's manual name and of sending `rename`, answered by
     /// `rename.result`.
     public static let nameKind = "name"
+    /// sessionPanelKind is a viewer's capability of showing another session of the origin in the overlay slot.
+    public static let sessionPanelKind = "overlay.session"
     /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
     public static let progressKind = "progress"
     /// jobProgressKind is a presenter's capability of taking `session.progress` writes to an overlay job it shows.
@@ -500,7 +502,7 @@ public final class PresentationHub {
             if answer.owner == id.generation { onPresenterFrame?(subscriber.session, id.generation, frame.body) }
         case .pickRejected(let ref):
             if ref.owner == id.generation { onPresenterFrame?(subscriber.session, id.generation, frame.body) }
-        case .overlayRejected, .overlayClosed, .pageRejected, .pageClosed, .pageState, .pageResult:
+        case .overlayRejected, .overlayClosed, .panelTyped, .pageRejected, .pageClosed, .pageState, .pageResult:
             onPresenterFrame?(subscriber.session, id.generation, frame.body)
         case .linkClick, .folderOpen, .statusClear, .statusSeen:
             guard grant.holder(of: subscriber.session) == id || !subscriber.leads.isEmpty else { return }

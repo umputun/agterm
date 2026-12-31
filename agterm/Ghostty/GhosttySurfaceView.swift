@@ -65,6 +65,8 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     weak var session: Session?
     /// Input ownership also follows sessionless overlay and scratch surfaces.
     weak var focusSession: Session?
+    /// panelAttachment is set on a surface of a session panel, which has no `session` of its own.
+    var panelAttachment: PanelAttachment?
 
     /// Whether this primary/split pane launched through zmx. Fixed before `createSurface` reads its config.
     let backedByZmx: Bool

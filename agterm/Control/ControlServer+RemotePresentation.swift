@@ -62,8 +62,13 @@ extension ControlServer {
     }
 
     /// sendToOrigin hands a `status.clear` or `status.seen` to an origin that agreed the kind, from the presenter or
-    /// from a Mac the origin knows leads one of its panes.
+    /// from a Mac the origin knows leads one of its panes. A key typed in a panel goes to the origin that opened it.
     func sendToOrigin(_ body: PresentationFrame.Body, forSession id: UUID) -> Bool {
+        // a panel stays on the Mac that opened it when another takes the session's lead
+        if case .panelTyped = body {
+            remoteClients[id]?.answer(body)
+            return remoteClients[id] != nil
+        }
         guard let client = remoteClients[id], client.originSupports(PresentationHub.statusClearKind),
               library.store(forSession: id)?.session(withID: id)?.remotePresentation?.mode == .presenter || client.claimsLead
         else { return false }
@@ -201,6 +206,8 @@ extension ControlServer {
             overlayResize: { [weak self] change in
                 self?.library.store(forSession: id)?.resizeReplicaOverlay(change, forSession: id)
             },
+            panelRequest: { [weak self] panel in self?.showReplicaPanel(panel, forSession: id) ?? false },
+            panelState: { [weak self] update in self?.library.store(forSession: id)?.applyPanelState(update, forSession: id) },
             sound: { [weak self] sound in self?.playRemoteSound(sound, forSession: id) },
             layout: { [weak self] layout in
                 guard let self, let store = library.store(forSession: id) else { return }
@@ -275,12 +282,23 @@ extension ControlServer {
         }
         let line = CommandRestore.shellQuotedLine(argv)
         let command = path.map { RemoteSession.waitingForConnection(line, host: host, controlPath: $0) } ?? line
-        let shown = store.presentReplicaOverlay(overlay, command: command, forSession: id) { [weak self] job in
+        let shown = store.presentReplicaOverlay(overlay, command: command, forSession: id, closed: replicaOverlayClosed(forSession: id))
+        if !shown { pool?.release("job:\(overlay.job)") }
+        return shown
+    }
+
+    private func showReplicaPanel(_ panel: PresentationSessionPanel, forSession id: UUID) -> Bool {
+        library.store(forSession: id)?.presentReplicaPanel(panel, forSession: id, closed: replicaOverlayClosed(forSession: id)) ?? false
+    }
+
+    /// replicaOverlayClosed ends any overlay `id`'s origin opened here: a session has one such callback, so a panel's must
+    /// also serve a program in a pane.
+    private func replicaOverlayClosed(forSession id: UUID) -> @MainActor (String) -> Void {
+        let pool = catalogPool(forSession: id)
+        return { [weak self] job in
             pool?.release("job:\(job)")
             self?.remoteClients[id]?.answer(.overlayClosed(PresentationOverlayChange(job: job)))
         }
-        if !shown { pool?.release("job:\(overlay.job)") }
-        return shown
     }
 
     private func playRemoteSound(_ sound: PresentationSound, forSession id: UUID) {

@@ -249,6 +249,7 @@ struct agtermApp: App {
                     makeOverlaySurface: {
                         Self.makeOverlaySurface(for: $0, store: $1, pane: $2, env: surfaceEnv(for: $0), library: library)
                     },
+                    makePanelSurface: { Self.makePanelSurface(for: $0, pane: $1, env: surfaceEnv(for: $0), library: library) },
                     makeScratchSurface: { session, store in
                         // suppress the scratch's creation autoFocus when a caller's program overlay or the
                         // quick terminal is up — each renders above it and owns focus. A HUD renders
@@ -321,16 +322,15 @@ struct agtermApp: App {
                                              services: paneServices)
                         }
                         PaneLead.roleChanged = { [library] view in
-                            let store = (view.session ?? view.scratchOwner).flatMap { library.store(forSession: $0.id) }
-                            store?.leadRoleChanged(pane: UUID(uuidString: view.paneToken))
+                            let owner = view.session ?? view.scratchOwner ?? view.panelAttachment?.owner
+                            owner.flatMap { library.store(owning: $0) }?.leadRoleChanged(pane: view.leadIdentity)
                         }
                         PaneLead.reconnect = { old, cover, reclaim in
                             Self.reattachPane(old, claim: false, cover: cover, reclaim: reclaim, services: paneServices)
                         }
                         PaneLead.heldExit = { [weak server = controlServer] view in server?.remotePaneHeld(view) }
-                        PaneLead.catalogChannel = { [weak server = controlServer] session, user in
-                            server?.catalogPool(forSession: session)?.lease(user)
-                        }
+                        PaneLead.catalogPool = { [weak server = controlServer] in server?.catalogPool(forSession: $0) }
+                        PaneLead.localEndpoint = { [weak server = controlServer] in server?.zmxClient?.endpoint }
                         PaneLead.ownerRespawn = { [weak server = controlServer] session, daemon in
                             let prior = server?.priorLeader(daemon: daemon)
                             return { server?.ownerRespawned(session: session, daemon: daemon, prior: prior) }
@@ -340,6 +340,10 @@ struct agtermApp: App {
                             if waits, let session = view.session ?? view.scratchOwner { server?.settleWaitingPanes(of: session.id) }
                         }
                         PaneLead.waitToReconnect = { [weak server = controlServer, library] view, cover, reclaim in
+                            if let owner = view.panelAttachment?.owner {
+                                library.store(owning: owner)?.closeOverlay(owner.id)
+                                return
+                            }
                             guard let session = view.session, let store = library.store(holdingSession: session.id) else { return }
                             Self.remotePaneStopped(view, store: store, sessionID: session.id, attach: server)
                             server?.waitToReconnect(view, cover: cover, reclaim: reclaim)
@@ -581,12 +585,7 @@ struct agtermApp: App {
         Self.wireStatusClear(view, store: store, sessionID: sessionID)
         view.onUserInput = { keystroke in
             store.noteUserActivity()
-            store.forwardSeenKeystroke(keystroke, forSession: sessionID)
-            // typing in the session counts as seeing it, but its banners stay: a note that arrived
-            // mid-typing would vanish on the next key before it could be read.
-            guard (store.session(withID: sessionID)?.unseenCount ?? 0) > 0,
-                  GhosttyApp.shared.badgeReset.clearsBadge(on: keystroke) else { return }
-            store.clearUnseen(sessionID)
+            Self.typingSeen(keystroke, store: store, sessionID: sessionID)
         }
         view.onFontSizeChange = { [weak view] size in
             Self.persistFontSize(size, from: view, store: store, sessionID: sessionID)
@@ -614,6 +613,21 @@ struct agtermApp: App {
                                    attach: services.actions.remoteAttacher as? RemoteAttachLines)
             PaneLead.heldExit?(view)
         }
+    }
+
+    /// typingSeen clears the unseen badge as the Badge reset setting says. Banners stay: a note that arrived mid-typing
+    /// would vanish on the next key before it could be read.
+    @MainActor
+    static func typingSeen(_ keystroke: StatusKeystroke, store: AppStore, sessionID: UUID) {
+        store.forwardSeenKeystroke(keystroke, forSession: sessionID)
+        typingClearsBadge(keystroke, store: store, sessionID: sessionID)
+    }
+
+    @MainActor
+    static func typingClearsBadge(_ keystroke: StatusKeystroke, store: AppStore, sessionID: UUID) {
+        guard (store.session(withID: sessionID)?.unseenCount ?? 0) > 0,
+              GhosttyApp.shared.badgeReset.clearsBadge(on: keystroke) else { return }
+        store.clearUnseen(sessionID)
     }
 
     /// replacePane puts a surface built from `launch` in `old`'s slot and retires `old`, running none of
@@ -773,12 +787,16 @@ struct agtermApp: App {
                                 fixedPane: StatusPane? = nil) {
         view.onUserInputClearsStatus = { [weak view] keystroke in
             let pane = fixedPane ?? ((view?.isSplitPane ?? false) ? .right : .left)
-            let reset = GhosttyApp.shared.statusReset
-            if store.forwardStatusKeystroke(keystroke, pane: pane, forSession: sessionID) { return }
-            // a status mirrored from an origin pane this Mac has no counterpart for is not this pane's to clear
-            guard store.session(withID: sessionID)?.remotePresentation?.allowsKeystrokeStatusClear != false else { return }
-            store.clearStatus(by: keystroke, pane: pane, reset: reset, forSession: sessionID)
+            Self.typingClearsStatus(keystroke, pane: pane, store: store, sessionID: sessionID)
         }
+    }
+
+    @MainActor
+    static func typingClearsStatus(_ keystroke: StatusKeystroke, pane: StatusPane, store: AppStore, sessionID: UUID) {
+        if store.forwardStatusKeystroke(keystroke, pane: pane, forSession: sessionID) { return }
+        // a status mirrored from an origin pane this Mac has no counterpart for is not this pane's to clear
+        guard store.session(withID: sessionID)?.remotePresentation?.allowsKeystrokeStatusClear != false else { return }
+        store.clearStatus(by: keystroke, pane: pane, reset: GhosttyApp.shared.statusReset, forSession: sessionID)
     }
 
     /// Split-pane surface factory: a second independent login shell in the session's current directory, wired as

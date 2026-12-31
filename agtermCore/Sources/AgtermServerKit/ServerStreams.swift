@@ -172,6 +172,10 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
             store.rejectRemoteOverlay(change.job, forSession: sessionID, from: sender)
         case .overlayClosed(let change):
             store.remoteOverlaySurfaceClosed(change.job, forSession: sessionID, from: sender)
+        case .panelTyped(let typed):
+            guard let shown = store.sessionTyped(typed, over: sessionID, from: sender) else { return }
+            store.applyPanelTyped(typed, forSession: shown, reset: ServerActions.macDefaults.effectiveStatusReset,
+                                  badgeReset: ServerActions.macDefaults.effectiveBadgeReset)
         case .pageState, .pageResult, .pageClosed, .pageRejected:
             store.receiveRemotePageFrame(body, forSession: sessionID, from: sender)
         case .linkClick(let click):

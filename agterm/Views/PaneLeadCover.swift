@@ -23,24 +23,11 @@ struct PaneLeadCover: View {
         ZStack {
             ZStack {
                 if covered {
-                    background
-                    VStack(spacing: 8) {
-                        Image(systemName: "rectangle.on.rectangle.slash")
-                            .font(.system(size: 28, weight: .light))
-                        let state = identity.flatMap { book.states[$0] }
-                        Text(Self.title(state: state, remote: session.remoteHost != nil, device: session.leadDevice(ofPane: identity)))
-                            .font(.system(size: 14, weight: .medium))
-                        if let hint = Self.hint(state: state, interactive: interactive, waiting: waiting) {
-                            Text(hint)
-                                .font(.system(size: 12))
-                                .opacity(0.7)
-                        }
-                    }
-                    .foregroundStyle(foreground)
-                    .multilineTextAlignment(.center)
-                    .padding()
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("pane-lead-cover-\(pane.rawValue)")
+                    let state = identity.flatMap { book.states[$0] }
+                    LeadCoverCard(title: Self.title(state: state, holder: holder(identity)),
+                                  hint: Self.hint(state: state, interactive: interactive, waiting: waiting),
+                                  background: background, foreground: foreground)
+                        .accessibilityIdentifier("pane-lead-cover-\(pane.rawValue)")
                 }
             }
             .contentShape(Rectangle())
@@ -59,11 +46,17 @@ struct PaneLeadCover: View {
         return "Press any key or click to use it here"
     }
 
-    static func title(state: ZmxLeadState?, remote: Bool, device: PresentationDevice? = nil) -> String {
+    /// title says what the lead is doing, or `holder` while another client has it.
+    static func title(state: ZmxLeadState?, holder: String) -> String {
         if let state, state.reattaching, state.attachment.claim { return "Taking over…" }
         if state?.reattaching == true || state?.role == .unowned { return "Reconnecting…" }
-        if let device { return "In use from \(device.displayName)" }
-        return remote ? "In use on the Mac it runs on" : "In use from another Mac"
+        return holder
+    }
+
+    private func holder(_ identity: UUID?) -> String {
+        if let identity, ZmxLeadBook.shared.leadsHere(pane: identity) { return "In use in a panel on this Mac" }
+        if let device = session.leadDevice(ofPane: identity) { return "In use from \(device.displayName)" }
+        return session.remoteHost != nil ? "In use on the Mac it runs on" : "In use from another Mac"
     }
 
     private var surfaceView: GhosttySurfaceView? {
@@ -81,6 +74,59 @@ struct PaneLeadCover: View {
 
     private func retryPane() {
         if let view = surfaceView { PaneLead.noticeClicked(view) }
+    }
+}
+
+struct PanelPaneCover: View {
+    let session: Session
+    let pane: UUID
+    let background: Color
+    let foreground: Color
+
+    var body: some View {
+        let state = ZmxLeadBook.shared.states[pane]
+        let covered = state?.covered == true
+        ZStack {
+            if covered {
+                LeadCoverCard(title: PaneLeadCover.title(state: state, holder: "In use elsewhere"),
+                              hint: PaneLeadCover.hint(state: state, interactive: true, waiting: false),
+                              background: background, foreground: foreground)
+                    .accessibilityIdentifier("panel-lead-cover")
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let view = session[panelPane: pane] as? GhosttySurfaceView { PaneLead.coverClicked(view) }
+        }
+        .allowsHitTesting(covered)
+    }
+}
+
+private struct LeadCoverCard: View {
+    let title: String
+    let hint: String?
+    let background: Color
+    let foreground: Color
+
+    var body: some View {
+        ZStack {
+            background
+            VStack(spacing: 8) {
+                Image(systemName: "rectangle.on.rectangle.slash")
+                    .font(.system(size: 28, weight: .light))
+                Text(title)
+                    .font(.system(size: 14, weight: .medium))
+                if let hint {
+                    Text(hint)
+                        .font(.system(size: 12))
+                        .opacity(0.7)
+                }
+            }
+            .foregroundStyle(foreground)
+            .multilineTextAlignment(.center)
+            .padding()
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 

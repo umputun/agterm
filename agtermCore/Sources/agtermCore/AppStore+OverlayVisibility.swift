@@ -8,6 +8,8 @@ extension AppStore {
     @discardableResult
     public func setOverlaysHidden(_ sessionID: UUID, pane: OverlayPane?, hidden: Bool) -> OverlayVisibilityFailure? {
         guard let session = session(withID: sessionID) else { return .unknownSession }
+        // a panel on another Mac covers this session's other overlays, which must not change under it
+        if pane == nil, session.remoteOverlays.slot(nil)?.panel != nil { return session.overlayVisibilityRefusal(nil) }
         let slots = session.hideableOverlaySlots(pane)
         let pages = session.remotePageSlots(pane)
         guard !slots.isEmpty || !pages.isEmpty else { return session.overlayVisibilityRefusal(pane) }
