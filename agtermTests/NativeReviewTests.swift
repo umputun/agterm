@@ -41,7 +41,7 @@ final class NativeReviewTests: HtmlPageTestCase {
         _ = try store.openReview(source, in: session.id, pane: nil).get()
         let page = try XCTUnwrap(registry.page(for: try XCTUnwrap(current), store: store) as? FilesPage)
         let window = try host(page.view)
-        try await waitFor("the file shows") { page.model.text?.review != nil && self.current?.contentShown == true }
+        try await waitFor("the file shows") { page.review?.versions.shown?.path == "a.txt" }
         let review = try XCTUnwrap(page.reviewText?.review)
         XCTAssertTrue(window.makeFirstResponder(page.reviewText?.textView.body))
         review.write(.note(ReviewAnchor(path: "a.txt")))
