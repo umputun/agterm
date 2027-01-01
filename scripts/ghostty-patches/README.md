@@ -111,6 +111,15 @@ codeberg.org, which the manifest of `translate_c` names. The hash must equal the
 
 Remove the patch when `GHOSTTY_REV` includes PR 15531.
 
+## 0008: Command+Option types nothing
+
+`0008` stops the legacy encoder from sending ESC and the letter for a Command+Option key nothing is bound to
+(issue #1530). Ghostty drops the text of Command keys on macOS, but the prefix for Option as Alt returned before
+that check. The kitty keyboard protocol still reports the key with both modifiers.
+Its Zig test is `legacy: super and alt on macOS send no esc prefix`.
+
+Remove the patch when `GHOSTTY_REV` sends nothing for these keys in legacy encoding.
+
 ## Removing the last patch
 
 Remove `GHOSTTY_PATCH_DIR`, the digest calculation and apply loop in `setup.sh`, and either set
