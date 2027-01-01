@@ -25,6 +25,8 @@ final class SSHParent: Sendable {
     let hostKey: NIOSSHPublicKey
     private let channel: Channel
     private let ended = NIOLockedValueBox(false)
+    // the system grows this during a long upload, and a key typed meanwhile waits behind everything in it
+    private static let sendBuffer: Int32 = 128 * 1024
 
     private init(channel: Channel, hostKey: NIOSSHPublicKey) {
         self.channel = channel
@@ -45,7 +47,7 @@ final class SSHParent: Sendable {
         do {
             let channel = try await Deadline.bounded(deadline, sleep: sleep, error: .timedOut("connect")) {
                 try await withTaskCancellationHandler {
-                    let bootstrap = ClientBootstrap(group: group).channelInitializer { channel in
+                    let bootstrap = ClientBootstrap(group: group).channelOption(.socketOption(.so_sndbuf), value: Self.sendBuffer).channelInitializer { channel in
                         channel.eventLoop.makeCompletedFuture {
                             let ssh = NIOSSHHandler(role: .client(.init(userAuthDelegate: offer, serverAuthDelegate: hostCheck)),
                                                     allocator: channel.allocator, inboundChildChannelInitializer: nil)

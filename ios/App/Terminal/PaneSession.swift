@@ -2,49 +2,6 @@ import agtermCore
 import Foundation
 import Observation
 
-/// PaneAttach is what a pane session needs of its attach channel.
-@MainActor
-protocol PaneAttach: AnyObject {
-    func send(_ data: Data)
-    func resize(_ grid: PtyGrid)
-    func close()
-}
-
-extension AttachLink: PaneAttach {}
-
-/// CatalogLookup is what a catalog says of the session: its row, no row, or nothing known.
-enum CatalogLookup {
-    case found(CatalogSession)
-    case missing
-    case unknown
-}
-
-/// PaneEnvironment is the host connection a pane session runs over.
-struct PaneEnvironment {
-    /// attach opens a pane attach; its callbacks arrive on the main actor in order.
-    var attach: @MainActor (_ argv: [String], _ grid: PtyGrid, _ output: @escaping @MainActor (Data) -> Void,
-                            _ end: @escaping @MainActor (AttachEnd) -> Void) -> PaneAttach
-    var transport: RemotePresentationTransport
-    /// lookup reads the session's catalog row; `fresh` waits for a snapshot taken after the call.
-    var lookup: @MainActor (_ fresh: Bool) async -> CatalogLookup
-    var connected: @MainActor () -> Bool
-    var sleep: RemoteCatalogClient.Sleep
-    var now: @MainActor () -> Date = { Date() }
-    /// shows tells the host which pane the phone shows, nil once it leaves, so the host keeps agent questions there;
-    /// `acknowledged` reports whether the host's last answer for that pane did.
-    var shows: @MainActor (_ pane: UUID?, _ acknowledged: @escaping @MainActor (Bool) -> Void) -> Void = { _, acknowledged in
-        acknowledged(true)
-    }
-    /// presenceCleared waits for the host to answer every `shows(nil)` sent so far.
-    var presenceCleared: @MainActor () async -> Void = {}
-    /// pageHost serves handed-over pages' channels and forwards; nil refuses pages that need either.
-    var pageHost: PageHost?
-    /// keepsHostSize is read before each attach.
-    var keepsHostSize: @MainActor () -> Bool = { false }
-    /// hostGrid is nil when the read failed.
-    var hostGrid: @MainActor (CatalogPane) async -> PtyGrid? = { _ in nil }
-}
-
 /// PaneSession is one pane of a session shown on the phone: its presentation stream, its attach, its lead and what
 /// the screen shows of them. The phone claims the pane only on a host that agreed to send it no overlay or pick.
 @MainActor
@@ -95,6 +52,8 @@ final class PaneSession {
     /// ask is the host's ask shown over the pane; typing waits until it is taken down.
     private(set) var ask: PaneAsk?
     private var pendingReturn: Task<Void, Never>?
+    private var copying: Task<Void, Never>?
+    var pasteFailure: String?
     /// sessionHud is the session's one HUD slot as the host last published it; `hud` is the part the shown pane gets until it is gone.
     private var sessionHud: PresentationHud?
     var hud: PresentationHud? {
@@ -232,6 +191,36 @@ final class PaneSession {
     private func cancelReturn() {
         pendingReturn?.cancel()
         pendingReturn = nil
+    }
+
+    var pasting: Bool { copying != nil }
+
+    /// paste copies an image to the host and types its path there without a Return. Whatever ends typing meanwhile ends
+    /// the copy too, so a path never lands in another pane.
+    func paste(_ load: @escaping @MainActor () async -> PastedImage?) {
+        guard !pasting, typable, screen.open else { return }
+        pasteFailure = nil
+        screen.input.ctrlLatched = false
+        let stage = env.stage
+        copying = Task { [weak self] in
+            let image = await load()
+            guard !Task.isCancelled else { return }
+            let reply = if let image { await stage(image) } else { PasteStaging.Reply(error: "The image could not be read from the clipboard.") }
+            guard let self, !Task.isCancelled else { return }
+            copying = nil
+            guard let path = reply.paths?.first else {
+                pasteFailure = reply.error ?? "The image could not be copied to \(host.name)."
+                return
+            }
+            if screen.input.deliver(ShellEscape.path(path)) == .refused { pasteFailure = PasteOutcome.refusal }
+        }
+    }
+
+    func cancelPaste() {
+        guard let copying else { return }
+        copying.cancel()
+        self.copying = nil
+        pasteFailure = "The terminal was covered or stopped taking input before the image was copied."
     }
 
     /// resizable is whether the phone leads at its own size, with a snapshot in place and no ask over the pane.
@@ -607,6 +596,7 @@ final class PaneSession {
         let count = attachCount
         guard open else {
             cancelReturn()
+            cancelPaste()
             screen.closeInput()
             return
         }
@@ -734,6 +724,7 @@ final class PaneSession {
             return
         case .regained:
             cancelReturn()
+            cancelPaste()
             let was = withdrawing
             withdrawing = true
             client?.refreshLeads()
@@ -836,6 +827,7 @@ final class PaneSession {
         awaitingOutput = false
         ready = false
         cancelReturn()
+        cancelPaste()
         screen.closeInput()
         syncPageInput()
     }

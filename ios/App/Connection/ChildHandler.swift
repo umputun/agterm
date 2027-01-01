@@ -31,19 +31,20 @@ final class ChildHandler: ChannelDuplexHandler {
     typealias OutboundOut = SSHChannelData
 
     private enum Step { case pty, exec, running }
+    private static let piece = 16 * 1024
 
     private let command: String
     private let pty: Bool
     private let grid: PtyGrid
     private let events: ChildEvents
     private let gate: LateChannel
-    private let stdin: Data?
+    private var stdin: ByteBuffer?
     private var step = Step.exec
     private var status: Int32?
 
     /// `stdin`, when given, is written once the host accepts the command and is followed by end of input.
     init(command: String, pty: Bool, grid: PtyGrid = .standard, stdin: Data? = nil, events: ChildEvents, gate: LateChannel) {
-        self.stdin = stdin
+        self.stdin = stdin.map { ByteBuffer(bytes: $0) }
         self.command = command
         self.pty = pty
         self.grid = grid
@@ -85,12 +86,7 @@ final class ChildHandler: ChannelDuplexHandler {
         case is ChannelSuccessEvent where step == .exec:
             step = .running
             events.started()
-            if let stdin {
-                var buffer = context.channel.allocator.buffer(capacity: stdin.count)
-                buffer.writeBytes(stdin)
-                context.writeAndFlush(wrapOutboundOut(SSHChannelData(type: .channel, data: .byteBuffer(buffer))), promise: nil)
-                context.close(mode: .output, promise: nil)
-            }
+            sendInput(context: context)
         case is ChannelFailureEvent where step != .running:
             events.refused(step == .pty ? "pty" : "exec")
             context.close(promise: nil)
@@ -120,6 +116,19 @@ final class ChildHandler: ChannelDuplexHandler {
     func write(context: ChannelHandlerContext, data: NIOAny, promise: EventLoopPromise<Void>?) {
         let buffer = unwrapOutboundIn(data)
         context.write(wrapOutboundOut(SSHChannelData(type: .channel, data: .byteBuffer(buffer))), promise: promise)
+    }
+
+    /// sendInput writes stdin a piece at a time, each once the one before it left: a whole image queued at once holds
+    /// back every key typed meanwhile.
+    private func sendInput(context: ChannelHandlerContext) {
+        guard !gate.isAbandoned, var rest = stdin else { return }
+        guard rest.readableBytes > 0, let piece = rest.readSlice(length: min(Self.piece, rest.readableBytes)) else {
+            return context.close(mode: .output, promise: nil)
+        }
+        stdin = rest
+        let written = context.writeAndFlush(wrapOutboundOut(SSHChannelData(type: .channel, data: .byteBuffer(piece)))).assumeIsolated()
+        // a turn of the loop between pieces, since a write that completes at once would recurse
+        written.whenSuccess { context.eventLoop.assumeIsolated().execute { self.sendInput(context: context) } }
     }
 
     private func sendExec(context: ChannelHandlerContext) {

@@ -46,7 +46,7 @@ final class HostSessions {
     /// pane is the session shown on the phone, one at a time: a connection has one attach and one presentation slot.
     private(set) var pane: PaneSession?
     private(set) var page: PageSession?
-    /// notice says why the last session opened from the list did not open, until the list has shown it.
+    /// notice is a message the list has yet to show, such as why the last session opened from it did not open.
     var notice: String?
     /// foldedWindows are the collapsed window blocks of a Mac with more than one window.
     private(set) var foldedWindows: Set<UUID> = []
@@ -283,6 +283,21 @@ final class HostSessions {
             let result = await link.run(argv, deadline: 5)
             guard result.status == 0, let grid = ZmxScreen(output: result.stdout)?.grid else { return nil }
             return PtyGrid(cols: grid.columns, rows: grid.rows)
+        }
+        environment.stage = { [link, address = host.address] image in
+            do {
+                let (bundle, argv) = (try await image.bundle(), try RemoteSession.pasteReceiveCommand(host: address))
+                // room for a mobile uplink of about 1 Mbit/s; a lost connection ends the run by itself
+                let deadline = 15 + 10 * Double(bundle.count) / 1_000_000
+                let result = try await link.attempt(argv, deadline: deadline, stdin: bundle)
+                return PasteStaging.Reply(result: RemoteCommandResult(status: result.status, stdout: result.stdout, stderr: ""))
+            } catch LinkError.timedOut {
+                return PasteStaging.Reply(error: "Copying the image took too long on this connection.")
+            } catch let error as LinkError {
+                return PasteStaging.Reply(error: LinkFailure.words(error))
+            } catch {
+                return PasteStaging.Reply(error: PasteStaging.reason(for: error))
+            }
         }
         let next = PaneSession(session: session, window: window, host: .init(name: host.name, address: host.address),
                                environment: environment, showing: showing)
@@ -527,6 +542,11 @@ final class HostSessions {
 
     /// closePane leaves `shown`, and forgets it unless another session replaced it.
     func closePane(_ shown: PaneSession) async {
+        if shown.pasting, pane === shown, page == nil {
+            // the pane's own alert goes with its screen
+            shown.cancelPaste()
+            notice = notice ?? "Image not pasted. You left \(shown.name) before it was copied."
+        }
         await shown.close()
         noteLeft(shown)
         if pane === shown { pane = nil }
