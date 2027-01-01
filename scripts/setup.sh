@@ -140,7 +140,7 @@ if $need_xc || $need_res; then
   echo "testing the libghostty patches..."
   ( cd "$ghostty_build" && "$GHOSTTY_ZIG" build test --test-timeout 30s -Dtest-filter=teardown -Dtest-filter="url regex" \
       -Dtest-filter="agterm session link" -Dtest-filter="competing producers" \
-      -Dtest-filter="drain wakes every producer" -Demit-macos-app=false )
+      -Dtest-filter="drain wakes every producer" -Dtest-filter="super and alt on macOS" -Demit-macos-app=false )
 
   if $need_xc; then
     echo "staging GhosttyKit.xcframework..."

@@ -1,0 +1,40 @@
+diff --git a/src/input/key_encode.zig b/src/input/key_encode.zig
+index b3318f5..81639a3 100644
+--- a/src/input/key_encode.zig
++++ b/src/input/key_encode.zig
+@@ -563,6 +563,9 @@ fn legacyAltPrefix(
+     // circumstances. Otherwise, macOS does a unicode translation
+     // and we allow that to happen.
+     if (comptime builtin.target.os.tag == .macos) {
++        // the alt prefix would bypass the macOS command check in `legacy`
++        if (mods.super) return false;
++
+         switch (opts.macos_option_as_alt) {
+             .false => return false,
+             .left => if (mods.sides.alt == .right) return false,
+@@ -2780,6 +2783,25 @@ test "legacy: super and other mods on macOS with text" {
+     try testing.expectEqualStrings("", writer.buffered());
+ }
+ 
++test "legacy: super and alt on macOS send no esc prefix" {
++    if (comptime builtin.target.os.tag != .macos) return error.SkipZigTest;
++
++    for ([_][]const u8{ "s", "" }) |utf8| {
++        var buf: [128]u8 = undefined;
++        var writer: std.Io.Writer = .fixed(&buf);
++        try legacy(&writer, .{
++            .key = .key_s,
++            .utf8 = utf8,
++            .unshifted_codepoint = 0x456,
++            .mods = .{ .super = true, .alt = true },
++        }, .{
++            .alt_esc_prefix = true,
++            .macos_option_as_alt = .true,
++        });
++        try testing.expectEqualStrings("", writer.buffered());
++    }
++}
++
+ test "legacy: backspace with DEL utf8 (DECBKM reset)" {
+     var buf: [128]u8 = undefined;
+     var writer: std.Io.Writer = .fixed(&buf);

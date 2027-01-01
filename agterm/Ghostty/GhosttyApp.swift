@@ -247,6 +247,11 @@ final class GhosttyApp {
         }
         app = createdApp
         config = cfg
+        // libghostty reads the keyboard layout once and keeps it; the default for Option as Alt depends on it
+        NotificationCenter.default.addObserver(forName: NSTextInputContext.keyboardSelectionDidChangeNotification,
+                                               object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { ghostty_app_keyboard_changed(GhosttyApp.shared.app) }
+        }
         progressStyle = Self.readProgressStyle(cfg)
         // boot: no surface yet, so the NSApp read is the only side source and nothing rendered can disagree.
         resolveThemeColors(from: cfg, inputs: configInputs, isDark: Self.currentIsDark())
