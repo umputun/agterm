@@ -172,6 +172,7 @@ struct SidebarPanelWebHost: NSViewRepresentable {
         // a panel takes no text, so a drop never lands in one of its fields
         view.setDropsEnabled(false)
         view.toolTipsShown = toolTipsShown
+        view.takesPointer = toolTipsShown
         page?.setOnScreen(visible)
     }
 

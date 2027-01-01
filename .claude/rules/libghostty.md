@@ -393,6 +393,12 @@ paths:
   What covers only part of a page (an ask, a divider, the sidebar handle) is asked per point in `isUnderChrome`; `takesPointer` is for the whole page.
   Only a real mouse shows this: hosted tests' synthetic events do not reach the hover tracking.
   Post `CGEvent` moves over a Debug window with a second session open and read `NSCursor.currentSystem`.
+- WebKit 624 (macOS 26) forwards mouse moves to a covered web page through its own tracking observer, so a hidden
+  session's page set the pointer over the page on screen (#1526).
+  `HtmlOverlayWebView.takesPointer` stops it with the private `_setIgnoresMouseMoveEvents:`; a `hitTest` override
+  cannot stop that observer.
+  To test the switch on WebKit 626, send moves directly to the tracking observer of a visible page and count them in
+  the page.
 - Reproduce manually with stacked sessions and `printf '\033]22;crosshair\007'`. What libghostty asks for
   and what the divider paints are both verified by eye.
 

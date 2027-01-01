@@ -16,8 +16,8 @@ struct HtmlOverlayView: View {
     let visible: Bool
     /// floatsOverPanes is whether live panes show behind the panel, which must not take a drop aimed at its strip.
     var floatsOverPanes = false
-    /// uncovered is `visible` minus what covers the whole page and its strip without hiding them: a window modal or a
-    /// floating panel.
+    /// uncovered is `visible` minus what covers the whole page and its strip without hiding them: a window modal, a
+    /// floating panel or an ask.
     let uncovered: Bool
     /// asked is whether an ask is over the page, or over a part of it.
     let asked: Bool
@@ -451,6 +451,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
         page.setDropsEnabled(visible)
         page.setOnScreen(visible)
         (view as? HtmlOverlayWebView)?.toolTipsShown = toolTipsShown
+        (view as? HtmlOverlayWebView)?.takesPointer = takesPointer
         (view as? NativeTextView)?.takesPointer = takesPointer
         (page as? FilesPage)?.setPointer(toolTips: toolTipsShown, taken: takesPointer)
         guard isActive else {

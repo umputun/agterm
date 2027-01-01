@@ -869,6 +869,7 @@ final class FilesPage: OverlayPage {
         model.text?.textView.takesPointer = taken
         model.cards?.textView.takesPointer = taken
         (preview?.page?.view as? HtmlOverlayWebView)?.toolTipsShown = toolTips
+        (preview?.page?.view as? HtmlOverlayWebView)?.takesPointer = taken
     }
 
     func setOnScreen(_ onScreen: Bool) {

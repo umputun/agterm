@@ -82,6 +82,27 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try await waitFor("the unused presses came back") { returned == [false, true] }
     }
 
+    // the WebKit of macOS 26 let a page hidden in another session set the pointer over the page on screen
+    func testAPageThatMayNotUseThePointerGetsNoMouseMoves() async throws {
+        let url = pages.appendingPathComponent("moves.html")
+        try "<script>moves = []; addEventListener('mousemove', e => { if ([100, 200].includes(e.clientX)) moves.push(e.clientX) })</script>"
+            .write(to: url, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let view = try registry.webPage(for: overlay, store: store).webView
+        let window = KeyHoverWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        _ = try host(view, in: window)
+        defer { window.orderOut(nil) }
+        window.orderFrontRegardless()
+        try await waitForScript("JSON.stringify(window.moves)", in: view) { $0 == "[]" }
+
+        view.takesPointer = false
+        try window.hover(view, at: NSPoint(x: 100, y: 75))
+        view.takesPointer = true
+        try window.hover(view, at: NSPoint(x: 200, y: 75))
+        try await waitForScript("JSON.stringify(moves)", in: view) { $0 == "[200]" }
+    }
+
     // a page's tooltip stayed on screen over what hid or covered the page
     func testAPageOutOfSightKeepsNoToolTip() async throws {
         let url = pages.appendingPathComponent("tip.html")
