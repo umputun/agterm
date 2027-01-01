@@ -336,6 +336,8 @@ extension WindowContentView {
         // same way while its host stays mounted, so it keeps running and comes back without a re-host.
         let shown = session.sessionSlotShown
         let live = isActive && style.interactive && shown
+        // a pane ask in a shown split can leave part of a session-wide page in use
+        let askCoversPage = session.askCoversAnyPane && (!session.isSplit || session.askTargetPane == nil)
         GeometryReader { geo in
             let detailFrame = CGRect(origin: .zero, size: geo.size)
             let paneFrames = paneAnchors.frames(in: geo)
@@ -366,7 +368,7 @@ extension WindowContentView {
                             HtmlOverlayView(store: store, session: session, overlay: page,
                                             backgroundColor: session.overlayBackgroundColor, isActive: live,
                                             visible: live, floatsOverPanes: style.framed,
-                                            uncovered: live && !chromeCovered, asked: session.askCoversAnyPane,
+                                            uncovered: live && !chromeCovered && !askCoversPage, asked: session.askCoversAnyPane,
                                             hideShown: shows(.overlayToggle) && session.content == .terminal,
                                             onClose: session.content == .page ? { actions.closeSession(session.id, in: store) } : nil,
                                             foreground: chromeText, background: terminalColor)
@@ -472,7 +474,8 @@ extension WindowContentView {
                     HtmlOverlayView(store: store, session: session, overlay: page,
                                     backgroundColor: session.paneOverlay(pane)?.backgroundColor, isActive: isActive,
                                     visible: deckVisible,
-                                    uncovered: deckVisible && !gates.overlaid && !chromeCovered, asked: session.askCovers(pane),
+                                    uncovered: deckVisible && !gates.overlaid && !chromeCovered && !session.askCovers(pane),
+                                    asked: session.askCovers(pane),
                                     hideShown: shows(.overlayToggle), foreground: chromeText, background: terminalColor)
                         .overlay { paneDim(!focused, session: session, color: overlayWashColor(session, pane: pane)) }
                         .id("\(session.id.uuidString)-html-\(page.id.uuidString)")
