@@ -167,11 +167,13 @@ struct PaneView: View {
 
     private var covered: Bool { pane.ask != nil || card != nil || pane.pages.covering != nil }
 
-    private var terminalCovered: Bool { covered || compose != nil || commands || link != nil }
+    private var terminalCovered: Bool { covered || compose != nil || prompted }
 
-    /// pasteFailure waits for the commands sheet and the link prompt to close, since an alert cannot show over them.
+    /// prompted is whether a sheet or an alert the user opened is up; no other alert can show over it.
+    private var prompted: Bool { commands || link != nil || stoppedPane != nil }
+
     private var pasteFailure: Binding<String?> {
-        Binding(get: { commands || link != nil ? nil : pane.pasteFailure }, set: { pane.pasteFailure = $0 })
+        Binding(get: { prompted ? nil : pane.pasteFailure }, set: { pane.pasteFailure = $0 })
     }
 
     private var pageBar: PageBar { PageBar(pages: pane.pages, interactive: pane.pageInput) }
@@ -183,11 +185,11 @@ struct PaneView: View {
 
     private var draftWaiting: Bool { compose == nil && sessions.drafts.text(for: pane.pane.identity) != nil }
 
-    /// stranded is an ended side of this split that still holds text. It waits for the remaining side to settle and for
-    /// whatever the user has open over it; a take-back card stays under it, since copying needs no lead.
+    /// stranded is an ended side of this split that still holds text, once the remaining side has settled and nothing
+    /// else is up; a take-back card stays under it, since copying needs no lead.
     private var stranded: UUID? {
-        guard pane.phase == .live || pane.phase == .takenBack, catalogFresh, compose == nil, !commands, stoppedPane == nil,
-              pane.ask == nil, pane.pages.covering == nil else { return nil }
+        guard pane.phase == .live || pane.phase == .takenBack, catalogFresh, compose == nil, !prompted,
+              !pane.pasting, pane.pasteFailure == nil, pane.ask == nil, pane.pages.covering == nil else { return nil }
         return sessions.drafts.stranded(session: pane.sessionID, shown: pane.pane.identity, panes: pane.panes)
     }
 

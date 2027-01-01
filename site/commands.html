@@ -5500,8 +5500,9 @@ done</code></pre>
             <div class="sig">agtermctl paste receive</div>
             <p>
               Receive the files, folders or image pasted or dropped into a pane whose program runs on this host. The Mac
-              showing the pane runs it over ssh and sends them on standard input; it prints the staged paths as JSON,
-              which that Mac pastes. It is not meant to be run by hand, and refuses a terminal on standard input.
+              or iPhone showing the pane runs it over ssh and sends them on standard input; the iPhone sends only a
+              clipboard image. It prints the staged paths as JSON for agterm to paste. It is not meant to be run by
+              hand, and refuses a terminal on standard input.
             </p>
             <p class="note">
               Files are written under <code>agterm/paste</code> in the user's cache folder (<code

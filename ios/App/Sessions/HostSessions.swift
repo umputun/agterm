@@ -46,7 +46,7 @@ final class HostSessions {
     /// pane is the session shown on the phone, one at a time: a connection has one attach and one presentation slot.
     private(set) var pane: PaneSession?
     private(set) var page: PageSession?
-    /// notice says why the last session opened from the list did not open, until the list has shown it.
+    /// notice is a message the list has yet to show, such as why the last session opened from it did not open.
     var notice: String?
     /// foldedWindows are the collapsed window blocks of a Mac with more than one window.
     private(set) var foldedWindows: Set<UUID> = []
@@ -542,6 +542,11 @@ final class HostSessions {
 
     /// closePane leaves `shown`, and forgets it unless another session replaced it.
     func closePane(_ shown: PaneSession) async {
+        if shown.pasting, pane === shown, page == nil {
+            // the pane's own alert goes with its screen
+            shown.cancelPaste()
+            notice = notice ?? "Image not pasted. You left \(shown.name) before it was copied."
+        }
         await shown.close()
         noteLeft(shown)
         if pane === shown { pane = nil }

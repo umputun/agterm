@@ -332,7 +332,7 @@ over injectable effects, and no archive bytes are sent to the host until the tar
 `agterm-server.sha256`. A bad destination is refused in `run`, not `validate`, so every refusal exits 1.
 
 `paste receive` is the fourth. It stages a paste bundle on the host whose program a pasted file must reach,
-run by the viewing Mac over ssh (`RemoteSession.pasteReceiveCommand`); [[libghostty]] owns the bundle and
+run by the viewing Mac or iPhone over ssh (`RemoteSession.pasteReceiveCommand`); [[libghostty]] owns the bundle and
 staging contract. `session.paste` is in `waitsOnNetwork`, since a paste into a remote pane waits on that copy.
 
 `keymap check FILE` is another. It runs `parseKeymap`, the app's only source of keymap diagnostics, on the named

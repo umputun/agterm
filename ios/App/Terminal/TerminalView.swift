@@ -844,10 +844,13 @@ struct KeyRow: View {
     // text wins over an image beside it, as on the Mac
     private func paste() {
         screen.onInput()
-        if let text = UIPasteboard.general.string, !text.isEmpty {
+        // `string` reads the first item only
+        if let text = UIPasteboard.general.strings?.first(where: { !$0.isEmpty }) {
             if screen.input.paste(text) == .refused { pasteFailure = PasteOutcome.refusal }
         } else if let image = ClipboardImage(.general) {
             pasteImage(image)
+        } else {
+            screen.input.ctrlLatched = false
         }
     }
 

@@ -93,7 +93,11 @@ struct HostsView: View {
                 guard model.store.hosts.contains(where: { $0.id == id }) else { return }
                 adding = false
                 settings = false
-                if case .host(let shown)? = path.first, shown != id { model.sessions[shown]?.notice = nil }
+                if case .host(let shown)? = path.first {
+                    // before its pane goes, or the list it leaves keeps a notice of the lost paste
+                    model.sessions[shown]?.pane?.cancelPaste()
+                    if shown != id { model.sessions[shown]?.notice = nil }
+                }
                 // the alert's pane follows within a moment, and a host push still animating then takes it back when it ends
                 var instant = Transaction()
                 instant.disablesAnimations = true

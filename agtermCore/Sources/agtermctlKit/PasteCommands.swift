@@ -18,6 +18,7 @@ struct Paste: ParsableCommand {
             discussion: """
             When files, a folder or a clipboard image are pasted or dropped into a pane whose program runs on \
             this host, agterm on the Mac showing the pane runs this over ssh and sends them on standard input. \
+            The iPhone app does the same for a clipboard image only. \
             They are written under agterm/paste in the user's cache folder (~/Library/Caches on macOS, \
             ~/.cache on Linux), readable only by the user; pastes older than 24 hours are removed on the next \
             paste. The staged paths are printed as JSON. It is not meant to be run by hand.
