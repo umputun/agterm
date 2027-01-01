@@ -451,6 +451,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
         page.setDropsEnabled(visible)
         page.setOnScreen(visible)
         (view as? HtmlOverlayWebView)?.toolTipsShown = toolTipsShown
+        (view as? HtmlOverlayWebView)?.takesPointer = takesPointer
         (view as? NativeTextView)?.takesPointer = takesPointer
         (page as? FilesPage)?.setPointer(toolTips: toolTipsShown, taken: takesPointer)
         guard isActive else {
