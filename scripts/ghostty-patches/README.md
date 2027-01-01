@@ -118,6 +118,7 @@ Remove the patch when `GHOSTTY_REV` includes PR 15531.
 that check. The kitty keyboard protocol still reports the key with both modifiers.
 Its Zig test is `legacy: super and alt on macOS send no esc prefix`.
 
+Reported in [ghostty discussion 15765](https://github.com/ghostty-org/ghostty/discussions/15765).
 Remove the patch when `GHOSTTY_REV` sends nothing for these keys in legacy encoding.
 
 ## Removing the last patch
