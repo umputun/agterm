@@ -58,6 +58,23 @@ struct SSHParentTests {
         try await Task.sleep(for: .milliseconds(100))
     }
 
+    @Test func anInputOfManyPiecesReachesTheCommandWholeBeforeItsEnd() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exitAfterInput(stdout: "ok", status: 0) }
+        defer { server.stop() }
+        let parent = try await connect(server, check: .pinned(server.hostKey.publicKey))
+        defer { parent.close() }
+        let image = Data((0..<300_001).map { UInt8(truncatingIfNeeded: $0 / 251) })
+
+        let command = try command("receive")
+        let sleep: RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) }
+        let result = try await Deadline.bounded(5, sleep: sleep, error: .timedOut("run")) {
+            try await parent.run(command, stdin: image)
+        }
+
+        #expect(result.stdout == "ok")
+        #expect(server.seen.stdin == image)
+    }
+
     @Test(arguments: [true, false])
     func aRunCancelledBeforeItsCommandIsSentEndsAtOnceAndNeverSendsIt(holdingPTY: Bool) async throws {
         let server = try TestSSHServer(accept: [keys.publicKey])

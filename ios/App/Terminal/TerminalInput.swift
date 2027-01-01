@@ -43,6 +43,11 @@ final class TerminalInput {
     @discardableResult
     func paste(_ text: String) -> PasteOutcome {
         ctrlLatched = false
+        return deliver(text)
+    }
+
+    /// deliver is a paste that leaves ctrl alone, for text that arrives after its tap.
+    func deliver(_ text: String) -> PasteOutcome {
         guard let send, let terminal = terminal() else { return .closed }
         guard let bytes = terminal.paste(text) else { return .refused }
         if !bytes.isEmpty { send(bytes) }

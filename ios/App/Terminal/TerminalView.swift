@@ -775,8 +775,10 @@ struct KeyRow: View {
     /// covered is whether compose or a shown page is over the keys.
     var covered = false
     var reconnecting = false
+    let copying: Bool
+    let pasteImage: (ClipboardImage) -> Void
+    @Binding var pasteFailure: String?
     @State private var repeater: KeyRepeat?
-    @State private var pasteRefused = false
 
     var body: some View {
         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
@@ -793,10 +795,16 @@ struct KeyRow: View {
                     .accessibilityAddTraits(screen.input.ctrlLatched ? .isSelected : [])
                     .accessibilityIdentifier("key-ctrl")
                     button("⇧tab") { screen.input.key(.shiftTab) }
-                    button("paste", system: "doc.on.clipboard") {
-                        screen.onInput()
-                        if let text = UIPasteboard.general.string, screen.input.paste(text) == .refused { pasteRefused = true }
+                    Button(action: paste) {
+                        KeyFace(pressed: false) { Image(systemName: "doc.on.clipboard").opacity(copying ? 0 : 1) }
                     }
+                    .buttonStyle(KeyPress())
+                    .disabled(copying)
+                    // outside the key, which fades while disabled
+                    .overlay { if copying { ProgressView().accessibilityHidden(true) } }
+                    .accessibilityLabel("paste")
+                    .accessibilityIdentifier("key-paste")
+                    .accessibilityValue(copying ? "Copying image" : "")
                 }
                 .disabled(!typable)
                 button("compose", system: "square.and.pencil", action: compose)
@@ -825,10 +833,21 @@ struct KeyRow: View {
         .onDisappear { repeater?.stop() }
         .onChange(of: screen.open) { if !screen.open { repeater?.stop() } }
         .onChange(of: covered) { if covered { repeater?.stop() } }
-        .alert("Not pasted", isPresented: $pasteRefused) {
+        .alert("Not pasted", isPresented: Binding(get: { pasteFailure != nil }, set: { if !$0 { pasteFailure = nil } }),
+               presenting: pasteFailure) { _ in
             Button("OK", role: .cancel) {}
         } message: {
-            Text(PasteOutcome.refusal)
+            Text($0)
+        }
+    }
+
+    // text wins over an image beside it, as on the Mac
+    private func paste() {
+        screen.onInput()
+        if let text = UIPasteboard.general.string, !text.isEmpty {
+            if screen.input.paste(text) == .refused { pasteFailure = PasteOutcome.refusal }
+        } else if let image = ClipboardImage(.general) {
+            pasteImage(image)
         }
     }
 

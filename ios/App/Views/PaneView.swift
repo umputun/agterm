@@ -34,7 +34,7 @@ struct PaneView: View {
                     VStack(spacing: 0) {
                         ZStack {
                             TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose == nil && !commands && link == nil,
-                                         covered: covered || compose != nil || commands || link != nil, hidesCursor: compose != nil,
+                                         covered: terminalCovered, hidesCursor: compose != nil,
                                          bottomCover: compose != nil && composeAtBottom ? max(0, composeHeight - keyRowHeight) : 0,
                                          showKeyboard: { if pane.inputOpen { keyboard = true } }, openLink: { link = $0 }, switchPane: switchPane,
                                          zoomable: { pane.resizable }, fixed: pane.fixed.map { KeptGrid(grid: $0, pane: pane.pane.identity) }, grid: { pane.grid(cols: $0, rows: $1) })
@@ -47,7 +47,8 @@ struct PaneView: View {
                         .accessibilityHidden(pageBar.covering != nil)
                         // hidden rather than removed: taking it out of the layout would resize the pane
                         KeyRow(screen: pane.screen, keyboard: $keyboard, compose: startCompose, composable: composable,
-                               draftWaiting: draftWaiting, covered: compose != nil || pageBar.covering != nil, reconnecting: pane.reconnecting)
+                               draftWaiting: draftWaiting, covered: compose != nil || pageBar.covering != nil, reconnecting: pane.reconnecting,
+                               copying: pane.pasting, pasteImage: { pane.paste($0.load) }, pasteFailure: pasteFailure)
                             .opacity(compose == nil ? 1 : 0)
                             .allowsHitTesting(compose == nil)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keyRowHeight = $0 }
@@ -136,6 +137,7 @@ struct PaneView: View {
             compose = nil
             commands = false
         }
+        .onChange(of: terminalCovered) { if $1 { pane.cancelPaste() } }
         .modifier(LinkAlert(link: $link, pages: pane.pages, pane: pane.pane.identity))
         .modifier(DraftAlerts(sessions: sessions, stranded: stranded, stopped: $stoppedPane))
         .onChange(of: commandsUsable) { _, usable in if !usable { commands = false } }
@@ -165,6 +167,13 @@ struct PaneView: View {
 
     private var covered: Bool { pane.ask != nil || card != nil || pane.pages.covering != nil }
 
+    private var terminalCovered: Bool { covered || compose != nil || commands || link != nil }
+
+    /// pasteFailure waits for the commands sheet and the link prompt to close, since an alert cannot show over them.
+    private var pasteFailure: Binding<String?> {
+        Binding(get: { commands || link != nil ? nil : pane.pasteFailure }, set: { pane.pasteFailure = $0 })
+    }
+
     private var pageBar: PageBar { PageBar(pages: pane.pages, interactive: pane.pageInput) }
 
     /// composable is the terminal on screen with nothing over it, whether or not it takes typing now.
@@ -184,6 +193,7 @@ struct PaneView: View {
 
     private func startCompose() {
         guard composable else { return }
+        pane.cancelPaste()
         let id = pane.pane.identity
         compose = ComposeDraft(pane: id, text: sessions.drafts.text(for: id) ?? "")
         composeRefusal = nil

@@ -89,6 +89,7 @@ struct PaneSessionTests {
         var connected: (() -> Bool)?
         var shows: ((UUID?, @escaping @MainActor (Bool) -> Void) -> Void)?
         var hostGrid: (() async -> PtyGrid?)?
+        var stage: ((PastedImage) async -> PasteStaging.Reply)?
     }
 
     @MainActor
@@ -107,6 +108,7 @@ struct PaneSessionTests {
         var connected = true
         var hostGrids: [PtyGrid?]?
         var heldSize: Once<PtyGrid>?
+        var copies: [Once<PasteStaging.Reply>] = []
         let session: CatalogSession
         let pane: PaneSession
 
@@ -134,6 +136,7 @@ struct PaneSessionTests {
             environment.pageHost = pageHost
             environment.keepsHostSize = { hooks.hostGrid != nil }
             environment.hostGrid = { _ in await hooks.hostGrid?() ?? nil }
+            environment.stage = { await hooks.stage!($0) }
             pane = PaneSession(session: session, window: nil, host: .init(name: "studio", address: "studio"),
                                environment: environment, showing: showing.map { items[$0].identity })
             hooks.attach = { [weak self] argv, grid, output, end in
@@ -150,6 +153,11 @@ struct PaneSessionTests {
                 return await once.wait() ?? .unknown
             }
             hooks.connected = { [weak self] in self?.connected ?? false }
+            hooks.stage = { [weak self] _ in
+                let copy = Once<PasteStaging.Reply>()
+                self?.copies.append(copy)
+                return await copy.wait() ?? PasteStaging.Reply()
+            }
             if hostGrids != nil {
                 hooks.hostGrid = { [weak self] in
                     if let held = self?.heldSize { return await held.wait() }
@@ -1421,6 +1429,40 @@ struct PaneSessionTests {
         await settle()
         #expect(harness.attach.sent == [Data("hi".utf8), Data([0x0D]), Data("rm".utf8), Data("mv".utf8)])
         #expect(!harness.pane.sending)
+    }
+
+    @Test func anImagesPathIsTypedWithoutAReturnAndNeverOnceInputClosedDuringItsCopy() async {
+        let harness = Harness()
+        await harness.typing()
+        let image = PastedImage(data: Data([1]), name: "a.png")
+
+        harness.pane.screen.input.ctrlLatched = true
+        harness.pane.paste { image }
+        await settle()
+        #expect(!harness.pane.screen.input.ctrlLatched)
+        harness.pane.screen.input.ctrlLatched = true
+        harness.copies[0].fire(PasteStaging.Reply(paths: ["/tmp/my shot.png"]))
+        await settle()
+        let typed = [Data(#"/tmp/my\ shot.png"#.utf8)]
+        #expect(harness.attach.sent == typed)
+        #expect(!harness.pane.pasting && harness.pane.screen.input.ctrlLatched)
+
+        harness.pane.paste { image }
+        await settle()
+        harness.attach.role("follower", 2)
+        harness.attach.role("leader", 3)
+        harness.attach.print("$ ")
+        harness.clock.fire(PaneSession.quiet)
+        await settle()
+        #expect(harness.pane.inputOpen && !harness.pane.pasting && harness.pane.pasteFailure != nil)
+        harness.pane.paste { image }
+        await settle()
+        harness.copies[1].fire(PasteStaging.Reply(paths: ["/tmp/late.png"]))
+        await settle()
+        #expect(harness.attach.sent == typed)
+        #expect(harness.pane.pasting)
+        harness.copies[2].fire(PasteStaging.Reply())
+        await settle()
     }
 
     @Test func closingHandsAnUnansweredAskBackAfterWithdrawingTheLead() async {
