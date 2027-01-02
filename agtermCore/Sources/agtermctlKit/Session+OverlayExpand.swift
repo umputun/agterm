@@ -8,7 +8,7 @@ extension Session.Overlay {
             discussion: "Acts on a .jsonl, .ndjson, .csv or .tsv text page, not a log page. Prints the state left behind, expanded or "
                 + "collapsed; tree reads it as htmlOverlays[].text.expand.")
         @Argument(help: "on, off or toggle.") var mode: String
-        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top or split/right/bottom).")
+        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top, split/right/bottom or scratch).")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions

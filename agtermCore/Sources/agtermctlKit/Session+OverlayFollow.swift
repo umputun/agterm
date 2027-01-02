@@ -8,7 +8,7 @@ extension Session.Overlay {
             discussion: "Acts on a page opened with --tail or --follow-file, or a clicked .log or .out file. Prints the "
                 + "state left behind, following or paused; tree reads it as htmlOverlays[].text.following.")
         @Argument(help: "on, off or toggle.") var mode: String
-        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top or split/right/bottom).")
+        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top, split/right/bottom or scratch).")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions

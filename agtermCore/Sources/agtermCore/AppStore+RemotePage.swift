@@ -65,12 +65,16 @@ extension AppStore {
         else { return .local }
         let replaces = options.forwarded && holdsHiddenClickedRemotePage(pane, in: session)
         guard session.remoteOverlays.slot(pane) == nil || replaces, !localOverlayHolds(pane, in: session) else { return .slotTaken }
-        let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.terminalIdentity }
-        if case .some(nil) = identity { return .paneMissing }
-        guard presentsRemotely(session, paneIdentity: identity.flatMap { $0 }) else { return .local }
+        let identity: UUID?
+        switch overlayPlace(pane, in: session) {
+        case .here: return .local
+        case .missing: return .paneMissing
+        case .pane(let found): identity = found
+        }
+        guard presentsRemotely(session, paneIdentity: identity) else { return .local }
         let needs = RemotePageNeeds(source: source, log: overlay.textLog != nil, accepts: overlay.acceptFiles)
         if let clicker = options.forwardedTo, !hub.takes(.page(needs), owner: clicker) { return .unsupported }
-        let recipient = options.forwardedTo ?? remoteRecipient(session, paneIdentity: identity.flatMap { $0 }, for: .page(needs))
+        let recipient = options.forwardedTo ?? remoteRecipient(session, paneIdentity: identity, for: .page(needs))
         if recipient == nil, !headless { return .local }
         let shows = recipient.map { hub.presenterShows(needs, owner: $0) } ?? false
         if case .forwarded = source, recipient != nil, !shows { return .loopback }
@@ -81,7 +85,7 @@ extension AppStore {
         let size = pane == nil ? options.sizePercent.map { min(100, max(1, $0)) } : nil
         let points = size == nil ? OverlayPointSize() : options.points
         var request = Self.pageRequest(overlay, source: source, token: token, backgroundColor: options.backgroundColor,
-                                       pane: identity.flatMap { $0 }, sizePercent: size,
+                                       pane: identity, sizePercent: size,
                                        points: recipient.map { presentablePoints(points, owner: $0) } ?? OverlayPointSize(),
                                        follow: options.follow)
         request.textSeed = recipient.flatMap { textSeed(overlay, owner: $0) }
@@ -340,9 +344,8 @@ extension AppStore {
     /// pageRecipient is the token of the viewer a page in `pane`'s slot goes to, nil when it opens on this Mac. `log` and
     /// `accepts` are what that page needs.
     public func pageRecipient(_ session: Session, pane: OverlayPane?, log: Bool = false, accepts: Bool = false) -> Int? {
-        let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.terminalIdentity }
-        if case .some(nil) = identity { return nil }
-        return remoteRecipient(session, paneIdentity: identity.flatMap { $0 }, for: .page(RemotePageNeeds(log: log, accepts: accepts)))
+        guard case .pane(let identity) = overlayPlace(pane, in: session) else { return nil }
+        return remoteRecipient(session, paneIdentity: identity, for: .page(RemotePageNeeds(log: log, accepts: accepts)))
     }
 
     /// holdsHiddenClickedRemotePage says whether `pane`'s slot holds a clicked page the presenting Mac hides, the one

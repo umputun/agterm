@@ -68,7 +68,7 @@ struct Ask: ParsableCommand {
             if style == "gui", pane != nil || paneID != nil, target == nil {
                 throw ValidationError("--pane requires a session")
             }
-            if let pane, OverlayPane(controlName: pane) == nil {
+            if let pane, OverlayPane(splitControlName: pane) == nil {
                 throw ValidationError("--pane must be left or right")
             }
             guard ControlAskStyle(rawValue: style) != nil else { throw ValidationError("unknown style") }

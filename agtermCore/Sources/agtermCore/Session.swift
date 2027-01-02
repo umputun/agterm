@@ -175,7 +175,10 @@ public final class Session: Identifiable {
 
     /// scratchDaemon is the daemon-backed scratch: a Live scratch on a Mac, saved hidden; on agterm-server its own
     /// state; in a remote window the catalog's. `shown` is read only for a server's scratch.
-    public var scratchDaemon: ScratchDaemon?
+    public var scratchDaemon: ScratchDaemon? {
+        // a server never sets `scratchActive`, and a viewer's overlay leaves its exit code on the pane
+        didSet { if scratchDaemon?.shown == true { split.installScratch() } }
+    }
 
     /// catalogPanes are a remote window row's panes and scratch as its server's catalog last listed them.
     @ObservationIgnored var catalogPanes: [UUID: CatalogPane] = [:]
@@ -680,25 +683,14 @@ public final class Session: Identifiable {
     /// Whether the scratch terminal covers this session (full single-pane size, like a full overlay); the
     /// detail pane shows/hides it. A third per-session shell that, unlike the ephemeral overlay, behaves like
     /// the split: hiding it keeps the shell alive, so a re-show reuses it. Not persisted.
-    public var scratchActive: Bool = false
-
-    /// The scratch terminal's surface: a login shell (or `scratchCommand`), created lazily on first show and
-    /// kept alive across hides — non-nil means "alive, maybe hidden". Freed only on `closeScratch` (explicit
-    /// close, the shell's own `exit`, or session/workspace/window teardown), after which a show spawns fresh.
-    @ObservationIgnored public var scratchSurface: (any TerminalSurface)?
-
-    /// The scratch shell's own cwd: where a local scratch started, then each PWD it reports. Separate from
-    /// `currentCwd` so a `cd` in the scratch never renames the row. Nil with no scratch; a departing scratch clears it.
-    @ObservationIgnored public var scratchCwd: String?
+    public var scratchActive: Bool = false {
+        didSet { if scratchActive { split.installScratch() } }
+    }
 
     /// Bumped on every `closeScratch` so the deck keys the scratch view's identity on it. A `--command`
     /// respawn closes and re-shows inside one store call, so `scratchActive` never dips where SwiftUI can
     /// see it and the torn-down view would otherwise stay mounted. Observed, never persisted.
     public var scratchGeneration: Int = 0
-
-    /// The scratch analogue of `initialCommand` (`session.scratch --command`). RUN-ONCE: the scratch factory
-    /// reads and clears it on spawn, so the next show is a plain shell. Never persisted.
-    @ObservationIgnored public var scratchCommand: String?
 
     /// Whether the in-terminal search bar is shown over this session's focused pane (⌘F); the detail pane
     /// shows/hides it. Written directly by surface-factory search callbacks and `AppActions`; ephemeral.
@@ -917,8 +909,8 @@ public final class Session: Identifiable {
         clearPendingForegroundCommands()
     }
 
-    /// The surface on top and owning keyboard focus: an active PROGRAM overlay (full OR floating), else the
-    /// scratch, else the focused pane's own overlay, else the active pane. The overlay renders above the
+    /// The surface on top and owning keyboard focus: an active PROGRAM overlay (full OR floating), else a shown
+    /// scratch's own overlay or the scratch, else the focused pane's own overlay, else the active pane. The overlay renders above the
     /// scratch, and a full overlay or the scratch covers the panes (INCLUDING their pane overlays), so
     /// session-focus helpers route through this to keep first responder off a covered surface — except
     /// `TerminalSurfaceHost.focusIfNeeded`, which targets its own deck slot, already gated by `isActive`. nil while a
@@ -932,8 +924,8 @@ public final class Session: Identifiable {
     public var topmostSurface: (any TerminalSurface)? {
         if htmlOverlayVisible { return nil }
         if programOverlayVisible { return focusedOverlaySurface }
+        if let pane = topmostOverlayPane { return paneOverlaySurface(pane) }
         if scratchActive { return scratchSurface }
-        if let pane = focusedOverlayPane { return paneOverlaySurface(pane) }
         return activeSurface
     }
 
@@ -954,7 +946,7 @@ public final class Session: Identifiable {
     /// scratch, not the pane beneath. A program overlay routes via `topmostSurface`; this stays
     /// pane-vs-scratch, like `searchTarget`, and a HUD leaves the scratch on screen underneath it.
     public var onScreenSurface: (any TerminalSurface)? {
-        scratchActive && !coverOverlayVisible ? topmostSurface : activeSurface
+        scratchActive && !coverOverlayVisible ? scratchSurface : activeSurface
     }
 
     /// The match counter for the search bar and `session.search`: empty before a query runs, `"no matches"` at

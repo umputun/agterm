@@ -56,7 +56,7 @@ extension AppStore {
         case .primary: (pane, identity) = (.left, session.terminalIdentity)
         case .split: (pane, identity) = (.right, session.openSplitIdentity)
         case .scratch: (pane, identity) = (.scratch, session.localScratchIdentity)
-        case .overlay, .overlayLeft, .overlayRight: return nil
+        case .overlay, .overlayLeft, .overlayRight, .overlayScratch: return nil
         }
         if headless {
             let token = session.paneToken(for: pane)
@@ -161,8 +161,8 @@ extension Session {
             return scratchActive && !fullOverlayVisible ? .scratch : pane
         }
         if programOverlayVisible, sessionPanel == nil { return .overlay }
+        if let overlay = topmostOverlayPane { return overlay.zoomSurface }
         if scratchActive { return .scratch }
-        if let overlay = focusedOverlayPane { return overlay == .right ? .overlayRight : .overlayLeft }
         return pane
     }
 
@@ -175,11 +175,11 @@ extension Session {
         case .primary: return terminalIdentity?.uuidString
         case .split: return openSplitIdentity?.uuidString
         case .scratch: return scratchClientIdentity?.uuidString
-        case .overlay, .overlayLeft, .overlayRight: return nil
+        case .overlay, .overlayLeft, .overlayRight, .overlayScratch: return nil
         }
     }
 
-    /// progressSlot is the slot `surface` holds now, among the six terminals that report progress.
+    /// progressSlot is the slot `surface` holds now, among the terminals that report progress.
     public func progressSlot(of surface: any TerminalSurface) -> TerminalZoomSurface? {
         TerminalZoomSurface.allCases.first { $0.surface(in: self) === surface }
     }

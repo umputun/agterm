@@ -129,7 +129,7 @@ final class FilesPage: OverlayPage {
         filesView.onCancel = { [weak self] in self?.cancel() }
         filesView.onFocus = { [weak store] in
             guard let slot = store?.htmlOverlaySlot(id), let pane = slot.pane else { return }
-            slot.session.splitFocused = pane == .right
+            slot.session.focusSplit(under: pane)
         }
         filesView.onUserInput = { [weak store] in store?.noteUserActivity() }
         filesView.onSubmit = { [weak self] in self?.reviewText?.review?.submitKey($0) == true }

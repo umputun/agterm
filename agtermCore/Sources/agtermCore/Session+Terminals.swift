@@ -4,7 +4,8 @@ import Foundation
 /// row has no terminal: it answers nil or false and drops writes, except for the directory, which its `PageBlock` keeps.
 /// State a view must not observe goes through the untracked references, or reading a surface would subscribe to swaps.
 /// A split value set with no split terminal is dropped, since a title or cwd report can arrive after its pane closed.
-/// Only a non-nil `splitInitialCommand` creates the terminal, for a caller that sets it before showing the split.
+/// Only a non-nil `splitInitialCommand` creates the terminal, for a caller that sets it before showing the split, and any
+/// non-nil scratch value the scratch's.
 extension Session {
     /// Stable process identity for the primary pane, nil on a page row. It follows a promoted split survivor.
     public var terminalIdentity: UUID? { terminal?.id }
@@ -181,5 +182,54 @@ extension Session {
     public var pendingSplitForegroundCommand: [String]? {
         get { untrackedSplitTerminal?.pendingForegroundCommand }
         set { untrackedSplitTerminal?.pendingForegroundCommand = newValue }
+    }
+
+    /// The scratch terminal's surface: a login shell (or `scratchCommand`), created lazily on first show and
+    /// kept alive across hides — non-nil means "alive, maybe hidden". Freed only on `closeScratch` (explicit
+    /// close, the shell's own `exit`, or session/workspace/window teardown), after which a show spawns fresh.
+    public var scratchSurface: (any TerminalSurface)? {
+        get { split.untrackedScratch?.surface }
+        set { scratchBlock(for: newValue)?.surface = newValue }
+    }
+
+    /// The scratch shell's own cwd: where a local scratch started, then each PWD it reports. Separate from
+    /// `currentCwd` so a `cd` in the scratch never renames the row. Nil with no scratch; a departing scratch clears it.
+    public var scratchCwd: String? {
+        get { split.untrackedScratch?.currentCwd }
+        set {
+            guard let block = scratchBlock(for: newValue), block.currentCwd != newValue else { return }
+            block.currentCwd = newValue
+        }
+    }
+
+    /// The scratch analogue of `initialCommand` (`session.scratch --command`). RUN-ONCE: the scratch factory
+    /// reads and clears it on spawn, so the next show is a plain shell. Never persisted.
+    public var scratchCommand: String? {
+        get { split.untrackedScratch?.initialCommand }
+        set { scratchBlock(for: newValue)?.initialCommand = newValue }
+    }
+
+    // storing something makes the scratch pane; clearing a field never does, and never drops the pane or its overlay
+    private func scratchBlock(for value: Any?) -> TerminalBlock? {
+        value == nil ? split.untrackedScratch : split.installScratch()
+    }
+
+    /// The scratch's overlay, the analogue of `leftOverlay`: hiding the scratch keeps it running and closing the scratch
+    /// ends it. With no scratch pane, a write to this or the two below is dropped.
+    public var scratchOverlay: PaneOverlay? {
+        get { split.scratchOverlay }
+        set { split.setOverlay(newValue, pane: .scratch) }
+    }
+
+    /// The scratch overlay's surface (see `leftOverlaySurface`).
+    public var scratchOverlaySurface: (any TerminalSurface)? {
+        get { split.overlaySurface(.scratch) }
+        set { split.setOverlaySurface(newValue, pane: .scratch) }
+    }
+
+    /// The scratch overlay program's exit status (see `leftOverlayExitCode`), which goes with the scratch.
+    public var scratchOverlayExitCode: Int? {
+        get { split.overlayExitCode(.scratch) }
+        set { split.setOverlayExitCode(newValue, pane: .scratch) }
     }
 }

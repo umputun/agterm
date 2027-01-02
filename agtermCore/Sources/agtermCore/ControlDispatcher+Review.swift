@@ -53,7 +53,7 @@ extension ControlDispatcher {
     private func dispatchReviewOpen(_ request: ControlRequest) async -> ControlResponse {
         guard let open = request.args?.review?.open else { return ControlResponse(ok: false, error: "review.open requires a file") }
         let pane: OverlayPane?
-        switch parseOverlayPane(request.args?.pane) {
+        switch parseSplitPane(request.args?.pane) {
         case .rejected(let response): return response
         case .pane(let parsed): pane = parsed
         }

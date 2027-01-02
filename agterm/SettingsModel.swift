@@ -924,7 +924,7 @@ final class SettingsModel {
             .flatMap(\.workspaces)
             .flatMap(\.sessions)
             .flatMap { [$0.surface, $0.splitSurface, $0.scratchSurface, $0.overlaySurface, $0.overlaySplitSurface,
-                        $0.leftOverlaySurface, $0.rightOverlaySurface] }
+                        $0.leftOverlaySurface, $0.rightOverlaySurface, $0.scratchOverlaySurface] }
             .compactMap { $0 as? GhosttySurfaceView }
         views += [QuickTerminalController.shared.currentSurface()].compactMap { $0 }
         return views

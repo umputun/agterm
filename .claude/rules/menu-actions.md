@@ -172,7 +172,7 @@ paths:
   thin binding-action wrappers; `AppActions` owns GUI needle/navigation/end behavior. The same session
   state and `searchDisplayText` back `session.search`.
 - What is on top owns Command-F. `AppActions.coverTakesSearch` runs before the close branch: the quick terminal
-  holding the keys, or `Session.visibleCover` (a shown page or program overlay over the focused pane, full or
+  holding the keys, or `Session.visibleCover` (a shown page or program overlay over the shown scratch or the focused pane, full or
   floating), takes the key, so the terminal behind never opens or closes its bar. A text or markdown page
   opens or closes its own Find unless an ask covers it; every other cover does nothing with it.
   On a page session Find is enabled only for such a page (`Session.searchablePage`).
@@ -181,7 +181,7 @@ paths:
 - While a session panel is the visible cover, the pane focus actions and ⌃1/⌃2 move between its panes, titled by the
   panel's axis; Close Split keeps acting on the session's own split.
 - Scratch is searchable. With no cover on top, `searchTarget` checks the scratch FIRST, then the focused surface,
-  so the scratch above a pane overlay keeps Command-F.
+  so the scratch above a split pane's overlay keeps Command-F. Its own overlay is a cover and takes the key.
 - On scratch exit, clear search only when `searchSurface === scratchSurface`; pane-owned search survives.
   Split/primary teardown follows the same ownership rule, and every pane close leaves the keyboard in a Find field
   still open on the survivor (`AppActions.findHasKeyboard`), a hidden survivor included.
@@ -248,8 +248,8 @@ paths:
 - Command-W dismisses a window pick or GUI ask, or the terminal ask that owns input. Ask dismissal
   returns `escaped`, as with Esc; input ownership is defined in [[control-api]].
   Then come the quick terminal (un-zoom, then hide), terminal zoom,
-  dashboard, session overlay, scratch, and the focused pane's overlay (`focusedOverlayPane`; a sibling's
-  overlay does not intercept). Only then close the active session, or the window when no session remains.
+  dashboard, session overlay, the overlay of the shown scratch or else of the focused pane (`topmostOverlayPane`;
+  a sibling's overlay does not intercept), and the scratch. Only then close the active session, or the window when no session remains.
   Keep cover checks before the active-session lookup; a sessionless window can still show a modal.
 - The panel's two rungs read `holdsKey`, not `isVisible`. A PINNED panel (a control `quick show`) stays on
   screen without owning the keyboard, and Command-W in a terminal window must then close that session

@@ -169,6 +169,26 @@ struct AppStoreRemoteOverlayTests {
         sink.bodies.compactMap { if case .panelRequest(let request) = $0 { request } else { nil } }
     }
 
+    @Test func aScratchOverlayReachesTheViewerLeadingTheScratchButNeverAnOlderOne() throws {
+        let (session, _) = try origin()
+        let scratch = UUID()
+        store.toggleScratch(session.id)
+        session.scratchSurface = SpySurface()
+        store.recordLiveScratch(session.id, identity: scratch)
+        setLead(.follower, pane: scratch)
+        let older = try claimant(session, leads: [scratch])
+        #expect(open(session, pane: .scratch) == .notPresented)
+        #expect(requests(older.sink).isEmpty)
+
+        let viewer = try claimant(session, leads: [scratch], kinds: [PresentationHub.leadReportKind, PresentationHub.scratchOverlayKind])
+        let job = try job(of: open(session, pane: .scratch))
+        #expect(requests(viewer.sink) == [job])
+        _ = jobs.claim(job) {}
+        jobs.started(job)
+        jobs.finish(job, .exited(3))
+        #expect(session.scratchOverlayExitCode == 3)
+    }
+
     private func claimant(_ session: Session, leads: [UUID],
                           kinds: [String] = [PresentationHub.leadReportKind]) throws -> (id: PresentationHub.SubscriberID, gen: Int, sink: Sink) {
         let sink = Sink()

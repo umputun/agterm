@@ -51,7 +51,7 @@ extension AppStore {
         guard let local = localPage(job, in: session), let source = Self.handedSource(local.overlay, imagePixels: local.overlay.imagePixels),
               hub.presenterShows(RemotePageNeeds(source: source, log: local.overlay.textLog != nil, accepts: local.overlay.acceptFiles), owner: owner)
         else { return nil }
-        let identity = local.pane.map { $0 == .right ? session.splitPaneIdentity : session.terminalIdentity } ?? nil
+        let identity = local.pane.flatMap(session.overlayIdentity)
         var request = Self.pageRequest(local.overlay, source: source, token: token, backgroundColor: local.backgroundColor,
                                        pane: identity, sizePercent: local.sizePercent,
                                        points: presentablePoints(local.points, owner: owner))
@@ -204,7 +204,7 @@ extension AppStore {
         held.overlay.presenterSearches = true
         // a picture the viewer fitted itself floats here at the base percent its slot records, keeping its point overrides
         guard placeHtmlOverlay(held.overlay, in: session, pane: slot.pane, sizePercent: slot.sizePercent, points: slot.points,
-                               backgroundColor: held.request?.backgroundColor) == nil else { return false }
+                               backgroundColor: held.request?.backgroundColor, hiddenScratch: true) == nil else { return false }
         if held.effectiveHidden { session.setOverlayHidden(true, slot: slot.pane) }
         if let previous {
             presentationHub?.send(.pageClose(PresentationPageChange(page: job, reason: PresentationPageChange.channelLost)), toOwner: previous)
@@ -214,7 +214,7 @@ extension AppStore {
 
     func localSlotFree(_ pane: OverlayPane?, in session: Session) -> Bool {
         guard let pane else { return !session.overlayActive || session.hudActive }
-        return session.paneOverlay(pane) == nil && session.rendersPane(pane)
+        return session.paneOverlay(pane) == nil && (session.rendersPane(pane) || (pane == .scratch && session.scratchSurface != nil))
     }
 
     // MARK: - Shared

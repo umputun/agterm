@@ -251,7 +251,7 @@ extension ServerActions {
         case .primary: pane = .left
         case .split: pane = .right
         case .scratch: pane = .scratch
-        case .overlay, .overlayLeft, .overlayRight: return ControlResponse(ok: false, error: "surface not available: \(raw)")
+        case .overlay, .overlayLeft, .overlayRight, .overlayScratch: return ControlResponse(ok: false, error: "surface not available: \(raw)")
         }
         return withSession(surfaceID.sessionID.uuidString, window: window) { cursorResponse($0, token: nil, pane: pane) }
     }

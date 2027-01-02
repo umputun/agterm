@@ -851,7 +851,8 @@ struct agtermApp: App {
         // an explicit `--cwd` is the caller's local choice; only the inherited default follows the remote rule.
         let context = OverlayLaunchContext(
             command: spec.command,
-            cwd: OverlayLaunchContext.cwd(explicit: spec.cwd, session: session, homeDirectory: NSHomeDirectory()),
+            cwd: OverlayLaunchContext.cwd(explicit: spec.cwd, session: session, homeDirectory: NSHomeDirectory(),
+                                          pane: mount?.pane),
             sessionEnvironment: env)
         let fontSize = session.fontSize
         let view = GhosttySurfaceView(workingDirectory: context.cwd,
@@ -888,7 +889,7 @@ struct agtermApp: App {
             // agrees with what the user sees.
             view.onFocusChange = { focused in
                 guard focused else { return }
-                store.session(withID: sessionID)?.splitFocused = livePane() == .right
+                store.session(withID: sessionID)?.focusSplit(under: livePane())
             }
         } else {
             view.onExitCodeCaptured = { store.recordOverlayExit(sessionID, code: $0) }

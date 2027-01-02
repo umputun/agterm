@@ -361,7 +361,7 @@ extension HtmlOverlayPage {
         webView.leavesFileDrops = overlay.fileDrops
         webView.onFocus = { [weak store] in
             guard let slot = store?.htmlOverlaySlot(id), let pane = slot.pane else { return }
-            slot.session.splitFocused = pane == .right
+            slot.session.focusSplit(under: pane)
         }
         webView.loadFailed = { [weak store] in store?.htmlOverlay(withID: id)?.loadState == .failed }
         webView.awaitsFirstContent = { [weak store] in store?.htmlOverlay(withID: id)?.awaitsFirstContent == true }

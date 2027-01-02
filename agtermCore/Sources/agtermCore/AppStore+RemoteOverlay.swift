@@ -46,9 +46,13 @@ extension AppStore {
         guard let hub = presentationHub, let jobs = overlayJobs, hub.subscriberCount(session: sessionID) > 0 || headless,
               let session = session(withID: sessionID) else { return .notPresented }
         guard session.remoteOverlays.slot(pane) == nil, !localOverlayHolds(pane, in: session) else { return .slotTaken }
-        let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.terminalIdentity }
-        if case .some(nil) = identity { return .paneMissing }
-        let owner = remoteRecipient(session, paneIdentity: identity.flatMap { $0 }, for: .overlay)
+        let identity: UUID?
+        switch overlayPlace(pane, in: session) {
+        case .here: return .notPresented
+        case .missing: return .paneMissing
+        case .pane(let found): identity = found
+        }
+        let owner = remoteRecipient(session, paneIdentity: identity, for: .overlay)
         guard owner != nil || headless else { return .notPresented }
         guard let frame = try? OverlayJobFrame.context(context).line(),
               frame.count <= PresentationCodec.maxFrameBytes else { return .tooLarge }
@@ -59,7 +63,7 @@ extension AppStore {
             let job = jobs.registerUnpresented(session: sessionID, pane: pane, context: context)
             var slot = RemoteOverlaySlot(job: job, pane: pane, owner: nil, sizePercent: size, wait: options.wait)
             if size != nil { slot.points = options.points }
-            slot.request = PresentationOverlay(job: job, pane: identity.flatMap { $0 }.map { .identity($0) }, sizePercent: size,
+            slot.request = PresentationOverlay(job: job, pane: identity.map { .identity($0) }, sizePercent: size,
                                                points: slot.points, backgroundColor: options.backgroundColor,
                                                follow: options.follow, wait: options.wait)
             session.remoteOverlays.reserve(slot)
@@ -71,7 +75,7 @@ extension AppStore {
         let job = jobs.register(session: sessionID, pane: pane, owner: owner, context: context, token: token)
         var slot = RemoteOverlaySlot(job: job, pane: pane, owner: owner, sizePercent: size, wait: options.wait)
         if size != nil { slot.points = options.points }
-        let request = PresentationOverlay(job: job, pane: identity.flatMap { $0 }.map { .identity($0) }, sizePercent: size,
+        let request = PresentationOverlay(job: job, pane: identity.map { .identity($0) }, sizePercent: size,
                                           points: slot.points, backgroundColor: options.backgroundColor,
                                           follow: options.follow, wait: options.wait)
         slot.request = request
@@ -223,8 +227,21 @@ extension AppStore {
         case .overlay: session.remoteOverlays.slot(nil)
         case .overlayLeft: session.remoteOverlays.slot(.left)
         case .overlayRight: session.remoteOverlays.slot(.right)
+        case .overlayScratch: session.remoteOverlays.slot(.scratch)
         case .primary, .split, .scratch: nil
         }
+    }
+
+    /// OverlayPlace is how the placement rule addresses a slot: a pane's identity, nil for the whole session, no such
+    /// pane, or a scratch no viewer shows, which only this Mac can cover or refuse.
+    enum OverlayPlace: Equatable {
+        case pane(UUID?), missing, here
+    }
+
+    func overlayPlace(_ pane: OverlayPane?, in session: Session) -> OverlayPlace {
+        guard let pane else { return .pane(nil) }
+        if let identity = session.overlayIdentity(pane), pane != .scratch || scratchShown(session) { return .pane(identity) }
+        return pane == .scratch && !headless ? .here : .missing
     }
 
     func presentablePoints(_ points: OverlayPointSize, owner: Int) -> OverlayPointSize {

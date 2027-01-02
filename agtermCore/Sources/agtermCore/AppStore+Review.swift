@@ -56,7 +56,7 @@ extension AppStore {
             return .failure(ReviewOpenError(message: "no such session"))
         }
         let id = source.review.id
-        let identity = pane.flatMap { $0 == .right ? session.splitPaneIdentity : session.terminalIdentity }
+        let identity = pane.flatMap(session.overlayIdentity)
         guard pane == nil || identity != nil else {
             source.discard()
             return .failure(ReviewOpenError(message: PaneOverlayError.paneNotVisible))

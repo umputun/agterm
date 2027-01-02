@@ -175,8 +175,8 @@ final class ProgressBook {
 
 /// ControlPaneProgress is one pane's entry in a session node's `progress` read-back.
 public struct ControlPaneProgress: Codable, Sendable, Equatable {
-    /// pane is the reporting terminal's current slot: `left`, `right`, `scratch`, `overlay`, `overlay-left` or
-    /// `overlay-right`.
+    /// pane is the reporting terminal's current slot: `left`, `right`, `scratch`, `overlay`, `overlay-left`,
+    /// `overlay-right` or `overlay-scratch`.
     public let pane: String
     public let state: String
     public let percent: Int?

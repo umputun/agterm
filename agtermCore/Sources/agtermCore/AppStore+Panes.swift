@@ -204,13 +204,26 @@ extension AppStore {
     }
 
     /// releaseScratchOwnedState drops what a departing scratch owned: a `.scratch`-tagged block (a main/split tag
-    /// survives), its background label, since a respawn runs another program, its mailbox, and its directory.
+    /// survives), its background label, since a respawn runs another program, its mailbox, its overlay and its pane,
+    /// the surface included, so the caller tears that down. An attach replaced in place keeps all of it.
     func releaseScratchOwnedState(of session: Session, token: String) {
         clearPaneStatus(.scratch, of: session)
         dropPaneBackground(.scratch, of: session)
         disposeMailbox(token: token)
         clearProgress(token: token, reason: .closed)
-        session.scratchCwd = nil
+        releaseScratchPane(of: session)
+    }
+
+    /// releaseScratchPane ends the scratch's overlay, here or on a viewer, and drops its pane.
+    func releaseScratchPane(of session: Session) {
+        if let overlay = session.paneOverlay(.scratch) {
+            if let page = overlay.html { dropPageCandidate(page.id.uuidString, in: session) }
+            clearProgress(of: session.scratchOverlaySurface, reason: .closed)
+            session.teardownPaneOverlay(.scratch)
+            scheduleTreeChanged()
+        }
+        dropRemoteOverlay(.scratch, of: session)
+        session.split.releaseScratch()
     }
 
     /// clearPaneOwnedState drops what the program in `pane` owned when its shell is replaced in place: its
@@ -648,9 +661,9 @@ extension AppStore {
         return closeOverlay(sessionID)
     }
 
-    /// Whether either pane holds an overlay, local or handed to a viewer: what a swap or a promotion moves.
+    /// Whether either split pane holds an overlay, local or handed to a viewer: what a swap or a promotion moves.
     private func holdsPaneOverlay(_ session: Session) -> Bool {
-        OverlayPane.allCases.contains { session.paneOverlay($0) != nil || session.remoteOverlays.slot($0) != nil }
+        [OverlayPane.left, .right].contains { session.paneOverlay($0) != nil || session.remoteOverlays.slot($0) != nil }
     }
 
     /// `Session.dropUnrealizedPaneOverlays` plus the tree invalidation a dropped slot owes.
@@ -723,7 +736,7 @@ extension AppStore {
         publishPaneLayout(session)
     }
 
-    /// closeScratch hides the scratch and tears down its surface, ending the Live daemon its shell ran in, so the next
+    /// closeScratch hides the scratch and tears down its surface and its overlay, ending the Live daemon its shell ran in, so the next
     /// show starts a fresh shell. False with no scratch surface.
     @discardableResult public func closeScratch(_ sessionID: UUID, emitVisibility: Bool = true) -> Bool {
         guard let session = session(withID: sessionID), let scratch = session.scratchSurface else { return false }
@@ -736,7 +749,6 @@ extension AppStore {
         if session.searchSurface === scratch { session.clearSearch() }
         releaseScratchOwnedState(of: session, token: scratch.paneToken)
         scratch.teardown()
-        session.scratchSurface = nil
         session.scratchGeneration += 1
         // a requested-Live fallback runs a plain shell beside the daemon it keeps for the next Live launch
         if let daemon, scratch.paneToken == daemon.uuidString {

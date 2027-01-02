@@ -98,13 +98,16 @@ public final class PresentationHub {
                                         pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
                                         jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind, pickSearchKind,
-                                        statusRestoredKind, pageReviewKind, linkSaveKind, pageFolderKind, pageFolderReviewKind, sessionPanelKind]
+                                        statusRestoredKind, pageReviewKind, linkSaveKind, pageFolderKind, pageFolderReviewKind, sessionPanelKind,
+                                        scratchOverlayKind]
                                         + pageKinds + pickKinds
     /// nameKind is the capability of taking the session's manual name and of sending `rename`, answered by
     /// `rename.result`.
     public static let nameKind = "name"
     /// sessionPanelKind is a viewer's capability of showing another session of the origin in the overlay slot.
     public static let sessionPanelKind = "overlay.session"
+    /// scratchOverlayKind is a viewer's capability of showing a program or page over the origin's scratch.
+    public static let scratchOverlayKind = "overlay.scratch"
     /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
     public static let progressKind = "progress"
     /// jobProgressKind is a presenter's capability of taking `session.progress` writes to an overlay job it shows.

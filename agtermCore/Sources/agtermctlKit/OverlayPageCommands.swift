@@ -14,7 +14,7 @@ extension Session.Overlay {
         static let configuration = CommandConfiguration(
             abstract: "Reload an HTML overlay: the file or URL it was opened with, or with --current the page shown now.")
         @Flag(name: .long, help: "Reload the page the overlay shows now instead of the original file or URL.") var current = false
-        @Option(name: .long, help: "Reload that split pane's page (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
+        @Option(name: .long, help: "Reload that pane's page (primary/left/top, split/right/bottom or scratch); omit for the session-wide overlay.")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
@@ -31,7 +31,7 @@ extension Session.Overlay {
         static let configuration = CommandConfiguration(
             abstract: "Answer an HTML overlay with a value and close it, as its page would; a waiting --block prints the outcome JSON carrying it.")
         @Option(name: .long, help: "The answer handed back to the caller; empty is a real answer.") var value: String
-        @Option(name: .long, help: "Answer that split pane's page (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
+        @Option(name: .long, help: "Answer that pane's page (primary/left/top, split/right/bottom or scratch); omit for the session-wide overlay.")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
@@ -53,7 +53,7 @@ extension Session.Overlay {
                 so is one over 4 MiB.
                 """)
         @Flag(name: .long, help: "Print the page's rendered text (innerText) instead of its HTML.") var text = false
-        @Option(name: .long, help: "Read that split pane's page (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
+        @Option(name: .long, help: "Read that pane's page (primary/left/top, split/right/bottom or scratch); omit for the session-wide overlay.")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
@@ -91,7 +91,7 @@ extension Session.Overlay {
         static let configuration = CommandConfiguration(
             abstract: "Step an HTML overlay's history, open it in the browser, or reveal its current file in Finder.")
         @Argument(help: "back, forward, browser, or finder (file pages only).") var step: String
-        @Option(name: .long, help: "Navigate that split pane's page (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
+        @Option(name: .long, help: "Navigate that pane's page (primary/left/top, split/right/bottom or scratch); omit for the session-wide overlay.")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions

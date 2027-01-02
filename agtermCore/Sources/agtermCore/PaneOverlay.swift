@@ -1,16 +1,24 @@
 import Foundation
 
-/// Which pane a pane-scoped overlay covers. Two cases rather than `StatusPane` so a scratch overlay is
-/// not representable and no call site needs a scratch guard.
+/// Which pane a pane-scoped overlay covers: one of the split's two, or the scratch over them. A HUD, an ask and a
+/// review go to a split pane only, which `init(splitControlName:)` parses.
 public enum OverlayPane: String, CaseIterable, Codable, Sendable {
     case left
     case right
+    case scratch
 
-    /// Accepts the same pane spellings as `TerminalZoomSurface`, minus `scratch`: a pane overlay covers a
-    /// split pane only. Role and axis names are accepted as aliases, so the rejection message naming only
-    /// `left or right` is guidance, not the full accepted set.
+    /// Accepts the role and axis aliases of `TerminalZoomSurface` too, so a rejection message names only the
+    /// canonical spellings.
     public init?(controlName: String) {
-        switch controlName {
+        if controlName == "scratch" {
+            self = .scratch
+        } else {
+            self.init(splitControlName: controlName)
+        }
+    }
+
+    public init?(splitControlName: String) {
+        switch splitControlName {
         case "left", "top", "primary":
             self = .left
         case "right", "bottom", "split":
@@ -24,25 +32,54 @@ public enum OverlayPane: String, CaseIterable, Codable, Sendable {
     /// `left`↔`leftOverlay*` mapping is written. Every reader and writer goes through these key paths, so a
     /// transposed ternary can no longer drive the wrong pane from any of the call sites.
     @MainActor public var overlaySlot: ReferenceWritableKeyPath<Session, PaneOverlay?> {
-        self == .left ? \.leftOverlay : \.rightOverlay
+        switch self {
+        case .left: \.leftOverlay
+        case .right: \.rightOverlay
+        case .scratch: \.scratchOverlay
+        }
     }
 
     @MainActor public var surfaceSlot: ReferenceWritableKeyPath<Session, (any TerminalSurface)?> {
-        self == .left ? \.leftOverlaySurface : \.rightOverlaySurface
+        switch self {
+        case .left: \.leftOverlaySurface
+        case .right: \.rightOverlaySurface
+        case .scratch: \.scratchOverlaySurface
+        }
     }
 
     @MainActor public var exitCodeSlot: ReferenceWritableKeyPath<Session, Int?> {
-        self == .left ? \.leftOverlayExitCode : \.rightOverlayExitCode
+        switch self {
+        case .left: \.leftOverlayExitCode
+        case .right: \.rightOverlayExitCode
+        case .scratch: \.scratchOverlayExitCode
+        }
     }
 
-    /// The zoom surface addressing this pane's overlay (`surface:<id>:overlay-left|overlay-right`).
+    /// The zoom surface addressing this pane's overlay (`surface:<id>:overlay-left|overlay-right|overlay-scratch`).
     public var zoomSurface: TerminalZoomSurface {
-        self == .left ? .overlayLeft : .overlayRight
+        switch self {
+        case .left: .overlayLeft
+        case .right: .overlayRight
+        case .scratch: .overlayScratch
+        }
+    }
+
+    /// The pane itself as the role status and commands name.
+    var statusPane: StatusPane {
+        switch self {
+        case .left: .left
+        case .right: .right
+        case .scratch: .scratch
+        }
     }
 
     /// The pane itself as a zoom surface, the slot this overlay covers.
     public var paneZoomSurface: TerminalZoomSurface {
-        self == .left ? .primary : .split
+        switch self {
+        case .left: .primary
+        case .right: .split
+        case .scratch: .scratch
+        }
     }
 }
 
@@ -61,7 +98,7 @@ public struct PaneOverlay: Equatable, Sendable {
 
     /// The command the overlay runs as its process, read by the overlay factory at creation.
     public var command: String
-    /// The overlay's working directory, or nil to inherit `effectiveCwd`.
+    /// The overlay's working directory, or nil to inherit its pane's through `OverlayLaunchContext.cwd`.
     public var cwd: String?
     /// The overlay's own solid background as `#rrggbb`, nil for the theme default. Per-surface, so two
     /// pane overlays open at once may carry different colors.

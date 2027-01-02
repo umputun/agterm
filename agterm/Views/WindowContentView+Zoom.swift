@@ -169,14 +169,18 @@ extension WindowContentView {
                              isActive: true, deckVisible: true, reportsFocusChange: false)
                     .id("\(session.id.uuidString)-zoom-overlay-\(hostToken)")
             }
-        case .overlayLeft, .overlayRight:
-            let pane: OverlayPane = surface == .overlayLeft ? .left : .right
-            if let mount = PaneOverlayMount(pane, in: session) {
-                TerminalView(session: session, surfaceKeyPath: pane.surfaceSlot,
-                             makeSurface: { makeOverlaySurface($0, mount) }, paneOverlay: mount,
-                             isActive: true, deckVisible: true, reportsFocusChange: false)
-                    .id("\(session.id.uuidString)-zoom-overlay-\(pane.rawValue)-\(hostToken)")
-            }
+        case .overlayLeft: zoomedPaneOverlay(.left, session: session, hostToken: hostToken)
+        case .overlayRight: zoomedPaneOverlay(.right, session: session, hostToken: hostToken)
+        case .overlayScratch: zoomedPaneOverlay(.scratch, session: session, hostToken: hostToken)
+        }
+    }
+
+    @ViewBuilder private func zoomedPaneOverlay(_ pane: OverlayPane, session: Session, hostToken: String) -> some View {
+        if let mount = PaneOverlayMount(pane, in: session) {
+            TerminalView(session: session, surfaceKeyPath: pane.surfaceSlot,
+                         makeSurface: { makeOverlaySurface($0, mount) }, paneOverlay: mount,
+                         isActive: true, deckVisible: true, reportsFocusChange: false)
+                .id("\(session.id.uuidString)-zoom-overlay-\(pane.rawValue)-\(hostToken)")
         }
     }
 

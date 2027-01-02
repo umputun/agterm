@@ -13,7 +13,7 @@ extension Session {
     /// `session.overlay.result --pane` can report it; nil until one exits or after the next open on that pane.
     public func paneOverlayExitCode(_ pane: OverlayPane) -> Int? { self[keyPath: pane.exitCodeSlot] }
 
-    /// The panes with an overlay up, ordered left then right — the `paneOverlays` tree read-back source.
+    /// The panes with an overlay up, ordered left, right, scratch — the `paneOverlays` tree read-back source.
     public var openPaneOverlays: [OverlayPane] {
         OverlayPane.allCases.filter { paneOverlay($0) != nil }
     }
@@ -33,15 +33,28 @@ extension Session {
         return paneOverlayVisible(pane) ? pane : nil
     }
 
+    /// The pane whose own overlay is on top when no session-wide cover is: the scratch while it is shown, else the
+    /// focused pane; nil when that one has no shown overlay.
+    public var topmostOverlayPane: OverlayPane? {
+        guard scratchActive else { return focusedOverlayPane }
+        return paneOverlayVisible(.scratch) ? .scratch : nil
+    }
+
+    /// Moves the split focus to the pane whose overlay took the keyboard. The scratch is no side of the split.
+    public func focusSplit(under pane: OverlayPane) {
+        if pane != .scratch { splitFocused = pane == .right }
+    }
+
     /// Whether the detail pane LAYS THIS PANE OUT at all — the precondition for realizing a surface in it,
     /// since surfaces defer creation until they get a nonzero backing size. Not `deckHostsSurface`, which
     /// also yields a placeholder while zoom or the dashboard owns the slot.
     public func rendersPane(_ pane: OverlayPane) -> Bool {
-        content == .terminal && (isSplit || pane == focusedPane)
+        guard content == .terminal else { return false }
+        return pane == .scratch ? scratchActive : isSplit || pane == focusedPane
     }
 
-    /// The panes the detail pane lays out RIGHT NOW, ordered left then right. Derived from the observed
-    /// `isSplit`/`splitFocused`, so the deck can watch it for the moment a pane stops being laid out.
+    /// The panes the detail pane lays out RIGHT NOW, ordered left, right, scratch. Derived from the
+    /// observed `isSplit`/`splitFocused`/`scratchActive`, so the deck can watch it for the moment a pane stops being laid out.
     public var renderedPanes: [OverlayPane] {
         OverlayPane.allCases.filter(rendersPane)
     }
@@ -78,7 +91,7 @@ extension Session {
         return !stranded.isEmpty
     }
 
-    /// The pane whose overlay slot CURRENTLY holds `surface`, nil when neither does. Derived LIVE from slot
+    /// The pane whose overlay slot CURRENTLY holds `surface`, nil when none does. Derived LIVE from slot
     /// occupancy, like `paneRole(forToken:)`: a swap or promotion moves a pane's overlay surface to the
     /// other slot without rebuilding it, so its own exit/status/focus callbacks must ask which slot
     /// they now sit in rather than trust the pane captured when the factory built them — a captured `.right`
@@ -115,7 +128,7 @@ extension Session {
         self[keyPath: pane.exitCodeSlot] = code
     }
 
-    /// Frees BOTH pane overlays; the whole-session form of `teardownPaneOverlay(_:)`, called wherever the
+    /// Frees every pane's overlay; the whole-session form of `teardownPaneOverlay(_:)`, called wherever the
     /// session is discarded alongside `teardownOverlaySlot()` for the session-wide slot.
     public func teardownPaneOverlays() {
         OverlayPane.allCases.forEach { teardownPaneOverlay($0) }

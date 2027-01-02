@@ -146,8 +146,7 @@ extension ControlDispatcher {
             return .reject("--pane requires a session")
         }
         let pane: OverlayPane?
-        switch parsePane(args.pane, error: "--pane must be left or right",
-                         parse: { OverlayPane(controlName: $0) }) {
+        switch parseSplitPane(args.pane) {
         case .pane(let parsed): pane = parsed
         case .rejected(let response): return .rejected(response)
         }

@@ -319,7 +319,14 @@ public struct HudPaneFrames: Equatable, Sendable {
         self.detail = detail
     }
 
-    public subscript(_ pane: OverlayPane) -> HudPaneFrame? { pane == .left ? left : right }
+    /// The scratch has none: nothing is anchored to it.
+    public subscript(_ pane: OverlayPane) -> HudPaneFrame? {
+        switch pane {
+        case .left: left
+        case .right: right
+        case .scratch: nil
+        }
+    }
 
     public mutating func merge(_ other: HudPaneFrames) {
         if let left = other.left { self.left = left }

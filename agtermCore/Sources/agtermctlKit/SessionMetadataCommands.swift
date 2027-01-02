@@ -286,7 +286,7 @@ extension Session {
                 """)
         @Argument(help: "set (needs PERCENT), pause, error, indeterminate, or clear.") var state: String
         @Argument(help: "0...100; required by set, optional for pause and error.") var percent: Int?
-        @Option(name: .long, help: "The terminal: left, right, scratch, overlay, overlay-left or overlay-right. Defaults to left.")
+        @Option(name: .long, help: "The terminal: left, right, scratch, overlay, overlay-left, overlay-right or overlay-scratch. Defaults to left.")
         var pane: String?
         @Option(name: .customLong("pane-id"), help: """
             A pane's stable token (the shell's $AGTERM_PANE_ID); replaces --pane. A token that does not resolve \

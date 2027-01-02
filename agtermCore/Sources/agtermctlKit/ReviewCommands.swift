@@ -45,7 +45,7 @@ struct ReviewCommand: ParsableCommand {
         var arguments: [String] { [file, revision].compactMap(\.self) }
 
         func validate() throws {
-            try Session.Overlay.validatePane(pane)
+            try Session.Overlay.validateSplitPane(pane)
             if let folder {
                 if folder.isEmpty { throw ValidationError("--folder needs a folder") }
                 if diff || staged || render || fit { throw ValidationError("--folder takes no --diff, --staged, --render or --fit") }

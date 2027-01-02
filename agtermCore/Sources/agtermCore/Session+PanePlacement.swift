@@ -40,6 +40,8 @@ extension Session {
                 return .rejected(ControlResponse(ok: false, error: error))
             }
             return .resolved(identity: identity, pane: .right)
+        case .scratch:
+            return .rejected(ControlResponse(ok: false, error: invalidPaneError))
         }
     }
 }

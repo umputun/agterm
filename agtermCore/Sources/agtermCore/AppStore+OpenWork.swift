@@ -212,7 +212,8 @@ extension AppStore {
             // text the disk refused is only in this screen's review, which stays until a retry saves it
             let review = overlay.source.reviewID
             if let review, ReviewRegistry.shared.entry(review)?.unsaved == true { continue }
-            let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.paneIdentity } ?? session.paneIdentity
+            // nil only for a scratch outside Live sessions, which no viewer shows
+            guard let identity = pane.map(session.overlayIdentity) ?? session.paneIdentity else { continue }
             let wanted = place(session, pane: identity, for: .page(RemotePageNeeds()))
             keepCandidate(overlay.id, in: session, onlyFor: wanted, holder: nil)
             guard case .viewer(let next)? = wanted else {

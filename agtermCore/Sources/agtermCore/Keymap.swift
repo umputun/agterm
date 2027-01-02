@@ -866,7 +866,7 @@ func parseCommandOptions(_ body: String, name: String, subject: String, line: In
             }
             command.errorPosition = position
         default:
-            guard let pane = OverlayPane(rawValue: takeToken()) else {
+            guard let pane = OverlayPane(rawValue: takeToken()), pane != .scratch else {
                 return reject("requires left or right after --error-pane")
             }
             command.errorPane = pane

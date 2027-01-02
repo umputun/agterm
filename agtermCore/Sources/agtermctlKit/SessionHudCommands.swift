@@ -162,7 +162,7 @@ extension Session {
                 try Hud.validateMessageSource(message, file: file)
                 try Hud.validateFontSize(fontSize)
                 try Session.validateSizePercent(sizePercent)
-                try Overlay.validatePane(pane)
+                try Overlay.validateSplitPane(pane)
             }
 
             func makeRequest() throws -> ControlRequest {
@@ -225,7 +225,7 @@ extension Session {
                 try Hud.validateHideAfter(hideAfter)
                 try Hud.validateMessageSource(message, file: file)
                 try Session.validateSizePercent(sizePercent)
-                try Overlay.validatePane(pane)
+                try Overlay.validateSplitPane(pane)
             }
 
             func makeRequest() throws -> ControlRequest {

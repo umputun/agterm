@@ -47,4 +47,19 @@ final class AppActionsOverlayTests: XCTestCase {
         XCTAssertTrue(session.overlayActive, "the hidden session overlay stays")
         XCTAssertTrue(session.overlayHidden)
     }
+
+    func testCommandWClosesTheScratchOverlayThenHidesTheScratch() throws {
+        let (store, session) = try activeSession()
+        XCTAssertNil(store.openPaneOverlay(session.id, pane: .left, command: "htop"))
+        store.toggleScratch(session.id)
+        XCTAssertNil(store.openPaneOverlay(session.id, pane: .scratch, command: "lazygit"))
+
+        XCTAssertTrue(actions.closeActiveSession())
+        XCTAssertNil(session.paneOverlay(.scratch))
+        XCTAssertTrue(session.scratchActive)
+
+        XCTAssertTrue(actions.closeActiveSession())
+        XCTAssertFalse(session.scratchActive)
+        XCTAssertNotNil(session.paneOverlay(.left), "the overlay under the scratch stays")
+    }
 }

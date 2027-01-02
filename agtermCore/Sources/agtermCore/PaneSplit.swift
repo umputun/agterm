@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// PaneSplit is a session's pane layout, kept for the session's whole life: its main pane and an optional second. A page
-/// in the main pane is the whole layout: a second terminal beside it is refused.
+/// PaneSplit is a session's pane layout, kept for the session's whole life: its main pane, an optional second and the
+/// scratch over both. A page in the main pane is the whole layout: a second terminal or a scratch is refused.
 @Observable
 @MainActor
 final class PaneSplit {
@@ -15,6 +15,9 @@ final class PaneSplit {
     // observed through the projections below: a page's load or search report must not wake readers of the terminals
     @ObservationIgnored private var firstPane: Pane
     @ObservationIgnored private var secondPane: Pane?
+    /// scratchPane takes no part in a swap or promotion. Its block's `id` is a placeholder nothing may address: the
+    /// scratch is known by its surface's token or `Session.scratchClientIdentity`.
+    @ObservationIgnored private var scratchPane: Pane?
     /// state is `closed` whenever there is no second terminal.
     private(set) var state = State.closed
     var axis: SplitAxis = .leftRight
@@ -37,9 +40,14 @@ final class PaneSplit {
         access(keyPath: \.secondOverlay)
         return secondPane?.overlay
     }
+    var scratchOverlay: PaneOverlay? {
+        access(keyPath: \.scratchOverlay)
+        return scratchPane?.overlay
+    }
 
     var untrackedFirst: TerminalBlock? { firstPane.terminal }
     var untrackedSecond: TerminalBlock? { secondPane?.terminal }
+    var untrackedScratch: TerminalBlock? { scratchPane?.terminal }
 
     /// isPage is fixed for the layout's life, so reading it needs no observation.
     var isPage: Bool { firstPane.page != nil }
@@ -150,6 +158,22 @@ final class PaneSplit {
         if released.overlay != nil { withMutation(keyPath: \.secondOverlay) {} }
     }
 
+    /// installScratch makes room for a scratch and answers its terminal, nil on a page. It tells no observer, since a
+    /// view stores the scratch's surface while it updates, and a new pane has no overlay to report.
+    @discardableResult
+    func installScratch() -> TerminalBlock? {
+        guard !isPage else { return nil }
+        if scratchPane == nil { scratchPane = Pane(content: .terminal(TerminalBlock())) }
+        return scratchPane?.terminal
+    }
+
+    /// releaseScratch drops the scratch pane, whose overlay must be torn down already.
+    func releaseScratch() {
+        guard let released = scratchPane else { return }
+        scratchPane = nil
+        if released.overlay != nil { withMutation(keyPath: \.scratchOverlay) {} }
+    }
+
     /// setOverlay changes what covers `pane`, waking its readers only for a new opening or a changed value. A pane that
     /// does not exist takes nothing.
     func setOverlay(_ overlay: PaneOverlay?, pane: OverlayPane) {
@@ -161,6 +185,7 @@ final class PaneSplit {
         switch pane {
         case .left: withMutation(keyPath: \.firstOverlay) { storeOverlay(overlay, pane: pane) }
         case .right: withMutation(keyPath: \.secondOverlay) { storeOverlay(overlay, pane: pane) }
+        case .scratch: withMutation(keyPath: \.scratchOverlay) { storeOverlay(overlay, pane: pane) }
         }
     }
 
@@ -168,6 +193,7 @@ final class PaneSplit {
         switch pane {
         case .left: firstPane.setOverlay(overlay)
         case .right: secondPane?.setOverlay(overlay)
+        case .scratch: scratchPane?.setOverlay(overlay)
         }
     }
 
@@ -178,6 +204,7 @@ final class PaneSplit {
         switch pane {
         case .left: firstPane.setOverlaySurface(surface)
         case .right: secondPane?.setOverlaySurface(surface)
+        case .scratch: scratchPane?.setOverlaySurface(surface)
         }
     }
 
@@ -188,10 +215,17 @@ final class PaneSplit {
         switch pane {
         case .left: firstPane.overlayExitCode = code
         case .right: secondPane?.overlayExitCode = code
+        case .scratch: scratchPane?.overlayExitCode = code
         }
     }
 
-    private func pane(_ pane: OverlayPane) -> Pane? { pane == .left ? firstPane : secondPane }
+    private func pane(_ pane: OverlayPane) -> Pane? {
+        switch pane {
+        case .left: firstPane
+        case .right: secondPane
+        case .scratch: scratchPane
+        }
+    }
 
     /// replacePanes stores both panes at once, so no observer sees one pane twice. Observers run synchronously: one of
     /// the second pane already sees the new first.

@@ -11,6 +11,7 @@ enum PaneHostIdentity {
         switch slot {
         case .overlayLeft: return session.leftOverlay?.mountID.uuidString ?? "none"
         case .overlayRight: return session.rightOverlay?.mountID.uuidString ?? "none"
+        case .overlayScratch: return session.scratchOverlay?.mountID.uuidString ?? "none"
         default: break
         }
         // a fresh attach replaces the slot's surface with nothing else observed changing
@@ -149,19 +150,7 @@ extension WindowContentView {
             // under a FULL overlay like they do: under window translucency
             // every surface background renders fully transparent, so a visible scratch would show THROUGH it.
             // A FLOATING panel's opaque backing needs no such hiding.
-            if session.scratchActive, deckHostsSurface(session: session, surface: .scratch) {
-                // a full overlay renders above the scratch, so it gates focus on top of `focusable` (matching
-                // makeScratchSurface's autoFocus suppression); `deckVisible` keeps drops to an on-screen one.
-                TerminalView(session: session, surfaceKeyPath: \.scratchSurface, makeSurface: makeScratchSurface,
-                             isActive: focusable && !session.coverOverlayVisible,
-                             deckVisible: deckInteractive && isActive && !fullOverlay && !quickTerminal.holdsKey,
-                             onScreen: deckInteractive && isActive && !fullOverlay)
-                    .overlay { PaneLeadCover(session: session, pane: .scratch, background: terminalColor, foreground: chromeText) }
-                    .opacity(fullOverlay ? 0 : 1)
-                    .allowsHitTesting(!fullOverlay)
-                    .id("\(session.id.uuidString)-scratch-\(session.scratchGeneration)")
-                    .zIndex(1)
-            }
+            if session.scratchActive { scratchLayer(session, isActive: isActive, focusable: focusable, deckInteractive: deckInteractive) }
         }
         .overlayPreferenceValue(HudPaneAnchorsPreferenceKey.self) { anchors in
             ZStack {
@@ -213,6 +202,33 @@ extension WindowContentView {
         // the last host can disappear: re-run it there too, else un-zooming a never-mounted target strands it.
         .onChange(of: session.renderedPanes) { _, _ in store.dropUnrealizedPaneOverlays(of: session) }
         .onChange(of: terminalZoom.target) { _, _ in store.dropUnrealizedPaneOverlays(of: session) }
+    }
+
+    /// The shown scratch and the overlay over it. Its gates are its own: the split's `overlaid` is true under any scratch,
+    /// while only a session-wide cover takes the keys from this one.
+    @ViewBuilder private func scratchLayer(_ session: Session, isActive: Bool, focusable: Bool,
+                                           deckInteractive: Bool) -> some View {
+        let fullOverlay = session.fullOverlayVisible
+        let onScreen = deckInteractive && isActive && !fullOverlay
+        // `visible` keeps drops to an on-screen scratch
+        let gates = DeckPaneGates(focusable: focusable, overlaid: session.coverOverlayVisible,
+                                  visible: onScreen && !quickTerminal.holdsKey, onScreen: onScreen)
+        let covered = session.paneOverlayVisible(.scratch)
+        ZStack {
+            if deckHostsSurface(session: session, surface: .scratch) {
+                TerminalView(session: session, surfaceKeyPath: \.scratchSurface, makeSurface: makeScratchSurface,
+                             isActive: gates.focusable && !gates.overlaid && !covered,
+                             deckVisible: gates.visible && !covered,
+                             onScreen: gates.onScreen && !covered)
+                    .modifier(PaneOverlayCover(covered: covered))
+                    .id("\(session.id.uuidString)-scratch-\(session.scratchGeneration)")
+                PaneLeadCover(session: session, pane: .scratch, background: terminalColor, foreground: chromeText, hidden: covered)
+            }
+            paneOverlayPanel(session: session, pane: .scratch, focused: true, gates: gates)
+        }
+        .opacity(fullOverlay ? 0 : 1)
+        .allowsHitTesting(!fullOverlay)
+        .zIndex(1)
     }
 
     /// The terminal hosts keep their pane roles and surface identity when the split axis changes. Only the
@@ -452,7 +468,7 @@ extension WindowContentView {
         if cached != session.hudPaneFrames { session.hudPaneFrames = cached }
     }
 
-    /// ONE split pane's overlay, always FULL-PANE (no size percent, no framed chrome — a floating variant
+    /// ONE pane's overlay, the scratch's included, always FULL-PANE (no size percent, no framed chrome — a floating variant
     /// exists only at session scope). An ALWAYS-PRESENT sibling INSIDE that pane's ZStack, content gated in
     /// the GeometryReader, under the constant-shape rule `sessionDetail` states.
     ///

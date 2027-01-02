@@ -6,9 +6,9 @@ public enum OverlayVisibilityMode: String, Sendable {
 }
 
 /// VisibleCover names what owns a session's keyboard instead of its terminal: a session-wide program or page,
-/// or one over the focused pane.
+/// or one over the focused pane or the shown scratch.
 public enum VisibleCover: Equatable, Sendable {
-    case session, focusedPane
+    case session, focusedPane, scratch
 }
 
 /// OverlayVisibilityFailure is why a hide, show or toggle of a session's overlays refused.
@@ -55,8 +55,7 @@ extension Session {
     /// unless that overlay keeps the session cover out of sight, and so does a pane overlay under the scratch.
     public var visibleCover: VisibleCover? {
         if coverOverlayVisible { return .session }
-        if scratchActive { return nil }
-        return focusedOverlayPane == nil ? nil : .focusedPane
+        return topmostOverlayPane.map { $0 == .scratch ? .scratch : .focusedPane }
     }
 
     /// searchPane is the split pane the terminal search is pinned to, nil for no search or one in the scratch.
@@ -66,9 +65,10 @@ extension Session {
     }
 
     /// searchSurfaceCovered says a shown page or program covers the surface the terminal search is pinned to, so the
-    /// search bar would sit over it. A search in the scratch or in an uncovered split pane stays in view.
+    /// search bar would sit over it. A search in an uncovered pane stays in view.
     public var searchSurfaceCovered: Bool {
         if coverOverlayVisible { return true }
+        if let target = searchSurface, target === scratchSurface { return paneOverlayVisible(.scratch) }
         return searchPane.map(paneOverlayVisible) ?? false
     }
 
@@ -114,7 +114,7 @@ extension Session {
         pane == nil ? !sessionSlotShown : overlayHidden(pane)
     }
 
-    /// hiddenOverlayNames is the tree's `hiddenOverlays`: the slots out of sight as `session`, `left`, `right`, a
+    /// hiddenOverlayNames is the tree's `hiddenOverlays`: the slots out of sight as `session`, `left`, `right`, `scratch`, a
     /// remote page counted as its presenter reports it.
     public var hiddenOverlayNames: [String] {
         let remote = remotePageSlots(nil).filter { $0.page?.hidden == true }.map(\.pane)

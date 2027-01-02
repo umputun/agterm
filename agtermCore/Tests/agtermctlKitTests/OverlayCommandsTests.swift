@@ -64,6 +64,14 @@ struct OverlayCommandsTests {
         #expect(throws: ExitCode.failure) { try lost.runner().block(Self.open) }
     }
 
+    @Test func aHudRefusesTheScratchThatAnOverlayTakes() throws {
+        #expect(throws: (any Error).self) { try Session.Hud.Open.parse(["hi", "--pane", "scratch"]) }
+        #expect(throws: (any Error).self) { try Session.Hud.Update.parse(["hi", "--pane", "scratch"]) }
+        _ = try Session.Hud.Open.parse(["hi", "--pane", "right"])
+        _ = try Session.Hud.Update.parse(["hi", "--pane", "right"])
+        _ = try Session.Overlay.Open.parse(["lazygit", "--pane", "scratch"])
+    }
+
     @Test func pageBodyPrintedToATerminalCarriesNoEscapeSequence() {
         let body = Session.Overlay.Page.terminalSafe("<p>a\u{1B}]52;c;aGk=\u{07}b</p>\n\tc\r\n\u{9B}2J")
         #expect(body == "<p>a\u{FFFD}]52;c;aGk=\u{FFFD}b</p>\n\tc\r\n\u{FFFD}2J")

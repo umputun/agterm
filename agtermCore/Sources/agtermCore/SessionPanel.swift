@@ -132,7 +132,7 @@ extension AppStore {
     func panel(showing id: UUID) -> SessionPanel? {
         guard let session = session(withID: id), session.content == .terminal, !session.ended else { return nil }
         var panes: [SessionPanel.Pane] = []
-        for role in session.renderedPanes {
+        for role in session.renderedPanes where role != .scratch {
             guard let identity = role == .left ? session.paneIdentity : session.splitPaneIdentity,
                   let source = panelSource(of: identity, surface: role == .left ? session.surface : session.splitSurface, in: session)
             else { return nil }
