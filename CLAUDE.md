@@ -200,6 +200,10 @@ C-boundary concurrency before changing the bridge.
   refusal.
   Send one drag per call and always include a drop that should be accepted.
   It cannot leave the window, so a Finder drag needs full-screen control.
+- About 160 ms after `app_drag` releases, the tool clicks just outside the window's corner, and a web page clears its
+  selection on that click. Judge a selection highlight by `screencapture -l <window id>` frames taken during the drag.
+  In a hosted test `takeSnapshot(configuration: nil)` leaves the selection out of the picture; pass a
+  `WKSnapshotConfiguration()`.
 - When `app_click` reports `ok (AXPress ...)`, it sent an accessibility press.
   Read back the state to see whether the control acted.
   A zero-length `app_drag` on the same point is a real mouse click; check both on a control built on a tap gesture.

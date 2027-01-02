@@ -142,7 +142,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         super.init()
         reviewPage = overlay.source.reviewID.map { review in
             let host = ReviewPageBridge.Host(load: { [weak self] in self?.showShell($0) }, fail: { [weak self] in self?.fail($0) },
-                                             openLink: { [weak self] in self?.askToOpen($0) })
+                                             openLink: { [weak self] in self?.askToOpen($0) }, selected: { [weak self] in self?.copySelected($0) })
             return ReviewPageBridge(review, on: overlay.id, replica: replica?.review, webView: webView, sink: sink, host: host)
         }
         reviewPage?.strip.accent = ReviewPageBridge.accent(theme)
@@ -374,6 +374,12 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     func copyLink() {
         guard let url = browserURL else { return }
         sharing.copy(url.absoluteString)
+    }
+
+    private func copySelected(_ text: String) {
+        #if os(macOS)
+        if GhosttyApp.shared.copiesSelection { sharing.copy(text) }
+        #endif
     }
 
     /// focusSearch moves the keyboard into a text page's search field, a replica's included.
