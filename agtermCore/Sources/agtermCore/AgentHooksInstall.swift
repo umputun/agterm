@@ -565,17 +565,15 @@ public enum AgentHooksInstall {
     }
 
     /// merge the Codex lifecycle-status hooks into an existing `~/.codex/config.toml` (`existing` empty = no
-    /// file yet). The decision is made by PARSING with `TOMLDecoder` rather than string-matching, which is what
-    /// keeps the merge safe: marker present → upgrade an older managed block to the currently installed Codex
-    /// adapter, preserving Codex's trailing hook trust-state tables, else `.unchanged`; not valid TOML →
+    /// file yet). Marker present → upgrade an older managed block to the currently installed Codex adapter,
+    /// keeping the tables Codex wrote after it, else `.unchanged`. Without the marker the decision is made by
+    /// PARSING with `TOMLDecoder` rather than string-matching, which is what keeps the merge safe: not valid TOML →
     /// `.unparseable`; already defines `hooks` → `.hooksExist`; otherwise `.merged`, appending the
     /// marker-guarded `[[hooks.*]]` array-of-tables at end-of-file (valid because no existing `hooks` was
     /// found) and removing a stale top-level `notify` ONLY when its PARSED value points at the retired
     /// `codex-notify.sh`, so a comment merely naming the file, or the user's own notifier, is never touched.
     /// The surgical append/removal preserves the user's comments and layout.
     public static func mergeCodexConfig(existing: String, scriptDir: String) -> CodexMergeOutcome {
-        // marker present → refresh only our managed hook definitions. Codex may append hook trust-state
-        // tables before our end marker; the refresh preserves that suffix byte-for-byte.
         if existing.contains(rcMarkerBegin) {
             let refreshed = refreshManagedCodexBlock(in: existing, scriptDir: scriptDir)
             return refreshed == existing ? .unchanged : .merged(contents: refreshed)
@@ -632,9 +630,9 @@ public enum AgentHooksInstall {
         return prefix + "\n" + block
     }
 
-    // replace only the generated definitions inside an existing managed block. Codex writes its
-    // `[hooks.state...]` trust records at the end of config.toml, landing inside our EOF marker, so retain that
-    // suffix. A coincidental marker block without one of our hook scripts is foreign and left untouched.
+    // replace only the generated definitions inside an existing managed block. Codex appends its tables (MCP
+    // servers, features, hook trust records) before the file's trailing comment, which is our end marker, so
+    // keep everything from the first table after our last hook. A marker block with none of our hooks is foreign.
     private static func refreshManagedCodexBlock(in text: String, scriptDir: String) -> String {
         var lines = text.components(separatedBy: "\n")
         guard let begin = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == rcMarkerBegin }),
@@ -642,18 +640,16 @@ public enum AgentHooksInstall {
                   lines[$0].trimmingCharacters(in: .whitespaces) == rcMarkerEnd
               }) else { return text }
         let body = lines[(begin + 1)..<end]
-        guard body.contains(where: { $0.contains(wrapperName) || $0.contains(codexWrapperName) }) else {
-            return text
-        }
+        guard let lastHook = body.lastIndex(where: isCodexHookCommand) else { return text }
 
         var suffix: [String] = []
-        if var stateStart = body.firstIndex(where: {
-            $0.trimmingCharacters(in: .whitespaces).hasPrefix("[hooks.state")
+        if var suffixStart = body[lastHook...].firstIndex(where: {
+            $0.trimmingCharacters(in: .whitespaces).hasPrefix("[")
         }) {
-            if stateStart > begin + 1, lines[stateStart - 1].trimmingCharacters(in: .whitespaces).isEmpty {
-                stateStart -= 1
+            if lines[suffixStart - 1].trimmingCharacters(in: .whitespaces).isEmpty {
+                suffixStart -= 1
             }
-            suffix = Array(lines[stateStart..<end])
+            suffix = Array(lines[suffixStart..<end])
         }
 
         var replacement = codexHooksBlock(scriptDir: scriptDir).components(separatedBy: "\n")
@@ -663,6 +659,14 @@ public enum AgentHooksInstall {
         }
         lines.replaceSubrange((begin + 1)..<end, with: replacement)
         return lines.joined(separator: "\n")
+    }
+
+    // whether a config line is the `command` of a hook we generated: the quoted path of either wrapper, then its
+    // action.
+    private static func isCodexHookCommand(_ line: String) -> Bool {
+        guard let eq = line.firstIndex(of: "="),
+              line[..<eq].trimmingCharacters(in: .whitespaces) == "command" else { return false }
+        return [wrapperName, codexWrapperName].contains { line[eq...].contains("/\($0)' ") }
     }
 
     // remove the retired single-line `notify = [...codex-notify.sh...]` — only the old installer wrote that

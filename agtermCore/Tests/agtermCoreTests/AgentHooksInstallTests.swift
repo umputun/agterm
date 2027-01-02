@@ -203,7 +203,7 @@ struct AgentHooksInstallTests {
         return contents
     }
 
-    @Test func mergeCodexConfigUpgradesManagedHooksAndPreservesTrustState() {
+    @Test func mergeCodexConfigUpgradesManagedHooksAndPreservesCodexTables() {
         let legacyWrapper = AgentHooksInstall.wrapperPath(scriptDir: scriptDir)
         let existing = """
         model = "gpt-5"
@@ -219,6 +219,9 @@ struct AgentHooksInstallTests {
         type = "command"
         command = "'\(legacyWrapper)' blocked"
 
+        [mcp_servers.docs]
+        command = "docs-server"
+
         [hooks.state]
 
         [hooks.state."/Users/me/.codex/config.toml:session_start:0:0"]
@@ -231,8 +234,10 @@ struct AgentHooksInstallTests {
             #expect(contents.contains("'\(hook)' \(action)"))
         }
         #expect(!contents.contains("'\(legacyWrapper)' blocked"))
+        #expect(contents.contains("[mcp_servers.docs]\ncommand = \"docs-server\"\n"))
         #expect(contents.contains("trusted_hash = \"sha256:stale-but-preserved\""))
         #expect(contents.components(separatedBy: AgentHooksInstall.rcMarkerBegin).count - 1 == 1)
+        #expect(AgentHooksInstall.mergeCodexConfig(existing: contents, scriptDir: scriptDir) == .unchanged)
     }
 
     @Test func appendShellRCAddsLineAndMarkersOnce() {
