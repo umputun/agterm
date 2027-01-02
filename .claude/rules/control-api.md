@@ -785,7 +785,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   sends the text again; an unconfirmed text stays `unconfirmed` and gets no Return.
   The events go through the window, in the same turn as the focus check: a key handed to the editor itself skips
   SwiftUI's `onKeyPress`, with which a native text page's file filter picks a file.
-  WebKit sends a key no element took back through `NSApp`, to the shortcut monitor and whatever has focus by then;
+  WebKit sends a key no element took back through `NSApp`, and [[keymap]] says what becomes of it;
   a Return in a focused page field never came back (macOS 27.3).
   Ok means Return was pressed and says nothing of the page's reaction: the page may close or navigate on it, so a
   read-back would report a submitted text as failed.
@@ -1459,6 +1459,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   An open switcher or palette, a failed page, one with no finished load and one out of sight keep the key with agterm
   (`AppStore.takesCtrlTab`).
   `PresentationPage.ctrlTab` is unnegotiated, as `esc` is. Read back `htmlOverlays[].ctrlTab`.
+- `--page-keys-first` (`HtmlOverlay.pageKeysFirst`, kept only with `--js`) sets `ctrlTab` too and gives the focused page
+  the primary shortcuts first ([[keymap]]) once it is loaded and in sight (`AppStore.takesKeysFirst`); an open switcher or
+  palette is checked for Ctrl-Tab only. Equally unnegotiated.
+  A rendered review sets it without `--js` and without `ctrlTab`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
   flags), so every hand-off the page starts goes through `HtmlBrowser.confirm`, a nonblocking sheet with
   Cancel as default; nothing in control dispatch waits on it. One pending prompt per page, a decline silences the

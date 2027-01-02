@@ -65,7 +65,7 @@ extension ControlDispatcher {
                                                 persistent: request.args?.persistent ?? false,
                                                 browse: request.args?.browse ?? false,
                                                 esc: esc,
-                                                ctrlTab: request.args?.ctrlTab ?? false,
+                                                ctrlTab: request.args?.ctrlTab ?? false, pageKeysFirst: request.args?.pageKeysFirst ?? false,
                                                 points: points,
                                                 textLog: textLog
                                               ))
@@ -225,6 +225,7 @@ extension ControlDispatcher {
         let reject = { (error: String) in OverlayContent.rejected(ControlResponse(ok: false, error: error)) }
         if let error = textOnlyRefusal(args) ?? acceptFilesRefusal(args) ?? fileDropsRefusal(args) { return reject(error) }
         if args?.ctrlTab == true, args?.javascript != true { return reject(OverlayHtmlError.ctrlTabRequiresJS) }
+        if args?.pageKeysFirst == true, args?.javascript != true { return reject(OverlayHtmlError.pageKeysFirstRequiresJS) }
         if let content = fileContent(command: command, args: args) { return content }
         switch (args?.html, args?.url) {
         case (nil, nil):

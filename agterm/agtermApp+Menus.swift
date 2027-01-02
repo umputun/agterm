@@ -428,7 +428,7 @@ extension agtermApp {
                 // step between sessions in the sidebar's flattened order. prev/next ride ⌥⌘↑/↓, NOT bare
                 // ⌘+arrows (which shadow text-field caret nav in rename/palette/settings fields), and
                 // complement the ⌥⌘←/→ pane focus below. first/last get no key. KeyboardMonitor
-                // handles these shortcuts directly while a terminal has focus.
+                // handles these shortcuts directly while a terminal or a page has focus.
                 Label("Previous Session", systemImage: "chevron.up")
                     .menuButton(.previousSession, in: menu)
                 Label("Next Session", systemImage: "chevron.down")

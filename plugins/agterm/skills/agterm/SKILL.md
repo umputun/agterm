@@ -568,7 +568,7 @@ omitted when expanded; a workspace opened to reveal a session still reports its 
   and `clear --pane` returns the pane to the default. `--opacity` 0.0–1.0. (An image/text watermark
   renders the pane opaque, overriding window translucency, so it shows; a `color` takes no opacity and
   honors the Settings window translucency instead.)
-- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files] [--ctrl-tab]] [--block] | --url URL [--navigation | --chromeless [--file-drops]] [--js [--ctrl-tab]] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE | --folder DIR) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]` ·
+- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files] [--ctrl-tab] [--page-keys-first]] [--block] | --url URL [--navigation | --chromeless [--file-drops]] [--js [--ctrl-tab] [--page-keys-first]] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE | --folder DIR) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]` ·
   `session overlay open --session ID [--size-percent N] [--width PT] [--height PT] [--title-bar] [--follow]` ·
   `session overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full)` ·
   `session overlay close [--pane left|right]` ·
@@ -1233,6 +1233,9 @@ agtermctl session overlay open --url http://localhost:5173/ --js --target "$AGTE
 - Pass `--ctrl-tab` with `--js`, on a URL or a file page, to let the page use Ctrl-Tab and Ctrl-Shift-Tab, for example to
   switch its own tabs. It keeps the key with `preventDefault()`; a press it leaves unused switches sessions as usual.
   `tree` reports `ctrlTab` when set.
+- agterm's other shortcuts, the defaults included, go to agterm before any page. Pass `--page-keys-first` with `--js` for a
+  web app that needs them itself, such as an editor with its own ⌘F or ⌃P. It includes Ctrl-Tab, and agterm runs what the
+  page leaves unused. `tree` reports `pageKeysFirst` when set.
 
 Every page gets the terminal theme as CSS variables: `--agterm-background`, `--agterm-foreground`,
 `--agterm-sidebar-background` (the color of agterm's sidebar) and

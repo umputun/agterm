@@ -54,6 +54,7 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
     public let browse: Bool
     public let esc: PageEscape?
     public let ctrlTab: Bool
+    public let pageKeysFirst: Bool
     /// clicked marks a page opened by a terminal click (`HtmlOverlay.clicked`); the dispatcher never sets it.
     public let clicked: Bool
     /// imagePixels is the probed size of an image page, which travels with it when the presenting Mac shows it.
@@ -73,7 +74,8 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
     public init(command: String, cwd: String?, wait: Bool, sizePercent: Int?, backgroundColor: String?,
                 follow: Bool = false, pane: OverlayPane? = nil, page: HtmlSource? = nil, navigation: Bool = false,
                 javascript: Bool = false, acceptFiles: Bool = false, fileDrops: Bool = false, chromeless: Bool = false, persistent: Bool = false,
-                browse: Bool = false, esc: PageEscape? = nil, ctrlTab: Bool = false, points: OverlayPointSize = OverlayPointSize(), clicked: Bool = false, imagePixels: ImagePixels? = nil,
+                browse: Bool = false, esc: PageEscape? = nil, ctrlTab: Bool = false, pageKeysFirst: Bool = false,
+                points: OverlayPointSize = OverlayPointSize(), clicked: Bool = false, imagePixels: ImagePixels? = nil,
                 textLog: TextLog? = nil, forwardedTo: Int? = nil, markdownLinks: MarkdownLinkGrant? = nil) {
         self.markdownLinks = markdownLinks
         self.textLog = textLog
@@ -98,6 +100,7 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
         self.browse = browse
         self.esc = esc
         self.ctrlTab = ctrlTab
+        self.pageKeysFirst = pageKeysFirst
     }
 
     /// with returns these options carrying an image page's probed size.
