@@ -13,8 +13,6 @@ final class KeyboardMonitor {
 
     enum Focus { case terminal, textEditor, page }
 
-    private static let pageOverrides: Set<Action> = [.closeSession, .toggleOverlay, .reloadPage, .toggleFullscreen]
-
     fileprivate enum HeldKey {
         case swallow
         case step(Action, Chord, primary: Bool)
@@ -60,6 +58,11 @@ final class KeyboardMonitor {
             // active windows must keep a repeating next_window sequence alive.
             if !NSApp.isActive { $0.endRepeat() }
         }
+        // the window keeps its page as first responder while another window has the keyboard
+        observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { note in
+            let window = note.object as? NSWindow
+            MainActor.assumeIsolated { (window?.firstResponder as? HtmlOverlayWebView)?.expireSentKeys() }
+        })
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             self?.handle(event, in: NSApp.keyWindow) == true ? nil : event
         }
@@ -89,7 +92,9 @@ final class KeyboardMonitor {
     }
 
     func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
-        if swallowsLentTab(event, in: window) || HtmlOverlayWebView.returnedToDifferentResponder(event, window?.firstResponder) { return true }
+        // The first pass already judged this press, so it must not touch a leader, a held key or a Ctrl-Tab loan again.
+        if let isStale = HtmlOverlayWebView.returnedKeyIsStale(event, responder: window?.firstResponder) { return isStale }
+        if swallowsLentTab(event, in: window) { return true }
         let code = event.keyCode
         switch event.type {
         case .keyUp:
@@ -145,10 +150,9 @@ final class KeyboardMonitor {
         }
         let focus = Self.focus(of: window.firstResponder)
         if focus == .textEditor { resetSequence() }
-        // Yield matching menu repeats without giving up ownership of the release.
-        if focus != .terminal && repeatsMenuStep(event, overPage: focus == .page) { return false }
         if focus == .textEditor {
-            if event.isARepeat { return presses.held[code] != nil }
+            // Yield matching menu repeats without giving up ownership of the release.
+            if event.isARepeat { return presses.held[code] != nil && !repeatsMenuStep(event) }
             return focusPaneIfUnbound(event, in: window)
         }
         if event.isARepeat {
@@ -204,21 +208,16 @@ final class KeyboardMonitor {
         return window?.firstResponder.map(ObjectIdentifier.init) != owner
     }
 
-    private func precedesPage(_ action: Action) -> Bool {
-        action != .undoClose && (Self.pageOverrides.contains(action) || settings.keymap.builtinOverrides[action] != nil)
-    }
-
-    // A repeat of a key agterm never claimed starts no action, but a mapped shortcut stays off the page.
+    // A repeat of a key agterm never claimed starts no action, but a shortcut stays off the page.
     private func keepsFromPage(_ event: NSEvent) -> Bool {
         guard let chord = event.menuChord,
               let action = Action.bindable.first(where: { settings.keymap.equivalent(for: $0) == chord }) else { return false }
-        return precedesPage(action)
+        return action != .undoClose
     }
 
-    private func repeatsMenuStep(_ event: NSEvent, overPage: Bool = false) -> Bool {
+    private func repeatsMenuStep(_ event: NSEvent) -> Bool {
         // Only a primary shortcut has a menu equivalent for AppKit to handle.
-        guard case .step(let action, let chord, primary: true) = presses.held[event.keyCode] else { return false }
-        if overPage && precedesPage(action) && settings.keymap.equivalent(for: action) == chord { return false }
+        guard case .step(_, let chord, primary: true) = presses.held[event.keyCode] else { return false }
         return event.menuChord == chord
     }
 
@@ -309,10 +308,7 @@ final class KeyboardMonitor {
             runner.runFromKeybind(command, focusedSurface: window.firstResponder as? GhosttySurfaceView)
         case .firedBuiltin(let action, let viaLeader):
             let primary = !viaLeader && settings.keymap.equivalent(for: action) == matchedChord
-            if focus == .page {
-                if primary && !precedesPage(action) { return false }
-                if !viaLeader && action == .undoClose { return false }
-            }
+            if focus == .page && !viaLeader && action == .undoClose { return false }
             // Claim before dispatch. An action can reload the keymap or move focus synchronously.
             if viaLeader {
                 claimCommandOrSequence(code, chord: chord)

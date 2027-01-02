@@ -616,38 +616,71 @@ final class ActionRunnerTests: XCTestCase {
 
     private var commandW: NSEvent { keyDown("w", keyCode: 13, mods: [.command]) }
 
-    func testUnusedReturnFromWebKitCannotFollowFocus() throws {
-        let monitor = try fixture().monitor
+    /// Records the keys that reach an editor, without the input method a real one types through.
+    private final class KeyRecorder: NSTextView {
+        var typed = ""
+        override func keyDown(with event: NSEvent) { typed += event.characters ?? "" }
+    }
+
+    // regression: a busy page sent Return back after the focus had moved, and the new field took it.
+    func testAKeyAPageReturnsLateRunsNothingAndNeverFollowsTheFocus() throws {
+        let fix = try fixture(keymap: "map f7 session_palette\nmap f6>return toggle_sidebar"), monitor = fix.monitor
         monitor.stop() // intercept WebKit's resend below and drive handle with the test window
-        let page = HtmlOverlayWebView()
-        window.contentView = page
+        let palette = PaletteController()
+        fix.actions.palette = palette
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let page = HtmlOverlayWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 200), configuration: WKWebViewConfiguration())
+        let field = KeyRecorder(frame: NSRect(x: 0, y: 200, width: 400, height: 100))
+        root.addSubview(page)
+        root.addSubview(field)
+        window.contentView = root
         window.makeKeyAndOrderFront(nil)
-        page.loadHTMLString("<p>Return is unused</p>", baseURL: nil)
+        page.loadHTMLString("<p>Keys are unused</p>", baseURL: nil)
         wait { !page.isLoading }
         XCTAssertFalse(page.isLoading)
-        XCTAssertTrue(window.makeFirstResponder(page))
-        let press = keyDown("\r", keyCode: 36, mods: [])
-        var returned: NSEvent?
+        var returned: [NSEvent] = []
+        let number = window.windowNumber
         let observer = try XCTUnwrap(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.windowNumber == press.windowNumber, event.keyCode == press.keyCode else { return event }
-            returned = event
+            guard event.windowNumber == number else { return event }
+            returned.append(event)
             return nil
         })
         defer { NSEvent.removeMonitor(observer) }
-        window.sendEvent(press)
-        let field = NSTextField()
-        page.addSubview(field)
-        XCTAssertTrue(window.makeFirstResponder(field))
-        wait { returned != nil }
-        let event = try XCTUnwrap(returned)
-        XCTAssertIdentical(event, press)
-        XCTAssertTrue(monitor.handle(event, in: window))
-        XCTAssertFalse(monitor.handle(keyDown("\r", keyCode: 36, mods: []), in: window))
+        func deliver(_ event: NSEvent) {
+            if !monitor.handle(event, in: window) { window.sendEvent(event) }
+        }
+
         XCTAssertTrue(window.makeFirstResponder(page))
-        XCTAssertFalse(monitor.handle(event, in: window))
-        window.contentView = HtmlOverlayWebView()
-        XCTAssertTrue(window.makeFirstResponder(window.contentView))
-        XCTAssertTrue(monitor.handle(event, in: window))
+        let enter = keyDown("\r", keyCode: 36, mods: [])
+        deliver(enter)
+        deliver(keyDown("\u{f70a}", keyCode: 98, mods: []))
+        XCTAssertEqual(palette.mode, .sessions)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        for (key, code) in [("a", UInt16(0)), ("p", 35), ("i", 34)] { deliver(keyDown(key, keyCode: code, mods: [])) }
+        XCTAssertEqual(field.typed, "api")
+        XCTAssertTrue(returned.isEmpty)
+        wait { returned.count == 1 }
+        XCTAssertIdentical(returned.first, enter)
+        deliver(enter)
+        XCTAssertEqual(field.typed, "api")
+        XCTAssertTrue(window.makeFirstResponder(page))
+        XCTAssertTrue(monitor.handle(enter, in: window), "the focus came back, the press stays cancelled")
+        palette.close()
+
+        let late = keyDown("\r", keyCode: 36, mods: [])
+        deliver(late)
+        wait { returned.count == 2 }
+        XCTAssertIdentical(returned.last, late)
+        XCTAssertTrue(monitor.handle(keyDown("\u{f709}", keyCode: 97, mods: []), in: window))
+        XCTAssertFalse(monitor.handle(late, in: window))
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        XCTAssertTrue(monitor.handle(keyDown("\r", keyCode: 36, mods: []), in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+
+        monitor.start()
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        XCTAssertIdentical(window.firstResponder, page)
+        XCTAssertTrue(monitor.handle(late, in: window))
     }
 
     // regression: a focused page swallowed ⌘W and chords, leaving a chromeless page with no way to close
@@ -667,14 +700,25 @@ final class ActionRunnerTests: XCTestCase {
         }
     }
 
-    func testFocusedPageGetsFirstChanceAtMenuShortcuts() throws {
+    // regression: a busy page took the second of two quick default steps, so only one session step happened.
+    func testDefaultShortcutsRunAtOnceOnAFocusedPageAndStayOffItWhenDisabled() throws {
         let fix = try fixture()
-        let selected = fix.store.selectedSessionID
+        let store = fix.store
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        for _ in 0..<2 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = store.navigableSessions.map(\.id)
+        store.selectSession(ids[0])
         _ = try openPage(fix, focus: .web)
-        XCTAssertFalse(fix.monitor.handle(keyDown("p", keyCode: 35, mods: .control), in: window))
-        XCTAssertFalse(fix.monitor.handle(nextSession(), in: window))
-        XCTAssertFalse(fix.monitor.handle(keyDown("d", keyCode: 2, mods: .command), in: window))
-        XCTAssertEqual(fix.store.selectedSessionID, selected)
+        let page = try XCTUnwrap(window.firstResponder)
+        for target in [ids[1], ids[2]] {
+            XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
+            XCTAssertEqual(store.selectedSessionID, target)
+            XCTAssertTrue(fix.monitor.handle(keyDown("", keyCode: 125, mods: [], type: .keyUp), in: window))
+            XCTAssertTrue(window.makeFirstResponder(page))
+        }
+        XCTAssertFalse(Action.focusRightPane.isEnabled(in: fix.actions.actionContext))
+        XCTAssertTrue(fix.monitor.handle(keyDown("\u{f703}", keyCode: 124, mods: [.command, .option]), in: window))
+        XCTAssertTrue(fix.monitor.handle(keyDown("", keyCode: 124, mods: [], type: .keyUp), in: window))
     }
 
     func testFocusedPageKeepsDisabledOverridesOutOfTheResponderChain() throws {
@@ -908,7 +952,7 @@ final class ActionRunnerTests: XCTestCase {
         }
     }
 
-    func testHeldNavigationYieldsToPagesAndEditorsAndKeepsRelease() throws {
+    func testHeldNavigationStepsAcrossPagesYieldsToEditorsAndKeepsRelease() throws {
         let fix = try fixture()
         let store = fix.store
         let workspace = try XCTUnwrap(store.currentWorkspaceID)
@@ -917,10 +961,10 @@ final class ActionRunnerTests: XCTestCase {
         store.selectSession(ids[0])
         XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
         XCTAssertEqual(store.selectedSessionID, ids[1])
-        for focus in [PageFocus.web, .native] {
+        for (index, focus) in [PageFocus.web, .native].enumerated() {
             let session = try openPage(fix, focus: focus)
-            XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: window))
-            XCTAssertEqual(store.selectedSessionID, ids[1])
+            XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
+            XCTAssertEqual(store.selectedSessionID, ids[index + 2])
             XCTAssertTrue(store.closeHtmlOverlay(try XCTUnwrap(session.htmlOverlay?.id)))
             window.contentView?.subviews.forEach { $0.removeFromSuperview() }
         }
@@ -928,26 +972,10 @@ final class ActionRunnerTests: XCTestCase {
         window.contentView = editor
         XCTAssertTrue(window.makeFirstResponder(editor))
         XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: window))
-        XCTAssertEqual(store.selectedSessionID, ids[1])
+        XCTAssertEqual(store.selectedSessionID, ids[3])
         window.makeFirstResponder(nil)
         XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
-        XCTAssertEqual(store.selectedSessionID, ids[2])
-        XCTAssertTrue(fix.monitor.handle(keyDown("", keyCode: 125, mods: [], type: .keyUp), in: window))
-    }
-
-    func testAHeldShortcutWrittenInTheKeymapStepsAcrossPagesEvenWhenItRepeatsTheDefault() throws {
-        let fix = try fixture(keymap: "map cmd+opt+down next_session")
-        let store = fix.store
-        let workspace = try XCTUnwrap(store.currentWorkspaceID)
-        for _ in 0..<3 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
-        let ids = store.navigableSessions.map(\.id)
-        store.selectSession(ids[0])
-        XCTAssertTrue(fix.monitor.handle(nextSession(), in: window))
-        for (index, focus) in [PageFocus.web, .native].enumerated() {
-            _ = try openPage(fix, focus: focus)
-            XCTAssertTrue(fix.monitor.handle(nextSession(repeating: true), in: window))
-            XCTAssertEqual(store.selectedSessionID, ids[index + 2])
-        }
+        XCTAssertEqual(store.selectedSessionID, ids[4])
         XCTAssertTrue(fix.monitor.handle(keyDown("", keyCode: 125, mods: [], type: .keyUp), in: window))
     }
 

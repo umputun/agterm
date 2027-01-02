@@ -2924,12 +2924,11 @@ fires the panel and the menu binding never sees it. A `map` line with no single-
 kept. A malformed alternative rejects the whole line; one that merely breaks a rule or collides with
 another binding drops by itself and its siblings keep working. A line left binding nothing at all leaves
 the action on the shortcut it shipped with. Native text fields use AppKit's normal menu and editing
-shortcuts. Custom commands, leaders and secondary bindings pause there. A focused page gets
-the default menu shortcuts first, navigation included. A primary shortcut written in `keymap.conf` goes to agterm first,
-even when it repeats the default (`map cmd+opt+down next_session`) and even when its action is disabled there, so a page,
-the text and diff viewers included, no longer gets that key.
-`close_session`, `toggle_overlay`, `reload_page` and `toggle_fullscreen` always go to agterm. Focused pages keep native undo
-for single-chord `undo_close` bindings. An explicit leader sequence still fires on a page.
+shortcuts. Custom commands, leaders and secondary bindings pause there. On a focused page every
+agterm shortcut goes to agterm first, shipped defaults included and even when its action is disabled there, so the page never
+gets that key. A web editor loses its own ⌘F, ⌘D, ⌘[ or ⌃P that way; map the action to another shortcut or a leader to give
+the key back (`map ctrl+a>f toggle_search` leaves ⌘F to the page). A `--ctrl-tab` page still gets Ctrl-Tab first.
+Focused pages keep native undo for single-chord `undo_close` bindings. An explicit leader sequence still fires on a page.
 
 Navigation steps and font size increases and decreases repeat on any held direct shortcut,
 including function keys and alternatives. With `map f5|ctrl+j next_session`, both keys repeat.

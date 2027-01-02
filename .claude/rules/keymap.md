@@ -168,12 +168,14 @@ paths:
   release. Auxiliary windows and sheets keep native handling: a fresh key never reaches the window behind
   through the monitor, Undo Close and Ctrl-1/2 included, by decision, and a step the menu started keeps repeating there.
   With no key window (every window minimized) the monitor still runs a primary Undo Close, which has no menu equivalent.
-  `KeyboardMonitor.focus(of:)` checks the first responder on every press and repeat. Focused web and
-  read-only native pages get first chance at default primary shortcuts and matching step repeats.
-  A primary shortcut in `Keymap.builtinOverrides` goes to agterm first, the shipped chord written out included and even
-  when its action is disabled.
-  The monitor always claims `close_session`, `toggle_overlay`, `reload_page` and `toggle_fullscreen` over a page,
-  even when unavailable, and keeps the release of a step it started.
+  `KeyboardMonitor.focus(of:)` checks the first responder on every press and repeat.
+  Over a focused web or read-only native page the monitor claims every bound action itself, shipped defaults included and
+  even when disabled. Only single-chord `undo_close` and a lent Ctrl-Tab go to the page.
+  Asking WebKit first was rejected: a busy page answers late, which lost quick session steps and sent what followed
+  Ctrl-P to the page.
+  WebKit sends a key its page left unused back through `NSApp` on the same event.
+  The monitor never matches it a second time, and drops it once its page has lost the keyboard, even when the focus
+  came back (`HtmlOverlayWebView.returnedKeyIsStale`).
 - Palette `run(_:)` no-ops without an active session. A no-surface chord uses the active session when
   available; otherwise `spawnSessionless` supplies empty session fields plus frontmost window/socket so
   launchers still work. If `referencesSessionScopedContext` finds any session/workspace/selection token

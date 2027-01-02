@@ -8,12 +8,16 @@ final class HtmlOverlayWebView: WKWebView {
     // WebKit sends an unused keyDown back through NSApp on the same NSEvent. Keep the
     // token alive on the event so even a replacement view at the same address differs.
     private static var originKey: UInt8 = 0
-    private let keyOrigin = NSObject()
+    private var keyOrigin = NSObject()
 
-    static func returnedToDifferentResponder(_ event: NSEvent, _ responder: NSResponder?) -> Bool {
-        guard event.type == .keyDown, let origin = objc_getAssociatedObject(event, &originKey) as? NSObject else { return false }
+    /// Nil for a press WebKit has not sent back. A returned one is stale once its page has lost the keyboard,
+    /// even if the page has it again.
+    static func returnedKeyIsStale(_ event: NSEvent, responder: NSResponder?) -> Bool? {
+        guard event.type == .keyDown, let origin = objc_getAssociatedObject(event, &originKey) as? NSObject else { return nil }
         return origin !== (responder as? HtmlOverlayWebView)?.keyOrigin
     }
+
+    func expireSentKeys() { keyOrigin = NSObject() }
 
     private func markOrigin(_ event: NSEvent) {
         objc_setAssociatedObject(event, &Self.originKey, keyOrigin, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -96,6 +100,7 @@ final class HtmlOverlayWebView: WKWebView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        expireSentKeys()
         guard window == nil else { return }
         fileDrop?.detached()
         onDetach?()
@@ -124,6 +129,12 @@ final class HtmlOverlayWebView: WKWebView {
         let became = super.becomeFirstResponder()
         if became { onFocus?() }
         return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { expireSentKeys() }
+        return resigned
     }
 
     // refusing in the lookup instead would hand the drop to the terminal behind the page
