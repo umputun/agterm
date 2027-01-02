@@ -380,7 +380,7 @@ const showNotes = (on) => {
   if (document.body.classList.contains('notes-off') !== on) return;
   const held = view.lines().find((el) => view.isShown(el)), top = held?.getBoundingClientRect().top;
   document.body.classList.toggle('notes-off', !on);
-  // the line at the top stays there as the cards above it come and go; in a rendered page they float over it
+  // the line at the top stays there as the cards above it come and go; a rendered page holds it on its own
   if (held?.ownerDocument === document) scrollBy({top: held.getBoundingClientRect().top - top, behavior: 'instant'});
   // a stop on a card would leave the keys on something out of sight
   if (!on && stop && isItem(stop.el)) setStop({el: view.lineOf(drawn.get(stop.el.dataset.key).item)}, false);

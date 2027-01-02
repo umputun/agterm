@@ -982,7 +982,7 @@ On a `--render` page notes and cards float over the page. When you write the HTM
 room for them below each element, in a single column of ordinary blocks:
 
 ```css
-[data-agterm-noted] { margin-bottom: calc(var(--agterm-note-height) + 8px); }
+[data-agterm-noted] { margin-bottom: calc(var(--agterm-note-height) + 16px); }
 ```
 
 Formats: [reference.md](reference.md#review).
