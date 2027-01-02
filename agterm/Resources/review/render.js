@@ -25,6 +25,7 @@ formats.html = async () => {
   frame.srcdoc = content.text;
   await new Promise((done) => frame.addEventListener('load', done, {once: true}));
   const doc = frame.contentDocument, win = frame.contentWindow;
+  const selection = win.getSelection();
 
   // an element the page names like a built-in shadows it on the page's document and forms, so both are read
   // through the prototypes
@@ -35,7 +36,7 @@ formats.html = async () => {
       'getClientRects', 'hasAttribute', 'localName', 'removeAttribute', 'scrollBy', 'scrollHeight', 'scrollIntoView', 'scrollLeft', 'scrollTop',
       'setAttribute', 'tagName']],
     [HTMLElement.prototype, ['offsetHeight', 'offsetWidth']],
-    [Document.prototype, ['body', 'createElement', 'createTreeWalker', 'documentElement', 'elementFromPoint', 'fonts', 'head', 'querySelector',
+    [Document.prototype, ['body', 'caretRangeFromPoint', 'createElement', 'createTreeWalker', 'documentElement', 'elementFromPoint', 'fonts', 'head', 'querySelector',
       'querySelectorAll']],
   ]) {
     for (const name of names) {
@@ -538,12 +539,52 @@ formats.html = async () => {
     hover = el;
     if (hover) setAttr(hover, 'data-agterm-hover', true);
   };
+  let press = null;
+  const caretAt = (ev) => {
+    const r = frame.getBoundingClientRect();
+    const inside = (at, size) => Math.max(0, Math.min(at, size - 1));
+    return dom.caretRangeFromPoint(doc, inside(ev.clientX - r.left, r.width), inside(ev.clientY - r.top, r.height));
+  };
   if (!touch) {
-    cap.addEventListener('mousemove', (ev) => setHover(hitAt(ev)));
+    cap.addEventListener('mousemove', (ev) => setHover(press?.held && press.moved ? null : hitAt(ev)));
     cap.addEventListener('mouseleave', () => setHover(null));
+    // the drag selects in the frame, so none starts here; a press still takes the keyboard from an open editor
+    cap.addEventListener('mousedown', (ev) => {
+      ev.preventDefault();
+      document.activeElement.blur();
+    });
+    document.addEventListener('pointerdown', (ev) => {
+      press = null;
+      if (ev.button !== 0 || ev.ctrlKey) return;
+      selection.removeAllRanges();
+      if (ev.target !== cap) return;
+      getSelection().removeAllRanges();
+      press = {x: ev.clientX, y: ev.clientY, from: caretAt(ev), held: true, moved: false};
+      cap.setPointerCapture(ev.pointerId);
+    });
+    cap.addEventListener('pointermove', (ev) => {
+      if (!press?.held) return;
+      press.moved ||= Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 3;
+      const {from, moved} = press, to = moved && from && caretAt(ev);
+      if (to) selection.setBaseAndExtent(from.startContainer, from.startOffset, to.startContainer, to.startOffset);
+    });
+    cap.addEventListener('lostpointercapture', () => {
+      if (!press) return;
+      press.held = false;
+      const text = press.moved && String(selection);
+      if (text) send('selected', {text});
+    });
+    // the keyboard stays out of the frame, so the browser has nothing of its own to copy
+    document.addEventListener('copy', (ev) => {
+      const text = String(selection);
+      if (!text || String(getSelection()) || document.activeElement.matches('textarea, input')) return;
+      ev.clipboardData.setData('text/plain', text);
+      ev.preventDefault();
+    });
   }
   const target = (el) => ({lines: [rangeOf.get(el).first, rangeOf.get(el).last]});
   cap.addEventListener('click', (ev) => {
+    if (press?.moved) return;
     if (ev.metaKey) {
       const url = linkAt(ev);
       if (url) send('open', {url});

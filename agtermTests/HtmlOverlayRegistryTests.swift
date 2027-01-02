@@ -791,6 +791,17 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
             const r = frame.contentDocument.getElementById('p').getBoundingClientRect();
             return [at.x + r.x + 5, at.y + r.y + r.height / 2];
             """, arguments: [:], in: nil, contentWorld: ReviewPageBridge.world)
+        // regression: a drag over the text selected nothing, and its release opened a note
+        try click(try XCTUnwrap(place as? [Double]), in: page.webView, window: window, draggedBy: 200)
+        func selected() async throws -> Bool {
+            try await page.webView.callAsyncJavaScript("return String(document.querySelector('iframe').contentWindow.getSelection()) !== ''",
+                                                       arguments: [:], in: nil, contentWorld: ReviewPageBridge.world) as? Bool == true
+        }
+        for _ in 0..<100 where try await !selected() { try await Task.sleep(for: .milliseconds(10)) }
+        let isSelected = try await selected()
+        XCTAssertTrue(isSelected)
+        XCTAssertNil(bridge.model?.editor)
+
         try click(try XCTUnwrap(place as? [Double]), in: page.webView, window: window)
         try await waitFor("the note's editor") { bridge.model?.editor?.target == .note(ReviewAnchor(lines: ReviewLines(4, 4))) }
 
@@ -879,18 +890,22 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         try click(try XCTUnwrap(value as? [Double]), in: view, window: window)
     }
 
-    private func click(_ center: [Double], in view: WKWebView, window: NSWindow) throws {
+    private func click(_ center: [Double], in view: WKWebView, window: NSWindow, draggedBy distance: Double = 0) throws {
         let local = NSPoint(x: center[0], y: view.isFlipped ? center[1] : view.bounds.height - center[1])
         let point = view.convert(local, to: nil)
         let content = try XCTUnwrap(window.contentView)
         let hit = try XCTUnwrap(content.hitTest(content.convert(point, from: nil)))
         XCTAssertTrue(hit === view || hit.isDescendant(of: view), "the click must land on the page view")
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        for type in distance == 0 ? [NSEvent.EventType.leftMouseDown, .leftMouseUp] : [.leftMouseDown, .leftMouseDragged, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                pressure: type == .leftMouseDown ? 1 : 0))
-            if type == .leftMouseDown { hit.mouseDown(with: event) } else { hit.mouseUp(with: event) }
+                with: type, location: type == .leftMouseDown ? point : NSPoint(x: point.x + distance, y: point.y), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1))
+            switch type {
+            case .leftMouseDown: hit.mouseDown(with: event)
+            case .leftMouseDragged: hit.mouseDragged(with: event)
+            default: hit.mouseUp(with: event)
+            }
         }
     }
 

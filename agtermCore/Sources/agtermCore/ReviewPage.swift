@@ -3,7 +3,7 @@ import Foundation
 /// ReviewPageMessage is one thing the user did on the bundled page of a review.
 public struct ReviewPageMessage: Decodable, Sendable {
     public enum Action: String, Decodable, Sendable {
-        case ready, write, typed, save, cancelEdit, delete, choose, submit, cancel, later, again, key, whole, open, shown, go
+        case ready, write, typed, save, cancelEdit, delete, choose, submit, cancel, later, again, key, whole, open, shown, go, selected
     }
 
     public let action: Action
@@ -198,6 +198,8 @@ public final class ReviewPage {
         case unanswered([String])
         case whole
         case open(URL)
+        /// selected is text the user just selected with the mouse.
+        case selected(String)
         /// go is an item on another file of the folder, `writes` to open its text there.
         case go(ReviewModel.Target, writes: Bool)
     }
@@ -340,6 +342,7 @@ public final class ReviewPage {
             height = message.height ?? 0
         case .go: if let target = message.key.flatMap({ targets[$0] }) { return .go(target, writes: message.writes == true) }
         case .whole: return wholeFits ? .whole : .none
+        case .selected: if let text = message.text { return .selected(text) }
         case .open:
             if let url = message.url.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil { return .open(url) }
         }

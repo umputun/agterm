@@ -28,6 +28,7 @@ final class ReviewPageBridge {
         let load: @MainActor (String) -> Void
         let fail: @MainActor (String) -> Void
         let openLink: @MainActor (URL) -> Void
+        let selected: @MainActor (String) -> Void
     }
 
     /// Strip is what the app draws over the page.
@@ -337,8 +338,8 @@ final class ReviewPageBridge {
         }
         guard let page, parting == nil, !isMoving || message.action != .write else { return }
         perform(page.take(message))
-        // what is typed reaches the draft on its own, and the page shows it already
-        if message.action == .typed { return }
+        // what is typed reaches the draft on its own, and the page shows it already; a selection changes nothing in it
+        if [.typed, .selected].contains(message.action) { return }
         showStatus()
         folder?.reviewChanged()
         if message.action != .shown { push() }
@@ -355,6 +356,7 @@ final class ReviewPageBridge {
             page.whole.toggle()
             layOut()
         case .open(let url): host.openLink(url)
+        case .selected(let text): host.selected(text)
         case .go(let target, let writes): folder?.jump(to: target, writes: writes)
         }
     }
