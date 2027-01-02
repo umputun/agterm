@@ -123,8 +123,8 @@ formats.html = async () => {
 
   // MARK: the look
 
-  const outlines = new win.CSSStyleSheet();
-  Object.getOwnPropertyDescriptor(Document.prototype, 'adoptedStyleSheets').set.call(doc, [outlines]);
+  const outlines = new win.CSSStyleSheet(), heights = new win.CSSStyleSheet();
+  Object.getOwnPropertyDescriptor(Document.prototype, 'adoptedStyleSheets').set.call(doc, [outlines, heights]);
   const themed = dom.createElement(doc, 'style');
   const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
   // a canvas resolves any css color; null for a transparent one
@@ -231,7 +231,23 @@ formats.html = async () => {
     return isCut(left, right, whole.width) || isCut(top, bottom, whole.height) ? null : {left, right, top, bottom, height: bottom - top};
   };
   const canScroll = (overflow) => /(auto|scroll)/.test(overflow);
+  // the page's own css can leave room for a shown box. Its height never depends on where it lands, or the room and the
+  // place would keep changing each other
+  let noted = new Map();
+  const tellHeights = () => {
+    const now = new Map();
+    for (const s of slots.children) {
+      const el = keyEl(s.dataset.key);
+      if (el && !isOff(s)) now.set(el, s.offsetHeight);
+    }
+    if (now.size === noted.size && Array.from(now).every(([el, height]) => noted.get(el) === height)) return;
+    for (const el of noted.keys()) if (!now.has(el)) setAttr(el, 'data-agterm-noted', false);
+    for (const el of now.keys()) setAttr(el, 'data-agterm-noted', true);
+    heights.replaceSync(Array.from(now, ([el, height]) => `[data-agterm-anchor="${rangeOf.get(el).i}"]{--agterm-note-height:${height}px}`).join(''));
+    noted = now;
+  };
   const place = () => {
+    tellHeights();
     const w = floats.clientWidth, h = floats.clientHeight;
     const below = dom.scrollHeight(dom.documentElement(doc)) - win.scrollY;
     const setTall = (s) => {
@@ -425,6 +441,8 @@ formats.html = async () => {
       if (s === fileSlot) win.scrollTo({top: 0, behavior: 'instant'});
       return scrollBox(s, node);
     }
+    // the box that was in front folds, and where the page leaves room that moves the element
+    place();
     bring(el, 'nearest');
     place();
     const v = floats.getBoundingClientRect(), b = s.getBoundingClientRect();
