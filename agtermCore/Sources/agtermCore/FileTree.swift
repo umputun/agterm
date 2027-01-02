@@ -115,10 +115,14 @@ public struct FileTree: Sendable {
         fileprivate let isGit: Bool
 
         public init(_ listing: FileTreeListing) {
-            var folders: Set<String> = [], marked: Set<String> = []
+            var folders: Set<String> = [], marked: Set<String> = [], live: Set<String> = []
             for entry in listing.entries {
                 for folder in FileTree.parents(of: entry.path) where !folders.insert(folder).inserted { break }
                 if entry.kind == .folder { folders.insert(entry.path) }
+                if entry.mark != .deleted {
+                    if entry.kind == .folder { live.insert(entry.path) }
+                    for folder in FileTree.parents(of: entry.path) where !live.insert(folder).inserted { break }
+                }
                 guard entry.mark != nil else { continue }
                 for folder in FileTree.parents(of: entry.path) where !marked.insert(folder).inserted { break }
             }
@@ -133,7 +137,9 @@ public struct FileTree: Sendable {
                 files.append(entry)
             }
             let ignored = Set(listing.entries.filter { $0.kind == .folder && $0.isIgnored }.map(\.path))
-            for folder in folders where !clashes.contains(folder) { add(.init(path: folder, kind: .folder, isIgnored: ignored.contains(folder))) }
+            for folder in folders where !clashes.contains(folder) {
+                add(.init(path: folder, kind: .folder, mark: live.contains(folder) ? nil : .deleted, isIgnored: ignored.contains(folder)))
+            }
             self.children = children.mapValues { entries in
                 entries.map { (($0.kind == .file ? 1 : 0), $0.path.lowercased(), $0) }.sorted { ($0.0, $0.1, $0.2.path) < ($1.0, $1.1, $1.2.path) }.map(\.2)
             }
