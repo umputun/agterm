@@ -539,28 +539,28 @@ formats.html = async () => {
     hover = el;
     if (hover) setAttr(hover, 'data-agterm-hover', true);
   };
-  let press = null, edge = 0;
+  let drag = null, edge = 0;
   const caretAt = (ev) => {
     const r = frame.getBoundingClientRect();
     const inside = (at, size) => Math.max(0, Math.min(at, size - 1));
     return dom.caretRangeFromPoint(doc, inside(ev.clientX - r.left, r.width), inside(ev.clientY - r.top, r.height));
   };
   const extend = () => {
-    const {from} = press, to = from && caretAt(press.at);
+    const {from} = drag, to = from && caretAt(drag.at);
     if (to) selection.setBaseAndExtent(from.startContainer, from.startOffset, to.startContainer, to.startOffset);
   };
   // a drag held past the top or the bottom scrolls what it began in, as the browser does for its own
   const follow = () => {
     edge = 0;
-    if (!press?.held) return;
-    const r = frame.getBoundingClientRect(), y = press.at.clientY;
+    if (!drag?.held) return;
+    const r = frame.getBoundingClientRect(), y = drag.at.clientY;
     // the last pixels count as past the bottom, since in full screen the pointer gets no further
     const past = Math.min(0, y - r.top) + Math.max(0, y - r.bottom + 4);
-    if (past && scrollAt(press.el, 0, Math.sign(past) * Math.min(5 + Math.abs(past) / 4, 20))) edge = requestAnimationFrame(follow);
+    if (past && scrollAt(drag.el, 0, Math.sign(past) * Math.min(5 + Math.abs(past) / 4, 20))) edge = requestAnimationFrame(follow);
     extend();
   };
   if (!touch) {
-    cap.addEventListener('mousemove', (ev) => setHover(press?.held && press.moved ? null : hitAt(ev)));
+    cap.addEventListener('mousemove', (ev) => setHover(drag?.held && drag.moved ? null : hitAt(ev)));
     cap.addEventListener('mouseleave', () => setHover(null));
     // the drag selects in the frame, so none starts here; a press still takes the keyboard from an open editor
     cap.addEventListener('mousedown', (ev) => {
@@ -568,25 +568,25 @@ formats.html = async () => {
       document.activeElement.blur();
     });
     document.addEventListener('pointerdown', (ev) => {
-      press = null;
+      drag = null;
       if (ev.button !== 0 || ev.ctrlKey) return;
       selection.removeAllRanges();
       if (ev.target !== cap) return;
       getSelection().removeAllRanges();
-      press = {x: ev.clientX, y: ev.clientY, at: ev, from: caretAt(ev), el: under(ev), held: true, moved: false};
+      drag = {x: ev.clientX, y: ev.clientY, at: ev, from: caretAt(ev), el: under(ev), held: true, moved: false};
       cap.setPointerCapture(ev.pointerId);
     });
     cap.addEventListener('pointermove', (ev) => {
-      if (!press?.held) return;
-      press.moved ||= Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 3;
-      press.at = ev;
-      if (!press.moved) return;
+      if (!drag?.held) return;
+      drag.moved ||= Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > 3;
+      drag.at = ev;
+      if (!drag.moved) return;
       if (edge) extend(); else follow();
     });
     cap.addEventListener('lostpointercapture', () => {
-      if (!press) return;
-      press.held = false;
-      const text = press.moved && String(selection);
+      if (!drag) return;
+      drag.held = false;
+      const text = drag.moved && String(selection);
       if (text) send('selected', {text});
     });
     // the keyboard stays out of the frame, so the browser has nothing of its own to copy;
@@ -600,7 +600,7 @@ formats.html = async () => {
   }
   const target = (el) => ({lines: [rangeOf.get(el).first, rangeOf.get(el).last]});
   cap.addEventListener('click', (ev) => {
-    if (press?.moved) return;
+    if (drag?.moved) return;
     if (ev.metaKey) {
       const url = linkAt(ev);
       if (url) send('open', {url});
