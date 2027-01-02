@@ -708,7 +708,7 @@ agtermctl review open --folder .</code></pre>
 <p>In the bar, <strong>Inbox</strong> lists the cards the agent pinned and counts the open questions, and <strong>Notes</strong> lists what you wrote. Pick an entry to jump to it. <strong>Hide notes</strong> leaves the text alone, without notes and cards. On a rendered page, with the notes shown, click the bar at the left of an element to hide or show its own notes and cards.</p>
 <p>Notes and cards float over a rendered page. If you write the page yourself, one rule in its CSS can leave room below each element for the box with its notes and cards, in a single column of ordinary blocks:</p>
 <pre><code>[data-agterm-noted] { margin-bottom: calc(var(--agterm-note-height) + 16px); }</code></pre>
-<p>While the box is shown, its element has the attribute <code>data-agterm-noted</code>, and <code>--agterm-note-height</code> is the height of the box, an open editor included. A margin does nothing for a table row, a table cell or text within a line, so a note there still covers what is below it.</p>
+<p>While the box is shown, its element has the attribute <code>data-agterm-noted</code>, and <code>--agterm-note-height</code> is the height of the box, an open editor included. A margin does nothing for a table row, a table cell or inline text on source lines of its own, so a note there still covers what is below it.</p>
 <table>
 <thead>
 <tr><th>Key</th><th>What it does</th></tr>
