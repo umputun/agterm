@@ -86,6 +86,20 @@ final class NativeTextPageTests: HtmlPageTestCase {
         XCTAssertEqual(view.topLine, top)
     }
 
+    // regression: AppKit moved the scroll bars under the fade over wide text, which hid them
+    func testScrollBarsStayAboveTheFadeAndTheTableHeader() async throws {
+        let text = (0...300).map { "\($0),name \($0),\(String(repeating: "x", count: 400))" }.joined(separator: "\n")
+        let (_, view, _) = try await shownNative(try openText("wide.csv", text))
+        let scroll = try XCTUnwrap(view.body.enclosingScrollView)
+        for style in [NSScroller.Style.legacy, .overlay] {
+            scroll.scrollerStyle = style
+            view.layoutSubtreeIfNeeded()
+            let bars: [NSView] = [try XCTUnwrap(scroll.verticalScroller), try XCTUnwrap(scroll.horizontalScroller)]
+            let lowest = try XCTUnwrap(scroll.subviews.firstIndex { bars.contains($0) })
+            XCTAssertFalse(scroll.subviews[lowest...].contains { $0 is NativeTextEdge || $0 is NativeTextHeader }, "\(style.rawValue)")
+        }
+    }
+
     // regression: a far find step or line target scrolled to an estimated position and drawing left it off screen
     func testFarTargetsLandOnScreen() async throws {
         let text = (1...300).map { "2026-12-20 10:00:00 INFO worker[\($0 % 4)] processed batch \($0)" }.joined(separator: "\n")

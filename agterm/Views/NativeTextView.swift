@@ -6,7 +6,7 @@ import agtermCore
 @MainActor
 final class NativeTextView: NSView, OverlayPageView {
     let body: NativeTextBody
-    private let scrollView = NSScrollView()
+    private let scrollView = NativeTextScrollView()
     private let gutter: NativeTextGutter?
     private let leftEdge = NativeTextEdge(fadesLeft: true)
     private let rightEdge = NativeTextEdge(fadesLeft: false)

@@ -1,6 +1,20 @@
 import AppKit
 import agtermCore
 
+/// NativeTextScrollView keeps the fades and the table header below its scroll bars. AppKit moves its own subviews below added
+/// ones when the view enters a window or its bars change style.
+final class NativeTextScrollView: NSScrollView {
+    override func tile() {
+        super.tile()
+        guard let first = subviews.firstIndex(where: { $0 is NSScroller }) else { return }
+        // the bars stay put: one added again is no longer the view's `verticalScroller`
+        let bar = subviews[first]
+        for view in subviews[first...] where view is NativeTextEdge || view is NativeTextHeader {
+            addSubview(view, positioned: .below, relativeTo: bar)
+        }
+    }
+}
+
 /// NativeTextEdge fades the text out at one side of the view while more of it lies past that side; the rows' own shading
 /// stays, painted again over the text.
 final class NativeTextEdge: NSView {
