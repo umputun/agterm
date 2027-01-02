@@ -1886,6 +1886,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - It fills an overlay slot as `HtmlSource.review(id, title:, format:)`. Text, markdown and diffs are `NativeReview` over
   `NativeTextPage`; `--render`, and every format on the iPhone, is the page in `agterm/Resources/review/`, driven by
   `ReviewPageBridge`. Both use `ReviewModel`, so a rule about editors, answers or endings belongs there and in no view.
+- Notes on a rendered page float and move nothing by default, since room for every note would put side by side columns out of line.
+  `data-agterm-noted` and `--agterm-note-height` let the page's own CSS make it, and pages rely on both names.
 - Read-back: `htmlOverlays[].review`, with `text` or `markdownView` beside it as a page of that viewer has.
 - An anchor is a line range, or path, side and range in a diff, never a shown row. `ReviewPlaces` finds the row.
 - A review of a diff is laid out by `ReviewDiff` (one file at a time, no git headers), an ordinary diff is not: a change to

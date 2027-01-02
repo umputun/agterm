@@ -977,6 +977,14 @@ The user writes notes on lines and answers your cards; the command prints them. 
 In a diff or a folder a card also names its file: `"path": "src/main.go"`. `remark` and `change` cards pin a comment and take no `options`. The id is printed on stderr. Run the wait in the background
 when your tool calls have a time limit; `review result ID --wait` picks it up again. When you edited the text for the user's notes,
 a next round can say what changed in `change` cards. A submit is feedback, never permission to push, post or merge.
+
+On a `--render` page notes and cards float over the page. When you write the HTML yourself, this rule in its CSS leaves
+room for them below each element, in a single column of ordinary blocks:
+
+```css
+[data-agterm-noted] { margin-bottom: calc(var(--agterm-note-height) + 16px); }
+```
+
 Formats: [reference.md](reference.md#review).
 
 ## Showing a folder's files
