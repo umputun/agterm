@@ -4,7 +4,7 @@ Review a plan, a document or a draft as a rendered page over the session, and ha
 
 Author: [@umputun](https://github.com/umputun)
 
-**agterm has its own reviews**, in every version whose `agtermctl` has the `review` command; 0.49.1 does not have it yet. They show documents, drafts, rendered pages and diffs, and need no script: see the [guide](https://agterm.com/docs.html#reviews). This recipe stays here and works as before. For a new setup use the built-in reviews; to change over, see [Moving to the built-in reviews](#moving-to-the-built-in-reviews).
+**agterm has its own reviews since 0.50.0**, opened with `agtermctl review`. They show documents, drafts, rendered pages and diffs, and need no script: see the [guide](https://agterm.com/docs.html#reviews). This recipe stays here and works as before. For a new setup use the built-in reviews; to change over, see [Moving to the built-in reviews](#moving-to-the-built-in-reviews).
 
 ## What it does
 
@@ -169,7 +169,7 @@ In a rendered review, making the panel smaller can clip an open editor, and scro
 ## Moving to the built-in reviews
 
 1. Submit or cancel every page this recipe has open, and let the agent read the answers. Quitting agterm closes these pages, and the built-in reviews cannot read them.
-2. Update agterm to a version with `agtermctl review`.
+2. Update agterm to 0.50.0 or later.
 3. Update agterm's own skill with Help ▸ Install Agent Skill…, or your plugin. It teaches the agent to open a review for a plan, a document, a diff or a page.
 4. Remove this recipe's skill, `~/.claude/skills/webrev` or `~/.codex/skills/webrev`, and the `claude-hook` entry from `~/.claude/settings.json` if you added it.
 5. In `~/.claude/CLAUDE.md`, name an agterm review where a line names `/webrev`.

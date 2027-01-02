@@ -1700,10 +1700,9 @@
               fits with the other questions.
             </p>
             <p>
-              With the
-              <a href="https://github.com/umputun/agterm/tree/master/cookbook/annotate-document">Annotate document</a>
-              recipe installed, Claude Code writes and opens a review page. Each question sits under the paragraph it
-              concerns. The sidebar shows that Claude is waiting for you.
+              With agterm’s <a href="/docs#extend-agent">agent skill</a> installed, Claude Code opens the plan as
+              <a href="/docs#reviews">a review</a>. Each question sits under the paragraph it concerns. The sidebar
+              shows that Claude is waiting for you.
             </p>
           </div>
         </div>
@@ -1762,18 +1761,17 @@
           <div>
             <h3>When Claude needs clarification</h3>
             <p>
-              Claude marks each edit with a green change card. If a request is unclear, it pins a question beside it. If
-              it declines a change, a remark explains why. Claude repeats the review until there’s nothing left to show,
-              then carries on with the work.
+              Claude can mark each edit with a green change card, pin a question beside an unclear request and explain
+              in a remark why it declined a change. Ask for another round to check the result before it carries on.
             </p>
           </div>
         </div>
         <div class="recipe-line">
           <p>
-            Use <code>/webrev</code> in Claude Code to review a plan, a document, a pull request draft or a commit
-            message. The recipe’s script also runs from other agents or a shell in agterm.
+            Ask Claude Code to open a review of a plan, a document, a pull request draft or a commit message. Other
+            agents open one with the same command, and so can you from any shell in agterm.
           </p>
-          <code>/webrev docs/plan.md</code>
+          <code>agtermctl review open plan.md</code>
         </div>
       </section>
       <section class="wash">

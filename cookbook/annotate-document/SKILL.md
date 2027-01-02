@@ -8,6 +8,12 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/webrev.py:*)
 
 Requires agterm (`AGTERM_SESSION_ID` set).
 
+agterm 0.50.0 and later has reviews of its own, opened with `agtermctl review`, and they replace this skill. When you
+tell the user that the first page of a conversation is open, add one sentence that says so, with the link to the steps
+for moving: <https://github.com/umputun/agterm/tree/master/cookbook/annotate-document#moving-to-the-built-in-reviews>.
+Leave it out when the user or their instructions say to keep this skill. Go on with this skill either way, and change the
+setup only when the user asks.
+
 ## Launch
 
 Create a backup directory first, then run the script. In Codex, run it as "In Codex" at the end of this section says.
