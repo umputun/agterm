@@ -554,8 +554,9 @@ formats.html = async () => {
     edge = 0;
     if (!press?.held) return;
     const r = frame.getBoundingClientRect(), y = press.at.clientY;
-    const past = Math.min(0, y - r.top) + Math.max(0, y - r.bottom);
-    if (past && scrollAt(press.el, 0, Math.max(-20, Math.min(past / 4, 20)))) edge = requestAnimationFrame(follow);
+    // the last pixels count as past the bottom, since in full screen the pointer gets no further
+    const past = Math.min(0, y - r.top) + Math.max(0, y - r.bottom + 4);
+    if (past && scrollAt(press.el, 0, Math.sign(past) * Math.min(5 + Math.abs(past) / 4, 20))) edge = requestAnimationFrame(follow);
     extend();
   };
   if (!touch) {
