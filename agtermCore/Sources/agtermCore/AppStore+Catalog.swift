@@ -344,7 +344,7 @@ extension AppStore {
     }
 
     /// replaceScratchSurface drops a scratch surface whose attach ended without the scratch's own close, so the deck
-    /// builds the next one from `command`; the scratch keeps its shown state and what its program owns.
+    /// builds the next one from `command`; the scratch keeps its shown state, its overlay and what its program owns.
     func replaceScratchSurface(_ session: Session, command: String) {
         if let old = session.scratchSurface {
             if session.searchSurface === old { session.clearSearch() }

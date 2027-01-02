@@ -403,7 +403,7 @@ agtermctl session overlay copy --target "$AGTERM_SESSION_ID" --json   # result.t
 agtermctl session overlay text --target "$AGTERM_SESSION_ID" --lines 40
 ```
 
-Both take the overlay family's `--pane left|right` for a pane-scoped overlay; omit it for the
+Both take the overlay family's `--pane left|right|scratch` for a pane-scoped overlay; omit it for the
 session-wide one.
 
 A chord bound to a custom command gets this for free — `$AGT_SELECTION` already carries the selection of
@@ -431,11 +431,11 @@ agtermctl session overlay open "revdiff HEAD~3" --target "$AGTERM_SESSION_ID" --
 
 This works on a fresh non-split session, which reports `AGTERM_PANE=left`, so there is no need to check the
 split state first. Three cases still need care: `AGTERM_PANE` is a spawn role and may be stale after a pane
-promotion or `session swap`; it is `scratch` in the scratch terminal, which `--pane` rejects as a usage
-error; and a shell in the left pane of a session whose split is hidden with the right pane focused reports
+promotion or `session swap`; it is `scratch` in the scratch terminal, whose overlay hides and returns with
+the scratch; and a shell in the left pane of a session whose split is hidden with the right pane focused reports
 `left` while only the right pane is on screen, so the open is refused with `pane not visible`. Fall back to
 a session-wide overlay when the current role is uncertain or the pane-specific open fails.
-Left and right are independent — both may be open at once, each with its
+The panes are independent — all may be open at once, each with its
 own `--background-color` — and a pane overlay is always full-pane, so `--size-percent` is rejected with
 it. `--wait`, `--block`, `--cwd` and `--follow` behave exactly as they do for a session-wide overlay;
 `close` and `result` take the same `--pane`:

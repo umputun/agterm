@@ -535,9 +535,9 @@ done</code></pre>
               <code>pane</code> and <code>focused</code> are <code>left</code> or <code>right</code>, <code>axis</code>
               is <code>vertical</code> or <code>horizontal</code>, <code>titleBar</code> is there only when on; omitted
               without a panel), <code>paneOverlays</code> (the panes covered by their own pane-scoped overlay —
-              <code>["left"]</code>, <code>["right"]</code> or <code>["left","right"]</code>, omitted when neither is),
-              <code>hiddenOverlays</code> (the hidden slots among <code>session</code>, <code>left</code> and
-              <code>right</code>, omitted when none is hidden; see <a href="#overlay">session overlay hide</a>),
+              any of <code>left</code>, <code>right</code> and <code>scratch</code>, omitted when none is),
+              <code>hiddenOverlays</code> (the hidden slots among <code>session</code>, <code>left</code>,
+              <code>right</code> and <code>scratch</code>, omitted when none is hidden; see <a href="#overlay">session overlay hide</a>),
               <code>htmlOverlays</code> (the pages in the overlay slots as
               <code
                 >{pane?, file?, cwd?, url?, image?, markdown?, document?, text?, pdf?, fileTree?, state, error?, page?,
@@ -639,7 +639,7 @@ done</code></pre>
               omitted when there are no reservations), <code>progress</code> (each terminal's OSC 9;4 report or
               <code>session progress</code> write as <code>{pane, state, percent?}</code>, <code>pane</code> one of
               <code>left</code>, <code>right</code>, <code>scratch</code>, <code>overlay</code>,
-              <code>overlay-left</code> or <code>overlay-right</code> and <code>state</code> one of <code>set</code>,
+              <code>overlay-left</code>, <code>overlay-right</code> or <code>overlay-scratch</code> and <code>state</code> one of <code>set</code>,
               <code>error</code>, <code>indeterminate</code> or <code>pause</code>; reported while Settings hides the
               bar; omitted when none reports and on agterm-server), and <code>unseen</code>.
             </p>
@@ -2092,8 +2092,8 @@ done</code></pre>
               caller without the pane's output: an agent's tool shell, an event hook, a background job. PERCENT is 0 to
               100, required by <code>set</code>, optional for <code>pause</code> and <code>error</code>, refused for
               <code>indeterminate</code> and <code>clear</code>. <code>--pane</code> takes <code>left</code> (the
-              default), <code>right</code>, <code>scratch</code>, <code>overlay</code>, <code>overlay-left</code> or
-              <code>overlay-right</code>; <code>--pane-id</code> takes a pane's <code>$AGTERM_PANE_ID</code> and
+              default), <code>right</code>, <code>scratch</code>, <code>overlay</code>, <code>overlay-left</code>,
+              <code>overlay-right</code> or <code>overlay-scratch</code>; <code>--pane-id</code> takes a pane's <code>$AGTERM_PANE_ID</code> and
               replaces it, and a token that does not resolve is an error. The reply's <code>pane</code> names the
               terminal written. Read back via the node's <code>progress</code> and the <code>progress</code> event,
               which a write reports the same as a program's report.
@@ -2259,7 +2259,7 @@ done</code></pre>
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open &lt;command&gt; [--cwd DIR] [--wait] [--block] [--size-percent N [--width
-              PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target T] [--window W]
+              PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
             <p>
@@ -2303,7 +2303,16 @@ done</code></pre>
               that overlay keeps running but is not drawn while the pane overlay is shown, and
               <code>hiddenOverlays</code> lists <code>session</code> meanwhile. Read the covered panes back from the
               session node's <code>paneOverlays</code>; each one also appears in <code>surfaces</code> as
-              <code>overlay-left</code>/<code>overlay-right</code> for <code class="nowrap">surface zoom</code>.
+              <code>overlay-left</code>/<code>overlay-right</code>/<code>overlay-scratch</code> for
+              <code class="nowrap">surface zoom</code>.
+            </p>
+            <p class="note">
+              <code class="nowrap">--pane scratch</code> covers the scratch terminal and starts in its directory. The
+              scratch must be shown, otherwise the open fails with <code class="nowrap">pane not visible</code>. Hiding
+              the scratch hides its overlay with it and uncovers the panes below; the program keeps running and comes
+              back with the scratch. Closing the overlay returns to the scratch, and closing the scratch ends both.
+              <code>session hud</code>, <code>ask</code> and <code>review open</code> take no
+              <code class="nowrap">--pane scratch</code>.
             </p>
           </div>
 
@@ -2397,7 +2406,7 @@ done</code></pre>
             <div class="sig">
               agtermctl session overlay open --html FILE [--cwd DIR] [--navigation | --chromeless] [--js
               [--accept-files] [--ctrl-tab] [--page-keys-first]] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb]
-              [--follow] [--pane left|right] [--target T] [--window W]
+              [--follow] [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
             <p>
@@ -2473,7 +2482,7 @@ done</code></pre>
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js [--ctrl-tab] [--page-keys-first]] [--persistent] [--browse]
-              [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]
+              [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch]
               [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
@@ -2555,7 +2564,7 @@ done</code></pre>
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open --image FILE [--size-percent N [--width PT] [--height PT]]
-              [--background-color #rrggbb] [--follow] [--pane left|right] [--target T] [--window W]
+              [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
             <p>
@@ -2573,7 +2582,7 @@ done</code></pre>
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open --pdf FILE [--size-percent N [--width PT] [--height PT]]
-              [--background-color #rrggbb] [--follow] [--pane left|right] [--target T] [--window W]
+              [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
             <p>
@@ -2589,7 +2598,7 @@ done</code></pre>
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open --markdown FILE [--navigation] [--size-percent N [--width PT] [--height
-              PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target T] [--window W]
+              PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
             <p>
@@ -2617,7 +2626,7 @@ done</code></pre>
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open --text FILE [--line N | --tail N [--follow-file] | --follow-file]
-              [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]
+              [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch]
               [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
@@ -2652,7 +2661,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay follow on|off|toggle [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay follow on|off|toggle [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.follow</div>
             <p>
@@ -2666,7 +2675,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay search TEXT | --next | --prev | --close [--pane left|right] [--target T]
+              agtermctl session overlay search TEXT | --next | --prev | --close [--pane left|right|scratch] [--target T]
               [--window W]
             </div>
             <div class="wire">session.overlay.search</div>
@@ -2691,7 +2700,7 @@ done</code></pre>
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open --folder DIR [--size-percent N [--width PT] [--height PT]]
-              [--background-color #rrggbb] [--follow] [--pane left|right] [--target T] [--window W]
+              [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
             <p>
@@ -2717,7 +2726,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay open-file PATH [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay open-file PATH [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open.file</div>
             <p>
@@ -2731,7 +2740,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay diff on|off|toggle [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay diff on|off|toggle [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.diff</div>
             <p>
@@ -2744,7 +2753,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay changes --next | --prev [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay changes --next | --prev [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.changes</div>
             <p>
@@ -2762,7 +2771,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay files --go N|PATH [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay files --go N|PATH [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.files</div>
             <p>
@@ -2782,7 +2791,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay wrap on|off|toggle [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay wrap on|off|toggle [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.wrap</div>
             <p>
@@ -2796,7 +2805,7 @@ done</code></pre>
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay expand on|off|toggle [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay expand on|off|toggle [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.expand</div>
             <p>
@@ -2896,7 +2905,7 @@ done</code></pre>
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay reload [--current] [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay reload [--current] [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.reload</div>
             <p>
@@ -2908,7 +2917,7 @@ done</code></pre>
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay navigate back|forward|browser|finder [--pane left|right] [--target T] [--window
+              agtermctl session overlay navigate back|forward|browser|finder [--pane left|right|scratch] [--target T] [--window
               W]
             </div>
             <div class="wire">session.overlay.navigate</div>
@@ -2931,7 +2940,7 @@ done</code></pre>
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay submit --value TEXT [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay submit --value TEXT [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.submit</div>
             <p>
@@ -2946,11 +2955,11 @@ done</code></pre>
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl session overlay close [--pane left|right] [--target T] [--window W]</div>
+            <div class="sig">agtermctl session overlay close [--pane left|right|scratch] [--target T] [--window W]</div>
             <div class="wire">session.overlay.close</div>
             <p>
               Close and destroy the overlay.
-              <code>--pane</code> closes that split pane's overlay; omit it for the session-wide one. It takes a
+              <code>--pane</code> closes the overlay over that split pane or the scratch; omit it for the session-wide one. It takes a
               <a href="#hud">HUD</a> down too, as a courtesy — the slot is the same one. A
               <a href="#review">review</a> is cancelled at once, notes and answers included; one shown over another session than its own
               goes back to it, still open.
@@ -2963,14 +2972,14 @@ done</code></pre>
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay hide|show|toggle [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay hide|show|toggle [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.hide · session.overlay.show · session.overlay.toggle</div>
             <p>
               Hide the session's overlays without closing them, or show them again. A hidden program keeps running and a
               hidden page stays loaded. Hidden overlays stop covering their terminals; other covers keep their usual
               precedence. Without <code>--pane</code> this acts on every overlay of the session, the session-wide one
-              and both pane overlays; <code>--pane</code> limits it to one pane's. <code>toggle</code> hides them all
+              and every pane overlay, the scratch's included; <code>--pane</code> limits it to one pane's. <code>toggle</code> hides them all
               while any is shown, otherwise shows them all. A HUD and an ask are never hidden.
             </p>
             <p>
@@ -2979,7 +2988,7 @@ done</code></pre>
               <strong>Read back</strong> the session node's
               <code>hiddenOverlays</code>
               (<code>session</code>,
-              <code>left</code>, <code>right</code>; omitted when none is hidden) and
+              <code>left</code>, <code>right</code>, <code>scratch</code>; omitted when none is hidden) and
               <code>htmlOverlays[].hidden</code>. A hidden overlay still counts in <code>overlay</code> and
               <code>paneOverlays</code>, keeps answering <code>text</code>, <code>copy</code>, <code>result</code> and
               <code>navigate</code>, and keeps its slot until it closes: opening another overlay there fails with
@@ -3000,15 +3009,15 @@ done</code></pre>
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay result [--pane left|right] [--target T] [--window W] | --page ID
+              agtermctl session overlay result [--pane left|right|scratch] [--target T] [--window W] | --page ID
             </div>
             <div class="wire">session.overlay.result</div>
             <p>
               <strong>Returns</strong>
               <code>result.exitCode</code> once the overlay has closed. Errors
               <code class="nowrap">overlay still running</code> while it is up, and
-              <code class="nowrap">no overlay result</code> if none ran. <code>--pane</code> reads that split pane's
-              overlay; omit it for the session-wide one.
+              <code class="nowrap">no overlay result</code> if none ran. <code>--pane</code> reads the overlay
+              over that split pane or the scratch; omit it for the session-wide one.
             </p>
             <p class="note">
               A <a href="#hud">HUD</a> shows the app's own message, not a caller's program, so there is no status to
@@ -3035,14 +3044,14 @@ done</code></pre>
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl session overlay copy [--pane left|right] [--target T] [--window W]</div>
+            <div class="sig">agtermctl session overlay copy [--pane left|right|scratch] [--target T] [--window W]</div>
             <div class="wire">session.overlay.copy</div>
             <p>
               <strong>Returns</strong>
               <code>result.text</code> with the selection made INSIDE the overlay, without touching the system
               clipboard. <code>session copy</code> cannot reach it: that one addresses the pane the overlay covers, so a
               selection made in the overlay reads there as <code class="nowrap">no selection</code>.
-              <code>--pane</code> reads that split pane's overlay; omit it for the session-wide one.
+              <code>--pane</code> reads the overlay over that split pane or the scratch; omit it for the session-wide one.
             </p>
             <p class="note">
               Errors <code class="nowrap">no overlay</code> with nothing in the slot,
@@ -3057,7 +3066,7 @@ done</code></pre>
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay text [--all] [--lines N] [--pane left|right] [--target T] [--window W]
+              agtermctl session overlay text [--all] [--lines N] [--pane left|right|scratch] [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.text</div>
             <p>
@@ -3081,7 +3090,7 @@ done</code></pre>
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay page [--text] [--pane left|right] [--target T] [--window W] [--json]
+              agtermctl session overlay page [--text] [--pane left|right|scratch] [--target T] [--window W] [--json]
             </div>
             <div class="wire">session.overlay.page</div>
             <p>
@@ -3430,8 +3439,8 @@ done</code></pre>
               Fill the window with one terminal surface, hiding the sidebar and collapsing the title bar to a slim strip
               (traffic lights plus an exit button). Omit
               <code>--target</code> (or pass <code>active</code>) to zoom the active surface — the active session's
-              overlay, scratch, the focused pane's own overlay, or that pane. An explicit
-              <code>surface:&lt;session-id&gt;:&lt;left|right|scratch|overlay|overlay-left|overlay-right&gt;</code>
+              overlay, the shown scratch's own overlay, the scratch, the focused pane's own overlay, or that pane. An explicit
+              <code>surface:&lt;session-id&gt;:&lt;left|right|scratch|overlay|overlay-left|overlay-right|overlay-scratch&gt;</code>
               id (from <code>tree</code>'s <code>surfaces[].id</code>) zooms that exact surface, including a
               hidden-but-alive split or scratch, or a pane under a running overlay: the overlay keeps running and
               returns when zoom exits.

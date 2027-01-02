@@ -31,7 +31,8 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     public let paneID: String?
     /// pendingMessages counts the pane's unacked bus messages, omitted at zero.
     public let pendingMessages: Int?
-    /// remote is true when this pane's next ask, overlay or page goes to an attached Mac, omitted otherwise.
+    /// remote is true when this pane's next ask, overlay or page goes to an attached Mac, omitted otherwise. A shown
+    /// scratch takes no ask, so there it covers overlays and pages.
     public let remote: Bool?
     /// originPaneID is the origin's id for a left or right pane of a row attached from another host, the id its
     /// daemon is named after there; omitted for a local pane and a server window's row.
@@ -258,9 +259,8 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     /// session not laid out yet. The read side of `session.overlay.open`/`.resize` `--width`/`--height`.
     public let overlayWidth: Double?
     public let overlayHeight: Double?
-    /// The panes covered by their OWN overlay, ordered left then right (`["left"]`, `["right"]`,
-    /// `["left","right"]`); nil/omitted when neither has one. Independent of `overlay`, the session-wide
-    /// one — both kinds can be up at once. The read side of `session.overlay.open --pane`; those overlays
+    /// The panes covered by their OWN overlay, ordered left, right, scratch; nil/omitted when none has one.
+    /// Independent of `overlay`, the session-wide one — both kinds can be up at once. The read side of `session.overlay.open --pane`; those overlays
     /// are always full-pane, so there is no per-pane size to report.
     public let paneOverlays: [String]?
     /// The HUD panel occupying the session-wide overlay slot; nil/omitted when none is up. Mutually exclusive
@@ -423,13 +423,13 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     /// Overlay slots a viewer presenting this session holds, on the origin; omitted when none is held. Such
     /// an overlay covers nothing here, so `overlay` and `paneOverlays` leave it out.
     public let remoteOverlays: [ControlRemoteOverlayNode]?
-    /// htmlOverlays lists the pages in this session's overlay slots, session-wide first then left and right;
+    /// htmlOverlays lists the pages in this session's overlay slots, session-wide first then left, right and scratch;
     /// omitted when none is open. A local page's slot is also reported covered by `overlay` and `paneOverlays`;
     /// a page shown on the presenting Mac (`remote`) covers nothing here.
     public let htmlOverlays: [ControlHtmlOverlayNode]?
     /// overlaySession is the session the session-wide slot shows in a panel here; `overlay` is true beside it.
     public let overlaySession: ControlSessionPanelNode?
-    /// hiddenOverlays lists the hidden slots as `session`, `left`, `right`, omitted when none is hidden. A
+    /// hiddenOverlays lists the hidden slots as `session`, `left`, `right`, `scratch`, omitted when none is hidden. A
     /// hidden local slot still counts in `overlay` and `paneOverlays`, which report occupancy; a remote page
     /// is listed when the presenting Mac reports it hidden.
     public let hiddenOverlays: [String]?

@@ -40,7 +40,12 @@ extension AppStore {
         return PresentationLayout(panes: panes, primary: session.paneIdentity,
                                   axis: session.hasSplit ? session.splitAxis.rawValue : nil, shown: session.isSplit,
                                   scratch: scratch,
-                                  scratchShown: scratch != nil && (headless ? session.scratchDaemon?.shown == true : session.scratchActive))
+                                  scratchShown: scratch != nil && scratchShown(session))
+    }
+
+    /// scratchShown says whether `session`'s scratch is up, which agterm-server keeps on the daemon alone.
+    func scratchShown(_ session: Session) -> Bool {
+        headless ? session.scratchDaemon?.shown == true : session.scratchActive
     }
 
     func savePaneLayout(_ session: Session) {

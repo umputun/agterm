@@ -1,6 +1,6 @@
 import Foundation
 
-/// Pane is one side of a `PaneSplit`: its content and the overlay covering it, which move together.
+/// Pane is one terminal place of a `PaneSplit`, or its page: the content and the overlay covering it, which move together.
 @MainActor
 struct Pane {
     var content: Block

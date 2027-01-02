@@ -304,7 +304,7 @@ final class KeyboardMonitor {
             scheduleReset(after: Self.leaderTimeout)
         case .fired(let command):
             claimCommandOrSequence(code, chord: chord)
-            runner.runFromKeybind(command, focusedSurface: window.firstResponder as? GhosttySurfaceView)
+            runner.runFromKeybind(command, responder: window.firstResponder)
         case .firedBuiltin(let action, let viaLeader):
             let primary = !viaLeader && settings.keymap.equivalent(for: action) == matchedChord
             if focus == .page {

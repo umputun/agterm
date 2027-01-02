@@ -177,7 +177,11 @@ extension AppStore {
     public func originLeads(of session: Session) -> Set<UUID> {
         guard let binding = session.remotePresentation?.binding else { return [] }
         let panes = [session.terminalIdentity, session.splitPaneIdentity].compactMap { $0 }
-        return Set(panes.filter(ZmxLeadBook.shared.leadsHere).compactMap { binding.remotePane(forLocal: $0) })
+        var leads = Set(panes.filter(ZmxLeadBook.shared.leadsHere).compactMap { binding.remotePane(forLocal: $0) })
+        if let scratch = session.originScratch, let client = session.scratchClientIdentity, ZmxLeadBook.shared.leadsHere(pane: client) {
+            leads.insert(scratch)
+        }
+        return leads
     }
 
     /// originPanes maps `panes` of `session` to the origin's panes; a pane with no origin twin maps to nothing.
@@ -423,10 +427,11 @@ extension AppStore {
         return ControlPresentersNode(mirrors: presented ? viewers - 1 : viewers, presenter: presented ? true : nil, viewers: viewers)
     }
 
-    /// remotelyPresented is the `tree` read-back of whether `pane`, a primary or split pane of `session`, hands its
+    /// remotelyPresented is the `tree` read-back of whether `pane`, a primary, split or shown scratch pane of `session`, hands its
     /// next work to an attached Mac; nil for any other pane and when it does not.
     func remotelyPresented(_ session: Session, pane: UUID?) -> Bool? {
-        guard let pane, pane == session.terminalIdentity || pane == session.splitPaneIdentity,
+        guard let pane, pane == session.terminalIdentity || pane == session.splitPaneIdentity
+                || (pane == session.localScratchIdentity && scratchShown(session)),
               remoteRecipient(session, paneIdentity: pane, for: .overlay) != nil else { return nil }
         return true
     }
@@ -435,10 +440,12 @@ extension AppStore {
     func attachEnded(_ pane: UUID?) -> Bool? { RemoteEndBook.shared.notice(pane: pane) != nil ? true : nil }
 
     /// The local role standing for one of the origin's panes, resolved at use so a swap or promotion on this
-    /// side since the attach is honoured. Nil for a pane with no counterpart here.
+    /// side since the attach is honoured. Nil for a pane with no counterpart here; the origin's scratch has one
+    /// while this row shows it, never this Mac's own scratch.
     public func localPane(_ pane: PresentationPane?, in session: Session) -> OverlayPane? {
-        guard case .identity(let remote)? = pane,
-              let local = session.remotePresentation?.binding.localPane(forRemote: remote) else { return nil }
+        guard case .identity(let remote)? = pane else { return nil }
+        if remote == session.originScratch { return .scratch }
+        guard let local = session.remotePresentation?.binding.localPane(forRemote: remote) else { return nil }
         return session.paneRole(forIdentity: local)
     }
 
@@ -450,7 +457,7 @@ extension AppStore {
         // a remote window's scratch is the origin's own, attached here, so its statuses land on it
         if let scratch = session.scratchDaemon, pane == .scratch || pane == .identity(scratch.identity) { return (.scratch, true) }
         guard let role = localPane(pane, in: session) else { return (nil, false) }
-        return (role == .right ? .right : .left, true)
+        return (role.statusPane, true)
     }
 }
 

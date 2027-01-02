@@ -326,18 +326,26 @@ extension AppStore {
         let pane = paneIdentity ?? session.terminalIdentity
         guard let hub = presentationHub, presentsRemotely(session, paneIdentity: paneIdentity),
               let routed = hub.route(session: session.id, pane: pane) else { return nil }
-        if hub.takes(work, owner: routed) { return routed }
+        let covers = coversPane(paneIdentity, of: session)
+        if hub.takes(work, owner: routed), covers(routed) { return routed }
         guard headless else { return nil }
-        return hub.route(session: session.id, pane: pane) { takesInstead(work, $0) && (!held || takesHeld(work, $0)) }
+        return hub.route(session: session.id, pane: pane) { takesInstead(work, $0) && covers($0) && (!held || takesHeld(work, $0)) }
     }
 
     /// leadRecipient is the viewer newest leading `pane` of `session` that `work` already open moves to, nil when it
     /// stays where it is: on a Mac, as long as the newest one cannot take this work.
     func leadRecipient(session: UUID, pane: UUID, for work: RemoteWork) -> Int? {
         guard let hub = presentationHub, let claimant = hub.leadClaimant(session: session, pane: pane) else { return nil }
-        if hub.takes(work, owner: claimant) { return takesHeld(work, claimant) ? claimant : nil }
+        let covers = coversPane(pane, of: self.session(withID: session))
+        if hub.takes(work, owner: claimant), covers(claimant) { return takesHeld(work, claimant) ? claimant : nil }
         guard headless else { return nil }
-        return hub.leadClaimant(session: session, pane: pane) { takesInstead(work, $0) && takesHeld(work, $0) }
+        return hub.leadClaimant(session: session, pane: pane) { takesInstead(work, $0) && covers($0) && takesHeld(work, $0) }
+    }
+
+    // an older viewer knows the scratch of a session but no slot over it, so it would refuse what it is sent
+    private func coversPane(_ pane: UUID?, of session: Session?) -> (Int) -> Bool {
+        guard let pane, pane == session?.localScratchIdentity else { return { _ in true } }
+        return { [presentationHub] in presentationHub?.supports(PresentationHub.scratchOverlayKind, owner: $0) == true }
     }
 
     /// takesInstead is whether viewer `owner` can stand in for one that cannot take `work`.
@@ -392,6 +400,16 @@ extension Session {
         case .split: splitPaneIdentity
         case .scratch: scratchClientIdentity
         default: nil
+        }
+    }
+
+    /// overlayIdentity is the pane identity an origin routes `pane`'s overlay by, nil for a pane that does not exist and
+    /// for a scratch with no daemon of this host's behind it.
+    func overlayIdentity(_ pane: OverlayPane) -> UUID? {
+        switch pane {
+        case .left: terminalIdentity
+        case .right: splitPaneIdentity
+        case .scratch: localScratchIdentity
         }
     }
 

@@ -233,14 +233,13 @@ extension WindowContentView {
         .accessibilityIdentifier("scratch-toggle")
     }
 
-    /// Hides the active session's overlays or shows them again. Always present once enabled in Settings,
-    /// disabled with nothing to hide, and slashed while anything is hidden, so a hidden overlay is never out
-    /// of sight entirely.
+    /// Hides the overlays in front of the user or shows them again. Always present once enabled in Settings,
+    /// disabled with nothing to hide, and slashed while any of them is hidden, so one is never out of sight entirely.
     private var overlayToggleButton: some View {
         let session = store.activeSession
-        let slots = session?.hideableOverlaySlots(nil) ?? []
-        let anyShown = session?.anyOverlayShown(nil) ?? false
-        let anyHidden = !(session?.hiddenOverlayNames.isEmpty ?? true)
+        let slots = session?.displayedOverlaySlots ?? []
+        let anyShown = session?.displayedOverlayShown ?? false
+        let anyHidden = session?.displayedOverlayHidden ?? false
         return Button {
             actions.toggleOverlays()
         } label: {

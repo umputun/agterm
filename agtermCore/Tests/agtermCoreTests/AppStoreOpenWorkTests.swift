@@ -80,10 +80,10 @@ struct AppStoreOpenWorkTests {
         return viewer
     }
 
-    private func openOverlay(in session: Session, on host: AppStore) -> RemoteOverlayOpen {
+    private func openOverlay(in session: Session, on host: AppStore, pane: OverlayPane? = nil) -> RemoteOverlayOpen {
         if host.overlayJobs == nil { host.overlayJobs = OverlayJobs(now: { Date(timeIntervalSince1970: 1_789_000_000) }) }
         return host.openRemoteOverlay(session.id, options: ControlSessionOverlayOpenOptions(
-            command: "revdiff", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil),
+            command: "revdiff", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil, pane: pane),
             context: OverlayLaunchContext(command: "revdiff", cwd: "/tmp", sessionEnvironment: [:]))
     }
 
@@ -99,9 +99,9 @@ struct AppStoreOpenWorkTests {
 
     private func url() throws -> HtmlOverlay { HtmlOverlay(source: .url(try #require(URL(string: "https://example.com/")))) }
 
-    private func openPage(_ page: HtmlOverlay, in session: Session, on host: AppStore? = nil) -> RemotePageOpen {
+    private func openPage(_ page: HtmlOverlay, in session: Session, on host: AppStore? = nil, pane: OverlayPane? = nil) -> RemotePageOpen {
         (host ?? store).openRemotePage(session.id, overlay: page, options: ControlSessionOverlayOpenOptions(
-            command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil))
+            command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil, pane: pane))
     }
 
     private func report(_ page: HtmlOverlay, in session: Session, from viewer: Viewer, load: HtmlLoadState = .loaded,
@@ -379,6 +379,41 @@ struct AppStoreOpenWorkTests {
 
         #expect(phone.sink.pages.isEmpty)
         #expect(mac.sink.pages.map(\.page) == (headless ? [page.id.uuidString] : []))
+    }
+
+    @Test(arguments: [false, true])
+    func headlessWorkOverAHiddenScratchWaitsUntilTheScratchShows(isPage: Bool) async throws {
+        let (host, session) = try session(headless: true)
+        session.scratchDaemon = Session.ScratchDaemon(identity: UUID(), shown: true)
+        let page = try url()
+        var held = page.id.uuidString
+        if isPage {
+            #expect(openPage(page, in: session, on: host, pane: .scratch) == .opened)
+        } else {
+            guard case .opened(let job) = openOverlay(in: session, on: host, pane: .scratch) else {
+                Issue.record("the overlay did not open")
+                return
+            }
+            held = job
+        }
+        session.scratchDaemon?.shown = false
+        var passes = 0
+        hub.onOpenWork = { [host] in
+            host.reconcileOpenWork(forSession: $0)
+            passes += 1
+        }
+        let viewer = try viewer(session, acquire: true)
+        func offered() -> [String] {
+            viewer.sink.pages.map(\.page) + viewer.sink.bodies.compactMap { if case .overlayRequest(let r) = $0 { r.job } else { nil } }
+        }
+        host.publishPaneLayout(session)
+        for _ in 0..<100 where passes == 0 { await Task.yield() }
+        #expect(passes > 0 && offered().isEmpty)
+
+        session.scratchDaemon?.shown = true
+        host.publishPaneLayout(session)
+        for _ in 0..<100 where offered().isEmpty { await Task.yield() }
+        #expect(offered() == [held])
     }
 
     @Test func headlessAPageThePhoneCannotShowIsHeldWithNoMacViewer() throws {

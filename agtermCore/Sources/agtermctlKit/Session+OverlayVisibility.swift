@@ -3,8 +3,15 @@ import agtermCore
 
 extension Session.Overlay {
     static let visibilityScope =
-        "Without --pane this acts on every overlay of the session: the session-wide one and both pane overlays."
-    static let visibilityPaneHelp = "Only that split pane's overlay (primary/left/top or split/right/bottom)."
+        "Without --pane this acts on every overlay of the session: the session-wide one and every pane overlay, the scratch included."
+    static let visibilityPaneHelp = "Only that pane's overlay (primary/left/top, split/right/bottom or scratch)."
+
+    /// `--pane` validation for a HUD and a review, which the scratch never holds.
+    static func validateSplitPane(_ pane: String?) throws {
+        if let pane, OverlayPane(splitControlName: pane) == nil {
+            throw ValidationError("--pane must be left or right")
+        }
+    }
 
     struct Hide: RequestCommand {
         static let configuration = CommandConfiguration(

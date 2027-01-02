@@ -33,7 +33,7 @@ extension ControlServer: ControlActions {
         copySelection(target, window: window)
     }
 
-    /// `options.pane` picks the kind: nil opens the session-wide overlay, `left`/`right` a pane-scoped one
+    /// `options.pane` picks the kind: nil opens the session-wide overlay, `left`/`right`/`scratch` a pane-scoped one
     /// covering that pane alone. The pane arm's two rejections need the LIVE session (its own slot occupied,
     /// or the pane not laid out at all, which would leave the slot active with no surface ever created), so
     /// they sit here rather than in the dispatcher.

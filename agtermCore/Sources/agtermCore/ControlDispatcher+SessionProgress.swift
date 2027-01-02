@@ -31,7 +31,7 @@ extension ControlDispatcher {
         }
         let pane = args?.pane ?? TerminalZoomSurface.primary.rawValue
         guard let slot = TerminalZoomSurface(controlName: pane) else {
-            return .failure(ArgumentRejection(message: "invalid pane: \(pane) (left|right|scratch|overlay|overlay-left|overlay-right)"))
+            return .failure(ArgumentRejection(message: "invalid pane: \(pane) (left|right|scratch|overlay|overlay-left|overlay-right|overlay-scratch)"))
         }
         let paneID = args?.paneID.flatMap { $0.isEmpty ? nil : $0 }
         return .success(ControlProgressWrite(report: report, pane: slot, paneID: paneID))

@@ -274,11 +274,11 @@ final class AppActions {
             store.closeOverlay(session.id)
             return true
         }
-        if session.scratchActive { setScratchShown(false, of: session, in: store); return true }
-        // the focused pane's own overlay is the last cover: without this rung ⌘W over one falls straight
-        // through and closes the SESSION. An overlay on the other pane is not in front of the user, so it
+        // the overlay of the shown scratch, else of the focused pane: without this rung ⌘W over one falls
+        // through to what it covers. An overlay on the other pane is not in front of the user, so it
         // does not intercept — that pane stays live and ⌘W keeps its ordinary meaning.
-        if let pane = session.focusedOverlayPane { store.closePaneOverlay(session.id, pane: pane); return true }
+        if let pane = session.topmostOverlayPane { store.closePaneOverlay(session.id, pane: pane); return true }
+        if session.scratchActive { setScratchShown(false, of: session, in: store); return true }
         if closeRemote([session.id], in: store) {
             focusActiveSession()
             return true
@@ -928,7 +928,7 @@ final class AppActions {
     /// the active session's focused pane.
     private func searchTarget() -> GhosttySurfaceView? {
         if let session = store?.activeSession, session.scratchActive {
-            return session.topmostSurface as? GhosttySurfaceView
+            return session.scratchSurface as? GhosttySurfaceView
         }
         if let view = focusedSurface(), view.isSearchable { return view }
         return store?.activeSession?.activeSurface as? GhosttySurfaceView
@@ -940,15 +940,13 @@ final class AppActions {
     /// callback clears the fields and refocuses — never a re-resolved target or a `start_search` round-trip,
     /// which on a split with focus moved to the OTHER pane puts that pane into search mode while
     /// `onSearchStart` closes only the pinned owner, stranding it. OPEN: `start_search` on the search target,
-    /// whose `onSearchStart` opens and pins the bar.
+    /// whose `onSearchStart` opens and pins the bar, replacing a search whose own surface is off screen.
     func toggleSearch() {
         guard !pickActive(for: library.activeWindowID) else { return }
         if coverTakesSearch() { return }
-        if store?.activeSession?.searchActive == true {
-            (store?.activeSession?.searchSurface as? GhosttySurfaceView)?.endSearch()
-            return
-        }
+        if let session = store?.activeSession, session.searchActive, !session.searchSurfaceCovered { return endSearch() }
         guard !terminalZoomActive, let target = searchTarget() else { return }
+        replaceOffScreenSearch(with: target)
         target.startSearch()
     }
 

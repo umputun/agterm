@@ -86,7 +86,7 @@ The event kinds and payloads are:
   file was copied from another host. Emitted once the command started. The human line reads
   `HH:MM:SS opener.run NAME PANE selector=SELECTORS path=PATH [host=HOST]`.
 - `progress`: a pane's or program overlay's OSC 9;4 progress report or `session progress` write changed state.
-  `pane` (`left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`),
+  `pane` (`left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`|`overlay-scratch`),
   `transition` (`started`, `resumed` after a pause or error, `paused`, `error`, `cleared`), the resulting
   `state` (`set`|`error`|`indeterminate`|`pause`, absent on `cleared`), `percent` when the report carried one,
   and on `cleared` the `reason`: `remove` (the program asked to remove the bar or reset the terminal, or `session progress clear` ran),
@@ -241,8 +241,8 @@ session not laid out yet),
 titleBar?}`, each of `panes` `{pane, id, lead?}` with `id` the one `session lead --pane-id` takes; `pane` and `focused` are `left` or
 `right`, `axis` `vertical` or `horizontal`, `titleBar` only when on; omitted without a panel;
 the read side of `session overlay open --session`),
-`paneOverlays` (the panes covered by their own pane-scoped overlay — `["left"]`, `["right"]` or
-`["left","right"]`, omitted when neither is; the read side of `session overlay open --pane`, reported
+`paneOverlays` (the panes covered by their own pane-scoped overlay — any of `left`, `right`
+and `scratch`, omitted when none is; the read side of `session overlay open --pane`, reported
 independently of the session-wide `overlay` flag, which a pane overlay never sets),
 `htmlOverlays` (the pages in the overlay slots, see `session overlay open --html`, `--url`, `--image`, `--markdown`, `--text`, `--pdf` and `--folder`, plus `document` for a ⌘-clicked `.html` file; `overlay` and
 `paneOverlays` count them as covers too),
@@ -325,7 +325,7 @@ position?, repeats?}` object; `kind` is `image`/`text`/`color` — omitted when 
 `paneBackgrounds` (the per-pane overrides set via `session background --pane`, a `{left?, right?,
 scratch?}` object of the same specs; an absent pane inherits `background`; never the effective value;
 omitted when no pane has one), `progress` (each terminal's OSC 9;4 progress report, a list of
-`{pane, state, percent?}` with `pane` `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right` and `state` `set`|`error`|`indeterminate`|`pause`;
+`{pane, state, percent?}` with `pane` `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`|`overlay-scratch` and `state` `set`|`error`|`indeterminate`|`pause`;
 kept while Settings hides the sidebar bar; omitted when none reports, and never present on agterm-server),
 `unseen`
 (the unseen-notification badge count — raised by `notify`/OSC 9/777, cleared by `session seen` — omitted
@@ -335,7 +335,7 @@ default/left target (the main pane, or the promoted split survivor once the prim
 `font --pane left` writes), never the split pane while both exist; only the main pane's size survives a relaunch, so the split/scratch sizes and a
 promoted survivor are live-only — read them back here rather than from the snapshot), and `surfaces` (array
 of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, attachWaiting?, paneID?, originPaneID?, pendingMessages?, remote?}` where `kind` is
-`left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`).
+`left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`|`overlay-scratch`).
 Primary/split surfaces report `backedByZmx`, a Live scratch reports `true`, and other scratches and overlays omit it.
 `device` is `iphone` or `android` while a phone leads the pane, omitted for a Mac and while this Mac leads it. `paneID` is the surface's
 stable token, the value `--pane-id` takes; it follows the terminal through a swap and is omitted for an
@@ -344,7 +344,7 @@ while its program runs. That id names the pane even before its surface exists: `
 and a command that needs a surface refuses it until the surface exists. `originPaneID` is, on a left or right pane
 of a session attached from another host, that host's id for the pane: its daemon in `zmx tree` is `agterm-` and that
 id lowercased without hyphens; omitted otherwise, a server window's `paneID` already being the server's. `pendingMessages` counts the messages waiting in the
-pane's [msg](#msg) mailbox and is omitted at zero. `remote` is `true` on an origin's main or split pane whose
+pane's [msg](#msg) mailbox and is omitted at zero. `remote` is `true` on an origin's main or split pane, or shown scratch, whose
 next overlay goes to an attached Mac (see Remote sessions), omitted otherwise; an iPhone leading the pane
 takes its next ask, its next page and, on the main pane, the next session-wide page without it. `lead` is `leader`, `follower`
 or `unowned`: whether this Mac's window size is the one the pane's program sees. A pane that does not
@@ -1142,7 +1142,7 @@ error keeps those names for compatibility.
   set or clear a terminal's progress bar under its session's sidebar name, the bar a program sets with OSC 9;4, for a
   caller that cannot write to the pane: an agent's tool shell, an event hook, a background job.
   - PERCENT is 0 to 100: required by `set`, optional for `pause` and `error`, refused for `indeterminate` and `clear`.
-  - `--pane` is `left` (default), `right`, `scratch`, `overlay`, `overlay-left` or `overlay-right`. `--pane-id`
+  - `--pane` is `left` (default), `right`, `scratch`, `overlay`, `overlay-left`, `overlay-right` or `overlay-scratch`. `--pane-id`
     takes `$AGTERM_PANE_ID` and replaces `--pane`; a token that does not resolve is an error. `--target` defaults to
     the selected session, so a job started in a pane passes its own ids. The reply's `pane` names the terminal written.
   - The program's reports and these writes share one bar; the latest of either shows. A bar expires 15 s after its
@@ -1261,7 +1261,7 @@ error keeps those names for compatibility.
   scratch override ends with that scratch terminal. Errors `session has no split pane` / `session has no
   scratch terminal` when the pane does not exist, and `--pane must be left, right, or scratch` on a bad
   name. Read the default from `background` and pane overrides from `paneBackgrounds` in `tree --json`.
-- `session overlay open <command> [--cwd DIR] [--wait] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+- `session overlay open <command> [--cwd DIR] [--wait] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target] [--window W]`
   — run `command` in an ephemeral terminal on top of the session; it closes when the command exits.
   `command` runs through `sh -c` (so shell operators DO work here) but with the app's GUI `PATH` (no
   `/opt/homebrew/bin`), so a bare Homebrew or other non-default binary fails with exit 127 — the overlay
@@ -1301,6 +1301,10 @@ error keeps those names for compatibility.
   overlay and the scratch terminal both cover it, and ⌘W dismisses the FOCUSED pane's overlay before it
   would close the session — an overlay on the other pane is not in front of the user, so ⌘W keeps its
   ordinary meaning there. Read the open panes back from `paneOverlays` in `tree --json`.
+  `--pane scratch` covers the scratch terminal, which must be shown (`pane not visible` otherwise), and starts in
+  the scratch's directory. Hiding the scratch hides the overlay with it and uncovers the panes; its program keeps
+  running and returns with the scratch. Closing the overlay, as ⌘W does first, returns to the scratch, and closing
+  the scratch ends both. `session hud`, `ask` and `review open` refuse `--pane scratch`.
 - `session overlay open --session ID [--size-percent N] [--width PT] [--height PT] [--title-bar] [--follow] [--target] [--window W]`
   - show another session in a floating panel over the target, attached a second time while its programs keep running.
   Shows the panes that session shows: both of a shown split, the one in use of a hidden split. `--session` resolves
@@ -1344,7 +1348,7 @@ error keeps those names for compatibility.
   resizes until the next `session hud` or `session hud update`) but `--full` is refused with `a hud is always floating: pass --size-percent, not --full` — full size
   would cover the session the message is about. The panel re-flows at once, so no
   `session hud update` is needed to correct the placement.
-- `session overlay open --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files] [--ctrl-tab] [--page-keys-first]] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+- `session overlay open --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files] [--ctrl-tab] [--page-keys-first]] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target] [--window W]`
   — show a local HTML file (an artifact you generated: a report, chart or prototype) in the overlay slot
   instead of running a program. Same placement, sizing, `--follow`, ⌘W and `session overlay close` as a
   program overlay; a page stays up until it is closed. `--companion` opens the page as a companion session
@@ -1431,7 +1435,7 @@ error keeps those names for compatibility.
   page shown on another Mac), `insert` and `insert.submit` (a page must not type into another field), `action.run` (it acts on the Mac's current selection), every `review.*` command and `session.overlay.close`/`submit` on a slot that
   holds a review (a page must not answer one), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
-- `session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js [--ctrl-tab] [--page-keys-first]] [--persistent] [--browse] [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+- `session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js [--ctrl-tab] [--page-keys-first]] [--persistent] [--browse] [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target] [--window W]`
   — show a web page by URL in the overlay slot, typically a dev server you are running
   (`http://localhost:5173/`) or a docs page. Everything above for `--html` applies, except that URL must be
   an absolute http or https URL (`--url must be an absolute http or https URL`), `--cwd` and `--block` are
@@ -1499,7 +1503,7 @@ error keeps those names for compatibility.
   `htmlOverlays[].fileDrops`, which says how the page was opened, not that the Mac showing it takes drops: an older
   agterm showing it and the iPhone refuse them. An app predating the flag, still running across an upgrade, ignores
   it and omits the field. `--accept-files` is the other option: a file page, and paths instead of contents.
-- `session overlay open --image FILE [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+- `session overlay open --image FILE [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target] [--window W]`
   - show a png, jpg, gif or webp picture in the overlay slot, the view a user's ⌘-click on its path opens.
   Without a size the panel takes the picture's shape: its natural size on this display, scaled up to 240
   points wide when narrower and down to fit 80% of the session when larger, the picture filling it. The page
@@ -1510,7 +1514,7 @@ error keeps those names for compatibility.
   picture over 100 megapixels (`image too large`). The file is read synchronously, so one on slow or network
   storage stalls the app until it is read. On a session another Mac presents it opens there (Remote
   sessions). Read back `image` in `htmlOverlays`.
-- `session overlay open --pdf FILE [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+- `session overlay open --pdf FILE [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target] [--window W]`
   - show a `.pdf` file in macOS's PDF view, the page a user's ⌘-click on its path opens. The document runs no
   script, reads no other file, loads nothing from the network and gets no bridge; a web link in it opens in the
   browser after the confirmation, and Open in Browser is refused. Refuses a COMMAND, `--html`, `--url`,
@@ -1519,7 +1523,7 @@ error keeps those names for compatibility.
   .pdf file`), a path that is not a regular readable file (`unreadable pdf file`), contents that do not start with
   `%PDF-` (`not a pdf file`) and a file over 64 MB (`pdf file too large`). Opens on a presenting Mac
   like an image page. Read back `pdf` in `htmlOverlays`.
-- `session overlay open --markdown FILE [--navigation] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+- `session overlay open --markdown FILE [--navigation] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target] [--window W]`
   - render a `.md` or `.markdown` file as a page in the terminal theme, the view a user's ⌘-click on its path opens
   (at the link-open size, 95% when links open in the browser). Code is highlighted, task lists show boxes, and
   headings get GitHub-style anchors. Pictures in the file's own folder are embedded, symlinks resolved first;
@@ -1538,7 +1542,7 @@ error keeps those names for compatibility.
   HUD's `markdown` flag. Opens on a presenting Mac like an image page, following links there too unless that
   agterm is older. Read back `markdown` (the file opened), `navigation`, and `page`, `canGoBack` and
   `canGoForward` for the file shown, in `htmlOverlays`.
-- `session overlay open --text FILE [--line N | --tail N [--follow-file] | --follow-file] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+- `session overlay open --text FILE [--line N | --tail N [--follow-file] | --follow-file] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target] [--window W]`
   - show a source, config, text or log file read-only in the terminal theme, the view a user's ⌘-click on its
   path opens (at the link-open size, 95% when links open in the browser), with line numbers. Highlighted when the
   file's extension or exact name maps to a bundled language, up to 256 KB; a larger file shows plain. `--line N`
@@ -1565,11 +1569,11 @@ error keeps those names for compatibility.
   `tail` and `followFile`; `text` adds `tail`, `following`, `lines`, `clipped` (the first line is the end of one longer
   than 2 MB), `waiting` and `unreadable`, omitted on a plain page. A ⌘-click on a `.log` or `.out` path opens it
   following, and a `path:line` location the plain page.
-- `session overlay follow on|off|toggle [--pane left|right] [--target] [--window W]`
+- `session overlay follow on|off|toggle [--pane left|right|scratch] [--target] [--window W]`
   - follow a log page's end, pause it, or toggle, as its bar does; refuses every other overlay, a plain text page
   with `no log page`. Returns
   `result.text`, `following` or `paused`; read back `htmlOverlays[].text.following`.
-- `session overlay search TEXT | --next | --prev | --close [--pane left|right] [--target] [--window W]`
+- `session overlay search TEXT | --next | --prev | --close [--pane left|right|scratch] [--target] [--window W]`
   - search the text, log or markdown page in the addressed slot, never the terminal under it (that is `session search`):
   case-insensitive plain text, every match highlighted. Exactly one of a query and a step. A step moves to the
   next or previous match, wrapping, pauses a following log page, and returns `result.text` as `N of M`; it is
@@ -1583,7 +1587,7 @@ error keeps those names for compatibility.
   current}`, current from 1 and 0 with no match, omitted with no query; a markdown page reports it as
   `htmlOverlays[].markdownView.search`. The page's own field (`/` or ⌘F, `n`/`N`,
   Esc) sets the same query.
-- `session overlay open --folder DIR [--size-percent N] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+- `session overlay open --folder DIR [--size-percent N] [--background-color #rrggbb] [--follow] [--pane left|right|scratch] [--target] [--window W]`
   - show a folder as a tree with the picked file beside it, read-only. DIR is shown exactly as named, a worktree or the main
   checkout. Refused: `/`, the home folder, a missing or unreadable one, the page flags, `--block`, `--page`, `--companion`.
   The folder is read where the command runs. A Mac or iPhone too old for the page is never sent it: a Mac then refuses the open or shows it itself, and agterm-server keeps it for another screen. Wire `folder`. Read back `htmlOverlays[].fileTree`: `{root, path?, kind?, narrowed?,
@@ -1591,14 +1595,14 @@ error keeps those names for compatibility.
   compare with or `HEAD`, `error` why the picked file is not shown; the shown file is the page's `page`, with `text` or `markdownView`.
   `diff` is the switch, on for a file without changes too.
   `search`, `wrap`, `files`, `changes` and `expand` act on that file. The user opens the same page with File ▸ Files (`open_files`, no default key).
-- `session overlay open-file PATH [--pane left|right] [--target] [--window W]`
+- `session overlay open-file PATH [--pane left|right|scratch] [--target] [--window W]`
   - show a file of the folder page, or select a folder in it; PATH is relative to the folder shown. Returns the path in `result.text`.
   Refused `the overlay is not a folder page`, `no such file in the folder shown: PATH`, `the open note could not be saved`,
   `the page was changed meanwhile` when the user picked something else first.
-- `session overlay diff on|off|toggle [--pane left|right] [--target] [--window W]`
+- `session overlay diff on|off|toggle [--pane left|right|scratch] [--target] [--window W]`
   - show what changed in the folder page's file, or the file again; it stays on for the next files. Compared with where the
   branch left the main one, uncommitted work included. Returns `on` or `off`; refused `the folder is not in a git repository`.
-- `session overlay changes --next | --prev [--pane left|right] [--target] [--window W]`
+- `session overlay changes --next | --prev [--pane left|right|scratch] [--target] [--window W]`
   - step the `.diff` or `.patch` page in the addressed slot, or the changes a folder page shows, to its next or previous change, a change being one run of
   removed and added lines inside a hunk; it wraps, and after the user scrolled away it goes on from the view. Returns
   `result.text` as `N of M`. Refused `no diff page` for any other page, `no changes` for a patch without any,
@@ -1607,7 +1611,7 @@ error keeps those names for compatibility.
   `htmlOverlays[].text.changes`: `{count, current}`, current 0 before any step (a review of a diff opens at its first change), omitted on any other page and until
   the page reports. The page's own buttons and the
   `]`/`[` keys step the same way.
-- `session overlay files --go N|PATH [--pane left|right] [--target] [--window W]`
+- `session overlay files --go N|PATH [--pane left|right|scratch] [--target] [--window W]`
   - show one file of the `.diff` or `.patch` page in the addressed slot, or one heading of the markdown page, named by
   its number from 1 or by its text as the page's list shows it (a number wins; of equal names the first); a file's
   header goes under the bar and its first change becomes current (a review shows the file at that change), a heading goes to the top. Returns `result.text` as
@@ -1618,13 +1622,13 @@ error keeps those names for compatibility.
   scrolling and change steps; a markdown page reports its heading in view as `htmlOverlays[].markdownView.files`,
   omitted when it has no headings or a closed `<details>` hides them all, where `files --go` still works; omitted on any other page and until the page reports. The bar's file button and `f`
   open the same list.
-- `session overlay wrap on|off|toggle [--pane left|right] [--target] [--window W]`
+- `session overlay wrap on|off|toggle [--pane left|right|scratch] [--target] [--window W]`
   - wrap the long lines of the text, log or diff page in the addressed slot, unwrap them, or toggle; returns
   `result.text` `wrapped` or `unwrapped`. A page opens unwrapped, a review of text or a diff wrapped, and keeps
   its choice until it closes. Refused `no text page` for any other page, and, from a presenting agterm too old for live text pages, `remote page: wrap it
   on the Mac that shows it`. Wire `mode`. Read back `htmlOverlays[].text.wrap`, true while wrapped and omitted
   otherwise. The page's Wrap button and `w` toggle the same state.
-- `session overlay expand on|off|toggle [--pane left|right] [--target] [--window W]`
+- `session overlay expand on|off|toggle [--pane left|right|scratch] [--target] [--window W]`
   - lay the records of the `.jsonl` or `.ndjson` page in the addressed slot out over indented rows, numbered by file
   line, or line up the columns of a `.csv` or `.tsv` page; `off` shows the file as written, `toggle` switches; returns
   `result.text` `expanded` or `collapsed`. A JSON Lines page opens as written, a CSV or TSV page in columns, and each
@@ -1686,11 +1690,11 @@ error keeps those names for compatibility.
   reopen, with no user action, which is more than a restored `--command` gets (that reruns only in Re-run
   commands mode); a URL page gets no bridge. On relaunch, agterm restores an attached page session and asks its host for the
   page again.
-- `session overlay reload [--current] [--pane left|right] [--target] [--window W]` — reload an HTML
+- `session overlay reload [--current] [--pane left|right|scratch] [--target] [--window W]` — reload an HTML
   overlay: the file or URL it was opened with (after you rewrote the artifact), or with `--current` the
   page it shows now. Errors `no overlay`, and `the overlay is not an html page` for a program. The user's
   ⌘R (`reload_page`) is the `--current` reload of the page in front.
-- `session overlay navigate back|forward|browser|finder [--pane left|right] [--target] [--window W]` — step the
+- `session overlay navigate back|forward|browser|finder [--pane left|right|scratch] [--target] [--window W]` — step the
   page's history, or open it in the default browser with no prompt: a file page's original file, a URL
   page's current address (within its origin). `finder` reveals the current file, including a sibling reached
   through navigation; a text-loaded file uses its original path. These actions work without `--navigation`.
@@ -1698,12 +1702,12 @@ error keeps those names for compatibility.
   The browser applies its own JavaScript settings, not `--js`. Errors `no page to go back to` /
   `no page to go forward to`, `html overlay not realized` for a page never shown yet, `no default web
   browser to open the page in`, `show in Finder requires a file page`, and the two `reload` errors.
-- `session overlay close [--pane left|right] [--target] [--window W]` — close (destroy) the overlay.
-  `--pane` closes that split pane's overlay; omit it for the session-wide one. It also takes a HUD down,
+- `session overlay close [--pane left|right|scratch] [--target] [--window W]` — close (destroy) the overlay.
+  `--pane` closes the overlay over that split pane or the scratch; omit it for the session-wide one. It also takes a HUD down,
   as a courtesy — the slot is the same one. For a program overlay shown on another Mac (see Remote sessions)
   the reply means the cancel was REQUESTED, not that the program ended; `session overlay result` reports how
   it ended.
-- `session overlay hide|show|toggle [--pane left|right] [--target] [--window W]` — hide program and page
+- `session overlay hide|show|toggle [--pane left|right|scratch] [--target] [--window W]` — hide program and page
   overlays without closing them, or show them again. Without `--pane` it acts on every one the session has;
   `toggle` hides them all while any is shown, else shows them all, and `result.text` says `hidden` or
   `shown`. A hidden program keeps running, `--block` keeps waiting and `session overlay result` still
@@ -1722,11 +1726,11 @@ error keeps those names for compatibility.
   `outcome` `pending`, `submitted` (with its `value`, possibly empty) or `dismissed`. Prints that JSON and
   exits 0 submitted, 2 dismissed, 1 still pending or on error. Errors `no such page`, `invalid page id`;
   `--page cannot be combined with --pane`.
-- `session overlay submit --value TEXT [--pane left|right] [--target] [--window W]` — answer an HTML page
+- `session overlay submit --value TEXT [--pane left|right|scratch] [--target] [--window W]` — answer an HTML page
   with TEXT (empty is a real answer) and close it, as its `session.overlay.submit` control does; a
   `--block` caller prints the outcome JSON carrying it. Errors `no overlay`, `the overlay is not an html page`, and on the presenting
   Mac, for a page shown there for another Mac, `submit on the Mac that opened the page` (the page stays open).
-- `session overlay result [--pane left|right] [--target] [--window W]` — returns `result.exitCode` once
+- `session overlay result [--pane left|right|scratch] [--target] [--window W]` — returns `result.exitCode` once
   the overlay has closed. Errors `overlay still running` while up, `no overlay result` if none ran.
   `--pane` reads that pane's overlay; omit it for the session-wide one. A HUD shows the app's own message,
   not a caller's program, so there is no status to report and the session-wide arm errors
@@ -1738,7 +1742,7 @@ error keeps those names for compatibility.
   `overlay ended: canceled` or `overlay ended: unknown` (its helper stopped reporting, which does not prove
   the program stopped), and `open --block` exits 1 for it. `--block` polls the slot, so an overlay
   opened on it before the next poll answers for it.
-- `session overlay copy [--pane left|right] [--target] [--window W]` — returns `result.text` with the
+- `session overlay copy [--pane left|right|scratch] [--target] [--window W]` — returns `result.text` with the
   selection made INSIDE the overlay. `session copy` cannot reach it: that one addresses the pane the overlay
   covers, so a selection the user made in the overlay reads as `no selection` there. Does NOT touch the
   system clipboard. `--pane` reads that pane's overlay; omit it for the session-wide one. Errors
@@ -1747,7 +1751,7 @@ error keeps those names for compatibility.
   `no overlay to read: the slot holds a hud` for a HUD, whose text is agterm's own, and
   `overlay is shown on another Mac` for a program overlay a presenting Mac draws, and
   `no overlay to read: the slot holds an html page` for a page, one shown on another Mac included.
-- `session overlay text [--all] [--lines N] [--pane left|right] [--target] [--window W]` — returns
+- `session overlay text [--all] [--lines N] [--pane left|right|scratch] [--target] [--window W]` — returns
   `result.text` with the overlay's terminal buffer. `session text` reads the surface UNDERNEATH — its
   `--pane right` returns the shell, not the program drawn over it. `--all` and `--lines N` mean what they do
   on `session text` and are mutually exclusive. What comes back is a TUI's DRAWN screen, wrapped as
@@ -1755,7 +1759,7 @@ error keeps those names for compatibility.
   file. Errors `no overlay`, `overlay not realized` and `no overlay to read: the slot holds a hud` as
   `session overlay copy` does, plus `failed to read surface buffer` on a real read failure. It has no
   `no selection`: a blank realized screen is `ok` with an empty string.
-- `session overlay page [--text] [--pane left|right] [--target] [--window W]` — returns `result.document` for the
+- `session overlay page [--text] [--pane left|right|scratch] [--target] [--window W]` — returns `result.document` for the
   `--html` or `--url` page in the slot: `page` (the address of the document read, a file page's path as `tree`
   shows it), `title` (omitted when empty) and `html` (`outerHTML`), or with `--text` (wire `args.visibleText`)
   `text` (the body's `innerText`), all from one read of the
@@ -2045,7 +2049,7 @@ terminal surface to fill the window, hiding the sidebar (a slim title-bar strip 
 lights and an exit button remains). `SURFACE_ID` comes from
 `agtermctl tree --json` at `.result.tree.workspaces[].sessions[].surfaces[].id`, for example
 `surface:<session-id>:right` for the split pane or `surface:<session-id>:overlay-right` for a pane
-overlay covering it. Omit `--target` (or pass `active`) to act on the active surface in the
+overlay covering it (`overlay-scratch` for the scratch's). Omit `--target` (or pass `active`) to act on the active surface in the
 frontmost or `--window` window. `quick` is the one target that is not a window surface: it grows the
 quick-terminal panel to fill its screen instead, takes no `--window`, is refused with `surface not
 available: quick` while the panel is hidden, and is never what an omitted `--target` resolves to.

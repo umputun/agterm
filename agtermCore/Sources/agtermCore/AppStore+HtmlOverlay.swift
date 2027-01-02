@@ -173,6 +173,9 @@ public struct HtmlPagePlace {
     let placement: HtmlPagePlacement
     let workspaceID: UUID
 
+    /// pane is the terminal the page covers alone, nil for a session-wide page and a page row's own.
+    public var pane: OverlayPane? { placement.pane }
+
     /// page is the page the place holds now.
     public var page: HtmlOverlay? { placement.pane.map { session.paneOverlay($0)?.html } ?? session.htmlOverlay }
 }
@@ -194,12 +197,13 @@ extension AppStore {
     }
 
     /// placeHtmlOverlay mounts `overlay` in `session`'s slot `pane` addresses under the slot rules of `openHtmlOverlay`,
-    /// leaving its outcome as it is.
+    /// leaving its outcome as it is. `hiddenScratch` also takes a hidden scratch's slot, for a page that was there already.
     func placeHtmlOverlay(_ overlay: HtmlOverlay, in session: Session, pane: OverlayPane?, sizePercent: Int?,
-                          points: OverlayPointSize = OverlayPointSize(), backgroundColor: String? = nil) -> HtmlOverlayOpenFailure? {
+                          points: OverlayPointSize = OverlayPointSize(), backgroundColor: String? = nil,
+                          hiddenScratch: Bool = false) -> HtmlOverlayOpenFailure? {
         if let pane {
             guard session.paneOverlay(pane) == nil else { return .alreadyOpen }
-            guard session.rendersPane(pane) else { return .paneNotVisible }
+            guard session.rendersPane(pane) || (hiddenScratch && pane == .scratch) else { return .paneNotVisible }
             session.setPaneOverlayExitCode(nil, pane: pane)
             session.remoteOverlays.clearFailure(pane)
             var slot = PaneOverlay(html: overlay, backgroundColor: backgroundColor)

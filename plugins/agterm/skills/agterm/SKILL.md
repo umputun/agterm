@@ -101,13 +101,13 @@ listed last. A session has a primary shell and can also
 have: a **split** pane (a second shell side by side), a **scratch** terminal (a third full-coverage
 shell, toggled like the split), and an ephemeral **overlay** (runs one program on top, then vanishes).
 An overlay covers the whole session, or with `--pane left|right` exactly one split pane, leaving
-the sibling pane visible and usable. `--html FILE` puts a local HTML page there instead of a
+the sibling pane visible and usable, or with `--pane scratch` the shown scratch, hiding and returning with it. `--html FILE` puts a local HTML page there instead of a
 program, which is how to show the user an artifact you generated. The same session-wide slot also holds a **HUD**
 (`session hud`), a small passive panel carrying a message instead of a program. A HUD can use the
 whole session or one pane as its placement bounds. The session keeps focus and stays typable
 under it.
 One slot, so a session shows either a HUD or a program overlay, never both. A program or page overlay can be
-hidden without closing it (`session overlay hide|show|toggle`, ⇧⌘J for the user): it keeps running and keeps
+hidden without closing it (`session overlay hide|show|toggle`, ⇧⌘J for the user, on the overlays in front of them): it keeps running and keeps
 its slot until it closes, so opening another there is refused. Separately, the app has one
 **quick terminal** (a scratch shell in a floating panel at 90% of the focused screen capped at 1100x700,
 or whatever share Settings sets instead; not part of the tree and not owned by a window).
@@ -120,7 +120,7 @@ reported directory, falling back to its restored directory, then the primary cwd
 shown or hidden split and omitted without one or on older servers. `scratchCwd` is the scratch shell's own
 directory, present while a scratch exists, shown or hidden. `surfaces[].id` is the
 control address for `surface zoom` and `surface cursor` (`left`, `right`, `scratch`, `overlay`,
-`overlay-left`, or `overlay-right`), including hidden-but-alive split/scratch surfaces. The tree object also carries
+`overlay-left`, `overlay-right` or `overlay-scratch`), including hidden-but-alive split/scratch surfaces. The tree object also carries
 read-only top-level fields — `idleMs` (ms since the last user input in the window), `autoFollowMs`
 (the Auto-follow timeout in ms, omitted when Disabled), `attentionIncludesActive` (whether attention
 navigation also stops on active sessions), `attentionNavigationAcrossWindows` (whether GUI attention
@@ -269,15 +269,15 @@ spec — image/text watermark or solid color — set via `session background`, o
 `paneBackgrounds` (per-pane overrides from `session background --pane`; an absent pane inherits `background`),
 `unseen` (the unseen-notification badge count — raised by `notify`/OSC 9/777, cleared by `session
 seen`; omitted when zero), `progress` (each terminal's OSC 9;4 report or `session progress` write as `{pane, state, percent?}`, `pane` also `overlay`,
-`overlay-left` or `overlay-right` for a program overlay, the bar under the row's name; omitted when none reports), `commandWait`/`splitCommandWait` (whether either pane's `--command` was
+`overlay-left`, `overlay-right` or `overlay-scratch` for a program overlay, the bar under the row's name; omitted when none reports), `commandWait`/`splitCommandWait` (whether either pane's `--command` was
 created with `--wait` to hold open after exit, the read side of `session new --wait`; each omitted for a
 plain or non-holding pane), `overlaySizePercent` (an open overlay's floating-panel percent 1-100,
 omitted for a full-pane overlay or no overlay so gate on `overlay` first; the read side of `session
 overlay resize` for a record-then-restore zoom of a percent-only panel), `overlayWidth`/`overlayHeight` (a floating overlay's
 content size in points as laid out, the read side of `--width`/`--height`), `paneOverlays` (the panes covered by their own overlay —
-`["left"]`, `["right"]` or `["left","right"]`, omitted when neither is; the read side of `session overlay
+any of `left`, `right` and `scratch`, omitted when none is; the read side of `session overlay
 open --pane`, independent of the session-wide `overlay` flag),
-`hiddenOverlays` (the slots out of sight — `session`, `left`, `right` — omitted when none is; the read
+`hiddenOverlays` (the slots out of sight — `session`, `left`, `right`, `scratch` — omitted when none is; the read
 side of `session overlay hide`, and `session` also while a pane overlay draws above it, which show/toggle
 do not undo),
 `hud` (the message panel occupying the session-wide slot — `{message, detail?, spinner, backgroundColor?,
@@ -342,7 +342,7 @@ the socket are ready), `message` (mail queued for a pane; carries `paneID`, `fro
 `page` (a session file page called `agterm.emit`, carrying `name`, `page`, `instance`, `event` and optional `data`),
 `opener.run` (an `open` rule ran on a clicked file; carries `path`, `selector`, `pane`, and `host` for a copied file) and
 `progress` (a pane's or program overlay's OSC 9;4 progress report or `session progress` write started, paused, errored, resumed or cleared; carries
-`pane` (`left`, `right`, `scratch`, `overlay`, `overlay-left` or `overlay-right`), `transition`,
+`pane` (`left`, `right`, `scratch`, `overlay`, `overlay-left`, `overlay-right` or `overlay-scratch`), `transition`,
 `state`, an optional `percent` and a clear's `reason`; a percent-only change and a set/indeterminate switch emit nothing,
 so read `progress` on the tree for those; a clear carries no exit status), `review.opened`, `review.changed`, `review.later` and
 `review.ended` (carry `review`, `title`, `revision`, and at the end `outcome` and `by`); resume with paired `--run RUN --after SEQ`; and set
@@ -568,18 +568,18 @@ omitted when expanded; a workspace opened to reveal a session still reports its 
   and `clear --pane` returns the pane to the default. `--opacity` 0.0–1.0. (An image/text watermark
   renders the pane opaque, overriding window translucency, so it shows; a `color` takes no opacity and
   honors the Settings window translucency instead.)
-- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files] [--ctrl-tab] [--page-keys-first]] [--block] | --url URL [--navigation | --chromeless [--file-drops]] [--js [--ctrl-tab] [--page-keys-first]] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE | --folder DIR) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]` ·
+- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files] [--ctrl-tab] [--page-keys-first]] [--block] | --url URL [--navigation | --chromeless [--file-drops]] [--js [--ctrl-tab] [--page-keys-first]] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE | --folder DIR) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right|scratch]` ·
   `session overlay open --session ID [--size-percent N] [--width PT] [--height PT] [--title-bar] [--follow]` ·
   `session overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full)` ·
-  `session overlay close [--pane left|right]` ·
-  `session overlay hide|show|toggle [--pane left|right]` ·
-  `session overlay reload [--current] [--pane left|right]` ·
-  `session overlay navigate back|forward|browser|finder [--pane left|right]` ·
-  `session overlay result [--pane left|right] | --page ID` ·
-  `session overlay submit --value TEXT [--pane left|right]` ·
-  `session overlay copy [--pane left|right]` ·
-  `session overlay text [--all] [--lines N] [--pane left|right]` ·
-  `session overlay page [--text] [--pane left|right]` — run a program (or show an HTML page, see
+  `session overlay close [--pane left|right|scratch]` ·
+  `session overlay hide|show|toggle [--pane left|right|scratch]` ·
+  `session overlay reload [--current] [--pane left|right|scratch]` ·
+  `session overlay navigate back|forward|browser|finder [--pane left|right|scratch]` ·
+  `session overlay result [--pane left|right|scratch] | --page ID` ·
+  `session overlay submit --value TEXT [--pane left|right|scratch]` ·
+  `session overlay copy [--pane left|right|scratch]` ·
+  `session overlay text [--all] [--lines N] [--pane left|right|scratch]` ·
+  `session overlay page [--text] [--pane left|right|scratch]` — run a program (or show an HTML page, see
   [Displaying an HTML artifact](#displaying-an-html-artifact)) on top of a session; `--block`
   waits for a PROGRAM to exit and exits with its status, or for a PAGE to answer (see
   [Interactive pages](#interactive-pages)).
@@ -603,6 +603,8 @@ omitted when expanded; a workspace opened to reveal a session still reports its 
   A pane that is not currently rendered is refused with `pane not visible`. A SHOWN
   split renders both panes, a HIDDEN one renders only the FOCUSED pane, so the refused one is the pane
   that does not have focus.
+  `--pane scratch` covers the scratch while it is shown and starts in its directory: `session overlay open "zsh -lc lazygit" --pane scratch`.
+  Hiding the scratch hides the overlay with it and showing brings both back; closing the scratch ends both.
   Target with `--target "$AGTERM_SESSION_ID"` for YOUR session (default `active` is the user's selection).
   **By default `session overlay open` does NOT switch the user** — full and floating (`--size-percent N`, 1-100)
   both open on `--target` and run their program in the background; the panel appears when the user visits
@@ -673,7 +675,7 @@ window; read back as `minimized` on `window list`).
 `window resize` prints the applied width and height as `W H`, after clamping. JSON reports
 `result.width` and `result.height` in integer points, matching `window list` geometry.
 
-**surface** — `surface zoom [show|hide|toggle] [--target surface:<session-id>:left|right|scratch|overlay|overlay-left|overlay-right|quick] [--window W]`
+**surface** — `surface zoom [show|hide|toggle] [--target surface:<session-id>:left|right|scratch|overlay|overlay-left|overlay-right|overlay-scratch|quick] [--window W]`
 — zoom a terminal surface to fill the window (sidebar hidden; a slim title-bar strip with an exit
 button remains). Omit `--target` to use the active surface;
 copy an explicit surface id from `tree --json` to address a hidden split/scratch, a pane under a

@@ -12,7 +12,7 @@ extension Session.Overlay {
         @Flag(name: .long, help: "Step to the next match.") var next = false
         @Flag(name: .long, help: "Step to the previous match.") var prev = false
         @Flag(name: .long, help: "Close the search.") var close = false
-        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top or split/right/bottom).")
+        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top, split/right/bottom or scratch).")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions

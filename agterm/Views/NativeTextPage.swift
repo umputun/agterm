@@ -198,7 +198,7 @@ final class NativeTextPage: OverlayPage {
         textView.setAccessibilityIdentifier("htmlOverlay.page")
         selectPane = { [weak store] in
             guard let slot = store?.htmlOverlaySlot(id), let pane = slot.pane else { return }
-            slot.session.splitFocused = pane == .right
+            slot.session.focusSplit(under: pane)
         }
         textView.body.onFocus = selectPane
         taken = { [weak store] in store?.pageTaken(id) }

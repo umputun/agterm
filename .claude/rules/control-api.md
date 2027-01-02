@@ -883,7 +883,15 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   (`pane overlay already open`). Omitting `--pane` keeps the session-wide overlay byte-for-byte.
   Promotion moves the right pane's overlay into the left slot without rebuilding its surface, so that
   surface's callbacks resolve their pane through `Session.paneOverlayRole(of:)`, never a captured one.
-  Read back `paneOverlays`, ordered left-then-right.
+  Read back `paneOverlays`, ordered left, right, scratch.
+- `--pane scratch` is the third pane slot, on `PaneSplit`'s scratch `Pane`, which a swap or promotion leaves alone.
+  Hiding the scratch unmounts both and keeps the overlay's surface; `releaseScratchPane` ends the overlay, its viewer
+  reservation and the pane together when the scratch closes, while a reattach in place keeps them.
+  An omitted `--cwd` is the scratch's directory; `--pane right` still starts in the left pane's.
+  `topmostOverlayPane` answers which pane overlay is in front; `focusedOverlayPane` stays split-only.
+  HUD, ask, review and `--error-pane` refuse scratch through `OverlayPane(splitControlName:)`.
+  Remote routing goes by the Live scratch's identity and only to a viewer with the `overlay.scratch` kind, since an
+  older one knows the scratch and no slot over it; the phone lacks the kind. A non-Live or hidden scratch takes the local route.
 - A pane overlay opened while the session slot holds a program or page (`PaneOverlay.holdsSessionCover`)
   draws above it: `Session.sessionSlotShown` is false while such a holder is shown on a laid-out pane, and the
   visible predicates, the deck panel and the local read-back follow it. It is derived, never written into
@@ -904,7 +912,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `fullOverlayVisible`, `paneOverlayVisible`, `visibleCover`). Never spell either inline. A hidden panel stays mounted at opacity 0
   with no hit testing or first responder, so a page or program is never rebuilt. Refocus keys on
   `visibleCover`, which changes only when what owns the keyboard changes. ⌘W skips hidden slots.
-  Read back `hiddenOverlays` (`session`, `left`, `right`) and `htmlOverlays[].hidden`; a real transition
+  Read back `hiddenOverlays` (`session`, `left`, `right`, `scratch`) and `htmlOverlays[].hidden`; a real transition
   emits `tree.changed`.
 - A session panel (`overlay.open --session`, `Session.sessionPanel`) is a third covering occupant of the session-wide
   slot, showing another session's rendered panes through a second zmx attach each; the shown session's own surfaces are
@@ -1676,9 +1684,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - Layout counts cells in `HudLayout.cellCount` (Unicode scalars, precomposed first), not display columns, so a
   double-width glyph takes more room than counted and SwiftUI truncates the row: accepted, not fixed.
 - `surface.zoom show|hide|toggle` reparents exactly one surface below a slim titlebar. Explicit IDs are
-  `surface:<session-id>:<left|right|scratch|overlay|overlay-left|overlay-right>`, including hidden live
+  `surface:<session-id>:<left|right|scratch|overlay|overlay-left|overlay-right|overlay-scratch>`, including hidden live
   panes. The active target is the single case `TerminalZoomSurface.isActive` accepts: the session overlay,
-  then scratch, then the focused pane's own overlay, then that pane. Those
+  then the shown scratch's own overlay, the scratch, the focused pane's own overlay, then that pane. Those
   predicates are mutually exclusive and total, resting on `Session.focusedPane`, so widening one without
   narrowing its neighbour silently picks the wrong surface.
 - `surface.cursor` reports a zero-based COLUMN and nothing else, nested as `result.cursor.column` so a `row`

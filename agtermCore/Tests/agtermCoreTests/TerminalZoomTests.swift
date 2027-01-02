@@ -39,7 +39,7 @@ struct TerminalZoomTests {
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
         let names = ["isSplit", "hasSplit", "focusRight", "splitSurface", "scratch", "sessionOverlay",
-                     "leftOverlay", "rightOverlay", "hud"]
+                     "leftOverlay", "rightOverlay", "scratchOverlay", "hud"]
 
         for combination in 0..<(1 << names.count) {
             let on: (Int) -> Bool = { combination & (1 << $0) != 0 }
@@ -51,7 +51,8 @@ struct TerminalZoomTests {
             session.overlayActive = on(5)
             session.leftOverlay = on(6) ? PaneOverlay(command: "top") : nil
             session.rightOverlay = on(7) ? PaneOverlay(command: "top") : nil
-            session.hudSpec = on(8) ? HudSpec(message: "gathering options") : nil
+            session.scratchOverlay = on(8) ? PaneOverlay(command: "top") : nil
+            session.hudSpec = on(9) ? HudSpec(message: "gathering options") : nil
 
             // derived from the deck's OWN predicates (`focusedPane`, the pane slots), never from `isActive`,
             // so a wrong-but-unique active case cannot pass by cardinality alone.
@@ -60,7 +61,7 @@ struct TerminalZoomTests {
             if session.programOverlayActive {
                 expected = .overlay
             } else if session.scratchActive {
-                expected = .scratch
+                expected = session.scratchOverlay != nil ? .overlayScratch : .scratch
             } else {
                 expected = session.paneOverlay(focused) != nil ? focused.zoomSurface : focused.paneZoomSurface
             }

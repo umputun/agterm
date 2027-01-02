@@ -37,7 +37,7 @@ extension AppStore {
         case .primary: return session.terminalIdentity
         case .split: return session.hasSplit ? session.splitPaneIdentity : nil
         case .scratch: return session.localScratchIdentity
-        case .overlay, .overlayLeft, .overlayRight: return nil
+        case .overlay, .overlayLeft, .overlayRight, .overlayScratch: return nil
         }
     }
 

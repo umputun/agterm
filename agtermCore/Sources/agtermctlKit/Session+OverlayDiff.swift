@@ -9,7 +9,7 @@ extension Session.Overlay {
                 + "counted from where the branch left the main one, uncommitted work included. Prints the state left behind, on or "
                 + "off; tree reads it as htmlOverlays[].fileTree.diff, with what it compares with in base.")
         @Argument(help: "on, off or toggle.") var mode: String
-        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top or split/right/bottom).")
+        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top, split/right/bottom or scratch).")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions

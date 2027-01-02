@@ -586,12 +586,10 @@ struct Session: ParsableCommand {
             }
         }
 
-        /// `--pane` validation for the overlay commands: the two pane roles only, deliberately NOT the shared
-        /// `validatePaneArgument`, which also accepts `scratch` — there is no scratch pane to cover, and
-        /// reusing it would send `scratch` to the socket instead of failing as a usage error.
+        /// `--pane` validation for the overlay commands.
         static func validatePane(_ pane: String?) throws {
             if let pane, OverlayPane(controlName: pane) == nil {
-                throw ValidationError("--pane must be left or right")
+                throw ValidationError("--pane must be left, right, or scratch")
             }
         }
 
@@ -669,7 +667,7 @@ struct Session: ParsableCommand {
             @Flag(name: .customLong("ctrl-tab"), help: Open.ctrlTabHelp) var ctrlTab = false
             @Flag(name: .customLong("page-keys-first"), help: Open.pageKeysFirstHelp) var pageKeysFirst = false
             @Option(name: .long, help: """
-                Working directory (default: the session's current directory). With --html, grants read access \
+                Working directory (default: the session's, or the scratch's with --pane scratch). With --html, grants read access \
                 inside this directory; relative links resolve beside FILE. Without --cwd, the page has no file access.
                 """)
             var cwd: String?
@@ -695,8 +693,8 @@ struct Session: ParsableCommand {
             @Option(name: .long, help: Overlay.heightHelp) var height: Int?
             @Option(name: .long, help: "Solid background color (#rrggbb) for the overlay pane, independent of the session's own.") var backgroundColor: String?
             @Option(name: .long, help: """
-                Scope the overlay to ONE split pane (primary/left/top or split/right/bottom), leaving the sibling pane live and \
-                visible; omit for the session-wide overlay. A pane overlay is always full-pane, so this \
+                Scope the overlay to ONE pane (primary/left/top, split/right/bottom or scratch), leaving the sibling pane live and \
+                visible; over the shown scratch it hides and returns with it; omit for the session-wide overlay. A pane overlay is always full-pane, so this \
                 cannot be combined with --size-percent.
                 """)
             var pane: String?
@@ -833,7 +831,7 @@ struct Session: ParsableCommand {
 
         struct Close: RequestCommand {
             static let configuration = CommandConfiguration(abstract: "Close the overlay terminal (destroys it; for one shown on another Mac, requests its cancel).")
-            @Option(name: .long, help: "Close that split pane's overlay (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
+            @Option(name: .long, help: "Close that pane's overlay (primary/left/top, split/right/bottom or scratch); omit for the session-wide overlay.")
             var pane: String?
             @OptionGroup var target: TargetOptions
             @OptionGroup var options: ClientOptions
@@ -881,7 +879,7 @@ struct Session: ParsableCommand {
 
         struct Result: RequestCommand {
             static let configuration = CommandConfiguration(abstract: "Print the overlay program's exit status, or with --page an HTML page's outcome.")
-            @Option(name: .long, help: "Read that split pane's overlay status (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
+            @Option(name: .long, help: "Read that pane's overlay status (primary/left/top, split/right/bottom or scratch); omit for the session-wide overlay.")
             var pane: String?
             @Option(name: .long, help: "Read the outcome of the HTML page with this id, as a --block open prints it.") var page: String?
             @OptionGroup var target: TargetOptions
@@ -890,7 +888,7 @@ struct Session: ParsableCommand {
 
         struct Copy: RequestCommand {
             static let configuration = CommandConfiguration(abstract: "Print the selection made INSIDE the overlay (session copy reads the pane underneath).")
-            @Option(name: .long, help: "Read that split pane's overlay (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
+            @Option(name: .long, help: "Read that pane's overlay (primary/left/top, split/right/bottom or scratch); omit for the session-wide overlay.")
             var pane: String?
             @OptionGroup var target: TargetOptions
             @OptionGroup var options: ClientOptions
@@ -907,7 +905,7 @@ struct Session: ParsableCommand {
             static let configuration = CommandConfiguration(abstract: "Print the overlay's terminal buffer as plain text (a TUI's drawn screen, wrapped as rendered).")
             @Flag(name: .long, help: "Read the full screen + scrollback instead of just the visible screen.") var all = false
             @Option(name: .long, help: "Keep only the last N lines of the full buffer.") var lines: Int?
-            @Option(name: .long, help: "Read that split pane's overlay (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
+            @Option(name: .long, help: "Read that pane's overlay (primary/left/top, split/right/bottom or scratch); omit for the session-wide overlay.")
             var pane: String?
             @OptionGroup var target: TargetOptions
             @OptionGroup var options: ClientOptions

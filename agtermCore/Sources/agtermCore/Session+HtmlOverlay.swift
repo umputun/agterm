@@ -52,11 +52,14 @@ extension Session {
     public func htmlHidesTerminal(_ pane: StatusPane?) -> Bool { htmlOverlay(over: pane) != nil }
 
     /// htmlOverlay is the page covering the terminal a `--pane` font command addresses: the session-wide page
-    /// covers both split panes and a shown scratch, a pane page only its own pane.
+    /// covers both split panes and a shown scratch, a pane's page only that pane.
     public func htmlOverlay(over pane: StatusPane?) -> HtmlOverlay? {
         if htmlOverlayVisible { return pane != .scratch || scratchActive ? htmlOverlay : nil }
-        guard pane != .scratch else { return nil }
-        let side: OverlayPane = pane == .right ? .right : .left
+        let side: OverlayPane = switch pane {
+        case .left, nil: .left
+        case .right: .right
+        case .scratch: .scratch
+        }
         return paneOverlayVisible(side) ? paneOverlay(side)?.html : nil
     }
 
@@ -64,8 +67,8 @@ extension Session {
     /// order `topmostSurface` resolves covers; nil when a terminal is on top.
     public var topmostHtmlOverlay: HtmlOverlay? {
         if htmlOverlayVisible { return htmlOverlay }
-        if programOverlayVisible || scratchActive { return nil }
-        return focusedOverlayPane.flatMap { paneOverlay($0)?.html }
+        if programOverlayVisible { return nil }
+        return topmostOverlayPane.flatMap { paneOverlay($0)?.html }
     }
 
     /// reloadablePage is the page the reload_page chord reloads: the topmost page, unless an ask over the focused

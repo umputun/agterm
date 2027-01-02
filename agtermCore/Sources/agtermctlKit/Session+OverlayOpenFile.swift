@@ -10,7 +10,7 @@ extension Session.Overlay {
                 + "opened, and ignored files are shown when the path is one. tree reads the selection as htmlOverlays[].fileTree "
                 + "and the file shown as htmlOverlays[].page.")
         @Argument(help: "The path, relative to the folder the page shows.") var path: String
-        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top or split/right/bottom).")
+        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top, split/right/bottom or scratch).")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions

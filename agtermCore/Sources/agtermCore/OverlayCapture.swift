@@ -35,10 +35,12 @@ public struct OverlayLaunchContext: Codable, Equatable, Sendable {
         self.environment = environment
     }
 
-    /// The directory an overlay starts in: the caller's `--cwd`, else the session's through the remote rule.
+    /// The directory an overlay starts in: the caller's `--cwd`, else the session's through the remote rule, or the
+    /// scratch's own for an overlay over the scratch. One over the right pane starts in the left pane's directory.
     @MainActor
-    public static func cwd(explicit: String?, session: Session, homeDirectory: String) -> String {
-        explicit ?? session.localWorkingDirectory(reported: session.effectiveCwd, homeDirectory: homeDirectory)
+    public static func cwd(explicit: String?, session: Session, homeDirectory: String, pane: OverlayPane? = nil) -> String {
+        explicit ?? session.localWorkingDirectory(reported: pane == .scratch ? session.cwd(for: .scratch) : session.effectiveCwd,
+                                                  homeDirectory: homeDirectory)
     }
 
     public func localEnvironment(codeFile: String) -> [String: String] {

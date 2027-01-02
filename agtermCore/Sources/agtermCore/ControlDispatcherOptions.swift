@@ -153,7 +153,7 @@ public struct ControlSessionTextOptions: Equatable, Sendable {
 }
 
 /// `session.overlay.text`'s inputs. `pane` is an `OverlayPane` rather than `ControlSessionTextOptions`'
-/// `StatusPane`: the overlay family takes only `left`/`right`, `scratch` having no pane to cover. Both are
+/// `StatusPane`: it names the slot over a terminal, not the terminal. Both are
 /// parsed by the dispatcher, so the host never re-parses a vocabulary it could widen by accident.
 public struct ControlSessionOverlayTextOptions: Equatable, Sendable {
     public let pane: OverlayPane?

@@ -372,13 +372,10 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// = `left`/main, `scratch` rejected app-side); and `session.hud.open`/`.update` use as optional placement
     /// bounds (`left`/`right` only, omitted = the whole session detail area).
     ///
-    /// The `session.overlay.*` family (`.open`/`.close`/`.result`/`.copy`/`.text`) scopes to ONE pane with
-    /// it, parsed to `OverlayPane`, which
-    /// takes the `TerminalZoomSurface` spellings minus `scratch` (`left`/`primary`, `right`/`split`);
-    /// `scratch` is rejected, there being no scratch pane to cover, and the rejection names only
-    /// `left or right` as guidance. Omitted keeps the session-wide overlay, so every existing caller is
-    /// unaffected. A pane overlay is always full-pane, so
-    /// `--pane` conflicts with `session.overlay.open --size-percent` and `session.overlay.resize` refuses it.
+    /// The `session.overlay.*` family (`.open`/`.close`/`.result`/`.copy`/`.text`) scopes to ONE pane with it, `left`,
+    /// `right` or `scratch` and their aliases, parsed to `OverlayPane`; omitted keeps the session-wide overlay. A pane
+    /// overlay is always full-pane, so `--pane` conflicts with `session.overlay.open --size-percent` and
+    /// `session.overlay.resize` refuses it.
     public var pane: String?
     /// paneID is the stable `AGTERM_PANE_ID` token; a known id overrides `pane` and an empty one counts as
     /// absent. An unknown id needs an explicit `pane` to fall back on, except for `session.status`, which

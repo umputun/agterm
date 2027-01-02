@@ -81,17 +81,21 @@ public extension Session {
     /// backdropWashRegions lists a floating overlay's backdrop wash layers back to front, for the caller to
     /// paint opaque and mute once as a group.
     func backdropWashRegions(paneFrames: HudPaneFrames) -> [BackdropWashRegion] {
-        if scratchActive { return [BackdropWashRegion(frame: nil, colorHex: washColorHex(for: .scratch))] }
+        if scratchActive { return [BackdropWashRegion(frame: nil, colorHex: overlayWash(over: .scratch) ?? washColorHex(for: .scratch))] }
         let sessionHex = backgroundWatermark?.kind == .color ? backgroundWatermark?.colorHex : nil
         var regions = [BackdropWashRegion(frame: nil, colorHex: sessionHex)]
         for pane in OverlayPane.allCases {
             guard let frame = paneFrames[pane] else { continue }
-            // the overlay's hex through the renderer's own predicate, so the wash matches what it painted
-            let overlayHex = paneOverlay(pane).flatMap { $0.hidden ? nil : $0 }.map { $0.backgroundColor.flatMap { WatermarkConfig.isValidColorHex($0) ? $0 : nil } }
-            let hex = overlayHex ?? washColorHex(for: pane == .left ? .left : .right)
+            let hex = overlayWash(over: pane) ?? washColorHex(for: pane.statusPane)
             regions.append(BackdropWashRegion(frame: frame, colorHex: hex))
         }
         return regions
+    }
+
+    // what a shown overlay of `pane` paints, `.some(nil)` for the theme background, through the renderer's own predicate
+    private func overlayWash(over pane: OverlayPane) -> String?? {
+        guard let overlay = paneOverlay(pane), !overlay.hidden else { return nil }
+        return .some(overlay.backgroundColor.flatMap { WatermarkConfig.isValidColorHex($0) ? $0 : nil })
     }
 
     /// backgroundFileKey names a pane override's rendered text file: the pane identity, which follows the

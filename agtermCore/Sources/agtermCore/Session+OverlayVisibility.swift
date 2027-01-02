@@ -6,9 +6,9 @@ public enum OverlayVisibilityMode: String, Sendable {
 }
 
 /// VisibleCover names what owns a session's keyboard instead of its terminal: a session-wide program or page,
-/// or one over the focused pane.
+/// or one over the focused pane or the shown scratch.
 public enum VisibleCover: Equatable, Sendable {
-    case session, focusedPane
+    case session, focusedPane, scratch
 }
 
 /// OverlayVisibilityFailure is why a hide, show or toggle of a session's overlays refused.
@@ -55,8 +55,7 @@ extension Session {
     /// unless that overlay keeps the session cover out of sight, and so does a pane overlay under the scratch.
     public var visibleCover: VisibleCover? {
         if coverOverlayVisible { return .session }
-        if scratchActive { return nil }
-        return focusedOverlayPane == nil ? nil : .focusedPane
+        return topmostOverlayPane.map { $0 == .scratch ? .scratch : .focusedPane }
     }
 
     /// searchPane is the split pane the terminal search is pinned to, nil for no search or one in the scratch.
@@ -65,11 +64,12 @@ extension Session {
         return target === splitSurface ? .right : .left
     }
 
-    /// searchSurfaceCovered says a shown page or program covers the surface the terminal search is pinned to, so the
-    /// search bar would sit over it. A search in the scratch or in an uncovered split pane stays in view.
+    /// searchSurfaceCovered says the surface the terminal search is pinned to is off screen: under a shown page,
+    /// program or scratch, or hidden itself. The search stays open there and its bar returns with the surface.
     public var searchSurfaceCovered: Bool {
         if coverOverlayVisible { return true }
-        return searchPane.map(paneOverlayVisible) ?? false
+        if let target = searchSurface, target === scratchSurface { return !scratchActive || paneOverlayVisible(.scratch) }
+        return searchPane.map { scratchActive || !rendersPane($0) || paneOverlayVisible($0) } ?? false
     }
 
     /// paneOverlayVisible says whether `pane` holds an overlay that covers it now.
@@ -96,6 +96,25 @@ extension Session {
             || remotePageSlots(pane).contains { $0.page?.effectiveHidden == false }
     }
 
+    /// displayedPanes are the terminals whose overlays the user can see: the scratch alone while it is up, else the
+    /// split sides laid out.
+    var displayedPanes: [OverlayPane] { scratchActive ? [.scratch] : renderedPanes }
+
+    /// displayedOverlaySlots lists what the user's own hide and show acts on: the session-wide slot and the displayed
+    /// panes', hidden or not, and none under a panel another Mac shows over the session. An overlay presented on another
+    /// Mac is not in front of this user; a control call without `--pane` takes it, and every other slot.
+    public var displayedOverlaySlots: [OverlayPane?] {
+        guard remoteOverlays.slot(nil)?.panel == nil else { return [] }
+        let panes = displayedPanes
+        return hideableOverlaySlots(nil).filter { $0.map(panes.contains) ?? true }
+    }
+
+    /// displayedOverlayShown says the user's toggle would hide: something it acts on is drawn.
+    public var displayedOverlayShown: Bool { displayedOverlaySlots.contains { !overlayOutOfSight($0) } }
+
+    /// displayedOverlayHidden says something the user's toggle acts on is out of sight.
+    public var displayedOverlayHidden: Bool { displayedOverlaySlots.contains { overlayOutOfSight($0) } }
+
     /// overlayVisibilityText is the state `session overlay hide|show|toggle` answers with. A page session's page is
     /// never hidden, though `anyOverlayShown` leaves it out as nothing a toggle could hide.
     public func overlayVisibilityText(_ pane: OverlayPane?) -> String {
@@ -114,7 +133,7 @@ extension Session {
         pane == nil ? !sessionSlotShown : overlayHidden(pane)
     }
 
-    /// hiddenOverlayNames is the tree's `hiddenOverlays`: the slots out of sight as `session`, `left`, `right`, a
+    /// hiddenOverlayNames is the tree's `hiddenOverlays`: the slots out of sight as `session`, `left`, `right`, `scratch`, a
     /// remote page counted as its presenter reports it.
     public var hiddenOverlayNames: [String] {
         let remote = remotePageSlots(nil).filter { $0.page?.hidden == true }.map(\.pane)
@@ -124,8 +143,8 @@ extension Session {
 
     /// forgetSessionCoverHolds drops every pane overlay's hold once the cover it was opened over leaves, so a
     /// later cover is not kept out of sight by overlays that predate it.
-    func forgetSessionCoverHolds() {
-        for pane in OverlayPane.allCases where paneOverlay(pane)?.holdsSessionCover == true {
+    func forgetSessionCoverHolds(of panes: [OverlayPane] = OverlayPane.allCases) {
+        for pane in panes where paneOverlay(pane)?.holdsSessionCover == true {
             self[keyPath: pane.overlaySlot]?.holdsSessionCover = false
         }
     }

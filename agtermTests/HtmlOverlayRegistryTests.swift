@@ -963,6 +963,29 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         return overlay
     }
 
+    func testAScratchPageTakingFocusKeepsTheSplitsFocus() throws {
+        session.isSplit = true
+        session.hasSplit = true
+        store.toggleScratch(session.id)
+        let file = pages.appendingPathComponent("a.html").path
+        let sources: [HtmlSource] = [.file(path: file, grantRoot: nil), .text(path: file, line: nil), .files(root: pages.path)]
+        for source in sources {
+            for (pane, focus) in [(OverlayPane.scratch, true), (.left, false)] {
+                session.splitFocused = true
+                let overlay = HtmlOverlay(source: source, javascript: false)
+                XCTAssertNil(store.openHtmlOverlay(session.id, pane: pane, overlay: overlay, sizePercent: nil))
+                switch registry.page(for: overlay, store: store) {
+                case let page as HtmlOverlayPage: page.webView.onFocus?()
+                case let page as NativeTextPage: page.textView.body.onFocus?()
+                case let page as FilesPage: page.filesView.onFocus?()
+                default: XCTFail("no focus callback for \(source)")
+                }
+                XCTAssertEqual(session.splitFocused, focus, "\(source) over \(pane)")
+                XCTAssertTrue(store.closePaneOverlay(session.id, pane: pane))
+            }
+        }
+    }
+
     private func openPageRow() throws -> (Session, HtmlOverlay) {
         let overlay = HtmlOverlay(source: .file(path: pages.appendingPathComponent("a.html").path, grantRoot: nil), javascript: true)
         return (try store.addPageSession(after: session.id, overlay: overlay).get(), overlay)

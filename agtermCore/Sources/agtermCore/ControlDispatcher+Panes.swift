@@ -32,9 +32,13 @@ extension ControlDispatcher {
 
     /// The `session.overlay.*` selector (`.open`/`.close`/`.result`/`.copy`/`.text`): absent keeps the
     /// session-wide overlay,
-    /// `left`/`right` (and their `primary`/`split` aliases) scope to one pane, `scratch` is rejected — there
-    /// being no scratch pane to cover.
+    /// `left`/`right` (and their `primary`/`split` aliases) and `scratch` scope to one pane.
     func parseOverlayPane(_ raw: String?) -> PaneSelection<OverlayPane> {
         parsePane(raw, error: PaneOverlayError.invalidPane) { OverlayPane(controlName: $0) }
+    }
+
+    /// The split pane selector of a HUD, an ask and a review, which the scratch never holds.
+    func parseSplitPane(_ raw: String?) -> PaneSelection<OverlayPane> {
+        parsePane(raw, error: "--pane must be left or right") { OverlayPane(splitControlName: $0) }
     }
 }

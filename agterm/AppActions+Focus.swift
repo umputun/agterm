@@ -247,8 +247,8 @@ extension AppActions {
         for pane in OverlayPane.allCases where session.paneOverlayVisible(pane) {
             guard let id = session.paneOverlay(pane)?.html?.id, let page = HtmlOverlayRegistry.shared.existing(id),
                   id == returning || (page.holdsFocus && (typing || page.reviewed?.isWriting == true)) else { continue }
-            // a page over a pane has the keyboard only while that pane is the focused one
-            session.splitFocused = pane == .right
+            // a page over a split pane has the keyboard only while that pane is the focused one
+            session.focusSplit(under: pane)
             return
         }
         guard !typing else { return }
@@ -304,7 +304,7 @@ extension AppActions {
         // the quick-terminal panel owns focus above EVERY window, not just this session's; its own hide
         // restores the session.
         if quickTerminal.holdsKey { return }
-        let pane: OverlayPane = wantSplit ? .right : .left
+        let pane: OverlayPane = session.scratchActive ? .scratch : wantSplit ? .right : .left
         let pageMayCover = session.coverOverlayVisible || (session.paneOverlayVisible(pane) && session.paneOverlayIsHtml(pane))
         let pageCovers = pageMayCover && HtmlOverlayRegistry.shared.focusCover(of: session)
         let target = panelPane.map { session[panelPane: $0] } ?? session.focusTarget(wantSplit: wantSplit)

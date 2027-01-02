@@ -552,11 +552,12 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <p>An extra shell belonging to one session, for a quick aside next to your main work.</p>
 <ul>
 <li>It covers the session full-screen, and ⌘J hides it again without ending it.</li>
+<li>It can hold a pane <a href="#terminals-overlay">overlay</a> of its own, such as lazygit. ⌘J hides and brings back the two together, and ⌘W closes the overlay first, then hides the scratch.</li>
 <li>While it is up, ⌘D and the split button hide it rather than rearrange the panes beneath.</li>
 <li>It opens in the session's directory. With Live sessions it survives a relaunch and comes back hidden; otherwise it is not restored.</li>
 </ul>
 <h3 id="terminals-search">Search</h3>
-<p>⌘F opens a search bar at the top of the focused terminal. It highlights matches in the live scrollback with an "N of M" counter. Enter steps forward, Shift-Enter back, Esc closes.</p>
+<p>⌘F opens a search bar at the top of the focused terminal. It highlights matches in the live scrollback with an "N of M" counter. Enter steps forward, Shift-Enter back, Esc closes. Hiding or covering the searched terminal hides the bar; it returns with its query when that terminal does, unless you opened Find on another terminal of the session.</p>
 <h3 id="terminals-paste">Paste and drop</h3>
 <p>⌘V, Edit ▸ Paste, a drop onto a pane and <a href="/commands#session"><code>agtermctl session paste</code></a> follow one rule, in a local pane and a remote one alike:</p>
 <ol>
@@ -568,10 +569,10 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <p>A drop does not reach a pane or page through what covers it: a question dialog, a picker, a palette, the session switcher, the search bar, the title strip of a floating page or a remote window's connection notice. While its loading screen is visible, a page from another host refuses drops, typing and pastes.</p>
 <p>Ctrl-V is the program's own key: Claude Code's Ctrl-V reads the clipboard of the host it runs on, which in a remote pane is not yours, so use ⌘V there. A paste binding of your own in <code>ghostty.conf</code>, and the bundled one that pastes from the V position on a Latin layout such as Dvorak, paste text only and copy no files into a remote pane.</p>
 <h3 id="terminals-overlay">Overlay</h3>
-<p>An overlay runs one program in a temporary terminal over a session and disappears when the program exits, leaving the session as it was. Scripts and agents use it to show an interactive program, such as a diff viewer or a process monitor, full size, as a floating panel, or over one split pane while the other stays live. The <a href="#agtermctl-overlays">agtermctl reference</a> has the commands.</p>
+<p>An overlay runs one program in a temporary terminal over a session and disappears when the program exits, leaving the session as it was. Scripts and agents use it to show an interactive program, such as a diff viewer or a process monitor, full size, as a floating panel, over one split pane while the other stays live, or over the scratch. The <a href="#agtermctl-overlays">agtermctl reference</a> has the commands.</p>
 <ul>
 <li>The same slot can hold a <strong>HUD</strong>: a small passive panel with a message instead of a program. The session stays focused and typable under it.</li>
-<li>⇧⌘J hides a session's program and page overlays without closing them, and brings them back; a hidden program keeps running. The View menu, the command palette, an optional title-bar button (<strong>Settings ▸ Interface</strong>) and <code>agtermctl session overlay hide|show|toggle</code> do the same. File ▸ Edit Keymap…, Edit Hooks…, Edit ghostty.conf… and Edit Remotes… cannot open over a session overlay out of sight: they beep, and bring a hidden one back unless a pane overlay is drawn over it.</li>
+<li>⇧⌘J hides the program and page overlays in front of you without closing them, and brings them back; a hidden program keeps running. It acts on the overlay over the whole session and on those over the terminals on screen: the scratch alone while it is up, else the split panes shown. An overlay shown on another Mac is left alone. The View menu, the command palette and an optional title-bar button (<strong>Settings ▸ Interface</strong>) do the same. <code>agtermctl session overlay hide|show|toggle</code> acts on all the session's overlays, or on one with <code>--pane</code>. File ▸ Edit Keymap…, Edit Hooks…, Edit ghostty.conf… and Edit Remotes… cannot open over a session overlay out of sight: they beep, and bring a hidden one back unless a pane overlay is drawn over it.</li>
 </ul>
 <p><strong>Pages.</strong> With <code>--html</code> the overlay shows a local HTML page, such as a report or chart an agent just made; with <code>--url</code>, a web page such as a running dev server.</p>
 <ul>
@@ -579,7 +580,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <li><code>--navigation</code> adds back, forward, reload, open in browser, and Show in Finder for a file or Copy Link for a URL.</li>
 <li>⌘R reloads the page in front of you, with or without <code>--navigation</code>, as View ▸ Reload Page does; <code>reload_page</code> rebinds it. With no page in front, ⌘R keeps its usual behavior. An open palette blocks page reload by shortcut.</li>
 <li><code>--chromeless</code> drops the strip from a file page, so a dashboard fills its session or pane like a native view. A web page may drop it too when served from <code>127.0.0.1</code>, <code>::1</code> or <code>localhost</code>, and then loads frames from its own site only.</li>
-<li>With <code>--url</code>, <code>--esc close</code> makes Esc close the page and <code>--esc hide</code> makes it hide the page. A pane page hides alone, and <code>agtermctl session overlay show --pane left|right</code> brings it back; a page over the whole session hides with all the session's program and page overlays, and ⇧⌘J brings them back. The site gets Esc first and keeps it by calling <code>preventDefault()</code>. Closing a dialog without cancelling the key can dismiss the overlay too. The iPhone ignores <code>--esc</code>.</li>
+<li>With <code>--url</code>, <code>--esc close</code> makes Esc close the page and <code>--esc hide</code> makes it hide the page. A pane page hides alone, and <code>agtermctl session overlay show --pane left|right|scratch</code> brings it back; a page over the whole session hides with all the session's program and page overlays, and ⇧⌘J brings back the ones in front of you, <code>agtermctl session overlay show</code> all of them. The site gets Esc first and keeps it by calling <code>preventDefault()</code>. Closing a dialog without cancelling the key can dismiss the overlay too. The iPhone ignores <code>--esc</code>.</li>
 <li>With <code>--js --ctrl-tab</code>, a page can use Ctrl-Tab for its own tabs. The page gets Ctrl-Tab and Ctrl-Shift-Tab first while it has the keyboard, and keeps a press by calling <code>preventDefault()</code>. A press it leaves unused switches sessions as usual. In a terminal, on any other page and under an open palette, Ctrl-Tab still switches sessions. The iPhone ignores <code>--ctrl-tab</code>.</li>
 <li>agterm's other shortcuts go to agterm before any page, so they work at once even while the page is busy. Open a web app that needs them itself, such as an editor with its own ⌘F, ⌘D or ⌃P, with <code>--js --page-keys-first</code>. That page gets them first, Ctrl-Tab included, and agterm runs what it leaves unused. If the page is slow, a shortcut waits for it, and a key pressed right after can be lost. <a href="#keymap-chords">A few shortcuts</a> stay with agterm. The iPhone ignores <code>--page-keys-first</code>.</li>
 <li>⌘+, ⌘− and ⌘0 zoom the page, and every later page opens at that zoom. Text and markdown files and reviews keep <a href="#links-files">a text size of their own</a>.</li>
@@ -1400,7 +1401,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <p>A program that reports its progress with OSC 9;4, as <code>zig build</code> does, gets a thin bar under its session's name in the sidebar. Hovering the name shows which pane reports and what, such as <code>left: 42%</code>.</p>
 <ul>
 <li>The bar fills to the percent in the accent color while the program runs, in red for an error and in orange for a pause. An error or pause without a percent fills the whole bar, and a report of unknown length gets a sliding segment, held still in the middle while Reduce Motion is on.</li>
-<li>The bar shows the report of the terminal on top: a shown <a href="#terminals-overlay">overlay</a> running a program, then the scratch, then the selected pane's own overlay, then the selected pane. It shows nothing when that terminal has no report, so an overlay that reports nothing hides the bar of the pane it covers until it is hidden or closed. A HUD changes nothing. A page shows the bar of the scratch while the scratch stays visible beneath it, otherwise of the selected pane.</li>
+<li>The bar shows the report of the terminal on top: a shown <a href="#terminals-overlay">overlay</a> running a program, then the shown scratch's own overlay, then the scratch, then the selected pane's own overlay, then the selected pane. It shows nothing when that terminal has no report, so an overlay that reports nothing hides the bar of the pane it covers until it is hidden or closed. A HUD changes nothing. A page shows the bar of the scratch while the scratch stays visible beneath it, otherwise of the selected pane.</li>
 <li>The bar goes away when the program removes it or resets the terminal, 15 seconds after its last report, or when its pane or overlay exits, closes or restarts. Its going away says nothing about whether the program succeeded: cargo removes it after a failed build too.</li>
 <li>A script, hook or agent tool shell sets the same bar with <code>agtermctl session progress set 42</code>, <code>pause</code>, <code>error</code> or <code>indeterminate</code>, and removes it with <code>clear</code>. From inside a pane, name it with <code>--target "$AGTERM_SESSION_ID" --pane-id "$AGTERM_PANE_ID"</code>, since <code>--target</code> otherwise means the selected session. The bar still goes away 15 seconds after the last write, so a long job repeats it. The command is refused while <code>progress-style = false</code> and for a terminal with no running program. See <a href="/commands">the command reference</a> for every option.</li>
 <li>Cargo reports progress only to terminals it recognizes. Turn it on with <code>term.progress.term-integration = true</code> in <code>~/.cargo/config.toml</code>, or with <code>CARGO_TERM_PROGRESS_TERM_INTEGRATION=true</code>.</li>
@@ -1485,7 +1486,7 @@ The Interface tab: title-bar and sidebar controls. A toggle for a button shows t
 <ul>
 <li><strong>Back and forward</strong> puts the <a href="#navigation">Back and Forward</a> buttons right after the sidebar toggle. Each stays in place and is dimmed while it has no session to go to.</li>
 <li><strong>Workspace name</strong> shows before the session name, cut to 24 characters.</li>
-<li><strong>Hide overlays</strong> stays in place and is dimmed while the session has no overlay to hide.</li>
+<li><strong>Hide overlays</strong> stays in place and is dimmed while there is no overlay in front of you to hide or show.</li>
 <li><strong>Update available</strong> appears only while a background check has found a new version (<a href="#install-updates">Updates</a>).</li>
 <li><strong>Workspace add-session</strong> is the + shown on a workspace row on hover.</li>
 <li>Hiding <strong>Workspace icons</strong> or <strong>Session icons</strong> gives names more room, and takes what the icon shows with it: a session's split, flag fill, remote cloud, page glyph and icon-only tint, and a workspace's focus mark. A remote session's connection notice then shows when you hover its name.</li>
@@ -2336,6 +2337,7 @@ agtermctl session overlay result                       # the last overlay&#39;s 
 agtermctl session overlay open &quot;revdiff HEAD~3&quot; --target 9f3c --pane right   # cover one split pane
 agtermctl session overlay copy --target 9f3c --pane right   # the selection made inside it
 agtermctl session overlay text --target 9f3c --pane right   # its screen
+agtermctl session overlay open &quot;zsh -lc lazygit&quot; --target 9f3c --pane scratch   # over the shown scratch
 agtermctl session overlay open --session 41d0 --title-bar --target 9f3c   # another session, in a panel</code></pre>
 <table>
 <colgroup>
@@ -2366,21 +2368,22 @@ agtermctl session overlay open --session 41d0 --title-bar --target 9f3c   # anot
 <td>floating at a percent, back to full, or one floating axis in points</td>
 </tr>
 <tr>
-<td><code>--pane left\|right</code></td>
-<td>covers one split pane (below)</td>
+<td><code>--pane left|right|scratch</code></td>
+<td>covers one split pane or the scratch (below)</td>
 </tr>
 </tbody>
 </table>
 <p><code>agtermctl tree</code> tags a session with an open overlay <code>(overlay)</code>.</p>
 <p><strong>Reading an overlay.</strong> <code>session overlay copy</code> returns the selection made inside the overlay, <code>session overlay text</code> its screen as drawn, wrapped where it wrapped. <code>session copy</code> and <code>session text</code> read the pane underneath instead: a selection in the overlay reads there as no selection, and <code>session text --pane right</code> returns the shell under it. A chord already gets the selection of the pane it fired in, overlay included, as <code>$AGT_SELECTION</code>, so a custom command uses that. For a program's real output, read the file it writes.</p>
-<p><strong>Pane overlays</strong> (<code>--pane left|right</code>) cover one split pane and leave the other visible and usable, so an agent in the split can show a diff over its own pane without blanking the one you read.</p>
+<p><strong>Pane overlays</strong> (<code>--pane left|right|scratch</code>) cover one terminal of the session. Over a split pane they leave the other visible and usable, so an agent in the split can show a diff over its own pane without blanking the one you read.</p>
 <ul>
 <li>Each pane can hold its own overlay at once, each with its own background color.</li>
 <li>Always full-pane: <code>--pane</code> does not combine with <code>--size-percent</code>, and <code>overlay resize</code> takes no <code>--pane</code>.</li>
 <li>A session without a split accepts <code>--pane left</code>.</li>
 <li>A pane that is not on screen is refused with <code>pane not visible</code>. Hiding the split afterwards is fine: the program keeps running and returns with the split.</li>
+<li><code>--pane scratch</code> covers the shown scratch and starts in its directory. Hiding the scratch hides the overlay with it, and showing it brings both back; closing the overlay returns to the scratch, and closing the scratch ends both.</li>
 <li>Over a session-wide program or page, a pane overlay draws on top; the session overlay keeps running out of sight and comes back when the pane overlay closes or hides, unless you hid it yourself.</li>
-<li><code>close</code>, <code>result</code>, <code>copy</code> and <code>text</code> take the same <code>--pane</code>. ⌘W dismisses the focused pane's overlay before it would close the session; one on the other pane is not in front of you, so ⌘W keeps its usual meaning there.</li>
+<li><code>close</code>, <code>result</code>, <code>copy</code> and <code>text</code> take the same <code>--pane</code>. ⌘W dismisses the overlay of the shown scratch, or of the focused pane, before it would hide the scratch or close the session; one on the other pane is not in front of you, so ⌘W keeps its usual meaning there.</li>
 <li><code>tree --json</code> reports the covered panes as <code>paneOverlays</code>.</li>
 <li><code>AGTERM_PANE</code> is the spawn role and is not updated after a promotion or swap, so a long-running shell should not assume <code>--pane "$AGTERM_PANE"</code> still names its slot.</li>
 </ul>

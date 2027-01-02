@@ -20,6 +20,20 @@ extension AppStore {
         return nil
     }
 
+    /// toggleDisplayedOverlays is the user's own toggle: it hides the session-wide overlay and the displayed panes' while
+    /// any is drawn, else shows them, and leaves an overlay on a terminal out of sight as it was.
+    public func toggleDisplayedOverlays(_ sessionID: UUID) {
+        guard let session = session(withID: sessionID) else { return }
+        let slots = session.displayedOverlaySlots
+        let hidden = session.displayedOverlayShown
+        // an overlay behind the scratch would keep a session-wide one out of sight, and showing would do nothing
+        if !hidden, slots.contains(nil), session.sessionCoverHeld {
+            session.forgetSessionCoverHolds(of: OverlayPane.allCases.filter { !session.displayedPanes.contains($0) })
+            scheduleTreeChanged()
+        }
+        writeOverlaysHidden(session, slots: slots, hidden: hidden)
+    }
+
     /// revealSessionOverlay shows a hidden session-wide overlay and leaves pane visibility as it was.
     /// False, changing nothing, when it is not hidden or a shown pane overlay holds it.
     @discardableResult

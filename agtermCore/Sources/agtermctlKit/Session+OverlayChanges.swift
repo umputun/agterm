@@ -9,7 +9,7 @@ extension Session.Overlay {
                 + "tree reads the count and the current change as htmlOverlays[].text.changes.")
         @Flag(name: .long, help: "Step to the next change.") var next = false
         @Flag(name: .long, help: "Step to the previous change.") var prev = false
-        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top or split/right/bottom).")
+        @Option(name: .long, help: "The pane overlay holding the page (primary/left/top, split/right/bottom or scratch).")
         var pane: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions

@@ -357,6 +357,45 @@ struct AppStorePaneTests {
         #expect(session.openPaneOverlays == [.right])
     }
 
+    @Test func aScratchOverlayOutlivesItsHiddenScratchAndEndsWithIt() {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        let (left, _) = openBothPaneOverlays(store: store, session: session)
+        #expect(store.openPaneOverlay(session.id, pane: .scratch, command: "lazygit") == .paneNotVisible)
+        store.toggleScratch(session.id)
+        let scratch = SpySurface(), overlay = SpySurface()
+        session.scratchSurface = scratch
+        #expect(store.openPaneOverlay(session.id, pane: .scratch, command: "lazygit") == nil)
+        session.scratchOverlaySurface = overlay
+        #expect(session.topmostSurface === overlay)
+
+        store.toggleScratch(session.id)
+        store.dropUnrealizedPaneOverlays(of: session)
+        #expect(session.topmostSurface === left)
+        store.closePrimaryPane(session.id)
+        store.toggleScratch(session.id)
+        #expect(session.topmostSurface === overlay)
+        #expect(overlay.teardownCount == 0)
+
+        store.closePaneOverlay(session.id, pane: .scratch)
+        #expect(overlay.teardownCount == 1)
+        #expect(session.topmostSurface === scratch)
+
+        store.openPaneOverlay(session.id, pane: .scratch, command: "lazygit")
+        let second = SpySurface()
+        session.scratchOverlaySurface = second
+        store.closeScratch(session.id)
+        #expect(second.teardownCount == 1)
+        #expect(scratch.teardownCount == 1)
+        #expect(session.openPaneOverlays == [.left])
+
+        store.toggleScratch(session.id)
+        #expect(store.openPaneOverlay(session.id, pane: .scratch, command: "lazygit") == nil)
+        store.toggleScratch(session.id)
+        #expect(session.openPaneOverlays == [.left], "a program that never started must not block its caller")
+    }
+
     @Test func closePrimaryPaneMigratesTheRightPaneOverlayWithItsExitCode() {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

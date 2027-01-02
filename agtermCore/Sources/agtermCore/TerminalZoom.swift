@@ -8,6 +8,7 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
     case overlay
     case overlayLeft = "overlay-left"
     case overlayRight = "overlay-right"
+    case overlayScratch = "overlay-scratch"
 
     public init?(controlName: String) {
         switch controlName {
@@ -23,6 +24,8 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
             self = .overlayLeft
         case "overlay-right":
             self = .overlayRight
+        case "overlay-scratch":
+            self = .overlayScratch
         default:
             return nil
         }
@@ -39,6 +42,7 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
         case .overlay: return session.focusedOverlaySurface
         case .overlayLeft: return session.leftOverlaySurface
         case .overlayRight: return session.rightOverlaySurface
+        case .overlayScratch: return session.scratchOverlaySurface
         }
     }
 
@@ -61,6 +65,8 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
             return session.paneOverlayVisible(.left) && !session.paneOverlayIsHtml(.left)
         case .overlayRight:
             return session.paneOverlayVisible(.right) && !session.paneOverlayIsHtml(.right)
+        case .overlayScratch:
+            return session.paneOverlayVisible(.scratch) && !session.paneOverlayIsHtml(.scratch)
         }
     }
 
@@ -75,7 +81,7 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
         case .split:
             return uncovered && session.focusedPane == .right && !session.paneOverlayVisible(.right)
         case .scratch:
-            return !session.coverOverlayVisible && session.scratchActive
+            return !session.coverOverlayVisible && session.scratchActive && !session.paneOverlayVisible(.scratch)
         case .overlay:
             return session.programOverlayVisible
         case .overlayLeft:
@@ -83,6 +89,8 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
         case .overlayRight:
             return uncovered && session.focusedPane == .right && session.paneOverlayVisible(.right)
                 && !session.paneOverlayIsHtml(.right)
+        case .overlayScratch:
+            return isVisible(in: session)
         }
     }
 
@@ -94,7 +102,7 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
         case .split:
             return Self.paneVisible(.right, in: session) && !session.paneOverlayVisible(.right)
         case .scratch:
-            return !session.coverOverlayVisible && session.scratchActive
+            return !session.coverOverlayVisible && session.scratchActive && !session.paneOverlayVisible(.scratch)
         case .overlay:
             return session.programOverlayVisible
         case .overlayLeft:
@@ -102,6 +110,9 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
         case .overlayRight:
             return Self.paneVisible(.right, in: session) && session.paneOverlayVisible(.right)
                 && !session.paneOverlayIsHtml(.right)
+        case .overlayScratch:
+            return !session.coverOverlayVisible && session.scratchActive && session.paneOverlayVisible(.scratch)
+                && !session.paneOverlayIsHtml(.scratch)
         }
     }
 

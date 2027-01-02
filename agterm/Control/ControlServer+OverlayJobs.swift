@@ -14,7 +14,7 @@ extension ControlServer: OverlayJobStreamHost {
         guard let session = store.session(withID: sessionID) else { return nil }
         let context = OverlayLaunchContext(
             command: options.command,
-            cwd: OverlayLaunchContext.cwd(explicit: options.cwd, session: session, homeDirectory: NSHomeDirectory()),
+            cwd: OverlayLaunchContext.cwd(explicit: options.cwd, session: session, homeDirectory: NSHomeDirectory(), pane: options.pane),
             sessionEnvironment: sessionEnvironment(for: session, in: store))
         switch store.openRemoteOverlay(sessionID, options: options, context: context) {
         case .notPresented:

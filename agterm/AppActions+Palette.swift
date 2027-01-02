@@ -52,7 +52,7 @@ extension AppActions {
             hasDashboardContent: activeStore?.recentSessions(limit: 1).isEmpty == false,
             pickerActive: pickActive(for: library.activeWindowID),
             otherWindowHasKey: WindowRegistry.shared.otherWindowHasKey,
-            activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
+            activeSessionHasOverlay: activeStore?.activeSession?.displayedOverlaySlots.isEmpty == false,
             activeSessionShowsPage: !quickTerminal.holdsKey && activeStore?.activeSession?.reloadablePage != nil,
             activeSessionIsPage: activeStore?.activeSession?.content == .page,
             activeSessionPageHasFind: activeStore?.activeSession?.searchablePage != nil,

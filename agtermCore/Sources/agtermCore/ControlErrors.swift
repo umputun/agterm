@@ -227,7 +227,7 @@ public enum PaneOverlayError {
     public static let alreadyOpen = "pane overlay already open"
     public static let paneNotVisible = "pane not visible"
     /// Names the canonical spellings only; `OverlayPane.init?(controlName:)` also takes role/axis aliases.
-    public static let invalidPane = "session.overlay: --pane must be left or right"
+    public static let invalidPane = "session.overlay: --pane must be left, right, or scratch"
     public static let sizePercentConflict = "session.overlay.open: --pane is mutually exclusive with --size-percent"
     public static let resizeUnsupported = "session.overlay.resize: --pane is not supported (pane overlays are always full)"
     public static let pointsConflict = "session.overlay.open: --pane is mutually exclusive with --width/--height"

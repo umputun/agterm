@@ -231,14 +231,20 @@ public struct RemoteOverlays: Equatable, Sendable {
 
     /// The origin swapped its panes, and each pane's slot and result go with it.
     mutating func swapPanes() {
-        for index in slots.indices where slots[index].pane != nil {
-            slots[index].pane = slots[index].pane == .left ? .right : .left
-        }
+        for index in slots.indices { slots[index].pane = Self.swapped(slots[index].pane) }
         for job in candidates.keys {
-            guard let pane = candidates[job]?.arriving?.pane else { continue }
-            candidates[job]?.arriving?.pane = pane == .left ? .right : .left
+            let pane = Self.swapped(candidates[job]?.arriving?.pane)
+            candidates[job]?.arriving?.pane = pane
         }
         (failures[.left], failures[.right]) = (failures[.right], failures[.left])
+    }
+
+    private static func swapped(_ pane: OverlayPane?) -> OverlayPane? {
+        switch pane {
+        case .left: .right
+        case .right: .left
+        case .scratch, nil: pane
+        }
     }
 
     /// The split was promoted to the primary pane, whose own slot is already dropped.

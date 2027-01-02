@@ -746,8 +746,10 @@ struct agtermApp: App {
             if store.selectedSessionID == sessionID { actions.supersedePaneFocus(for: session) }
             if actions.store?.activeSession === session { actions.activeFocusGeneration += 1 }
         }
-        view.onSearchEnd = {
+        view.onSearchEnd = { [weak view] in
             guard let session = store.session(withID: sessionID) else { return }
+            // a late END of a search another surface has replaced
+            if let owner = session.searchSurface, owner !== view { return }
             session.searchActive = false
             session.searchNeedle = ""
             session.searchTotal = nil
@@ -773,8 +775,12 @@ struct agtermApp: App {
             if HtmlOverlayRegistry.shared.focusCover(of: session) { return }
             if let surface = session.topmostSurface as? GhosttySurfaceView, !surface.deferFocusToAsk() { surface.focusAfterReparent() }
         }
-        view.onSearchTotal = { total in store.session(withID: sessionID)?.searchTotal = total }
-        view.onSearchSelected = { selected in store.session(withID: sessionID)?.searchSelected = selected }
+        view.onSearchTotal = { [weak view] total in
+            if let session = store.session(withID: sessionID), session.searchSurface === view { session.searchTotal = total }
+        }
+        view.onSearchSelected = { [weak view] selected in
+            if let session = store.session(withID: sessionID), session.searchSurface === view { session.searchSelected = selected }
+        }
     }
 
     /// Wires the pane-scoped keystroke-clear: `keyDown` fires `onUserInputClearsStatus` unconditionally, and this
@@ -851,7 +857,8 @@ struct agtermApp: App {
         // an explicit `--cwd` is the caller's local choice; only the inherited default follows the remote rule.
         let context = OverlayLaunchContext(
             command: spec.command,
-            cwd: OverlayLaunchContext.cwd(explicit: spec.cwd, session: session, homeDirectory: NSHomeDirectory()),
+            cwd: OverlayLaunchContext.cwd(explicit: spec.cwd, session: session, homeDirectory: NSHomeDirectory(),
+                                          pane: mount?.pane),
             sessionEnvironment: env)
         let fontSize = session.fontSize
         let view = GhosttySurfaceView(workingDirectory: context.cwd,
@@ -888,7 +895,7 @@ struct agtermApp: App {
             // agrees with what the user sees.
             view.onFocusChange = { focused in
                 guard focused else { return }
-                store.session(withID: sessionID)?.splitFocused = livePane() == .right
+                store.session(withID: sessionID)?.focusSplit(under: livePane())
             }
         } else {
             view.onExitCodeCaptured = { store.recordOverlayExit(sessionID, code: $0) }

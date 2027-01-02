@@ -28,7 +28,7 @@ extension ServerActions {
         let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
         let context = OverlayLaunchContext(
             command: options.command,
-            cwd: OverlayLaunchContext.cwd(explicit: options.cwd, session: session, homeDirectory: home),
+            cwd: OverlayLaunchContext.cwd(explicit: options.cwd, session: session, homeDirectory: home, pane: options.pane),
             sessionEnvironment: panes.agtermEnvironment(session: session.id, workspace: store.workspace(forSession: session.id)?.id))
         switch store.openRemoteOverlay(session.id, options: options, context: context) {
         case .notPresented:
