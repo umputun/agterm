@@ -112,6 +112,9 @@ C-boundary concurrency before changing the bridge.
   `env -u ... open --env AGTERM_STATE_DIR=...` call on its bundle path.
   To check `insert` without that, retry it in a loop while a zero-length `app_drag` clicks into the field, which makes
   the window key for a moment.
+- A shortcut sent to a Debug instance in the background (`app_key`) skips `KeyboardMonitor`, since `NSApp.keyWindow` is
+  nil there, and the menu runs it instead. A check of whether agterm or a page gets a key passes or fails for the wrong
+  reason: bring the instance forward for it, which takes the user's keyboard, so ask first.
 - Showing the quick terminal on a Debug instance (`quick show`) takes the user's keyboard, whatever he is typing in.
   Ask first and say how long it takes, and never repeat it in a loop.
   Another window taking the keyboard back in the middle of the check makes it fail with no bug in the code.
