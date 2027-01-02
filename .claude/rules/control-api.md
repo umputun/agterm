@@ -43,7 +43,7 @@ paths:
 - Every generated status hook carries `AgentHooksInstall.statusHookTimeout` (5 s); Claude Code and Codex
   otherwise wait 600 s, holding the agent's step on a stalled socket. A re-run adds it to a Claude entry
   that matches the generated command byte for byte and has no `timeout`; a re-run regenerates the
-  Codex managed block whole.
+  Codex hook definitions and keeps the tables Codex wrote after them, inside the end marker.
 - Claude maps prompt/tool work to `active --blink`, Stop to `completed --auto-reset`, Interrupt to idle, and a
   permission request to blocked. `PermissionRequest` fires as the prompt opens.
   `Interrupt` (2.1.335) covers a cancel with no key in the pane; an Esc sent with `session type` was measured.
@@ -141,7 +141,7 @@ paths:
   scrolls it out of view.
   To log payloads, run `codex --no-daemon --dangerously-bypass-hook-trust` with a logger in
   `-c hooks.<Event>=...` and every `AGTERM_*` unset.
-- TOML merging refreshes managed markers while preserving trust tables. Leave foreign markers, existing
+- TOML merging refreshes the managed hook definitions and keeps the tables after them. Leave foreign markers, existing
   user hooks, and invalid TOML untouched; show manual instructions for the last two. Require `/hooks`
   review for command-hook changes.
 - Every install-result alert line stays ONE LINE and embeds no generated block; two or three sentences on
