@@ -539,11 +539,24 @@ formats.html = async () => {
     hover = el;
     if (hover) setAttr(hover, 'data-agterm-hover', true);
   };
-  let press = null;
+  let press = null, edge = 0;
   const caretAt = (ev) => {
     const r = frame.getBoundingClientRect();
     const inside = (at, size) => Math.max(0, Math.min(at, size - 1));
     return dom.caretRangeFromPoint(doc, inside(ev.clientX - r.left, r.width), inside(ev.clientY - r.top, r.height));
+  };
+  const extend = () => {
+    const {from} = press, to = from && caretAt(press.at);
+    if (to) selection.setBaseAndExtent(from.startContainer, from.startOffset, to.startContainer, to.startOffset);
+  };
+  // a drag held past the top or the bottom scrolls what it began in, as the browser does for its own
+  const follow = () => {
+    edge = 0;
+    if (!press?.held) return;
+    const r = frame.getBoundingClientRect(), y = press.at.clientY;
+    const past = Math.min(0, y - r.top) + Math.max(0, y - r.bottom);
+    if (past && scrollAt(press.el, 0, Math.max(-20, Math.min(past / 4, 20)))) edge = requestAnimationFrame(follow);
+    extend();
   };
   if (!touch) {
     cap.addEventListener('mousemove', (ev) => setHover(press?.held && press.moved ? null : hitAt(ev)));
@@ -559,14 +572,15 @@ formats.html = async () => {
       selection.removeAllRanges();
       if (ev.target !== cap) return;
       getSelection().removeAllRanges();
-      press = {x: ev.clientX, y: ev.clientY, from: caretAt(ev), held: true, moved: false};
+      press = {x: ev.clientX, y: ev.clientY, at: ev, from: caretAt(ev), el: under(ev), held: true, moved: false};
       cap.setPointerCapture(ev.pointerId);
     });
     cap.addEventListener('pointermove', (ev) => {
       if (!press?.held) return;
       press.moved ||= Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 3;
-      const {from, moved} = press, to = moved && from && caretAt(ev);
-      if (to) selection.setBaseAndExtent(from.startContainer, from.startOffset, to.startContainer, to.startOffset);
+      press.at = ev;
+      if (!press.moved) return;
+      if (edge) extend(); else follow();
     });
     cap.addEventListener('lostpointercapture', () => {
       if (!press) return;
@@ -574,11 +588,12 @@ formats.html = async () => {
       const text = press.moved && String(selection);
       if (text) send('selected', {text});
     });
-    // the keyboard stays out of the frame, so the browser has nothing of its own to copy
-    document.addEventListener('copy', (ev) => {
+    // the keyboard stays out of the frame, so the browser has nothing of its own to copy;
+    // a taken beforecopy is what enables Copy in the menu
+    for (const type of ['beforecopy', 'copy']) document.addEventListener(type, (ev) => {
       const text = String(selection);
       if (!text || String(getSelection()) || document.activeElement.matches('textarea, input')) return;
-      ev.clipboardData.setData('text/plain', text);
+      if (type === 'copy') ev.clipboardData.setData('text/plain', text);
       ev.preventDefault();
     });
   }
