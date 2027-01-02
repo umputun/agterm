@@ -83,7 +83,7 @@ public final class PageAttachmentBook {
             chromeless: overlay.chromeless, javascript: overlay.javascript, navigation: overlay.navigation,
             browse: overlay.browse, persistent: overlay.persistent, backgroundColor: backgroundColor,
             pane: nil, sizePercent: nil, follow: false, markdownLinks: overlay.markdownLinks, acceptFiles: overlay.acceptFiles,
-            ctrlTab: overlay.ctrlTab)
+            ctrlTab: overlay.ctrlTab, pageKeysFirst: overlay.pageKeysFirst)
         return ControlResponse(ok: true, result: ControlResult(id: owner.uuidString, parent: parent?.uuidString, companionPage: page))
     }
 

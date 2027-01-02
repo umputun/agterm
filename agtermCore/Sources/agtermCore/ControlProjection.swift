@@ -614,8 +614,10 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     public let browse: Bool
     /// esc is what Esc does to a URL page that leaves it unhandled, `close` or `hide`; omitted when the page keeps Esc.
     public let esc: String?
-    /// ctrlTab is true for a page opened with `--ctrl-tab`, omitted otherwise.
+    /// ctrlTab is true for a page opened with `--ctrl-tab` or `--page-keys-first`, omitted otherwise.
     public let ctrlTab: Bool?
+    /// pageKeysFirst is true for a page opened with `--page-keys-first` and for a rendered review, omitted otherwise.
+    public let pageKeysFirst: Bool?
     /// zoom is the size factor the page takes, the one of text viewers and reviews or the one of every other page; 1 by
     /// default.
     public let zoom: Double?
@@ -644,7 +646,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
                 error: String?, page: String? = nil, title: String? = nil, canGoBack: Bool? = nil,
                 canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, acceptFiles: Bool = false,
                 fileDrops: Bool = false, chromeless: Bool = false,
-                zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false, esc: String? = nil, ctrlTab: Bool? = nil,
+                zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false, esc: String? = nil, ctrlTab: Bool? = nil, pageKeysFirst: Bool? = nil,
                 hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil, review: String? = nil,
                 methods: [String]? = nil, fileTree: ControlFileTreeNode? = nil) {
         self.id = id
@@ -680,12 +682,13 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         self.browse = browse
         self.esc = esc
         self.ctrlTab = ctrlTab
+        self.pageKeysFirst = pageKeysFirst
         self.zoom = zoom
     }
 
     enum CodingKeys: String, CodingKey {
         case pane, file, cwd, url, image, markdown, document, pdf, text, markdownView, state, error, page, title, canGoBack, canGoForward, navigation, javascript
-        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, ctrlTab, zoom, id, hidden, remote, replica, clicked, review, methods, fileTree
+        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, ctrlTab, pageKeysFirst, zoom, id, hidden, remote, replica, clicked, review, methods, fileTree
     }
 
     public init(from decoder: Decoder) throws {
@@ -715,6 +718,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         browse = try c.decodeIfPresent(Bool.self, forKey: .browse) ?? false
         esc = try c.decodeIfPresent(String.self, forKey: .esc)
         ctrlTab = try c.decodeIfPresent(Bool.self, forKey: .ctrlTab)
+        pageKeysFirst = try c.decodeIfPresent(Bool.self, forKey: .pageKeysFirst)
         zoom = try c.decodeIfPresent(Double.self, forKey: .zoom)
         id = try c.decodeIfPresent(String.self, forKey: .id)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)

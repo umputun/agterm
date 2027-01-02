@@ -168,10 +168,15 @@ paths:
   release. Auxiliary windows and sheets keep native handling: a fresh key never reaches the window behind
   through the monitor, Undo Close and Ctrl-1/2 included, by decision, and a step the menu started keeps repeating there.
   With no key window (every window minimized) the monitor still runs a primary Undo Close, which has no menu equivalent.
-  `KeyboardMonitor.focus(of:)` checks the first responder on every press and repeat. Focused web and
-  read-only native pages get first chance at primary menu shortcuts and matching step repeats.
-  The monitor keeps the release of a step it started. It always claims `close_session`, `toggle_overlay`,
-  `reload_page` and `toggle_fullscreen` over a page, even when unavailable.
+  `KeyboardMonitor.focus(of:)` checks the first responder on every press and repeat.
+  Over a focused web or read-only native page the monitor claims every bound action, even when unavailable, so a busy
+  page cannot delay it; only a single-chord `undo_close` goes to the page.
+  A `--page-keys-first` page and a rendered review (`HtmlOverlay.pageKeysFirst`) get primary shortcuts and matching step
+  repeats first, and the menu runs what comes back unused. The monitor keeps the release of a step it started and still
+  claims `close_session`, `toggle_overlay`, `reload_page` and `toggle_fullscreen`.
+  By decision such a page may answer late: a shortcut then waits for it, and a key pressed after one can be lost.
+  A key a page left unused comes back through `NSApp` on the same event. It is never matched again, and it is dropped once
+  another view has the keyboard, or a late Return would run a command in the next session (`cameBackLate`).
 - Palette `run(_:)` no-ops without an active session. A no-surface chord uses the active session when
   available; otherwise `spawnSessionless` supplies empty session fields plus frontmost window/socket so
   launchers still work. If `referencesSessionScopedContext` finds any session/workspace/selection token

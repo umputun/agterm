@@ -78,15 +78,18 @@ public struct PresentationPage: Codable, Equatable, Sendable {
     public var esc: String?
     /// ctrlTab is `HtmlOverlay.ctrlTab`, left out when false; an older presenter ignores it and keeps the key.
     public var ctrlTab: Bool?
+    /// pageKeysFirst is `HtmlOverlay.pageKeysFirst`, left out when false; an older presenter ignores it.
+    public var pageKeysFirst: Bool?
 
     public init(page: String, token: String, source: PresentationPageSource, identity: String, chromeless: Bool,
                 javascript: Bool, navigation: Bool, browse: Bool, persistent: Bool, backgroundColor: String?,
                 pane: PresentationPane?, sizePercent: Int?, points: OverlayPointSize = OverlayPointSize(),
                 follow: Bool, markdownLinks: MarkdownLinkGrant? = nil, textLog: TextLog? = nil,
                 textSeed: PresentationTextState? = nil, acceptFiles: Bool = false, fileDrops: Bool = false,
-                esc: PageEscape? = nil, ctrlTab: Bool = false) {
+                esc: PageEscape? = nil, ctrlTab: Bool = false, pageKeysFirst: Bool = false) {
         self.esc = esc?.rawValue
         self.ctrlTab = ctrlTab ? true : nil
+        self.pageKeysFirst = pageKeysFirst ? true : nil
         self.acceptFiles = acceptFiles ? true : nil
         self.fileDrops = fileDrops ? true : nil
         self.markdownLinks = markdownLinks

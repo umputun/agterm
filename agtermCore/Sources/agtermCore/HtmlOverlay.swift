@@ -392,6 +392,8 @@ public struct HtmlOverlay: Equatable, Sendable {
     public let esc: PageEscape?
     /// ctrlTab offers Ctrl-Tab to the page first; a press it leaves unhandled opens the session switcher.
     public let ctrlTab: Bool
+    /// pageKeysFirst offers the primary shortcuts to the page before agterm.
+    public let pageKeysFirst: Bool
     /// clicked marks a page a terminal click opened, which `AppStore.releaseHiddenClickedPage` lets a later click
     /// replace. Local: presentation frames do not carry it.
     public let clicked: Bool
@@ -450,14 +452,14 @@ public struct HtmlOverlay: Equatable, Sendable {
 
     public init(pageRow source: HtmlSource, options: ControlSessionOverlayOpenOptions) {
         self.init(source: source, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
-                  chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, ctrlTab: options.ctrlTab,
+                  chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, ctrlTab: options.ctrlTab, pageKeysFirst: options.pageKeysFirst,
                   markdownLinks: options.markdownLinks)
     }
 
     /// init drops navigation from a markdown page without `markdownLinks`, so its strip never offers Back and
     /// Forward its links cannot use.
     public init(source: HtmlSource, navigation: Bool = false, javascript: Bool = false, acceptFiles: Bool = false, fileDrops: Bool = false,
-                chromeless: Bool = false, persistent: Bool = false, browse: Bool = false, esc: PageEscape? = nil, ctrlTab: Bool = false,
+                chromeless: Bool = false, persistent: Bool = false, browse: Bool = false, esc: PageEscape? = nil, ctrlTab: Bool = false, pageKeysFirst: Bool = false,
                 clicked: Bool = false,
                 id: UUID = UUID(), replicaOf: UUID? = nil, textLog: TextLog? = nil, markdownLinks: MarkdownLinkGrant? = nil,
                 imagePixels: ImagePixels? = nil) {
@@ -478,7 +480,9 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.persistent = persistent
         self.browse = browse
         self.esc = esc
-        self.ctrlTab = ctrlTab && javascript
+        self.ctrlTab = (ctrlTab || pageKeysFirst) && javascript
+        // a rendered review has keys of its own, though the page's scripts are off
+        self.pageKeysFirst = (pageKeysFirst && javascript) || source.viewer == .review
         textExpand = isTable
         textWrap = source.reviewID != nil
     }

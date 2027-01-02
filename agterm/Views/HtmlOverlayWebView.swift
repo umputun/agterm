@@ -12,6 +12,7 @@ final class HtmlOverlayWebView: WKWebView {
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
     var takesCtrlTab: (() -> Bool)?
+    var takesKeysFirst: (() -> Bool)?
     /// onKey takes a Files page's own keys before the page does.
     var onKey: ((NSEvent) -> Bool)?
     /// refusesFocus keeps a sidebar panel's page off the keyboard: clicks reach the page, keys stay where they were.
@@ -50,6 +51,20 @@ final class HtmlOverlayWebView: WKWebView {
     private var dragInWebKit = false
     private var droppedKeys = Set<UInt16>()
     private var pageHidden: Bool { loadFailed?() == true || awaitsFirstContent?() == true }
+    private static var senderKey: UInt8 = 0
+    // stands for the view on an event, which a hung page's queue can hold forever
+    private let sender = NSObject()
+
+    /// cameBackLate is nil for a fresh press, and true once `responder` is no longer the page the key was sent to: WebKit
+    /// returns a key its page left unused through `NSApp`, on the same event.
+    static func cameBackLate(_ event: NSEvent, to responder: NSResponder?) -> Bool? {
+        guard let sender = objc_getAssociatedObject(event, &senderKey) as? NSObject else { return nil }
+        return sender !== (responder as? HtmlOverlayWebView)?.sender
+    }
+
+    private func markSent(_ event: NSEvent) {
+        objc_setAssociatedObject(event, &Self.senderKey, sender, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
 
     /// setDropsEnabled keeps a page that is not on screen out of drag-destination lookup, which SwiftUI
     /// opacity does not do; a rejecting `draggingEntered` would still swallow the drop.
@@ -251,6 +266,7 @@ final class HtmlOverlayWebView: WKWebView {
         if onCancel != nil, event.isARepeat, Self.cancels(event) { return }
         guard Self.drops(event, hidden: pageHidden, keys: &droppedKeys) else {
             if onKey?(event) == true { return }
+            markSent(event)
             return super.keyDown(with: event)
         }
         if Self.cancels(event, hidden: true) { onCancel?() }
@@ -278,6 +294,7 @@ final class HtmlOverlayWebView: WKWebView {
         let hidden = pageHidden, focused = window?.firstResponder === self
         // claimed, or the menu would run a dropped chord's repeats
         if focused, Self.drops(event, hidden: hidden, keys: &droppedKeys), !hidden { return true }
+        if focused { markSent(event) }
         guard Self.cancels(event, hidden: hidden), focused else {
             return hidden ? false : super.performKeyEquivalent(with: event)
         }

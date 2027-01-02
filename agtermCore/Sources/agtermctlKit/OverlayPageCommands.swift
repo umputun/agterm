@@ -139,6 +139,12 @@ extension Session.Overlay.Open {
         calling preventDefault(); otherwise the session switcher opens as usual.
         """
 
+    static let pageKeysFirstHelp: ArgumentHelp = """
+        With --js, give the page agterm's shortcuts and Ctrl-Tab first while it has the keyboard; agterm runs what the \
+        page leaves unused. close_session, toggle_overlay, reload_page, toggle_fullscreen, alternative shortcuts \
+        except a single-chord undo_close, leader sequences and custom commands still go to agterm first.
+        """
+
     /// The `--block` poll request. Extracted from `run()` so the `--pane` forwarding is assertable
     /// without a live socket: polling a pane overlay with no pane reads the session-wide slot and
     /// blocks forever. No window scope — the returned id is globally unique and resolves cross-window,

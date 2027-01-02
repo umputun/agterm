@@ -89,6 +89,8 @@ final class KeyboardMonitor {
     }
 
     func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
+        // judged on its way to the page already; a second pass would count it as a new press
+        if let late = HtmlOverlayWebView.cameBackLate(event, to: window?.firstResponder) { return late }
         if swallowsLentTab(event, in: window) { return true }
         let code = event.keyCode
         switch event.type {
@@ -144,13 +146,13 @@ final class KeyboardMonitor {
             return true
         }
         let focus = Self.focus(of: window.firstResponder)
-        if focus == .textEditor { resetSequence() }
-        // Yield matching menu repeats without giving up ownership of the release.
-        if focus != .terminal && repeatsMenuStep(event) { return false }
         if focus == .textEditor {
-            if event.isARepeat { return presses.held[code] != nil }
+            resetSequence()
+            // Yield matching menu repeats without giving up ownership of the release.
+            if event.isARepeat { return presses.held[code] != nil && !repeatsMenuStep(event) }
             return focusPaneIfUnbound(event, in: window)
         }
+        if repeatsMenuStep(event) && pageTakesKeysFirst(in: window) { return false }
         if event.isARepeat {
             guard let press = presses.held[code] else {
                 // Focus may have moved from an editor, or Command joined a held key.
@@ -169,6 +171,10 @@ final class KeyboardMonitor {
         }
         guard let chord = event.menuChord else { return focusPaneIfUnbound(event, in: window) }
         return dispatch(chord, event: event, in: window, focus: focus)
+    }
+
+    private func pageTakesKeysFirst(in window: NSWindow) -> Bool {
+        (window.firstResponder as? HtmlOverlayWebView)?.takesKeysFirst?() == true
     }
 
     private func lend(_ event: NSEvent, in window: NSWindow) -> Bool {
@@ -298,7 +304,7 @@ final class KeyboardMonitor {
         case .firedBuiltin(let action, let viaLeader):
             let primary = !viaLeader && settings.keymap.equivalent(for: action) == matchedChord
             if focus == .page {
-                if primary && !Self.pageOverrides.contains(action) { return false }
+                if primary && pageTakesKeysFirst(in: window) && !Self.pageOverrides.contains(action) { return false }
                 if !viaLeader && action == .undoClose { return false }
             }
             // Claim before dispatch. An action can reload the keymap or move focus synchronously.
