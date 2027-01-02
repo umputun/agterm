@@ -90,7 +90,7 @@ final class KeyboardMonitor {
 
     func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
         // judged on its way to the page already; a second pass would count it as a new press
-        if let late = HtmlOverlayWebView.cameBackLate(event, to: window?.firstResponder) { return late }
+        if let late = HtmlOverlayWebView.cameBackLate(event, to: window?.firstResponder) { return late || claimsRepeat(event) }
         if swallowsLentTab(event, in: window) { return true }
         let code = event.keyCode
         switch event.type {
@@ -120,7 +120,7 @@ final class KeyboardMonitor {
             if switcher.isActive { switcher.cancel() }
             guard event.type == .keyDown else { return false }
             if window == nil && undoCloseWithoutKeyWindow(event) { return true }
-            return presses.held[code] != nil && !repeatsMenuStep(event)
+            return claimsRepeat(event)
         }
         if event.type == .flagsChanged {
             guard !event.modifierFlags.contains(.control) else { return false }
@@ -149,7 +149,7 @@ final class KeyboardMonitor {
         if focus == .textEditor {
             resetSequence()
             // Yield matching menu repeats without giving up ownership of the release.
-            if event.isARepeat { return presses.held[code] != nil && !repeatsMenuStep(event) }
+            if event.isARepeat { return claimsRepeat(event) }
             return focusPaneIfUnbound(event, in: window)
         }
         if repeatsMenuStep(event) && pageTakesKeysFirst(in: window) { return false }
@@ -208,6 +208,10 @@ final class KeyboardMonitor {
         if released || !event.isARepeat { tabOwner = nil }
         guard released || event.isARepeat else { return false }
         return window?.firstResponder.map(ObjectIdentifier.init) != owner
+    }
+
+    private func claimsRepeat(_ event: NSEvent) -> Bool {
+        event.isARepeat && presses.held[event.keyCode] != nil && !repeatsMenuStep(event)
     }
 
     private func repeatsMenuStep(_ event: NSEvent) -> Bool {

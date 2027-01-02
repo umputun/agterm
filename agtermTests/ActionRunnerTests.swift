@@ -602,7 +602,7 @@ final class ActionRunnerTests: XCTestCase {
     func testChordsReachTheCommandsOverAFocusedPage() throws {
         let fix = try fixture()
         for focus in [PageFocus.web, .native] {
-            let session = try openPage(fix, focus: focus)
+            let session = try openPage(fix, focus: focus, keysFirst: true)
             let sidebar = fix.store.sidebarVisible
 
             XCTAssertTrue(fix.monitor.handle(leader, in: window), "\(focus)")
@@ -632,7 +632,7 @@ final class ActionRunnerTests: XCTestCase {
     }
 
     // regression: a busy page sent Return back after the session had changed, and the next shell ran it
-    func testAKeyAPageReturnsLateNeverFollowsTheKeyboardOrBreaksALeader() throws {
+    func testAKeyAPageReturnsLateNeverFollowsTheKeyboardBreaksALeaderOrRunsAgain() throws {
         let fix = try fixture(keymap: "map f6>return toggle_sidebar"), monitor = fix.monitor
         monitor.stop()
         let page = HtmlOverlayWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 200), configuration: WKWebViewConfiguration())
@@ -641,10 +641,10 @@ final class ActionRunnerTests: XCTestCase {
         page.loadHTMLString("<p>Keys are unused</p>", baseURL: nil)
         wait { !page.isLoading }
         XCTAssertTrue(window.makeFirstResponder(page))
-        let enter = keyDown("\r", keyCode: 36, mods: [])
+        let enter = keyDown("\r", keyCode: 36, mods: []), held = keyDown("\r", keyCode: 36, mods: [], repeating: true)
         var returned = false
         let observer = try XCTUnwrap(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event === enter else { return event }
+            guard event === enter || event === held else { return event }
             returned = true
             return nil
         })
@@ -659,6 +659,8 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
         XCTAssertTrue(monitor.handle(keyDown("\r", keyCode: 36, mods: []), in: window))
         XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+        window.sendEvent(held)
+        XCTAssertTrue(monitor.handle(held, in: window), "one held press ran its action once per repeat")
 
         window.makeFirstResponder(nil)
         XCTAssertTrue(monitor.handle(enter, in: window))
@@ -667,6 +669,7 @@ final class ActionRunnerTests: XCTestCase {
     func testFocusedPageKeepsDisabledOverridesOutOfTheResponderChain() throws {
         let fix = try fixture(keymap: "map f6 toggle_overlay\nmap f5 reload_page")
         let page = HtmlOverlayWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        page.takesKeysFirst = { true }
         window.contentView = page
         XCTAssertTrue(window.makeFirstResponder(page))
         XCTAssertFalse(Action.toggleOverlay.isEnabled(in: fix.actions.actionContext))

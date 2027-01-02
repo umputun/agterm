@@ -1483,8 +1483,8 @@ error keeps those names for compatibility.
   With `--page-keys-first`, which needs `--js` too, agterm's shortcuts go to the page first while it has the keyboard, is
   in sight and has loaded. It includes `--ctrl-tab`, and agterm runs what the page leaves unused. A text field also keeps the keys it edits with, such as ⌘⇧↑ to select. While the
   page is busy, a shortcut waits for its answer and a key pressed after it can be lost. `close_session`, `toggle_overlay`,
-  `reload_page`, `toggle_fullscreen`, alternatives after the first chord (single-chord `undo_close` excepted), leaders and
-  custom commands still go to agterm first. Read back `pageKeysFirst` beside `ctrlTab`; a rendered review has `pageKeysFirst` alone, for the keys of its lists.
+  `reload_page`, `toggle_fullscreen`, the pane keys Ctrl-1 and Ctrl-2, alternatives after the first chord (single-chord
+  `undo_close` excepted), leaders and custom commands still go to agterm first. Read back `pageKeysFirst` beside `ctrlTab`; a rendered review has `pageKeysFirst` alone, for the keys of its lists.
   `--chromeless` is accepted only when the host is exactly `127.0.0.1`, `::1` or `localhost`, so a
   dashboard served on this Mac can drop the strip; any other host is refused (`--chromeless with --url
   requires a loopback host: 127.0.0.1, ::1 or localhost`), as are `--browse` and `--navigation`. Such a
@@ -2834,7 +2834,7 @@ accepts the file: a chord the menu bar does not carry still shows only in `keyma
   menu. A disabled menu item cannot execute its action through AppKit.
 
 **Diagnosing a shortcut.** Check `diagnostics` and look up the binding in `actions` or `commands`.
-With a terminal pane focused, the keyboard monitor checks the loaded keymap and live action
+With a terminal pane or a page without `pageKeysFirst` focused, the keyboard monitor checks the loaded keymap and live action
 availability directly. For example, a pane focus action requires a split. A missing or stale menu
 shortcut alone cannot explain a failure there. Use `menu` to inspect the shortcuts AppKit handles,
 including in native text fields. After a reload, SwiftUI can refresh the menu later than the keymap.

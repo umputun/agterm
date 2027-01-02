@@ -141,8 +141,8 @@ extension Session.Overlay.Open {
 
     static let pageKeysFirstHelp: ArgumentHelp = """
         With --js, give the page agterm's shortcuts and Ctrl-Tab first while it has the keyboard; agterm runs what the \
-        page leaves unused. close_session, toggle_overlay, reload_page, toggle_fullscreen, alternative shortcuts \
-        except a single-chord undo_close, leader sequences and custom commands still go to agterm first.
+        page leaves unused. close_session, toggle_overlay, reload_page, toggle_fullscreen, Ctrl-1, Ctrl-2, \
+        alternative shortcuts except a single-chord undo_close, leader sequences and custom commands still go to agterm first.
         """
 
     /// The `--block` poll request. Extracted from `run()` so the `--pane` forwarding is assertable

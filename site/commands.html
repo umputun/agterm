@@ -2525,7 +2525,7 @@ done</code></pre>
               includes <code>--ctrl-tab</code>. agterm runs what the page leaves unused, and a text
               field keeps the keys it edits with. While the page is busy, a shortcut waits for it and a key pressed after it
               can be lost. <code>close_session</code>, <code>toggle_overlay</code>, <code>reload_page</code>,
-              <code>toggle_fullscreen</code>, alternatives after the first chord (single-chord
+              <code>toggle_fullscreen</code>, the pane keys Ctrl-1 and Ctrl-2, alternatives after the first chord (single-chord
               <code>undo_close</code> excepted), leader sequences and custom commands still go to agterm first. Read it back as <code>pageKeysFirst</code> beside <code>ctrlTab</code>; a rendered
               review has <code>pageKeysFirst</code> alone.
             </p>
@@ -4609,7 +4609,8 @@ done</code></pre>
               marked when a <code>map</code> line moved it off its default), <code>commands</code>,
               <code>diagnostics</code> (line and message, not just the count), and <code>menu</code> — the key
               equivalents the menu bar carries, nested submenus included, each with its selector and marked
-              <code>enabled: false</code> when the item is disabled. With a terminal focused, agterm checks
+              <code>enabled: false</code> when the item is disabled. With a terminal focused, or a page
+              without <code>pageKeysFirst</code>, agterm checks
               the loaded keymap and action availability directly, even if the menu shows a different chord.
               Use <code>menu</code> to inspect the shortcuts AppKit handles.
               The pane actions list the physical Ctrl-1 and Ctrl-2 shortcuts under <code>alternates</code>

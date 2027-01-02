@@ -173,10 +173,11 @@ paths:
   page cannot delay it; only a single-chord `undo_close` goes to the page.
   A `--page-keys-first` page and a rendered review (`HtmlOverlay.pageKeysFirst`) get primary shortcuts and matching step
   repeats first, and the menu runs what comes back unused. The monitor keeps the release of a step it started and still
-  claims `close_session`, `toggle_overlay`, `reload_page` and `toggle_fullscreen`.
+  claims `close_session`, `toggle_overlay`, `reload_page`, `toggle_fullscreen` and the unbound Ctrl-1 and Ctrl-2.
   By decision such a page may answer late: a shortcut then waits for it, and a key pressed after one can be lost.
-  A key a page left unused comes back through `NSApp` on the same event. It is never matched again, and it is dropped once
-  another view has the keyboard, or a late Return would run a command in the next session (`cameBackLate`).
+  A key a page left unused comes back through `NSApp` on the same event. It is never matched again, but a repeat of
+  a claimed press is swallowed, or one held press would run its action many times.
+  It is dropped once another view has the keyboard, or a late Return would run a command in the next session (`cameBackLate`).
 - Palette `run(_:)` no-ops without an active session. A no-surface chord uses the active session when
   available; otherwise `spawnSessionless` supplies empty session fields plus frontmost window/socket so
   launchers still work. If `referencesSessionScopedContext` finds any session/workspace/selection token
@@ -237,7 +238,8 @@ paths:
   counts as a match. Editors only check whether a binding starts with the chord. `keymap list`
   includes the active fallbacks in pane action alternatives using the current layout.
   Undo Close and Toggle Full Screen have no menu equivalent.
-  The monitor and the menu both hold every other primary, and the monitor runs it first, when enabled, while a terminal has focus.
+  The monitor and the menu both hold every other primary, and the monitor runs it first while a terminal has focus, when enabled,
+  and while a page without `pageKeysFirst` has it.
   Its chords come from `keymap.conf` only: a macOS App Shortcuts override is ignored there by decision,
   also when it gives the chord to another agterm item.
 - `Action.isRepeatable` controls every direct binding, including function keys and alternatives.
