@@ -231,8 +231,7 @@ formats.html = async () => {
     return isCut(left, right, whole.width) || isCut(top, bottom, whole.height) ? null : {left, right, top, bottom, height: bottom - top};
   };
   const canScroll = (overflow) => /(auto|scroll)/.test(overflow);
-  // the page's own css can leave room for a shown box. Its height never depends on where it lands, or the room and the
-  // place would keep changing each other
+  // measure the box independently of placement to avoid a layout loop
   let noted = new Map();
   const tellHeights = () => {
     const now = new Map();
@@ -247,13 +246,17 @@ formats.html = async () => {
     noted = now;
   };
   const place = () => {
-    tellHeights();
     const w = floats.clientWidth, h = floats.clientHeight;
-    const below = dom.scrollHeight(dom.documentElement(doc)) - win.scrollY;
     const setTall = (s) => {
       const tall = s.classList.contains('tall');
       s.classList.toggle('tall', s.scrollHeight - (tall ? 6 : 0) > h - 16);
     };
+    for (const s of slots.children) {
+      s.classList.toggle('loose', !keyEl(s.dataset.key));
+      setTall(s);
+    }
+    tellHeights();
+    const below = dom.scrollHeight(dom.documentElement(doc)) - win.scrollY;
     topEl.style.top = `${8 - win.scrollY}px`;
     setTall(fileSlot);
     const fileTop = topEl.offsetTop + fileSlot.offsetTop;
@@ -263,8 +266,6 @@ formats.html = async () => {
     // every size and rect is read before any place is written
     const rows = Array.from(slots.children, (s) => {
       const el = keyEl(s.dataset.key);
-      s.classList.toggle('loose', !el);
-      setTall(s);
       // scrolling brings nothing below a pinned element into view
       const floor = el && isPinned(el) ? h : Math.max(h, below);
       const left = el && through(el, canScroll);

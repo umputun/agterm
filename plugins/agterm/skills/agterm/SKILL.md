@@ -978,8 +978,8 @@ In a diff or a folder a card also names its file: `"path": "src/main.go"`. `rema
 when your tool calls have a time limit; `review result ID --wait` picks it up again. When you edited the text for the user's notes,
 a next round can say what changed in `change` cards. A submit is feedback, never permission to push, post or merge.
 
-On a `--render` page a note covers the text below its element. When you write the HTML yourself, put this rule in its
-CSS and the page leaves room for each note and card while it is shown:
+On a `--render` page notes and cards float over the page. When you write the HTML yourself, this rule in its CSS leaves
+room for them below each element, in a single column of ordinary blocks:
 
 ```css
 [data-agterm-noted] { margin-bottom: calc(var(--agterm-note-height) + 8px); }

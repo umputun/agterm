@@ -2308,9 +2308,10 @@ A file in a merge conflict shows no lines in a diff review; `--diff HEAD` compar
   command line. It waits while agterm restarts if its own shell lives; after 10 minutes without agterm, or without the host that keeps the review, it exits 1.
   `review result ID --wait` goes on with it.
 - `--render` shows an `.html` or `.htm` file as a page: no scripts, no network. It does not take `--fit`.
-  Notes and cards float over the page. While the box of one is shown, its element has the attribute `data-agterm-noted` and the CSS
-  variable `--agterm-note-height`, the height of the box in px, so the page's CSS can leave room with `margin-bottom`. A margin does
-  nothing for a table row, a table cell or an inline element.
+  Notes and cards float over the page, one box for all of an element's. While the box is shown, the element has the attribute
+  `data-agterm-noted` and the CSS variable `--agterm-note-height`, the height of the box in px with an open editor in it, so the page's
+  CSS can leave room with `margin-bottom`. That works in a single column of ordinary blocks; a margin does nothing for a table row, a
+  table cell or text within a line.
 - `--folder DIR` shows exactly DIR as a tree, a worktree included, and takes neither `--fit` nor `--render`. A card names its file by
   `path`, relative to DIR, without `side`. A file with a card or a note is kept as the user saw it, at most 64 MB for one review; the
   others follow the disk. Every note and reply in the answer has a `path`. `review show ID --content --path P` prints a kept text file.
