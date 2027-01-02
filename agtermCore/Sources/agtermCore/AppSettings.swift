@@ -253,7 +253,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .snoozed: return "Title-bar button listing the snoozed sessions of every open window, dimmed while none is snoozed"
         case .scratch: return "Title-bar button that shows and hides the session's scratch terminal"
         case .split: return "Title-bar button that splits the session, and hides or shows its split"
-        case .overlayToggle: return "Title-bar button that hides and shows the session's overlays, dimmed while it has none"
+        case .overlayToggle: return "Title-bar button that hides and shows the overlays on screen, dimmed while there are none"
         case .dashboard: return "Title-bar button that opens the dashboard of recently used sessions"
         case .quickTerminal: return "Title-bar button that opens the quick terminal"
         case .customCommands: return "Title-bar button listing the custom commands from keymap.conf"

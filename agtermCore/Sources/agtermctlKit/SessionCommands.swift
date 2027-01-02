@@ -667,7 +667,7 @@ struct Session: ParsableCommand {
             @Flag(name: .customLong("ctrl-tab"), help: Open.ctrlTabHelp) var ctrlTab = false
             @Flag(name: .customLong("page-keys-first"), help: Open.pageKeysFirstHelp) var pageKeysFirst = false
             @Option(name: .long, help: """
-                Working directory (default: the session's current directory). With --html, grants read access \
+                Working directory (default: the session's, or the scratch's with --pane scratch). With --html, grants read access \
                 inside this directory; relative links resolve beside FILE. Without --cwd, the page has no file access.
                 """)
             var cwd: String?

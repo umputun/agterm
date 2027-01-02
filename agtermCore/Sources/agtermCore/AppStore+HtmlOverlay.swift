@@ -173,6 +173,9 @@ public struct HtmlPagePlace {
     let placement: HtmlPagePlacement
     let workspaceID: UUID
 
+    /// pane is the terminal the page covers alone, nil for a session-wide page and a page row's own.
+    public var pane: OverlayPane? { placement.pane }
+
     /// page is the page the place holds now.
     public var page: HtmlOverlay? { placement.pane.map { session.paneOverlay($0)?.html } ?? session.htmlOverlay }
 }

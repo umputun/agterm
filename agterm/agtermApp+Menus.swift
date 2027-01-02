@@ -376,7 +376,7 @@ extension agtermApp {
                 Label(scratchShown ? "Hide Scratch" : "Show Scratch", systemImage: "rectangle")
                     .menuButton(.toggleScratch, in: menu)
                 let overlaySession = library.activeStore?.activeSession
-                let overlaysShown = overlaySession?.anyOverlayShown(nil) ?? true
+                let overlaysShown = overlaySession?.displayedOverlayShown ?? true
                 Label(overlaysShown ? "Hide Overlays" : "Show Overlays", systemImage: "rectangle.on.rectangle")
                     .menuButton(.toggleOverlay, in: menu)
                 // Leave ⌘R to the terminal when there is no reloadable page.

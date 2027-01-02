@@ -389,6 +389,11 @@ struct AppStorePaneTests {
         #expect(second.teardownCount == 1)
         #expect(scratch.teardownCount == 1)
         #expect(session.openPaneOverlays == [.left])
+
+        store.toggleScratch(session.id)
+        #expect(store.openPaneOverlay(session.id, pane: .scratch, command: "lazygit") == nil)
+        store.toggleScratch(session.id)
+        #expect(session.openPaneOverlays == [.left], "a program that never started must not block its caller")
     }
 
     @Test func closePrimaryPaneMigratesTheRightPaneOverlayWithItsExitCode() {

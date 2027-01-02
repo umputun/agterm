@@ -940,15 +940,13 @@ final class AppActions {
     /// callback clears the fields and refocuses — never a re-resolved target or a `start_search` round-trip,
     /// which on a split with focus moved to the OTHER pane puts that pane into search mode while
     /// `onSearchStart` closes only the pinned owner, stranding it. OPEN: `start_search` on the search target,
-    /// whose `onSearchStart` opens and pins the bar.
+    /// whose `onSearchStart` opens and pins the bar, replacing a search whose own surface is off screen.
     func toggleSearch() {
         guard !pickActive(for: library.activeWindowID) else { return }
         if coverTakesSearch() { return }
-        if store?.activeSession?.searchActive == true {
-            (store?.activeSession?.searchSurface as? GhosttySurfaceView)?.endSearch()
-            return
-        }
+        if let session = store?.activeSession, session.searchActive, !session.searchSurfaceCovered { return endSearch() }
         guard !terminalZoomActive, let target = searchTarget() else { return }
+        replaceOffScreenSearch(with: target)
         target.startSearch()
     }
 

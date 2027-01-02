@@ -2959,7 +2959,7 @@ done</code></pre>
             <div class="wire">session.overlay.close</div>
             <p>
               Close and destroy the overlay.
-              <code>--pane</code> closes that split pane's overlay; omit it for the session-wide one. It takes a
+              <code>--pane</code> closes the overlay over that split pane or the scratch; omit it for the session-wide one. It takes a
               <a href="#hud">HUD</a> down too, as a courtesy — the slot is the same one. A
               <a href="#review">review</a> is cancelled at once, notes and answers included; one shown over another session than its own
               goes back to it, still open.
@@ -3016,8 +3016,8 @@ done</code></pre>
               <strong>Returns</strong>
               <code>result.exitCode</code> once the overlay has closed. Errors
               <code class="nowrap">overlay still running</code> while it is up, and
-              <code class="nowrap">no overlay result</code> if none ran. <code>--pane</code> reads that split pane's
-              overlay; omit it for the session-wide one.
+              <code class="nowrap">no overlay result</code> if none ran. <code>--pane</code> reads the overlay
+              over that split pane or the scratch; omit it for the session-wide one.
             </p>
             <p class="note">
               A <a href="#hud">HUD</a> shows the app's own message, not a caller's program, so there is no status to
@@ -3051,7 +3051,7 @@ done</code></pre>
               <code>result.text</code> with the selection made INSIDE the overlay, without touching the system
               clipboard. <code>session copy</code> cannot reach it: that one addresses the pane the overlay covers, so a
               selection made in the overlay reads there as <code class="nowrap">no selection</code>.
-              <code>--pane</code> reads that split pane's overlay; omit it for the session-wide one.
+              <code>--pane</code> reads the overlay over that split pane or the scratch; omit it for the session-wide one.
             </p>
             <p class="note">
               Errors <code class="nowrap">no overlay</code> with nothing in the slot,

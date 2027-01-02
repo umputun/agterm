@@ -2,11 +2,11 @@ import AppKit
 import agtermCore
 
 extension AppActions {
-    /// toggleOverlays hides every program and page of the active session while any is shown, else shows them
-    /// all: the menu, palette, title-bar button and `toggle_overlay` chord share it with `session.overlay.toggle`.
+    /// toggleOverlays hides the active session's overlays in front of the user while any is shown, else shows them: the
+    /// menu, palette, title-bar button and `toggle_overlay` chord share it. `session.overlay.toggle` takes every one.
     func toggleOverlays() {
         guard uiActionsEnabled, let store, let session = store.activeSession else { return }
-        store.toggleOverlaysHidden(session.id, pane: nil)
+        store.toggleDisplayedOverlays(session.id)
     }
 
     // a page can hold first responder under an open palette

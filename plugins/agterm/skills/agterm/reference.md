@@ -344,7 +344,7 @@ while its program runs. That id names the pane even before its surface exists: `
 and a command that needs a surface refuses it until the surface exists. `originPaneID` is, on a left or right pane
 of a session attached from another host, that host's id for the pane: its daemon in `zmx tree` is `agterm-` and that
 id lowercased without hyphens; omitted otherwise, a server window's `paneID` already being the server's. `pendingMessages` counts the messages waiting in the
-pane's [msg](#msg) mailbox and is omitted at zero. `remote` is `true` on an origin's main or split pane whose
+pane's [msg](#msg) mailbox and is omitted at zero. `remote` is `true` on an origin's main or split pane, or shown scratch, whose
 next overlay goes to an attached Mac (see Remote sessions), omitted otherwise; an iPhone leading the pane
 takes its next ask, its next page and, on the main pane, the next session-wide page without it. `lead` is `leader`, `follower`
 or `unowned`: whether this Mac's window size is the one the pane's program sees. A pane that does not
@@ -1703,7 +1703,7 @@ error keeps those names for compatibility.
   `no page to go forward to`, `html overlay not realized` for a page never shown yet, `no default web
   browser to open the page in`, `show in Finder requires a file page`, and the two `reload` errors.
 - `session overlay close [--pane left|right|scratch] [--target] [--window W]` — close (destroy) the overlay.
-  `--pane` closes that split pane's overlay; omit it for the session-wide one. It also takes a HUD down,
+  `--pane` closes the overlay over that split pane or the scratch; omit it for the session-wide one. It also takes a HUD down,
   as a courtesy — the slot is the same one. For a program overlay shown on another Mac (see Remote sessions)
   the reply means the cancel was REQUESTED, not that the program ended; `session overlay result` reports how
   it ended.

@@ -557,7 +557,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <li>It opens in the session's directory. With Live sessions it survives a relaunch and comes back hidden; otherwise it is not restored.</li>
 </ul>
 <h3 id="terminals-search">Search</h3>
-<p>⌘F opens a search bar at the top of the focused terminal. It highlights matches in the live scrollback with an "N of M" counter. Enter steps forward, Shift-Enter back, Esc closes.</p>
+<p>⌘F opens a search bar at the top of the focused terminal. It highlights matches in the live scrollback with an "N of M" counter. Enter steps forward, Shift-Enter back, Esc closes. Hiding or covering the searched terminal hides the bar; it returns with its query when that terminal does, unless you opened Find on another terminal of the session.</p>
 <h3 id="terminals-paste">Paste and drop</h3>
 <p>⌘V, Edit ▸ Paste, a drop onto a pane and <a href="/commands#session"><code>agtermctl session paste</code></a> follow one rule, in a local pane and a remote one alike:</p>
 <ol>
@@ -572,7 +572,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <p>An overlay runs one program in a temporary terminal over a session and disappears when the program exits, leaving the session as it was. Scripts and agents use it to show an interactive program, such as a diff viewer or a process monitor, full size, as a floating panel, over one split pane while the other stays live, or over the scratch. The <a href="#agtermctl-overlays">agtermctl reference</a> has the commands.</p>
 <ul>
 <li>The same slot can hold a <strong>HUD</strong>: a small passive panel with a message instead of a program. The session stays focused and typable under it.</li>
-<li>⇧⌘J hides a session's program and page overlays without closing them, and brings them back; a hidden program keeps running. The View menu, the command palette, an optional title-bar button (<strong>Settings ▸ Interface</strong>) and <code>agtermctl session overlay hide|show|toggle</code> do the same. File ▸ Edit Keymap…, Edit Hooks…, Edit ghostty.conf… and Edit Remotes… cannot open over a session overlay out of sight: they beep, and bring a hidden one back unless a pane overlay is drawn over it.</li>
+<li>⇧⌘J hides the program and page overlays in front of you without closing them, and brings them back; a hidden program keeps running. It acts on the overlay over the whole session and on those over the terminals on screen: the scratch alone while it is up, else the split panes shown. An overlay shown on another Mac is left alone. The View menu, the command palette and an optional title-bar button (<strong>Settings ▸ Interface</strong>) do the same. <code>agtermctl session overlay hide|show|toggle</code> acts on all the session's overlays, or on one with <code>--pane</code>. File ▸ Edit Keymap…, Edit Hooks…, Edit ghostty.conf… and Edit Remotes… cannot open over a session overlay out of sight: they beep, and bring a hidden one back unless a pane overlay is drawn over it.</li>
 </ul>
 <p><strong>Pages.</strong> With <code>--html</code> the overlay shows a local HTML page, such as a report or chart an agent just made; with <code>--url</code>, a web page such as a running dev server.</p>
 <ul>
@@ -580,7 +580,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <li><code>--navigation</code> adds back, forward, reload, open in browser, and Show in Finder for a file or Copy Link for a URL.</li>
 <li>⌘R reloads the page in front of you, with or without <code>--navigation</code>, as View ▸ Reload Page does; <code>reload_page</code> rebinds it. With no page in front, ⌘R keeps its usual behavior. An open palette blocks page reload by shortcut.</li>
 <li><code>--chromeless</code> drops the strip from a file page, so a dashboard fills its session or pane like a native view. A web page may drop it too when served from <code>127.0.0.1</code>, <code>::1</code> or <code>localhost</code>, and then loads frames from its own site only.</li>
-<li>With <code>--url</code>, <code>--esc close</code> makes Esc close the page and <code>--esc hide</code> makes it hide the page. A pane page hides alone, and <code>agtermctl session overlay show --pane left|right|scratch</code> brings it back; a page over the whole session hides with all the session's program and page overlays, and ⇧⌘J brings them back. The site gets Esc first and keeps it by calling <code>preventDefault()</code>. Closing a dialog without cancelling the key can dismiss the overlay too. The iPhone ignores <code>--esc</code>.</li>
+<li>With <code>--url</code>, <code>--esc close</code> makes Esc close the page and <code>--esc hide</code> makes it hide the page. A pane page hides alone, and <code>agtermctl session overlay show --pane left|right|scratch</code> brings it back; a page over the whole session hides with all the session's program and page overlays, and ⇧⌘J brings back the ones in front of you, <code>agtermctl session overlay show</code> all of them. The site gets Esc first and keeps it by calling <code>preventDefault()</code>. Closing a dialog without cancelling the key can dismiss the overlay too. The iPhone ignores <code>--esc</code>.</li>
 <li>With <code>--js --ctrl-tab</code>, a page can use Ctrl-Tab for its own tabs. The page gets Ctrl-Tab and Ctrl-Shift-Tab first while it has the keyboard, and keeps a press by calling <code>preventDefault()</code>. A press it leaves unused switches sessions as usual. In a terminal, on any other page and under an open palette, Ctrl-Tab still switches sessions. The iPhone ignores <code>--ctrl-tab</code>.</li>
 <li>agterm's other shortcuts go to agterm before any page, so they work at once even while the page is busy. Open a web app that needs them itself, such as an editor with its own ⌘F, ⌘D or ⌃P, with <code>--js --page-keys-first</code>. That page gets them first, Ctrl-Tab included, and agterm runs what it leaves unused. If the page is slow, a shortcut waits for it, and a key pressed right after can be lost. <a href="#keymap-chords">A few shortcuts</a> stay with agterm. The iPhone ignores <code>--page-keys-first</code>.</li>
 <li>⌘+, ⌘− and ⌘0 zoom the page, and every later page opens at that zoom. Text and markdown files and reviews keep <a href="#links-files">a text size of their own</a>.</li>
@@ -1483,7 +1483,7 @@ The Interface tab: title-bar and sidebar controls. A toggle for a button shows t
 <ul>
 <li><strong>Back and forward</strong> puts the <a href="#navigation">Back and Forward</a> buttons right after the sidebar toggle. Each stays in place and is dimmed while it has no session to go to.</li>
 <li><strong>Workspace name</strong> shows before the session name, cut to 24 characters.</li>
-<li><strong>Hide overlays</strong> stays in place and is dimmed while the session has no overlay to hide.</li>
+<li><strong>Hide overlays</strong> stays in place and is dimmed while there is no overlay in front of you to hide or show.</li>
 <li><strong>Update available</strong> appears only while a background check has found a new version (<a href="#install-updates">Updates</a>).</li>
 <li><strong>Workspace add-session</strong> is the + shown on a workspace row on hover.</li>
 <li>Hiding <strong>Workspace icons</strong> or <strong>Session icons</strong> gives names more room, and takes what the icon shows with it: a session's split, flag fill, remote cloud, page glyph and icon-only tint, and a workspace's focus mark. A remote session's connection notice then shows when you hover its name.</li>
@@ -2365,8 +2365,8 @@ agtermctl session overlay open --session 41d0 --title-bar --target 9f3c   # anot
 <td>floating at a percent, back to full, or one floating axis in points</td>
 </tr>
 <tr>
-<td><code>--pane left\|right</code></td>
-<td>covers one split pane (below)</td>
+<td><code>--pane left|right|scratch</code></td>
+<td>covers one split pane or the scratch (below)</td>
 </tr>
 </tbody>
 </table>

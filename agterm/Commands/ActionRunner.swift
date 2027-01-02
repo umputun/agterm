@@ -132,9 +132,12 @@ final class ActionRunner {
 
     /// Run a command fired by KEYBIND: context from the surface that had focus at key-down, so a chord from a
     /// split/scratch (or during a window-switch race) runs against THAT surface's session/cwd/window and reads
-    /// its selection. A sessionless focused surface routes through `runFromSessionlessSurface`.
-    func runFromKeybind(_ command: CustomCommand, focusedSurface: GhosttySurfaceView?) {
-        guard let focusedSurface else { return runNoSurface(command) }
+    /// its selection. A sessionless focused surface routes through `runFromSessionlessSurface`, a page through `runFromPage`.
+    func runFromKeybind(_ command: CustomCommand, responder: NSResponder?) {
+        guard let focusedSurface = responder as? GhosttySurfaceView else {
+            if !runFromPage(command, responder: responder) { runNoSurface(command) }
+            return
+        }
         guard let session = focusedSurface.session, let store = library.store(owning: session) else {
             runFromSessionlessSurface(command, focusedSurface: focusedSurface)
             return
@@ -143,6 +146,24 @@ final class ActionRunner {
         // even before the flag catches up.
         let pane: CommandContext.Pane = (session.splitSurface as? GhosttySurfaceView) === focusedSurface ? .right : .left
         spawn(command, for: session, in: store, selectionSurface: focusedSurface, pane: pane)
+    }
+
+    /// runFromPage runs `command` for the terminal under the page holding `responder`, in whichever window owns it, with
+    /// that terminal's selection. False when no open session holds such a page.
+    private func runFromPage(_ command: CustomCommand, responder: NSResponder?) -> Bool {
+        guard let page = HtmlOverlayRegistry.shared.overlay(holding: responder) else { return false }
+        for windowID in library.openIDs() {
+            guard let store = library.store(for: windowID), let place = store.htmlPagePlace(page.id) else { continue }
+            let session = place.session
+            switch place.pane ?? (session.scratchActive ? .scratch : session.focusedPane) {
+            case .left: run(command, session: session, in: store, pane: .left)
+            case .right: run(command, session: session, in: store, pane: .right)
+            case .scratch:
+                spawn(command, for: session, in: store, selectionSurface: session.scratchSurface as? GhosttySurfaceView, pane: .scratch)
+            }
+            return true
+        }
+        return false
     }
 
     /// Resolve the surface and its owning store together, since a session id can repeat across windows.
@@ -172,7 +193,8 @@ final class ActionRunner {
         // what is underneath is what `topmostSurface` resolves once this overlay closes, and that is the
         // SCRATCH whenever one is up: a session-wide overlay sits above it, and it in turn covers a pane
         // overlay. Naming a pane there routes the reply into a surface the user cannot see.
-        if session.scratchActive { return .scratch }
+        // A zoomed scratch overlay stays up with its scratch hidden.
+        if session.scratchActive || overlayPane == .scratch { return .scratch }
         guard let overlayPane else { return session.focusedPane == .right ? .right : .left }
         return overlayPane == .right ? .right : .left
     }

@@ -66,6 +66,7 @@ extension AppStore {
 
     /// offerPendingInteractions hands `id`'s unpresented ask, pick, pages and jobs each to the viewer it routes to,
     /// ending first an ask or pick whose deadline passed, so an expired one is never shown. True when any was handed.
+    /// Work over a hidden scratch waits for the pass its show schedules: a viewer refuses it, which ends a job.
     @discardableResult
     public func offerPendingInteractions(forSession id: UUID, now: Date) -> Bool {
         var offered = false
@@ -74,7 +75,7 @@ extension AppStore {
             offered = offerPendingPick(forSession: id) || offered
         }
         guard let session = session(withID: id) else { return offered }
-        for slot in session.remoteOverlays.slots where slot.owner == nil {
+        for slot in session.remoteOverlays.slots where slot.owner == nil && (slot.pane != .scratch || scratchShown(session)) {
             let sent = slot.page != nil ? offerPendingPage(slot, in: session, now: now) : offerPendingOverlay(slot, in: session)
             offered = sent || offered
         }

@@ -732,6 +732,8 @@ extension AppStore {
     public func toggleScratch(_ sessionID: UUID, emitVisibility: Bool = true) {
         guard let session = session(withID: sessionID), session.content == .terminal else { return }
         session.scratchActive.toggle()
+        // as in `finishSplitVisibility`: an overlay with no program yet would never start or end under a hidden scratch
+        if !session.scratchActive { dropUnrealizedPaneOverlays(of: session) }
         if emitVisibility { emitPaneVisibility(.paneScratch, session: session, shown: session.scratchActive) }
         publishPaneLayout(session)
     }

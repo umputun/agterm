@@ -179,6 +179,7 @@ struct AppStoreRemoteOverlayTests {
         let older = try claimant(session, leads: [scratch])
         #expect(open(session, pane: .scratch) == .notPresented)
         #expect(requests(older.sink).isEmpty)
+        #expect(store.remotelyPresented(session, pane: scratch) == nil)
 
         let viewer = try claimant(session, leads: [scratch], kinds: [PresentationHub.leadReportKind, PresentationHub.scratchOverlayKind])
         let job = try job(of: open(session, pane: .scratch))
@@ -187,6 +188,10 @@ struct AppStoreRemoteOverlayTests {
         jobs.started(job)
         jobs.finish(job, .exited(3))
         #expect(session.scratchOverlayExitCode == 3)
+
+        #expect(store.remotelyPresented(session, pane: scratch) == true)
+        store.toggleScratch(session.id)
+        #expect(store.remotelyPresented(session, pane: scratch) == nil)
     }
 
     private func claimant(_ session: Session, leads: [UUID],

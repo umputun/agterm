@@ -1169,12 +1169,12 @@ final class ActionRunnerTests: XCTestCase {
 
     /// Runs `command` from `surface` and returns what it wrote, or nil if it never wrote anything. The spawn
     /// is a detached `/bin/sh`, so the file is the only channel back.
-    private func fired(_ runner: ActionRunner, from surface: GhosttySurfaceView,
+    private func fired(_ runner: ActionRunner, from responder: NSResponder,
                        writing body: String) throws -> String? {
         let probe = stateDir.appendingPathComponent("probe-\(UUID().uuidString).txt")
         runner.runFromKeybind(CustomCommand(name: "probe", command: "printf '%s' \(body) > \(probe.path)",
                                             shortcut: "ctrl+a>p"),
-                              focusedSurface: surface)
+                              responder: responder)
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
@@ -1204,6 +1204,32 @@ final class ActionRunnerTests: XCTestCase {
 
         XCTAssertEqual(written, "left \(session.id.uuidString)",
                        "the chord must name the covered pane and stay on the overlay's own session")
+    }
+
+    func testAChordOverTheScratchNamesTheScratchFromAPageAndFromAZoomedProgram() throws {
+        let fix = try fixture()
+        let owner = try XCTUnwrap(fix.store.currentWorkspaceID)
+        let session = try XCTUnwrap(fix.store.addSession(toWorkspace: owner, cwd: NSHomeDirectory()))
+        fix.store.toggleScratch(session.id)
+        session.scratchSurface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": "scratch-tok"])
+        session.scratchCwd = stateDir.path
+        let context = "\"$AGT_PANE|$AGT_PANE_ID|$AGT_SESSION_PWD|$AGT_SESSION_ID\""
+        let expected = "scratch|scratch-tok|\(stateDir.path)|\(session.id.uuidString)"
+        let file = stateDir.appendingPathComponent("notes.txt")
+        try "notes".write(to: file, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .text(path: file.path, line: nil), javascript: false)
+        XCTAssertNil(fix.store.openHtmlOverlay(session.id, pane: .scratch, overlay: overlay, sizePercent: nil))
+        let page = try XCTUnwrap(HtmlOverlayRegistry.shared.page(for: overlay, store: fix.store))
+        let other = try XCTUnwrap(fix.store.addSession(toWorkspace: owner, cwd: NSHomeDirectory()))
+        fix.store.selectSession(other.id)
+        XCTAssertEqual(try fired(fix.runner, from: page.view, writing: context), expected)
+
+        XCTAssertTrue(fix.store.closePaneOverlay(session.id, pane: .scratch))
+        fix.store.toggleScratch(session.id)
+        let program = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        session.setPaneOverlay(PaneOverlay(command: "lazygit"), pane: .scratch)
+        session.setPaneOverlaySurface(program, pane: .scratch)
+        XCTAssertEqual(try fired(fix.runner, from: program, writing: context), expected)
     }
 
     private func tokenedSplitSession(_ fix: Fixture) throws -> (session: Session, main: GhosttySurfaceView, split: GhosttySurfaceView) {

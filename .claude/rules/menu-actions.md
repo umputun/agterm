@@ -143,8 +143,9 @@ paths:
 - Dashboard uses Command-Shift-G, `Action.dashboard`, and `toggleDashboard`; it toggles an MRU,
   auto-sized grid unless terminal zoom is active. Share `dashboardMembers` with control.
 - View ▸ Hide/Show Overlays, the palette's Toggle Overlays, the optional title-bar button and `toggle_overlay`
-  run `AppActions.toggleOverlays`, the store toggle `session.overlay.toggle` uses. The item's title follows the
-  active session's state; it is enabled through `ActionContext.activeSessionHasOverlay`.
+  run `AppActions.toggleOverlays` over `Session.displayedOverlaySlots`: the session-wide slot and the panes on screen, the
+  scratch alone while it is up, never one another Mac presents. `session.overlay.toggle` without `--pane` takes every slot. The item's title follows the
+  same slots; it is enabled through `ActionContext.activeSessionHasOverlay`.
 - File ▸ Files (`open_files`, no default key) runs `AppActions.openFiles`, whose control twin is `session overlay open --folder`; the
   command takes a folder and never looks for one. A refusal shows in a HUD on the session. See [[control-api]].
 - View ▸ Reload Page (`reload_page`, default Command-R) reloads `Session.reloadablePage`, the topmost page unless
@@ -164,6 +165,8 @@ paths:
 ## Search
 
 - `Action.toggleSearch` defaults to Command-F and drives the focused surface's `start_search`.
+  A search whose surface goes off screen keeps its query, and its bar returns with the surface.
+  Command-F on another terminal meanwhile replaces it; each search callback checks that its surface still owns the search.
   View > Find and the palette read its configured equivalent.
 - `START_SEARCH` toggles: if this session's bar is visible, send `end_search`; otherwise open, seed the
   returned needle, and focus. `END_SEARCH` clears all four ephemeral fields and refocuses the terminal.

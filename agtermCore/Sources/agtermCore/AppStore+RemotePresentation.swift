@@ -427,10 +427,11 @@ extension AppStore {
         return ControlPresentersNode(mirrors: presented ? viewers - 1 : viewers, presenter: presented ? true : nil, viewers: viewers)
     }
 
-    /// remotelyPresented is the `tree` read-back of whether `pane`, a primary or split pane of `session`, hands its
+    /// remotelyPresented is the `tree` read-back of whether `pane`, a primary, split or shown scratch pane of `session`, hands its
     /// next work to an attached Mac; nil for any other pane and when it does not.
     func remotelyPresented(_ session: Session, pane: UUID?) -> Bool? {
-        guard let pane, pane == session.terminalIdentity || pane == session.splitPaneIdentity,
+        guard let pane, pane == session.terminalIdentity || pane == session.splitPaneIdentity
+                || (pane == session.localScratchIdentity && scratchShown(session)),
               remoteRecipient(session, paneIdentity: pane, for: .overlay) != nil else { return nil }
         return true
     }
